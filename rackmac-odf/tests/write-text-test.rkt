@@ -1,6 +1,6 @@
 #lang racket/base
 ;; OpenDocument texts that are changed in the .docx document made of them and written back (rackmac-odf/from-word.rkt).
-(require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part-names) "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../word-alone.rkt" "build.rkt" "editing.rkt")
+(require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part-names) "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../../rackmac-docx/made-of.rkt" "build.rkt" "editing.rkt")
 
 (define (p s [style #f]) (if style (format "<text:p text:style-name=\"~a\">~a</text:p>" style s) (format "<text:p>~a</text:p>" s)))
 (define (item . s) (format "<text:list-item>~a</text:list-item>" (string-append* s)))

@@ -13,12 +13,11 @@
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the element itself only
 ;; when its w14:paraId says the same number. What has no place in a .docx document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
 ;; The file itself is in the .docx document too.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
+(require racket/contract/base racket/list racket/string "../rackmac-docx/made-of.rkt" "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
          "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
   [odt->word (-> bytes? bytes?)]                                   ; or exn:fail:user
-  [word-original (-> bytes? (or/c #f bytes?))]                     ; the .odt that a .docx document was made of, or #f
   ;; for from-word.rkt
   [odt->package (-> bytes? pkg?)]                                  ; the same document, not zipped
   [struct masters ([first (or/c #f x?)] [next (or/c #f x?)] [only? boolean?])]
@@ -34,7 +33,6 @@
   [page-of (-> (or/c #f x?) (or/c #f x?) x?)]
   [tab-stops (-> styles? (or/c #f string?) list?)]
   [tab-order (-> list? list?)]
-  [original-name string?]
   [numbered (-> x? (values (vectorof x?) hash?))]                  ; the elements by their numbers, and the numbers by element
   [paragraph-id (-> exact-nonnegative-integer? string?)]
   [span-properties (-> styles? (or/c #f string?) (listof string?) list?)]   ; what w:rPr says for a paragraph's style and those of the spans
@@ -44,7 +42,6 @@
   [letters->properties (-> styles? x? hash? list?)]
   [paragraph->properties (-> x? list?)]))
 
-(define original-name "odf/embeddings/original.odt")
 (define odf-space "urn:rackmac:odf")
 (define w-space "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
 (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
@@ -53,10 +50,6 @@
 (define max-columns 200)
 (define most-characters 20000000)
 (define most-paragraphs 1000000)
-
-(define (word-original bytes)
-  (define f (with-handlers ([exn:fail:user? (lambda (_) #f)]) (open-office-file bytes #:not-one "" #:locked "")))
-  (and f (office-part f original-name (* 1024 1024 1024))))
 
 ;; ---- numbers ----------------------------------------------------------------------------------------
 
@@ -326,7 +319,7 @@
   (define page (page-of (masters-first its-masters) (styles-root st)))
   (define section (struct-copy x page [kids (append references (x-kids page) (if first? (list (x 'w:titlePg '() '())) '()))]))
   (define document (x 'w:document spaces (list (x 'w:body '() (append (converted-blocks its) (list section))))))
-  (word-package document parts relations story-media bytes))
+  (word-package document parts relations story-media 'odt bytes))
 
 ;; What is made of the text, or of one header or footer: blocks, and what they refer to, the last first in each list. relations: (list id type target external?).
 (struct converted-text (blocks abstracts nums notes comments relations media numbered-level?))
@@ -920,34 +913,6 @@
            (x 'w:pgMar (list (cons 'w:top (twips (+ (side "top") (story-height master layout #t)))) (cons 'w:right (twips (side "right")))
                              (cons 'w:bottom (twips (+ (side "bottom") (story-height master layout #f)))) (cons 'w:left (twips (side "left")))
                              (cons 'w:header (twips (side "top"))) (cons 'w:footer (twips (side "bottom"))) '(w:gutter . "0")) '()))))
-
-(define (word-package document parts relations media original)
-  (define (xml root) (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '() root '())))
-  (define relations-space "http://schemas.openxmlformats.org/package/2006/relationships")
-  (define (address type) (if (string=? type "commentsExtended") "http://schemas.microsoft.com/office/2011/relationships/commentsExtended" (string-append office "/" type)))
-  (define (relation id type target outside?) (x 'Relationship (append (list (cons 'Id id) (cons 'Type type) (cons 'Target target)) (if outside? '((TargetMode . "External")) '())) '()))
-  (define (relations-xml all)
-    (xml (x 'Relationships (list (cons 'xmlns relations-space)) (for/list ([r (in-list (reverse all))]) (relation (first r) (address (second r)) (third r) (fourth r))))))
-  (define main-type "application/vnd.openxmlformats-officedocument.wordprocessingml.")
-  (define (override name type) (x 'Override (list (cons 'PartName (string-append "/word/" name ".xml")) (cons 'ContentType (string-append main-type type "+xml"))) '()))
-  (pkg
-    (append
-     (list (part "[Content_Types].xml"
-                 (xml (x 'Types '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
-                         (append (for/list ([d (in-list '(("rels" . "application/vnd.openxmlformats-package.relationships+xml") ("xml" . "application/xml") ("odt" . "application/vnd.oasis.opendocument.text")
-                                                          ("png" . "image/png") ("jpeg" . "image/jpeg") ("gif" . "image/gif") ("bmp" . "image/bmp") ("svg" . "image/svg+xml")))])
-                                   (x 'Default (list (cons 'Extension (car d)) (cons 'ContentType (cdr d))) '()))
-                                 (list (override "document" "document.main"))
-                                 (for/list ([p (in-list parts)]) (override (first p) (regexp-replace #rx"[0-9]+$" (first p) "")))))))
-           (part "_rels/.rels" (xml (x 'Relationships (list (cons 'xmlns relations-space))
-                                       (list (relation "rId1" (address "officeDocument") "word/document.xml" #f) (relation "rId2" (string-append odf-space ":original") original-name #f)))))
-           (part "word/document.xml" (xml document))
-           (part "word/_rels/document.xml.rels" (relations-xml relations)))
-     (append* (for/list ([p (in-list parts)])
-                (cons (part (string-append "word/" (first p) ".xml") (xml (second p)))
-                      (if (and (pair? (cddr p)) (pair? (third p))) (list (part (string-append "word/_rels/" (first p) ".xml.rels") (relations-xml (third p)))) '()))))
-     (for/list ([m (in-list (reverse media))]) (part (string-append "word/" (car m)) (cdr m)))
-     (list (part original-name original)))))
 
 ;; ---- words only -------------------------------------------------------------------------------------
 

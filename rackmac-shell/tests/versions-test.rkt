@@ -109,7 +109,8 @@
   (check-equal? (list->set (tracked compared)) (list->set '((inserted "Now. ") (deleted "ten") (inserted "twelve"))) "with what is not saved yet")
   (close-all!))
 
-(for ([name (in-list '("letter.docx" "letter.odt"))] [bytes (in-list (list (text->docx "Dear A,\nThe price is ten.") (odf 'text "<text:p>Dear A,</text:p><text:p>The price is ten.</text:p>")))])
+(for ([name (in-list '("letter.docx" "letter.odt" "letter.rtf"))] [bytes (in-list (list (text->docx "Dear A,\nThe price is ten.") (odf 'text "<text:p>Dear A,</text:p><text:p>The price is ten.</text:p>")
+                                                                                     #"{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\pard Dear A,\\par\\pard The price is ten.\\par}"))])
   (test-case (format "~a: listed, compared, restored with its formatting, and undone" name)
     (define path (put! name bytes))
     (define view (open-file! path))
