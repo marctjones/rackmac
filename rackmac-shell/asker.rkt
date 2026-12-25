@@ -4,7 +4,7 @@
 ;; in the system's dialog, and a new name is typed in the row of what gets it (panel.rkt's renames), and the command is given a grant for that one.
 (require racket/contract/base racket/list racket/match
          (only-in "../rally/rally/main.rkt" call-soon choose-file signal-peek) (only-in "../rally/rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "panels.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "day-picker.rkt" "entries.rkt" "panels.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
 (provide (contract-out [can-ask-for? (-> argument? boolean?)]))
 
 ;; A symbol is a name of the program's, which nobody is asked to type.
@@ -58,6 +58,9 @@
              (take v)
              (next left answers before (format "\u201c~a\u201d is not a ~a." answer (presentation-type-noun type)) answer)))
        (define initial (or typed (and (null? choices) (as-typed (proposed a ctx))) ""))
+       (define (ask-day!)
+         (pick-day! (menu-label-text (command-title command)) (argument-prompt a) initial
+                    (lambda (answer) (if answer (take answer) (answered cancelled))) #:back (and (pair? before) back!)))
        (define (ask-in-picker!)
          (define request
            (pick-request (menu-label-text (command-title command)) (argument-prompt a) problem
@@ -76,7 +79,7 @@
        (when failed (arrange! (failure-told failed)) (answered cancelled))
        (unless (or failed (and (null? choices) (null? (rest left)) (null? before) (not typed) (presentation-type-read type)
                     (name-in-row! (command-name command) (context-subject ctx) initial (lambda (answer) (if answer (typed! answer) (answered cancelled))))))
-         (ask-in-picker!))])))
+         (if (eq? (presentation-type-name type) 'day) (ask-day!) (ask-in-picker!)))])))
 
 ;; take: is given a grant, which ends with the command's part, or #f.
 (define (pick-place! command a how take)

@@ -2,14 +2,17 @@
 ;; Days as a person types and reads them, for the tasks in notes (docs/OUTLINE-FORMAT.md, 5). A day is "2027-01-08" everywhere else. 12/11 is not taken, since
 ;; it is another day in another country.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rackmac-markdown/outline.rkt" date-add-days date-add-months date-diff date-weekday date/c item-line-field parse-date parse-item-line))
+         (only-in "../rackmac-markdown/outline.rkt" date-add-days date-add-months date-diff date-weekday date/c item-line->string item-line-field item-line-field-value item-line-kind item-line-title item-line? parse-date parse-item-line set-item-field transition-item-line workflow?))
 (provide (contract-out
           [today (-> date/c)]                                    ; where the person is
           [clock-time (-> string?)]                              ; "14:03"
           [day-from-words (-> string? date/c (or/c #f date/c))]  ; "tomorrow", "next Friday", "in 2 weeks", "Dec 21"; the second is today
           [day-in-words (-> date/c date/c string?)]              ; short, seen from the second
           ;; The line of a task with `due friday` at its end, or before other fields there, as `due 2027-01-08`; #f when nothing changes.
-          [due-in-numbers (-> string? date/c (or/c #f string?))]))
+          [due-in-numbers (-> string? date/c (or/c #f string?))]
+          ;; A task's line as docs/OUTLINE-FORMAT.md reads it: a due or start day, or a priority, from among its words to the end; days and repeats as they are
+          ;; written there; and for one that is closed without a day, today, or its next one when it repeats. #f when nothing changes.
+          [fixed-task-line (-> item-line? workflow? date/c (or/c #f item-line?))]))
 
 (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
 (define (today) (let ([d (seconds->date (current-seconds))]) (ymd (date-year d) (date-month d) (date-day d))))
@@ -64,3 +67,49 @@
     (define day (day-from-words (substring line (cdr at) end) now))
     (define new (and day (string-append (substring line 0 (car at)) "due " day (substring line end))))
     (and new (not (string=? new line)) (item-line-field (parse-item-line new) 'due) new)))
+
+;; ---- a line put right -----------------------------------------------------------------------------------
+
+(define (fixed-task-line line wf now)
+  (define (parse s) (parse-item-line s #:workflow wf))
+  (define was (item-line->string line))
+  (define repeats (parse (plain-repeat was)))
+  (define with-repeat (if (and (item-line-field repeats 'every) (not (item-line-field line 'every))) (item-line->string repeats) was))
+  (define dated (parse (or (due-in-numbers with-repeat now) with-repeat)))
+  (define moved (for/fold ([l dated]) ([name (in-list '(due start priority))]) (at-the-end l name now parse)))
+  (define kind (item-line-kind moved wf))
+  (define closed
+    (cond [(not (and (memq kind '(done cancelled)) (not (item-line-field moved 'done)))) moved]
+          [else (define-values (l _again?) (transition-item-line moved wf kind now)) l]))
+  (and (not (string=? (item-line->string closed) was)) closed))
+
+(define (plain-repeat s)
+  (define one (regexp-replace #px"(?<=\\s)every 1 (day|week|month|quarter|year)(?=\\s|$)" s "every \\1"))
+  (regexp-replace #px"(?<=\\s)every other (day|week|month|quarter|year)(?=\\s|$)" one "every 2 \\1s"))
+
+;; name: due, start or priority, when the line has none that counts. What is in code or in a link stays.
+(define (at-the-end l name now parse)
+  (define title (item-line-title l))
+  (define open-text (regexp-replace* #px"`[^`]*`|\\[\\[[^]]*\\]\\]|\\[[^]]*\\]\\([^)]*\\)" title (lambda (s) (make-string (string-length s) #\nul))))
+  (define found                       ; (list from to value)
+    (cond
+      [(item-line-field l name) #f]
+      [(eq? name 'priority)
+       (define m (regexp-match-positions #px"(?<=^|\\s)!(highest|high|medium|low|lowest)(?=\\s|$)" open-text))
+       (and m (list (caar m) (cdar m) (string->symbol (substring title (add1 (caar m)) (cdar m)))))]
+      [else
+       (for*/or ([at (in-list (regexp-match-positions* (pregexp (format "(?i:(?<=^|\\s)~a)\\s+(?=\\S)" name)) open-text))]
+                 [words (in-value (regexp-match-positions* #px"\\S+" open-text (cdr at)))]
+                 [last-word (in-list (reverse (take words (min 5 (length words)))))])
+         (define day (day-from-words (substring open-text (cdr at) (cdr last-word)) now))
+         (and day (list (car at) (cdr last-word) day)))]))
+  (cond
+    [(not found) l]
+    [else
+     (define s (item-line->string l))
+     (define start (caar (regexp-match-positions (regexp-quote title) s)))
+     (define-values (before after) (values (string-trim (substring title 0 (first found)) #:left? #f) (string-trim (substring title (second found)) #:right? #f)))
+     (define rest-of-it (string-append before (if (or (string=? before "") (string=? after "")) "" " ") after))
+     (if (string=? (string-trim rest-of-it) "")
+         l
+         (set-item-field (parse (string-append (substring s 0 start) rest-of-it (substring s (+ start (string-length title))))) name (third found)))]))

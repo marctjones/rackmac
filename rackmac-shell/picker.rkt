@@ -18,7 +18,7 @@
   [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof (or/c #f presented?)) #:back (or/c #f (-> any))) void?)]
   ;; Shows an element of the shell's own in the same place, under this title. What it gives takes the answer, on the window's thread; finish is given that, or #f
   ;; when it is closed without one.
-  [show-over! (-> string? (-> element?) (-> any/c any) (-> any/c any))]
+  [show-over! (->* (string? (-> element?) (-> any/c any)) (#:back (or/c #f (-> any))) (-> any/c any))]
   [picker-layer (-> element?)]))   ; for the window, once, last in its column: it takes no room there
 
 ;; The answer may come from any thread. Loading the part again, when it was ended, is not in the deadline.
@@ -54,7 +54,7 @@
   (define view (choose asked (kernels-own answered)))
   (define give! (show! (view-title view) (lambda () (view-element view #:on-described focus-first!)) finish (lambda () (and values at (list-ref values at))) back))
   (void))
-(define (show-over! title make finish) (show! title make finish (lambda () #f) #f))
+(define (show-over! title make finish #:back [back #f]) (show! title make finish (lambda () #f) back))
 ;; What is given takes the answer, on the window's thread.
 (define (show! title make finish highlighted back)
   (define before (signal-peek shown))

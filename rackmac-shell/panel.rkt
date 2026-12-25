@@ -16,9 +16,9 @@
                   dock-side-side)
          (only-in "../rackmac-elements/kinds.rkt" element-view?)
          "../rackmac-kernel/main.rkt"
-         (only-in "entries.rkt" panel panel? panel-title panel-place panel-content panel-type panel-current panel-activate-on panel-columns panel-empty panel-renames))
+         (only-in "entries.rkt" panel panel? panel-title panel-place panel-content panel-type panel-current panel-activate-on panel-columns panel-empty panel-renames panel-ticks))
 (provide
- panel panel? panel-title panel-place panel-content panel-current panel-activate-on panel-columns panel-empty panel-renames
+ panel panel? panel-title panel-place panel-content panel-current panel-activate-on panel-columns panel-empty panel-renames panel-ticks
  (contract-out
   [panel-type-of (-> panel? any/c (or/c #f symbol?))]
   [default-command (-> (or/c #f symbol?) (or/c #f symbol?))]
@@ -28,12 +28,12 @@
   [take-panel-away (-> symbol? dock-layout? dock-layout?)]
   [lost-panels (-> dock-layout? (listof symbol?))]))   ; those in the layout that no part which is loaded has
 
-;; What a part needs for its panel. Elements take their grant. A row is opened by its type's command, and renamed by the panel's, with the person's power, on a value that
+;; What a part needs for its panel. Elements take their grant. A row is opened by its type's command, and renamed or ticked by the panel's, with the person's power, on a value that
 ;; the part chose, so that has to be one it may run; and what a procedure will say a type is cannot be known.
 (define (access r e)
   (define p (entry-value e))
   (define type (panel-type p))
-  (define runs (filter values (list (and (symbol? type) (default-command type)) (panel-renames p))))
+  (define runs (filter values (list (and (symbol? type) (default-command type)) (panel-renames p) (panel-ticks p))))
   (cond [(element-view? (panel-content p)) '(view elements)]
         [(procedure? type) 'kernel]
         [(pair? runs) (access-to-run r runs (entry-owner e))]

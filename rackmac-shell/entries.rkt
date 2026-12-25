@@ -71,10 +71,10 @@
   [struct open-task
     ([text string?] [note string?] [due (or/c #f string?)] [days (or/c #f exact-integer?)] [warn (or/c #f exact-nonnegative-integer?)] [starts (or/c #f exact-integer?)]
      [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]
-  [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
+  [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?] [box? boolean?])]
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
-     [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)])]
+     [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]
   ;; what a part, and the window itself, registers
   [struct menu-title ([label string?] [order exact-integer?])]
   [struct menu-item ([what menu-content/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]
@@ -85,7 +85,7 @@
   [rename make-panel panel
           (->* (string? side/c (or/c view? (-> context? presentable?)))
                (#:type (or/c #f symbol? (-> any/c (or/c #f symbol?))) #:current (or/c #f (-> context? any/c)) #:activate-on (or/c 'double 'click)
-                #:columns (or/c #f columns/c) #:empty string? #:renames (or/c #f symbol?))
+                #:columns (or/c #f columns/c) #:empty string? #:renames (or/c #f symbol?) #:ticks (or/c #f symbol?))
                panel?)]
   [panel? (-> any/c boolean?)]
   [panel-title (-> panel? string?)]
@@ -96,7 +96,8 @@
   [panel-activate-on (-> panel? (or/c 'double 'click))]
   [panel-columns (-> panel? (or/c #f columns/c))]
   [panel-empty (-> panel? string?)]
-  [panel-renames (-> panel? (or/c #f symbol?))]))
+  [panel-renames (-> panel? (or/c #f symbol?))]
+  [panel-ticks (-> panel? (or/c #f symbol?))]))
 
 ;; ---- what a part adds to the window ------------------------------------------------------------------
 
@@ -129,10 +130,11 @@
 ;; whose default command opens one, or a procedure that gives it for a row's value, which only the window's own panels may have. current: gives
 ;; the value whose row is the current one, such as the heading the caret is under, or #f. activate-on: whether one click opens a row, or two.
 ;; renames: the command that gives what a row stands for another name, or #f. F2 runs it, and the name that it asks for is typed in the row.
-(struct panel (title place content type current activate-on columns empty renames) #:transparent)
+;; ticks: the command that the box of a row runs, or #f. A row whose value it takes has a box.
+(struct panel (title place content type current activate-on columns empty renames ticks) #:transparent)
 (define (make-panel title place content #:type [type #f] #:current [current #f] #:activate-on [activate-on 'double]
-                    #:columns [columns #f] #:empty [empty "Nothing to show"] #:renames [renames #f])
-  (panel title place content type current activate-on columns empty renames))
+                    #:columns [columns #f] #:empty [empty "Nothing to show"] #:renames [renames #f] #:ticks [ticks #f])
+  (panel title place content type current activate-on columns empty renames ticks))
 
 ;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f. help:
 ;; a sentence that says what it is or does, shown while it is chosen, or #f.
@@ -280,6 +282,7 @@
 ;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.
 ;; at: a signal of the key of the row the keyboard is at, or #f, and chosen: one of the set of the chosen rows' keys. The view sets both.
 ;; finding?: a signal, whether only rows with some words show. open: does what opening the row with this key does.
-(struct panel-request (title columns activate-on empty rows source at chosen finding? open) #:transparent)
-;; opens?: whether opening it does something; otherwise the view may show or hide the rows below it.
-(struct panel-row (key cells children open? opens?) #:transparent)
+;; tick!: does what the box of the row with this key does, or #f in a panel without boxes; ticked: a signal of the set of the keys whose box was just ticked.
+(struct panel-request (title columns activate-on empty rows source at chosen finding? open ticked tick!) #:transparent)
+;; opens?: whether opening it does something; otherwise the view may show or hide the rows below it. box?: whether it has a box to tick.
+(struct panel-row (key cells children open? opens? box?) #:transparent)

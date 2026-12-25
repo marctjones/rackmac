@@ -222,7 +222,10 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **A click on the box of a task ticks it** or clears it, as Mark Done (⇧⌘U) does for the task at the caret, a box or a heading with a word such as TODO. What was in progress is done next. The line gets the day, `done 2027-01-08`, and one with
   `every week` stays open and moves on to its next day instead. The Format menu also has Start Task, Cancel Task, Due Date… and Priority… (highest to lowest). In Source the box is three characters like others.
 - **A day is typed in words**, in Due Date…, in Capture and at the end of a task: `due friday`, `due in 2 weeks`, `due dec 21`. When Return ends the line, it becomes the date in the file. 12/11 is not taken, since it is another day in another country.
-- **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note. The menu of a right click marks it done, starts or
+- **Due Date… shows a calendar** under the field for words, and says which day the words mean while they are typed. A click on a day, Today or No Date answers too.
+- **Fix Task Line (Format)** puts right what does not count in the task at the caret: a day or a priority among its words goes to the end, a day in words becomes a date, `every 1 week` becomes `every week`, and a task that was ticked in another program gets its day, or its next one when it repeats. It says so
+  when there is nothing to fix.
+- **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note, and one on its box, or Space, marks it done. The menu of a right click starts or
   cancels it, or gives it another day; the note changes, open or not. A task with `start` and a day is not there before it.
 - **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open.
 - **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
