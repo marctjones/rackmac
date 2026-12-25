@@ -18,6 +18,8 @@
   [answer->opened (-> hash? (or/c #f pdf-opened?))]
   [answer->pages (-> hash? (or/c #f (vectorof size/c #:immutable #t)))]
   [answer->words (-> hash? bytes? (or/c #f pdf-words?))]
+  ;; A text with the letters that a keyboard types, where it has the shapes that they take when joined.
+  [plain-letters (-> string? string?)]
   [answer->links (-> hash? count/c (or/c #f (listof pdf-link?)))]             ; given how many pages there are
   [answer->outline (-> hash? count/c (or/c #f (listof pdf-heading?)))]
   [most-pages count/c]))
@@ -55,7 +57,31 @@
 (define (answer->words a rest)
   (define text (hash-ref a 'text #f))
   (define places (and (string? text) (<= (string-length text) most-letters) (= (bytes-length rest) (* 16 (string-length text))) (bytes->reals rest)))
-  (and places (pdf-words (string->immutable-string text) places)))
+  (and places (in-plain-letters text places)))
+
+;; Many files give the shape that a letter takes beside others, U+FEE7 for an Arabic noon or U+FB01 for fi, and not the letters themselves. Nobody types those,
+;; so they would not be found, and copying them gives other programs the same trouble.
+(define shaped #rx"[\uFB00-\uFDFF\uFE70-\uFEFC]")
+(define (plain c)                    ; an accent that stands alone comes with a space to carry it
+  (if (regexp-match? shaped (string c)) (string-trim (string-normalize-nfkc (string c))) (string c)))
+(define (plain-letters text)
+  (if (regexp-match? shaped text) (string-append* (for/list ([c (in-string text)]) (plain c))) text))
+;; Each letter that comes from one shape has a part of its box, the first at the right where they are written from there.
+(define (in-plain-letters text places)
+  (define new (plain-letters text))
+  (cond
+    [(or (eq? new text) (> (string-length new) most-letters)) (pdf-words (string->immutable-string text) places)]
+    [else
+     (define-values (made _end)
+       (for/fold ([made (make-vector (* 4 (string-length new)) 0.0)] [at 0]) ([c (in-string text)] [i (in-naturals)])
+         (define-values (left top right bottom) (apply values (for/list ([side 4]) (vector-ref places (+ (* 4 i) side)))))
+         (define n (string-length (plain c)))
+         (define wide (/ (- right left) (max n 1)))
+         (for ([k (in-range n)])
+           (define from (+ left (* wide (if (char>=? c #\uFB1D) (- n k 1) k))))
+           (for ([v (in-list (list from top (+ from wide) bottom))] [side (in-naturals)]) (vector-set! made (+ (* 4 (+ at k)) side) v)))
+         (values made (+ at n))))
+     (pdf-words (string->immutable-string new) (vector->immutable-vector made))]))
 
 ;; A page and how far down it, or #f.
 (define (place-in v pages)

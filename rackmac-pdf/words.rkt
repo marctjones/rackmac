@@ -72,7 +72,7 @@
 
 (define hyphen-break "(?:[-\u00AD\u2010]?[\r\n]+|\u00AD)?")
 (define (words-find text words #:case? [case? #f])
-  (define parts (string-split words))
+  (define parts (string-split (plain-letters words)))
   (cond
     [(null? parts) '()]
     [else

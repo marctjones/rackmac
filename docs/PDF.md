@@ -96,6 +96,7 @@ answer    {"text":"Hello\nworld"}                       rest: 16 bytes for each 
 - **A character is a Unicode code point**, not a UTF-16 unit: `😀` counts once, though it is two `char` in C#.
 - The text is in reading order, as a person would copy it. Words are parted by a space and lines by `\n`, also where the file has only a gap. A character that stands nowhere, such as `\n`, has 0, 0, 0, 0.
 - A ligature that gives several letters, such as "fi", gives each a part of its box. The box is as high as the line's letters are, not as the ink of this one.
+- Arabic is best given in its letters and not in their joined shapes (U+FE70 to U+FEFC and the like). Rackmac turns such shapes, and `ﬁ` as one character, into the letters that a keyboard types, and parts the box.
 - A page without text, such as a scan, gives `{"text":""}` and an empty rest.
 
 **`links`** gives the links of a page.
@@ -164,14 +165,16 @@ after half a second says that it is loading.
 - **Drawing:** a rough picture of each page in view and of the ones beside it, then sharp tiles for what is in view, at the window's own number of pixels. Painting asks for nothing. After each frame the view says
   what it lacks, and that replaces what it asked before, so a quick scroll leaves nothing to catch up on. Tiles of about 32 million pixels are kept, and 60 rough pages.
 - **Words** are asked for the pages in view, and one page after another for Find, for Search in Open Tabs and for a Copy over many pages. The text stays; the places of the last 60 pages do.
-- **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. An address that begins with `www.` is one to the web. Every other link is refused, also one to a file
+- **Links** are followed only when the person clicks one or presses Enter on it. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. An address that begins with `www.` is one to the web. Every other link is refused, also one to a file
   on this computer. The address shows above the pages while the pointer is on the link.
+- **By keyboard** Tab goes through the links of the pages that show, Enter follows one, and after the last Tab leaves the pages. Where the link goes is said above them, for a screen reader too.
+- **The place is kept.** A file opens again at the page and the zoom it had, with the session and when a closed tab is brought back, and the outline marks the heading that shows.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
 - **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy works all the same, and so will printing once it is there: the person is told and Rackmac refuses nothing.
   Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
 - **The document is the file's bytes and is never changed.** Save As writes the same bytes.
 
-**Not there yet:** printing, keeping the page when Rackmac is closed, links by keyboard, and more in #1022.
+**Not there yet:** printing, and more in #1022.
 
 ## 4. Where the code is
 
