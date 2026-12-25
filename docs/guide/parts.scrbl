@@ -86,6 +86,7 @@ the same order.
        (list @tt{string-type} "text")
        (list @tt{number-type} "a number")
        (list @tt{boolean-type} "yes or no")
+       (list @tt{(one-of-type "order" '("A to Z" "Z to A"))} "one of these texts, picked from a list")
        (list @elem{@tt{file-to-read-type}, @tt{folder-to-read-type}} "a file or a folder to read, which you choose in the system's dialog")
        (list @elem{@tt{file-to-write-type}, @tt{folder-to-write-type}} "the same, to write as well"))]
 
@@ -268,6 +269,19 @@ press @menu{Keep}, and @menu{Go Back} brings it back.
 These can be replaced: @tt{picker}, @tt{asker}, @tt{keys}, @tt{menus}, @tt{toolbar}, @tt{panels}, @tt{outline}, @tt{folders},
 @tt{editor}, @tt{status}, @tt{files}, @tt{session}, @tt{settings}, @tt{documents} and @tt{history}. What each is given and has to answer is in
 @tt{docs/SERVICES.md}. The best start is Rackmac's own part for it, in @tt{rackmac-parts}.
+
+@subsection[#:tag "group"]{A key for several commands}
+
+When your commands belong together, one key can show all of them, each with a letter. Name the group and give it the key:
+
+@verbatim|{
+(register! 'command-group 'lines (command-group "Lines" '(sort-lines join-lines)))
+(register! 'key-binding (key-chord "Mod+Alt+L") (invocation-template 'show-command-group '(lines)))
+}|
+
+Rackmac finds the letters in the titles. If @tt{sort-lines} has the argument
+@tt{(make-argument 'order (one-of-type "order" '("A to Z" "Z to A")))}, the menu shows the order too, and @tt{1} changes it. What was chosen last is
+there again the next time. @tt{command-group} is in @tt{rackmac/shell}.
 
 @subsection[#:tag "recorded"]{A command from a recording}
 

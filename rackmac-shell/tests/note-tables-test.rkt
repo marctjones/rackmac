@@ -249,6 +249,15 @@
     (check-false (unsaved? view)))
   (close-all!))
 
+(test-case "the wheel over a table scrolls the note (rally #505)"
+  (define view (open-note! (string-append "| A | B |\n| --- | --- |\n| one | two |\n\n" (apply string-append (for/list ([i 200]) (format "Line ~a.\n\n" i))))))
+  (define (scrolled) (let ([s (text-view-state-of (note-element))]) (+ (text-view-state-top s) (text-view-state-offset s))))
+  (check-equal? (scrolled) 0)
+  (define at (element-absolute-bounds (cells)))
+  (root-pointer! (window-root shell) 'wheel (+ (rect-x at) 10) (+ (rect-y at) 10) #:dy 3)
+  (frame!)
+  (check-true (> (scrolled) 0)))
+
 (test-case "Find goes to a word in a cell, from outside the table and from inside"
   (for ([inside? '(#f #t)])
     (define view (open-note! drinks))

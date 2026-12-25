@@ -111,18 +111,15 @@
                 remove-child! invalidate! element-animate! element-wake! element-after-layout! focus!
                 signal-view keyed-view scroll-area scroll-area-scroll-to! split-pane reveal popup tab tabs)
 
-;; Rally's own takes any value, and one that the property does not accept then fails whatever reads it, such as the drawing of the whole window.
-;; `inputs` compares it with the property's contract and makes no element, so that it is refused here, in the part's own call.
-(provide-through checking-the-value set-property!)
-(define (checking-the-value set!-it)
+;; Rally refuses a value that the property does not accept. A signal it would keep as one where a property takes anything, and never follow it.
+(provide-through refusing-a-signal set-property!)
+(define (refusing-a-signal set!-it)
   (define (set-property! el name v)
     (unless (element? el) (raise-argument-error 'set-property! "element?" 0 el name v))
     (unless (symbol? name) (raise-argument-error 'set-property! "symbol?" 1 el name v))
     (when (signal? v) (raise-arguments-error 'set-property! "a signal is given when the element is made, and not here" "property" name))
     (define given (hand v))
-    (call-window (lambda ()
-                   (keyword-apply inputs (list (string->keyword (symbol->string name))) (list given) (list (element-type el)))
-                   (set!-it el name given))))
+    (call-window (lambda () (set!-it el name given))))
   set-property!)
 
 ;; ---- controls -------------------------------------------------------------------------------------

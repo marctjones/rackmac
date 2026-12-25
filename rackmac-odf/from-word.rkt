@@ -5,8 +5,8 @@
 ;; very element that it was. A paragraph that differs is written anew from the document: its words with the styles that they had, over which a new style says only what
 ;; is different now, and in them the file's own elements for all that is no word, such as pictures, fields and marks. So nothing is lost that is not known here.
 ;; What an OpenDocument text cannot keep, or what is not written yet, is refused in a sentence. Last the new file is read, and it must have the words of the document.
-(require racket/contract/base racket/list racket/string
-         (only-in "../rackmac-docx/model.rkt" open-docx) (only-in "../rackmac-docx/sections.rkt" docx-pages page-width page-height page-top page-bottom page-left page-right) "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" read-package package-ref package-set package-xdoc part-rels rel-id rel-type rel-target)
+(require file/sha1 racket/contract/base racket/list racket/string
+         (only-in "../rackmac-docx/model.rkt" open-docx) (only-in "../rackmac-docx/sections.rkt" docx-pages page-width page-height page-top page-bottom page-left page-right) (only-in "../rackmac-docx/objects.rkt" picture-in) "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" read-package package-ref package-set package-xdoc part-rels rels-name rel-id rel-type rel-target)
          (only-in "../rackmac-docx/text.rkt" docx->text word-text-string word-text-settings) "../rackmac-docx/xml.rkt" "as-word.rkt" "package.rkt" "styles.rkt")
 (provide (contract-out
           ;; The .odt with what was changed: its own bytes when nothing was. exn:fail:user says why it cannot be written.
@@ -35,7 +35,8 @@
 ;; ---- the two documents -------------------------------------------------------------------------------
 
 ;; document and the others: outermost elements, or #f. links: id -> where it goes.
-(struct side (document styles numbering comments extended footnotes endnotes settings links))
+;; part: id -> the bytes of the part that it goes to, or #f.
+(struct side (document styles numbering comments extended footnotes endnotes settings links part))
 (define (side-of p)
   (define rels (part-rels p "word/document.xml"))
   (define (root type)
@@ -43,14 +44,20 @@
     (define xd (and r (package-xdoc p (resolve-target "word/document.xml" (rel-target r)))))
     (and xd (xdoc-root xd)))
   (side (xdoc-root (package-xdoc p "word/document.xml")) (root "styles") (root "numbering") (root "comments") (root "commentsExtended") (root "footnotes") (root "endnotes") (root "settings")
-        (for/hash ([r (in-list rels)]) (values (rel-id r) (rel-target r)))))
+        (for/hash ([r (in-list rels)]) (values (rel-id r) (rel-target r)))
+        (part-by-id p "word/document.xml")))
+(define ((part-by-id p path) id)
+  (define r (findf (lambda (r) (equal? (rel-id r) id)) (part-rels p path)))
+  (define its (and r (package-ref p (resolve-target path (rel-target r)))))
+  (and (bytes? its) its))
 
 ;; A header or footer as if it were the text of a document: path is its part's name, or #f for one that there is not.
 (define (story-side p path)
   (define all (side-of p))
   (define xd (and path (package-xdoc p path)))
   (side (x 'w:document '() (list (x 'w:body '() (if xd (x-kids (xdoc-root xd)) '())))) (side-styles all) (side-numbering all) #f #f #f #f #f
-        (if path (for/hash ([r (in-list (part-rels p path))]) (values (rel-id r) (rel-target r))) (hash))))
+        (if path (for/hash ([r (in-list (part-rels p path))]) (values (rel-id r) (rel-target r))) (hash))
+        (if path (part-by-id p path) (lambda (_id) #f))))
 (define (section-of s) (or (for/last ([e (in-list (x-elements (kid (side-document s) 'w:body)))] #:when (named? e 'w:sectPr)) e) (x 'w:sectPr '() '())))
 ;; The kinds of pages that have headers and footers of their own.
 (define (page-types s)
@@ -226,16 +233,17 @@
   (define-values (st _masters) (read-styles f (element root 'office:automatic-styles) (element root 'office:font-face-decls)))
   (define-values (was is) (values (side-of base) (side-of word)))
   (when (for/or ([p (in-list (all-named (kid (side-document is) 'w:body) 'w:pPr))]) (kid p 'w:sectPr)) (cannot "sections with pages of their own can only be made in LibreOffice"))
-  (define-values (new-root new-common) (rewritten root st was is))
+  (define pictures (make-hash))        ; name -> bytes, of those that are new
+  (define-values (new-root new-common) (rewritten root st was is pictures))
   (define tree (with-more (or (styles-root st) (x 'office:document-styles '((office:version . "1.3")) '())) 'office:styles new-common '(office:automatic-styles office:master-styles)))
-  (define new-tree (with-stories tree (masters-of root st) base word))
+  (define new-tree (with-stories tree (masters-of root st) base word pictures))
   (define-values (same-text? same-styles?) (values (equal? new-root root) (or (eq? new-tree (styles-root st)) (and (null? new-common) (eq? new-tree tree)))))
-  (if (and same-text? same-styles?) original (packed f (and (not same-text?) new-root) (and (not same-styles?) new-tree))))
+  (if (and same-text? same-styles?) original (packed f (and (not same-text?) new-root) (and (not same-styles?) new-tree) pictures)))
 
 ;; ---- pages, headers and footers ---------------------------------------------------------------------
 
 ;; styles.xml with the headers, the footers and the pages of the document.
-(define (with-stories tree its-masters base word)
+(define (with-stories tree its-masters base word pictures)
   (define-values (first-master next only?) (values (masters-first its-masters) (masters-next its-masters) (masters-only? its-masters)))
   (define-values (was is) (values (section-of (side-of base)) (section-of (side-of word))))
   (define-values (stories-was stories-is) (values (stories-in base) (stories-in word)))
@@ -270,11 +278,14 @@
         [else
          (when (and old (story-locked? (file-story-element old))) (cannot "a header or footer with a list, a note or parts beside each other can only be changed in LibreOffice"))
          (define element-was (if (and ours? old) (file-story-element old) (x 'style:header '() '())))
-         (define-values (new-tree kids) (with-story tree element-was (story-side base (and ours? path)) (story-side word path)))
+         (define-values (new-tree kids) (with-story tree element-was (story-side base (and ours? path)) (story-side word path) pictures))
          (define master (if (and next (eq? type 'first)) first-master (or next first-master)))
          (define name (if (and old (not (file-story-borrowed? old))) (x-name (file-story-element old)) (name-for kind (if next 'default type) master)))
          (values new-tree (cons (list master name (x name (if (and old (not (file-story-borrowed? old))) (x-attrs (file-story-element old)) '()) kids)) changes))])))
-  (define blank (list (x 'text:p (if (for/or ([e (in-list (let ([c (element tree 'office:styles)]) (if c (x-elements c) '())))]) (equal? (x-attr e 'style:name) "Header")) '((text:style-name . "Header")) '()) '())))
+  (define (blank kind)
+    (define style (if (eq? kind 'header) "Header" "Footer"))
+    (define there? (for/or ([e (in-list (let ([c (element with-styles 'office:styles)]) (if c (x-elements c) '())))]) (equal? (x-attr e 'style:name) style)))
+    (list (x 'text:p (if there? (list (cons 'text:style-name style)) '()) '())))
   (define master-page (x 'style:master-page '((style:name . "Standard")) '()))
   (define (renewed master)
     (define its (reverse (for/list ([c (in-list changes)] #:when (eq? (first c) master)) (rest c))))
@@ -282,7 +293,7 @@
     (define with-its
       (for/fold ([e start]) ([c (in-list its)]) (struct-copy x e [kids (append (filter (lambda (k) (not (named? k (first c)))) (x-kids e)) (list (second c)))])))
     (define (has? e kind type) (for/or ([n (in-list story-names)]) (and (equal? (cdr n) (cons kind type)) (element e (car n)) #t)))
-    (define (add e kind type) (if (has? e kind type) e (struct-copy x e [kids (append (x-kids e) (list (x (name-for kind type master) '() blank)))])))
+    (define (add e kind type) (if (has? e kind type) e (struct-copy x e [kids (append (x-kids e) (list (x (name-for kind type master) '() (blank kind))))])))
     (define first-pages
       (cond [next with-its]
             [ends-first? (struct-copy x with-its [kids (filter (lambda (k) (not (and (x? k) (let ([n (assq (x-name k) story-names)]) (and n (eq? (cddr n) 'first)))))) (x-kids with-its))])]
@@ -324,9 +335,9 @@
   (if (null? more) e (with-child e (if its (struct-copy x its [kids (append (x-kids its) more)]) (x name '() more)) before)))
 
 ;; What a header or footer is written as, and styles.xml with the styles that this takes.
-(define (with-story tree e was is)
+(define (with-story tree e was is pictures)
   (define-values (_own st) (styles-in tree #f #f))
-  (define-values (new-root new-common) (rewritten (story-root e tree) st was is))
+  (define-values (new-root new-common) (rewritten (story-root e tree) st was is pictures))
   (define text (element new-root 'office:body 'office:text))
   (when (element text 'text:tracked-changes) (cannot "changes in headers and footers cannot be tracked"))
   (define with-common (with-more tree 'office:styles new-common '(office:automatic-styles office:master-styles)))
@@ -386,7 +397,7 @@
 ;; ---- a text -----------------------------------------------------------------------------------------
 
 (define (all-named e name) (append* (for/list ([k (in-list (x-elements e))]) (if (eq? (x-name k) name) (list k) (all-named k name)))))
-;; The outermost element with the text as it is now, and the styles for people that it takes. It is the same one, or an equal one, when nothing is changed.
+;; The outermost element with the text as it is now, and the styles for people that it takes. New pictures are put in `pictures`. It is the same one, or an equal one, when nothing is changed.
 ;; The numbers of pages that a field says.
 (define (page-field code)
   (case (let ([words (string-split (or code ""))]) (and (pair? words) (string-upcase (first words))))
@@ -407,7 +418,7 @@
          (cons (x 'w:fldSimple (list (cons 'w:instr instruction)) (rest result)) (simple-fields (rest after)))
          (cons (first kids) (simple-fields (rest kids))))]
     [else (cons (first kids) (simple-fields (rest kids)))]))
-(define (rewritten root its-styles was is)
+(define (rewritten root its-styles was is pictures)
   (define text (element root 'office:body 'office:text))
   (define st its-styles)               ; with those that are new
   (define-values (elements numbers) (numbered root))
@@ -424,14 +435,16 @@
   (define tables (make-hasheq))
   (define cells (make-hasheq))
   (define links (make-hasheq))
+  (define drawings (make-hasheq))      ; frame -> how wide and high its picture was, and what it said, as picture-in gives them
   (define fields (make-hasheq))
   (define seen-lists (make-hash))      ; (cons outermost list's element, w:numId)
   (define (look-inline! e)
     (for ([k (in-list (x-elements e))])
       (case (x-name k)
+        [(w:drawing) (let ([e (its-element k)] [found (picture-in k)]) (when (and e found) (hash-set! drawings e (rest found))))]
         [(w:hyperlink) (hash-set! links (its-element k) (link-target was k)) (look-inline! k)]
         [(w:fldSimple) (hash-set! fields (its-element k) (x-text k))]
-        [(w:ins w:del) (look-inline! k)]
+        [(w:ins w:del w:r) (look-inline! k)]
         [else (void)])))
   (define (look! kids)
     (for ([i (in-list (grouped kids))])
@@ -896,10 +909,47 @@
          [(w:commentReference) (if (ranged? (x-attr i 'w:id)) '() (list (piece (annotation (x-attr i 'w:id)) #f link inserted deleted)))]
          [(w:drawing w:object w:pict)
           (define e (its-element i))
-          (unless e (cannot "pictures can only be put in with LibreOffice"))
-          (one (kept e))]
+          (one (if e (changed-picture (kept e) (hash-ref drawings e #f) i) (new-picture i)))]
          [(w:fldChar w:instrText w:delInstrText) (cannot "cross-references and other fields can only be put in with LibreOffice")]
          [else (cannot "it has a part of a kind that is only in .docx files")]))))
+  ;; e: the frame, as it was but for the size of its picture and what that says. before: these two as they were, or #f for what is no picture.
+  (define (changed-picture e before drawing)
+    (define now (and before (picture-in drawing)))
+    (define-values (wide high about) (if now (apply values (rest now)) (values #f #f #f)))
+    (define sized
+      (if (and now wide high (not (equal? (take before 2) (list wide high))))
+          (struct-copy x e [attrs (without (with-attribute (with-attribute (x-attrs e) 'svg:width (as-points (* 3/4 wide))) 'svg:height (as-points (* 3/4 high)))
+                                           'style:rel-width 'style:rel-height 'fo:min-width 'fo:min-height)])
+          e))
+    (if (and now (not (equal? (third before) about))) (with-description sized (or about "")) sized))
+  ;; A title is what shows first, so words that are there go into the one that shows; without any words there is neither.
+  (define (with-description e about)
+    (define (empty-one? k) (or (string=? about "") (string=? (x-text k) "")))
+    (define kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(svg:title svg:desc)) (empty-one? k)))) (x-kids e)))
+    (define shown (or (findf (lambda (k) (named? k 'svg:title)) (filter x? kids)) (findf (lambda (k) (named? k 'svg:desc)) (filter x? kids))))
+    (define new (x (if shown (x-name shown) 'svg:desc) '() (list about)))
+    (struct-copy x e [kids (cond [(string=? about "") kids]
+                                 [shown (map (lambda (k) (if (eq? k shown) new k)) kids)]
+                                 ;; after what shows, and before what says where a click leads
+                                 [else (let-values ([(before after) (splitf-at kids (lambda (k) (not (and (x? k) (memq (x-name k) '(draw:image-map draw:contour-polygon draw:contour-path))))))])
+                                         (append before (list new) after))])]))
+  (define frame-names (for/hash ([e (in-vector elements)] #:when (x-attr e 'draw:name)) (values (x-attr e 'draw:name) #t)))
+  (define frame-count 0)
+  (define (new-picture e)
+    (define found (picture-in e))
+    (define bytes (and found ((side-part is) (first found))))
+    (define end (and bytes (for/first ([k (in-list '((#rx#"^\211PNG" . "png") (#rx#"^\377\330" . "jpg") (#rx#"^GIF8" . "gif") (#rx#"^BM" . "bmp")))] #:when (regexp-match? (car k) bytes)) (cdr k))))
+    (unless (and end (second found) (third found)) (cannot "a drawing or a picture of this kind can only be put in with LibreOffice"))
+    ;; the same picture is there once, however often it shows
+    (define name (format "Pictures/~a.~a" (bytes->hex-string (sha1-bytes bytes)) end))
+    (hash-set! pictures name bytes)
+    (define called (let next () (set! frame-count (add1 frame-count)) (let ([n (format "Picture ~a" frame-count)]) (if (hash-ref frame-names n #f) (next) n))))
+    (define look (style! "fr" (style-element "graphic" "" (list (x 'style:graphic-properties '((style:vertical-pos . "top") (style:vertical-rel . "baseline")) '())))))
+    (define about (fourth found))
+    (x 'draw:frame (list (cons 'draw:style-name look) (cons 'draw:name called) '(text:anchor-type . "as-char")
+                         (cons 'svg:width (as-points (* 3/4 (second found)))) (cons 'svg:height (as-points (* 3/4 (third found)))) '(draw:z-index . "0"))
+       (append (list (x 'draw:image (list (cons 'xlink:href name) '(xlink:type . "simple") '(xlink:show . "embed") '(xlink:actuate . "onLoad")) '()))
+               (if (and about (not (string=? about ""))) (list (x 'svg:desc '() (list about))) '()))))
   (define (link->x link inside)
     (define e (its-element link))
     (define to (link-target is link))
@@ -1389,10 +1439,12 @@
   (struct-copy x root [attrs (append (for/list ([p (in-list (sort (hash-keys missing) string<?))]) (cons (string->symbol (string-append "xmlns:" p)) (hash-ref spaces p))) (x-attrs root))]))
 
 (define most (* 1024 1024 1024))
-(define (packed f content styles)
+;; content, styles: the outermost elements, or #f where the part stays. pictures: name -> bytes, for those that are new.
+(define (packed f content styles pictures)
   (define (xml root) (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\"" "\n" '() (with-spaces-declared root) '())))
   (define names (office-part-names f))
-  (define new (append (if content (list (cons "content.xml" (xml content))) '()) (if styles (list (cons "styles.xml" (xml styles))) '())))
+  (define new (append (if content (list (cons "content.xml" (xml content))) '()) (if styles (list (cons "styles.xml" (xml styles))) '())
+                      (for/list ([name (in-list (sort (hash-keys pictures) string<?))]) (cons name (hash-ref pictures name)))))
   (define (thumbnail? name) (string-prefix? name "Thumbnails/"))      ; a picture of the first page as it was
   (define type (office-part f "mimetype" 200))
   (define kept (filter (lambda (n) (not (or (member n '("mimetype" "META-INF/manifest.xml")) (thumbnail? n) (string-suffix? n "/")))) names))
@@ -1418,7 +1470,7 @@
                              (for/list ([n (in-list names)] #:unless (or (hash-ref listed n #f) (string-prefix? n "META-INF/"))) (entry n (media-type n))))]))
 (define (media-type name)
   (case (let ([m (regexp-match #rx"[.]([^./]*)$" name)]) (and m (string-downcase (cadr m))))
-    [("xml") "text/xml"] [("rdf") "application/rdf+xml"] [("png") "image/png"] [("jpg" "jpeg") "image/jpeg"] [("gif") "image/gif"] [("svg") "image/svg+xml"] [else ""]))
+    [("xml") "text/xml"] [("rdf") "application/rdf+xml"] [("png") "image/png"] [("jpg" "jpeg") "image/jpeg"] [("gif") "image/gif"] [("bmp") "image/bmp"] [("svg") "image/svg+xml"] [else ""]))
 
 ;; ---- the check --------------------------------------------------------------------------------------
 
@@ -1441,12 +1493,23 @@
     ;; where there is none shows what an empty one shows
     (unless (and (blank? wanted) (blank? got)) (check-same-text wanted got))))
 (define (blank? read) (string=? (string-trim (hash-ref read 'words)) ""))
-;; The document with a header or footer in the place of its text. Links are left out, for they are found by the document's own list then.
+;; The document with a header or footer in the place of its text, and what that refers to among what the text does, under names of their own.
 (define (story-package p path)
-  (define (without-links e) (if (x? e) (struct-copy x e [attrs (if (eq? (x-name e) 'w:hyperlink) '() (x-attrs e))] [kids (map without-links (x-kids e))]) e))
-  (define xd (package-xdoc p "word/document.xml"))
-  (define kids (if path (map without-links (x-kids (xdoc-root (package-xdoc p path)))) (list (x 'w:p '() '()))))
-  (package-set p "word/document.xml" (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids (list (x 'w:body '() kids))])])))
+  (define (renamed id) (string-append "story-" id))
+  (define (own e)
+    (if (x? e)
+        (struct-copy x e [attrs (map (lambda (a) (if (memq (car a) '(r:id r:embed r:link)) (cons (car a) (renamed (cdr a))) a)) (x-attrs e))] [kids (map own (x-kids e))])
+        e))
+  (define (with-root p name change) (let ([xd (package-xdoc p name)]) (package-set p name (struct-copy xdoc xd [root (change (xdoc-root xd))]))))
+  (define-values (kids relations)
+    (cond [path (define its (package-xdoc p (rels-name path)))
+                (values (map own (x-kids (xdoc-root (package-xdoc p path))))
+                        (for/list ([r (in-list (if its (x-elements (xdoc-root its)) '()))]) (struct-copy x r [attrs (with-attribute (x-attrs r) 'Id (renamed (x-attr r 'Id "")))])))]
+          [else (values (list (x 'w:p '() '())) '())]))
+  (with-root (with-root p "word/document.xml" (lambda (root) (struct-copy x root [kids (list (x 'w:body '() kids))])))
+             (rels-name "word/document.xml") (lambda (root) (struct-copy x root [kids (append (x-kids root) relations)]))))
+;; Of a picture its words and its bytes, for the name of its part is another in each document. #f for one that is only named.
+(define (picture-as-read detail) (and (list? detail) (= (length detail) 5) (list (or (fourth detail) "") (fifth detail))))
 (define (check-same-text wanted got)
   ;; A field whose words were changed is no field any longer, so what one of the two has as a field counts for neither.
   (define in-one (let ([a (hash-ref wanted 'in-fields)] [b (hash-ref got 'in-fields)]) (filter (lambda (i) (not (and (hash-ref a i #f) (hash-ref b i #f)))) (append (hash-keys a) (hash-keys b)))))
@@ -1455,6 +1518,7 @@
   (define wrong
     (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
           [(not (same-pages? (hash-ref wanted 'pages) (hash-ref got 'pages))) 'pages]
+          [(not (same-sizes? (hash-ref wanted 'sizes) (hash-ref got 'sizes))) 'sizes]
           [else (for/or ([key (in-list (list* 'levels 'comments 'labels 'notes compared))])
                   (define-values (a b) (values (without-fields key (hash-ref wanted key)) (without-fields key (hash-ref got key))))
                   (and (not (equal? a b)) (not (and (eq? key 'labels) (not (and a b)))) (list key (difference a b))))]))
@@ -1467,6 +1531,11 @@
 (define (same-pages? wanted got)
   (and (= (length wanted) (length got))
        (for/and ([w (in-list wanted)] [g (in-list got)]) (or (= (car w) (car g)) (and (cdr w) (= (add1 (car w)) (car g)))))))
+;; Pixels, of which the file keeps fewer digits. A side of less than one is as none.
+(define (same-sizes? wanted got)
+  (define (near? a b) (if (and a b) (< (abs (- a b)) 1/20) (<= (or a b 0) 1)))
+  (and (= (length wanted) (length got))
+       (for/and ([w (in-list wanted)] [g (in-list got)]) (and (= (car w) (car g)) (andmap near? (cdr w) (cdr g))))))
 (define (difference a b)
   (if (hash? a)
       (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f)))
@@ -1531,7 +1600,13 @@
                         ;; the numbers and bullets that lists show. Until a deletion over the ends of items is answered, the two formats count them in their own ways
                         'labels (and (not (for/or ([i (in-hash-keys levels)]) (joined? i)))
                                      (for/list ([r (in-list (sort (settings-of 'word-number) < #:key first))]) (list (at (first r)) (third (fourth r)))))
-                        'notes (for/list ([r (in-list (sort (settings-of 'word-object) < #:key first))] #:when (memq (first (fourth r)) '(footnote endnote))) (list (at (first r)) (fourth r)))
+                        'notes (for/list ([r (in-list (sort (settings-of 'word-object) < #:key first))] #:when (memq (first (fourth r)) '(footnote endnote image)))
+                                 (define v (fourth r))
+                                 (list (at (first r)) (if (eq? (first v) 'image) (list 'image (picture-as-read (third v))) v)))
+                        ;; how wide and high each picture is
+                        'sizes (for*/list ([r (in-list (sort (settings-of 'word-object) < #:key first))] [v (in-value (fourth r))]
+                                           #:when (and (eq? (first v) 'image) (list? (third v)) (= (length (third v)) 5)))
+                                 (cons (at (first r)) (take (rest (third v)) 2)))
                         ;; where each page break is, and whether it is the last thing in its paragraph
                         'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (cons (at i) (char=? (string-ref s (add1 i)) #\newline)))
                         ;; paragraphs that a deleted end makes one of have one place in the lists

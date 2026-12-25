@@ -2,11 +2,11 @@
 ;; A note in the window, without one on the screen, used from the keyboard and by its buttons (rackmac #973): Find and Replace, the
 ;; formatted and the source view, the Format commands, and the text when the part that shows it fails.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/main.rkt" set-clipboard-text! window-content)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-set? decoration-to
                   selection-main selection-single sel-range-from sel-range-to text-view?)
          (only-in "../../rally/rally/element.rkt" element-descendants element-root-of property)
-         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused)
+         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused window-run-frame!)
          (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
@@ -84,6 +84,23 @@
   (typing "pot")
   (check-true (says? "No match"))
   (check-equal? (selected view) before)
+  (press 'escape)
+  (close-all!))
+
+;; Up to Rally 0.17 the whole program ended here, without an error that a test could catch.
+(test-case "a line of 40,000 letters pasted into Find is looked for, and can be deleted again (#1000)"
+  (define long (make-string 40000 #\w))
+  (define view (open! "long.txt" (string-append "tea " long " tea")))
+  (press mod #\f)
+  (set-clipboard-text! long)
+  (press mod #\v)
+  (window-run-frame! shell)
+  (check-equal? (marks view) '((4 40004)))
+  (check-true (says? "1 of 1"))
+  (press mod #\a)
+  (typing "tea")
+  (window-run-frame! shell)
+  (check-true (says? "2 of 2"))
   (press 'escape)
   (close-all!))
 

@@ -75,7 +75,7 @@
 (define (make-text-kind name #:doc doc #:parent [parent 'text] #:files [files '()] #:examples [examples '()] #:empty [empty ""]
                         #:decode [decode #f] #:encode [encode #f] #:read-only? [read-only? #f])
   (unless (eq? (and decode #t) (and encode #t)) (raise-arguments-error 'make-text-kind "decode and encode go together" "kind" name))
-  (define (kernels proc) (owned kernel-owner 'data proc))
+  (define (kernels proc) (own proc kernel-owner 'data))
   (define (text s) (if (string? s) (make-document (string->rope s)) s))
   (make-document-kind name #:parent parent #:doc doc #:files files
                       #:value/c (kernels (lambda (v) (document? v)))

@@ -133,7 +133,11 @@ How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (�
 **Tools > Record Actions** records what a person types and does, until **Stop Recording**; the status line says "Recording" and stops it with a click.
 **Play Recording** does it again where the caret is, and **Play Recording Several Times…** as often as asked, in one step of Undo. Typing, the keys that move
 the caret or delete, and commands are recorded; the mouse and Undo are not, Cut is recorded as deleting and Paste as the text that was pasted, and a message says what else is left out.
-**Save Recording as a Command…** makes a command of it, which opens as a part like one from New Command. These have no keys of their own; one can be given in the saved command.
+**Save Recording as a Command…** makes a command of it, which opens as a part like one from New Command. ⌥⌘R shows the five of them, each with a letter.
+
+**A group of commands by letter.** One key can show a group of commands that belong together, in the place where Find a Command stands: a letter runs one, and
+a digit goes to the next value of a choice that they share. A command that does not apply is there and cannot be chosen, so its letter stays the same. The choices made last come back for the same document
+and for others in its folder. Recording is the only group that Rackmac has itself; **Commands by Letter…** in Find a Command lists all, with those of a person's parts.
 
 ## The interface
 
@@ -184,6 +188,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 | Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
 | Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
 | Show Markdown Source | ⌥⌘U | | Increase / Decrease List Level | ⌘] / ⌘[ |
+| Commands for a Recording, by letter | ⌥⌘R | | | |
 | Bold / Italic / Inline Code | ⌘B / ⌘I / ⇧⌘C | | Load This Part | ⇧⌘R |
 | New Markdown Note | ⇧⌘N | | Stop the Running Command | ⌘. |
 | Start Slide Show / from This Slide | ⇧⌘Return / ⌘Return | | New Slide / Duplicate Slide | ⌥⌘N / ⇧⌘D |

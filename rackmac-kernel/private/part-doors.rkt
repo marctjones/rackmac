@@ -15,8 +15,14 @@
          everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
          context? context-view context-document context-subject context-source context-extend? context-caller context-value context-selection context-focus
-         text-type string-type number-type boolean-type symbol-type value-type document-handle-type
+         text-type string-type number-type boolean-type symbol-type value-type document-handle-type (rename-out [part-one-of-type one-of-type])
          invocation-template make-setting-spec kind-value? kind-value-data kind-change)
+
+;; What an argument may be: one of these texts.
+(define (part-one-of-type noun texts)
+  (unless (string? noun) (raise-argument-error 'one-of-type "string?" 0 noun texts))
+  (unless (and (pair? texts) (list? texts) (andmap string? texts)) (raise-argument-error 'one-of-type "(non-empty-listof string?)" 1 noun texts))
+  (one-of-type (string->immutable-string noun) texts))
 
 ;; Where it is written goes with the entry; not when it is given to another procedure, as in (for-each register! ...).
 (define-syntax (part-register! stx)

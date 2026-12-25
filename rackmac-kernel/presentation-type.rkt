@@ -21,6 +21,7 @@
   [string-type presentation-type?]
   [boolean-type presentation-type?]
   [symbol-type presentation-type?]
+  [one-of-type (-> string? (non-empty-listof string?) presentation-type?)]
   [file-to-read-type presentation-type?]
   [file-to-write-type presentation-type?]
   [folder-to-read-type presentation-type?]

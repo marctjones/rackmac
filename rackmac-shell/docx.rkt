@@ -55,6 +55,11 @@
   [story-changed (-> bytes? section/c symbol? symbol? string? (or/c string? bytes?))]
   [first-page-changed (-> bytes? section/c boolean? (or/c string? bytes?))]
   [stories-separated (-> bytes? section/c (or/c string? bytes?))]
+  ;; A picture from a file's bytes at a place of the text. about: what it shows, in words.
+  [picture-added (-> bytes? exact-nonnegative-integer? bytes? string? track/c (or/c string? bytes?))]
+  ;; wide: in pixels; the picture at the place keeps its shape. / about: "" for nothing.
+  [picture-width-changed (-> bytes? exact-nonnegative-integer? (and/c rational? (>/c 0)) (or/c string? bytes?))]
+  [picture-description-changed (-> bytes? exact-nonnegative-integer? string? (or/c string? bytes?))]
   ;; A picture from a file's bytes, such as a logo, before the words of a header or footer.
   [story-picture-added (-> bytes? section/c symbol? symbol? bytes? (or/c string? bytes?))]
   ;; The number that the first page of a section has. #f: they go on from the section before.
@@ -139,13 +144,18 @@
 (define (story-changed bytes section kind type words) (remade bytes (lambda (d) (with-story d section kind type words))))
 (define (first-page-changed bytes section on?) (remade bytes (lambda (d) (with-first-page d section on?))))
 (define (stories-separated bytes section) (remade bytes (lambda (d) (with-own-stories d section))))
-(define (story-picture-added bytes section kind type picture)
+(define (picture-added bytes at picture about track) (with-upright bytes picture (lambda (d upright extent) (with-picture d at upright extent about track))))
+(define (picture-width-changed bytes at wide) (remade bytes (lambda (d) (with-picture-width d at wide))))
+(define (picture-description-changed bytes at about) (remade bytes (lambda (d) (with-picture-description d at about))))
+(define (story-picture-added bytes section kind type picture) (with-upright bytes picture (lambda (d upright extent) (with-story-picture d section kind type upright extent))))
+;; change: document, the bytes of the picture as it is to stand, how wide and high -> document
+(define (with-upright bytes picture change)
   (define upright (with-handlers ([exn:fail:user? exn-message]) (picture-upright picture)))
   (define extent (and (bytes? upright) (with-handlers ([exn:fail:user? exn-message]) (picture-extent upright))))
   (cond [(string? upright) upright]
         [(string? extent) extent]
-        [(not extent) "This file is not a picture that Rackmac can put in a .docx file: PNG, JPEG, GIF or BMP."]
-        [else (remade bytes (lambda (d) (with-story-picture d section kind type upright extent)))]))
+        [(not extent) "This file is not a picture that Rackmac can put in a document: PNG, JPEG, GIF or BMP."]
+        [else (remade bytes (lambda (d) (change d upright extent)))]))
 (define (page-start-changed bytes section n) (remade bytes (lambda (d) (with-page-start d section n))))
 (define (page-numbers-added bytes section) (remade bytes (lambda (d) (with-page-numbers d section))))
 (define (signatures-added bytes at parties track) (remade bytes (lambda (d) (with-signatures d at parties track))))

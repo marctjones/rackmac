@@ -7,7 +7,7 @@
          (only-in "../../rackmac-docx/main.rkt" docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
-         "../files.rkt" "../workspace.rkt" "../window.rkt")
+         (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) "../files.rkt" "../workspace.rkt" "../window.rkt")
 (start-shell!)
 (define shell (open-shell!))
 (turns)
@@ -235,6 +235,35 @@
   (define its (first (docx-pages d)))
   (check-true (> (page-width its) (page-height its)))
   (check-equal? (map (lambda (f) (f its)) (list page-top page-bottom page-left page-right)) '(1701 1701 1701 1701))
+  (close-all!))
+
+(test-case "a picture from a file"
+  (define view (opened "pictured.odt" memo))
+  (define picture (put! "blue.png" (write-picture (render-picture 40 20 (lambda (g) (fill-rect! g "#0000ff" 0 0 40 20))))))
+  (define noon (after view "at noon."))
+  (define before (text-in view))
+  (update-view! view #:selection (selection-single noon noon))
+  (define (insert! path) (parameterize ([current-file-choice (lambda _ (list (path->string path)))]) (run! view 'wordprocessor-insert-picture) (turns)))
+  (insert! picture)
+  (until "the picture" (lambda () (string-contains? (text-in view) "at noon.\uFFFC")))
+  (save-and-check! view "pictured.odt")
+  (check-equal? (rest (third (fourth (findf (lambda (s) (eq? (third s) 'word-object)) (word-text-settings (read "pictured.odt")))))) (list 40 20 #f (file->bytes picture)))
+  ;; its size, and what it says of itself. The caret is beside it
+  (define (picture-saved) (save-and-check! view "pictured.odt") (take (rest (third (fourth (findf (lambda (s) (eq? (third s) 'word-object)) (word-text-settings (read "pictured.odt")))))) 3))
+  (check-equal? (run! view 'wordprocessor-picture-width "3 in") 'done)
+  (check-equal? (run! view 'wordprocessor-picture-description "A blue box") 'done)
+  (check-equal? (picture-saved) (list 288 144 "A blue box"))
+  (check-exn #rx"would not go on the page" (lambda () (run! view 'wordprocessor-picture-width "300 in")))
+  (check-exn #rx"Give a width, such as" (lambda () (run! view 'wordprocessor-picture-width "wide")))
+  (check-equal? (picture-saved) (list 288 144 "A blue box"))
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (picture-saved) (list 40 20 #f))
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (text-in view) before)
+  ;; what is no picture is said, and changes nothing
+  (insert! (put! "words.png" #"hello"))
+  (check-equal? (text-in view) before)
   (close-all!))
 
 (test-case "a copy as a .docx document has nothing of the other format, and neither has a comparison"

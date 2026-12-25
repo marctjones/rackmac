@@ -5,7 +5,7 @@
 ;; "{bold}" and "{plain}" is bold. Only what is different is written, so the formatting of the rest stays.
 ;; A section that has none of its own has the one of the section before (sections.rkt).
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" "looks.rkt" "model.rkt" "package.rkt" "references.rkt" (prefix-in only: (only-in "sections.rkt" with-pages without-section-break)) (except-in "sections.rkt" with-pages without-section-break) (only-in "styles.rkt" docx-formatting paragraph-format run-format) "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
+         "diff.rkt" "looks.rkt" "model.rkt" "package.rkt" "pictures.rkt" "references.rkt" (prefix-in only: (only-in "sections.rkt" with-pages without-section-break)) (except-in "sections.rkt" with-pages without-section-break) (only-in "styles.rkt" docx-formatting paragraph-format run-format) "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
 (define kind/c (or/c 'header 'footer))
 (define type/c (or/c 'default 'first 'even))
 (provide (contract-out
@@ -482,55 +482,17 @@
 
 ;; ---- a picture ---------------------------------------------------------------------------------------------------------
 
-(define (kind-of-picture bytes)      ; -> the end of its name and its type
-  (cond [(regexp-match? #rx#"^\211PNG\r\n\32\n" bytes) (values "png" "image/png")]
-        [(regexp-match? #rx#"^\377\330\377" bytes) (values "jpeg" "image/jpeg")]
-        [(regexp-match? #rx#"^GIF8[79]a" bytes) (values "gif" "image/gif")]
-        [(regexp-match? #rx#"^BM" bytes) (values "bmp" "image/bmp")]
-        [else (cannot "Only PNG, JPEG, GIF and BMP pictures can be put in a .docx file.")]))
-(define drawing "http://schemas.openxmlformats.org/drawingml/2006/")
-(define (picture-run relation pixels most-wide)
-  (define-values (wide high) (values (* 9525 (car pixels)) (* 9525 (cdr pixels))))       ; in the file's units, 914400 to an inch
-  (define by (min 1 (/ 685800 high) (/ (* 635 most-wide) wide)))                         ; three quarters of an inch high at most
-  (define (measure name keys) (x name (map (lambda (k n) (cons k (number->string (max 1 (round (* by n)))))) keys (list wide high)) '()))
-  (define number (number->string (next-id!)))
-  (define picture-ns (string-append drawing "picture"))
-  (run '() #f
-    (list
-     (x 'w:drawing '()
-       (list
-        (x 'wp:inline (list (cons 'xmlns:wp (string-append drawing "wordprocessingDrawing")) '(distT . "0") '(distB . "0") '(distL . "0") '(distR . "0"))
-          (list
-           (measure 'wp:extent '(cx cy))
-           (x 'wp:docPr (list (cons 'id number) (cons 'name (string-append "Picture " number))) '())
-           (x 'a:graphic (list (cons 'xmlns:a (string-append drawing "main")))
-             (list
-              (x 'a:graphicData (list (cons 'uri picture-ns))
-                (list
-                 (x 'pic:pic (list (cons 'xmlns:pic picture-ns))
-                   (list
-                    (x 'pic:nvPicPr '() (list (x 'pic:cNvPr (list (cons 'id number) (cons 'name (string-append "Picture " number))) '()) (x 'pic:cNvPicPr '() '())))
-                    (x 'pic:blipFill '()
-                      (list (x 'a:blip (list '(xmlns:r . "http://schemas.openxmlformats.org/officeDocument/2006/relationships") (cons 'r:embed relation)) '())
-                            (x 'a:stretch '() (list (x 'a:fillRect '() '())))))
-                    (x 'pic:spPr '()
-                      (list (x 'a:xfrm '() (list (x 'a:off '((x . "0") (y . "0")) '()) (measure 'a:ext '(cx cy))))
-                            (x 'a:prstGeom '((prst . "rect")) (list (x 'a:avLst '() '()))))))))))))))))))
 (define (with-story-picture d0 section kind type bytes pixels)
-  (define-values (end type-of-it) (kind-of-picture bytes))
   (call-with-id-source d0
     (lambda ()
       (define-values (d name) (with-story-there d0 section kind type))
       (define line (let ([lines (lines-in d (blocks-of d name))]) (and (pair? lines) (first lines))))
       (unless (and line (story-line-id line)) (cannot "The first line has something in it that cannot be changed here, such as a text box."))
-      (define folder (cadr (regexp-match #rx"^(.*/|)[^/]*$" (docx-main d))))
-      (define media (for*/first ([n (in-naturals 1)] [m (in-value (format "~amedia/image~a.~a" folder n end))] #:unless (package-ref (docx-pkg d) m)) m))
-      (define-values (pk relation) (package-with-new-part (docx-pkg d) name media bytes (relationship-of 'image) type-of-it))
-      (define new (struct-copy docx d [pkg pk]))
+      (define-values (new relation) (with-picture-part d name bytes))
       (define most-wide (/ (hash-ref (widths-in new) name) 2))
       (define one-there? (and (pair? (story-line-tokens line)) (eq? (token-what (first (story-line-tokens line))) 'picture)))
       (define (with-it p)
         (define-values (left right _split?) (cut-kids (if one-there? (taken-out (para-kids p) 0 1) (para-kids p)) '() 0))
-        (struct-copy para p [kids (append left (list (picture-run relation pixels most-wide)) right)]))
+        (struct-copy para p [kids (append left (list (picture-run relation pixels #:most-wide most-wide #:most-high 1080)) right)]))
       (define width (hash-ref (widths-in new) name))
       (with-width new name width width #:lines (list (story-line-id line)) #:change with-it))))
