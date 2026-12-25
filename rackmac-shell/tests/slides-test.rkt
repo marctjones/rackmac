@@ -49,13 +49,49 @@
     (define body (string-append "<a:bodyPr wrap=\"" wrap "\"/><a:p><a:r><a:rPr sz=\"2400\"/><a:t>" (make-string 40000 #\w) "</a:t></a:r></a:p>"))
     (check-true (ink? (drawn (deck-file (list (sld (shape #:look (box 100 100 300 200) #:body body))))) 105 100 200 60) wrap)))
 
+;; Its left half red, its right half green.
+(define two (render-picture 100 50 (lambda (g) (fill-rect! g "#ff0000" 0 0 50 50) (fill-rect! g "#00ff00" 50 0 50 50))))
 (test-case "a picture without its left half"
-  (define two (render-picture 100 50 (lambda (g) (fill-rect! g "#ff0000" 0 0 50 50) (fill-rect! g "#00ff00" 50 0 50 50))))
   (define file
     (deck-file (list (sld (string-append "<p:pic><p:nvPicPr><p:cNvPr id=\"5\" name=\"P\"/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/><a:srcRect l=\"50000\"/></p:blipFill><p:spPr>"
                                          (box 100 100 200 200) "</p:spPr></p:pic>")))
                #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
   (check-equal? (color-at (drawn file #:picture two) 110 200) '(0 255 0)))
+
+(define (filled form place inside)
+  (define file
+    (deck-file (list (sld (shape #:look (string-append place (rect-form form) "<a:blipFill rotWithShape=\"1\"><a:blip r:embed=\"p\"/>" inside "</a:blipFill>"))))
+               #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
+  (drawn file #:picture two))
+(define-values (white red green) (values '(255 255 255) '(255 0 0) '(0 255 0)))
+
+(test-case "a picture that fills a shape ends at its outline, is turned with it, and is repeated"
+  (define stretched "<a:stretch><a:fillRect/></a:stretch>")
+  (define round (filled "ellipse" (box 100 100 200 200) stretched))
+  (check-equal? (color-at round 150 200) red)
+  (check-equal? (color-at round 250 200) green)
+  (check-equal? (color-at round 105 105) white "outside the circle")
+  (define turned (filled "rect" (box 100 100 200 200 " rot=\"5400000\"") stretched))
+  (check-equal? (color-at turned 200 130) red "the left of it is above")
+  (check-equal? (color-at turned 200 270) green)
+  (define mirrored (filled "rect" (box 100 100 200 200 " flipH=\"1\"") stretched))
+  (check-equal? (color-at mirrored 130 200) green)
+  ;; 75 points wide, as 100 pixels are
+  (define tiled (filled "rect" (box 100 100 200 200) "<a:tile tx=\"0\" ty=\"0\" sx=\"100000\" sy=\"100000\" algn=\"tl\"/>"))
+  (check-equal? (for/list ([x '(110 160 185 235 260)]) (color-at tiled x 110)) (list red green red green red))
+  (define low (filled "rect" (box 100 100 200 200) "<a:stretch><a:fillRect t=\"50000\"/></a:stretch>"))
+  (check-equal? (color-at low 150 150) white)
+  (check-equal? (color-at low 150 250) red))
+
+(test-case "words are turned with their shape, and a first line that hangs out begins at the left"
+  (define (text turn look) (shape #:look (box 300 200 300 40 turn) #:body (string-append "<a:bodyPr lIns=\"0\"/><a:p>" look "<a:r><a:rPr sz=\"2400\"/><a:t>Budget for the year</a:t></a:r></a:p>")))
+  (define level (drawn (deck-file (list (sld (text "" ""))))))
+  (check-true (ink? level 300 200 150 40))
+  (define upright (drawn (deck-file (list (sld (text " rot=\"5400000\"" ""))))))
+  (check-true (ink? upright 430 70 40 150) "from the top down, round the middle of the shape")
+  (check-false (ink? upright 300 200 120 40))
+  (define hanging (drawn (deck-file (list (sld (text "" "<a:pPr marL=\"635000\" indent=\"-635000\"><a:buNone/></a:pPr>"))))))
+  (check-true (ink? hanging 300 200 40 40)))
 
 (test-case "a chart is drawn in its place"
   (define file

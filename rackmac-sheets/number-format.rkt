@@ -190,13 +190,16 @@
 ;; The number that its shortest digits say, so that 1.005 is rounded up as a person expects.
 (define (exactly v) (if (exact? v) v (string->number (number->string v) 10 'read 'decimal-as-exact)))
 
+(define general-section (parse-section "General"))
 (define (section-of f v)
   (define all (number-format-sections f))
   (define n (length all))
   (cond
     [(ormap section-test all)
-     (define s (or (for/first ([s (in-list all)] #:when (or (not (section-test s)) ((section-test s) v))) s) (last all)))
-     (values s (and (negative? v) (not (eq? s (first all)))))]
+     (define s (or (for/first ([s (in-list all)] #:when (or (not (section-test s)) ((section-test s) v))) s)
+                   ;; a number that the only section is not for is shown as if there were no format
+                   (if (= n 1) general-section (last all))))
+     (values s (and (negative? v) (> n 1) (not (eq? s (first all)))))]
     [(and (negative? v) (> n 1)) (values (second all) #t)]
     [(and (zero? v) (> n 2)) (values (third all) #f)]
     [else (values (first all) #f)]))

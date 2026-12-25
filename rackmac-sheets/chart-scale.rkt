@@ -7,8 +7,8 @@
   ;; From low to high with a line at each of ticks, in order; log: the base, or #f.
   [struct scale ([low real?] [high real?] [ticks (listof real?)] [log (or/c #f real?)] [backwards? boolean?])]
   ;; For values from least to most. least-room: how many lines there is room for. The next three are what the file asks for. zero?: whether the axis
-  ;; begins at zero in any case, as bars do.
-  [make-scale (->* (real? real? exact-positive-integer?) (#:low (or/c #f real?) #:high (or/c #f real?) #:step (or/c #f real?) #:zero? boolean? #:log (or/c #f real?) #:backwards? boolean?)
+  ;; begins at zero in any case, as bars do. under?: whether an axis that does not begin at zero leaves room under the least value.
+  [make-scale (->* (real? real? exact-positive-integer?) (#:low (or/c #f real?) #:high (or/c #f real?) #:step (or/c #f real?) #:zero? boolean? #:under? boolean? #:log (or/c #f real?) #:backwards? boolean?)
                    scale?)]
   [scale-part (-> scale? real? real?)]                 ; where a value is between the ends, 0 to 1; outside it for one that is beyond them
   ;; Rows of values, one a series, as (cons from to) for each point, or #f where one is missing. mode: #f, 'sum or 'percent, which is of 1.
@@ -62,10 +62,10 @@
   (for/first ([m (in-list '(1 2 5 10))] #:when (>= (* m power 1.000001) rough)) (* m power)))
 (define (order-of v) (let ([n (floor (/ (log (exact->inexact v)) (log 10)))]) (inexact->exact n)))
 
-(define (make-scale least most lines #:low [low #f] #:high [high #f] #:step [step #f] #:zero? [zero? #f] #:log [base #f] #:backwards? [backwards? #f])
+(define (make-scale least most lines #:low [low #f] #:high [high #f] #:step [step #f] #:zero? [zero? #f] #:under? [under? #f] #:log [base #f] #:backwards? [backwards? #f])
   (if (and base (> base 1) (> most 0))
       (log-scale (if (> least 0) least (/ most base base)) most base low high backwards?)
-      (plain-scale (exactly least) (exactly most) lines (and low (exactly low)) (and high (exactly high)) (and step (exactly step)) zero? backwards?)))
+      (plain-scale (exactly least) (exactly most) lines (and low (exactly low)) (and high (exactly high)) (and step (exactly step)) zero? under? backwards?)))
 ;; As it is written: 0.3 is 3/10, and not the number nearest to it that a computer has.
 (define (exactly v) (if (exact? v) v (string->number (number->string v) 10 'number-or-false 'decimal-as-exact)))
 
@@ -73,11 +73,13 @@
 (define (next-step s) (nice-step (* s 1.01)))
 
 ;; Exact all through, or a line would be at 0.30000000000000004. Values that are near each other and far from zero have an axis that begins near them,
-;; as in Excel: when they differ by less than a sixth of the largest.
-(define (plain-scale least most lines low high step zero? backwards?)
+;; as in Excel: when they differ by less than a sixth of the largest. Excel leaves room beyond the outermost values, a twentieth of what they differ by, and half
+;; of it on the side of zero where the axis does not go there (Microsoft's article 214075).
+(define (plain-scale least most lines low high step zero? under? backwards?)
   (define near? (and (not zero?) (or (and (> least 0) (< (- most least) (* 1/6 most))) (and (< most 0) (< (- most least) (* -1/6 least))))))
-  (define from (or low (if near? least (min 0 least))))
-  (define to (let ([to (or high (if near? most (max 0 most)))]) (if (> to from) to (+ from (if (= from 0) 1 (abs from))))))
+  (define-values (some half) (values (* 1/20 (- most least)) (if under? (* 1/2 (- most least)) 0)))
+  (define from (or low (cond [(< least 0) (- least some)] [near? (- least half)] [else 0])))
+  (define to (let ([to (or high (cond [(> most 0) (+ most some)] [near? (+ most half)] [else 0]))]) (if (> to from) to (+ from (if (= from 0) 1 (abs from))))))
   (define (ends its-step)
     (define start (or low (* its-step (floor (/ from its-step)))))
     ;; with room above the largest one

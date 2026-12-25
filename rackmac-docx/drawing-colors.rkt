@@ -11,8 +11,11 @@
   [read-color-map (-> (or/c #f x?) hash?)]
   [struct palette ([theme theme?] [map hash?] [own (or/c #f string?)])]     ; own: what the colour phClr, for "that of the shape", stands for
   [color-in (-> (or/c #f x?) palette? (or/c #f string?))]                   ; of the first colour in an element
-  ;; What an element that holds a fill is filled with: a colour, (list 'linear degrees stops), (list 'radial stops), with stops as (cons part colour),
-  ;; (list 'picture relation-id crop), 'none, 'group for that of the group round it, or #f when it says nothing.
+  ;; What an element that holds a fill is filled with: a colour, (list 'linear degrees stops), (list 'radial stops middle), with stops as (cons part colour) and the
+  ;; middle as parts of the width and the height, (list 'picture relation-id crop how), 'none, 'group for that of the group round it, or #f when it says nothing.
+  ;; how: a hash that may have 'opacity; 'into, the parts at the left, top, right and bottom that a picture leaves free or, below 0, goes beyond; 'tile, (list x y
+  ;; across down align), for one that is repeated: moved by x and y in points, that many times its size, and where the first one is, such as "tl"; 'colors, the
+  ;; two between which its light and dark are; 'ground?, for one that a theme brings, whose name is one of the theme's relations.
   [fill-in (-> (or/c #f x?) palette? any/c)]
   ;; A line: (vector width fill dash head tail), each #f when it is not said; width in points, head and tail whether it has an arrow there.
   [line-of (-> (or/c #f x?) palette? (or/c #f vector?))]
@@ -68,7 +71,9 @@
 (define (color-element? e) (member (local-name e) color-elements))
 (define (color-in e p)
   (define c (and e (findf color-element? (x-elements e))))
-  (define base (and c (channels-of c p)))
+  (and c (color-of c p)))
+(define (color-of c p)
+  (define base (and (color-element? c) (channels-of c p)))
   (and base (changed base (x-elements c))))
 
 ;; Red, green, blue and how much it covers, from 0 to 1.
@@ -99,7 +104,9 @@
 ;; What the elements in a colour do to it, one after the other.
 (define (changed base changes)
   (channels->hex
-   (for/fold ([c base]) ([e (in-list changes)])
+   ;; between gamma and invGamma, which PowerPoint writes for colours of its older files, light is counted as the numbers of the colour are
+   (for/fold ([c base] [plain? #f] #:result c) ([e (in-list changes)])
+     (define name (local-name e))
      (define v (or (part-in e 'val) 1.0))
      (define alpha (fourth c))
      (define (each f) (append (for/list ([x (in-list (take c 3))]) (held (f x))) (list alpha)))
@@ -107,22 +114,25 @@
        (define-values (h s l) (rgb->hsl (first c) (second c) (third c)))
        (define-values (h* s* l*) (f h s l))
        (append (hsl->rgb h* (held s*) (held l*)) (list alpha)))
-     (case (local-name e)
-       [("alpha") (list (first c) (second c) (third c) (held v))]
-       [("alphaMod") (list (first c) (second c) (third c) (held (* alpha v)))]
-       [("alphaOff") (list (first c) (second c) (third c) (held (+ alpha v)))]
-       [("lumMod") (by-hsl (lambda (h s l) (values h s (* l v))))]
-       [("lumOff") (by-hsl (lambda (h s l) (values h s (+ l v))))]
-       [("lum") (by-hsl (lambda (h s _l) (values h s v)))]
-       [("satMod") (by-hsl (lambda (h s l) (values h (* s v) l)))]
-       [("satOff") (by-hsl (lambda (h s l) (values h (+ s v) l)))]
-       [("sat") (by-hsl (lambda (h _s l) (values h v l)))]
-       [("hueOff") (by-hsl (lambda (h s l) (let ([t (+ h (/ (or (number-in e 'val) 0) 21600000.0))]) (values (- t (floor t)) s l))))]
-       [("tint") (each (lambda (x) (from-linear (held (+ (* v (to-linear x)) (- 1 v))))))]
-       [("shade") (each (lambda (x) (from-linear (held (* v (to-linear x))))))]
-       [("inv") (each (lambda (x) (- 1 x)))]
-       [("gray") (define g (+ (* 0.3 (first c)) (* 0.59 (second c)) (* 0.11 (third c)))) (list g g g alpha)]
-       [else c]))))
+     (define (lit f) (each (if plain? f (lambda (x) (from-linear (held (f (to-linear x))))))))
+     (define its
+      (case name
+        [("alpha") (list (first c) (second c) (third c) (held v))]
+        [("alphaMod") (list (first c) (second c) (third c) (held (* alpha v)))]
+        [("alphaOff") (list (first c) (second c) (third c) (held (+ alpha v)))]
+        [("lumMod") (by-hsl (lambda (h s l) (values h s (* l v))))]
+        [("lumOff") (by-hsl (lambda (h s l) (values h s (+ l v))))]
+        [("lum") (by-hsl (lambda (h s _l) (values h s v)))]
+        [("satMod") (by-hsl (lambda (h s l) (values h (* s v) l)))]
+        [("satOff") (by-hsl (lambda (h s l) (values h (+ s v) l)))]
+        [("sat") (by-hsl (lambda (h _s l) (values h v l)))]
+        [("hueOff") (by-hsl (lambda (h s l) (let ([t (+ h (/ (or (number-in e 'val) 0) 21600000.0))]) (values (- t (floor t)) s l))))]
+        [("tint") (lit (lambda (x) (+ (* v x) (- 1 v))))]
+        [("shade") (lit (lambda (x) (* v x)))]
+        [("inv") (each (lambda (x) (- 1 x)))]
+        [("gray") (define g (+ (* 0.3 (first c)) (* 0.59 (second c)) (* 0.11 (third c)))) (list g g g alpha)]
+        [else c]))
+     (values its (case name [("gamma") #t] [("invGamma") #f] [else plain?])))))
 
 (define (rgb->hsl r g b)
   (define-values (high low) (values (max r g b) (min r g b)))
@@ -165,14 +175,37 @@
      (define around (first-named f "path"))
      (cond [(null? stops) #f]
            [(null? (cdr stops)) (cdar stops)]
-           [around (list 'radial stops)]      ; from the middle out
+           [around                            ; from the middle out
+            (define to (first-named around "fillToRect"))
+            (define (side k) (or (part-in to k) 0.0))
+            (define (between a b) (held (/ (+ a (- 1 b)) 2)))
+            (list 'radial stops (if to (cons (between (side 'l) (side 'r)) (between (side 't) (side 'b))) '(0.5 . 0.5)))]
            [else (list 'linear (/ (or (number-in (first-named f "lin") 'ang) 0) 60000.0) stops)])]
     [("pattFill") (mixed (color-in (first-named f "fgClr") p) (color-in (first-named f "bgClr") p))]
     [else
      (define blip (first-named f "blip"))
      (define crop (first-named f "srcRect"))
      (define id (and blip (x-attr blip 'r:embed)))
-     (and id (list 'picture id (and crop (for/list ([k (in-list '(l t r b))]) (max 0.0 (min 0.99 (or (part-in crop k) 0.0)))))))]))
+     (define sides '(l t r b))
+     (define tile (first-named f "tile"))
+     (define into (first-named (first-named f "stretch") "fillRect"))
+     ;; less than nothing cut off is room beside the picture
+     (define cuts (for/list ([k (in-list sides)]) (max -20.0 (min 0.99 (or (part-in crop k) 0.0)))))
+     (define-values (across down) (values (max 0.01 (- 1 (first cuts) (third cuts))) (max 0.01 (- 1 (second cuts) (fourth cuts)))))
+     (define places
+       (for/list ([k (in-list sides)] [cut (in-list cuts)] [long (in-list (list across down across down))])
+         (+ (max -20.0 (min 0.99 (or (part-in into k) 0.0))) (max 0.0 (/ (- cut) long)))))
+     (define faded (part-in (first-named blip "alphaModFix") 'amt))
+     (define tones (let ([d (first-named blip "duotone")]) (and d (filter values (for/list ([c (in-list (x-elements d))]) (color-of c p))))))
+     (define (times k) (let ([v (part-in tile k)]) (if (and v (> (abs v) 0.001)) (min 100.0 (abs v)) 1.0)))
+     (define how
+       (for/hasheq ([(k v) (in-hash (hasheq 'opacity (and faded (< faded 1) (held faded))
+                                            'into (and (not (andmap zero? places)) places)
+                                            'tile (and tile (list (or (emu tile 'tx) 0.0) (or (emu tile 'ty) 0.0) (times 'sx) (times 'sy) (x-attr tile 'algn "tl")))
+                                            'colors (and tones (= (length tones) 2) tones)))]
+                    #:when v)
+         (values k v)))
+     (and id (list 'picture id (and crop (for/list ([cut (in-list cuts)]) (max 0.0 cut))) how))]))
 ;; A pattern of two colours looks from afar like the one between them.
 (define (mixed a b)
   (cond [(and a b) (channels->hex (for/list ([x (in-list (hex->channels a))] [y (in-list (hex->channels b))]) (/ (+ x y) 2)))]
@@ -197,6 +230,7 @@
          (define at (sub1 (if (> i 1000) (- i 1000) i)))
          (define f (and (< at (length all)) (list-ref all at)))
          (define its (and f (fill-of f (in-its-color ref p))))
-         ;; a picture of a theme's is named by the theme's own relations, which are not read
-         (if (and (or (string? its) (pair? its)) (not (and (pair? its) (eq? (car its) 'picture)))) its (color-in ref p))]))
+         (cond [(and (pair? its) (eq? (car its) 'picture)) (list 'picture (second its) (third its) (hash-set (fourth its) 'ground? #t))]
+               [(or (string? its) (pair? its)) its]
+               [else (color-in ref p)])]))
 (define (themed-line ref p) (line-of (entry-named ref (theme-lines (palette-theme p))) (in-its-color ref p)))

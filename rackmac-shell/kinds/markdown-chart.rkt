@@ -89,7 +89,7 @@
        (series (list-ref head (car s)) (cdr s) xs (color i)
                (if pie? (for/hasheqv ([p (in-range points)]) (values p (color p))) (hasheqv))
                (and line? (vector 2.25 (color i) #f #f #f)) scatter? (color i) #f (if pie? '(percent) '())
-               (cond [per-cent? (parse-number-format "0%")] [thousands? (parse-number-format "#,##0")] [else general-format]) #f (hasheqv) usual-saying))
+               (cond [per-cent? (parse-number-format "0%")] [thousands? (parse-number-format "#,##0")] [else general-format]) #f (hasheqv) usual-saying usual-marker))
      (define its (for/list ([s (in-list used)] [i (in-naturals)]) (series-of s i)))
      (define (axis-named name) (axis name #f #t #f #f #f #f #f #f #f #f #f #f #f #f "#a6a6a6"))
      (define up (struct-copy axis (axis-named #f) [grid "#d9d9d9"] [format (series-format (first its))] [line (and scatter? "#a6a6a6")]))
