@@ -6,9 +6,10 @@
           ;; Where the place is, as with-blocks has it.
           [with-signatures (-> docx? exact-nonnegative-integer? (non-empty-listof string?) track/c docx?)]))
 
-(define width 9360)
 (define line (make-string 30 #\_))
 (define (with-signatures d at parties track)
+  ;; as wide as the text there; a file whose sections cannot be read has it as wide as on Letter
+  (define width (with-handlers ([exn:fail:user? (lambda (_e) 9360)]) (inexact->exact (round (text-width (list-ref (docx-pages d) (section-number-at d at)))))))
   (define (paragraph words #:bold? [bold? #f])
     (define r (run '() (and bold? (x 'w:rPr '() (list (x 'w:b '() '())))) (list (mk-t words))))
     (define p (para #f '() (x 'w:pPr '() (list (x 'w:keepNext '() '()) (x 'w:spacing '((w:before . "0") (w:after . "160")) '())))

@@ -12,6 +12,12 @@
           [docx-pages (-> docx? (listof page?))]
           ;; change: what the page of each of these sections becomes. Its start stays.
           [with-pages (-> docx? (listof exact-nonnegative-integer?) (-> page? page?) docx?)]
+          ;; The number that the first page of each section has, or #f where they go on from the section before.
+          [docx-page-starts (-> docx? (listof (or/c #f exact-nonnegative-integer?)))]
+          [with-page-start (-> docx? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?) docx?)]
+          [text-width (-> page? real?)]                  ; between the margins
+          ;; In which section a place is.
+          [section-number-at (-> docx? exact-nonnegative-integer? exact-nonnegative-integer?)]
           [with-section-break (-> docx? exact-nonnegative-integer? section-start/c docx?)]
           ;; The break at the end of this section. The two become one, with the pages, headers and footers of the first.
           [without-section-break (-> docx? exact-nonnegative-integer? docx?)]
@@ -98,6 +104,7 @@
         ;; a negative one is one that the header may not move
         (abs (number-of e 'w:pgMar 1440 'w:top)) (abs (number-of e 'w:pgMar 1440 'w:bottom)) (number-of e 'w:pgMar 1440 'w:left 'w:start) (number-of e 'w:pgMar 1440 'w:right 'w:end)))
 (define (docx-pages d) (map page-of (section-elements d)))
+(define (text-width p) (- (page-width p) (page-left p) (page-right p)))
 
 (define (with-attributes attributes new)
   (for/fold ([all attributes]) ([n (in-list new)])
@@ -136,6 +143,18 @@
                       (list (cons 'w:top (written (page-top new))) (cons 'w:right (written (page-right new))) (cons 'w:bottom (written (page-bottom new))) (cons 'w:left (written (page-left new)))))
            '()))))
 
+(define (docx-page-starts d)
+  (for/list ([e (in-list (section-elements d))])
+    (define its (x-kid e 'w:pgNumType))
+    (define n (and its (string->number (x-attr its 'w:start "") 10)))
+    (and (exact-nonnegative-integer? n) n)))
+(define (starting-at e n)
+  (define numbers (x-kid e 'w:pgNumType))
+  (define left (with-attributes (if numbers (x-attrs numbers) '()) (list (cons 'w:start (and n (number->string n))))))
+  (if (null? left) (without-section-children e '(w:pgNumType)) (with-section-child e (x 'w:pgNumType left '()))))
+(define (with-page-start d section n)
+  (with-section-elements d (for/list ([e (in-list (section-elements d))] [i (in-naturals)]) (if (= i section) (starting-at e n) e))))
+
 (define (with-pages d which change)
   (with-section-elements d
     (for/list ([e (in-list (section-elements d))] [i (in-naturals)])
@@ -169,6 +188,8 @@
 ;; Which section a paragraph is in.
 (define (section-of d p) (length (takef (filter (lambda (q) (or (eq? q p) (its-section q))) (all-paragraphs (docx-body d))) (lambda (q) (not (eq? q p))))))
 
+(define (section-number-at d at) (let-values ([(p _offset) (paragraph-at d at)]) (section-of d p)))
+
 (define (with-section-break d0 at start)
   (call-with-id-source d0
     (lambda ()
@@ -179,12 +200,7 @@
       ;; it goes on as it was before the break, with its own headers and footers, and what comes after has them from it. The numbers of the pages go on too.
       (define first-one (without-section-children old '(w:sectPrChange)))
       (define second-one
-        (let* ([e (without-section-children old '(w:headerReference w:footerReference w:titlePg))]
-               [numbers (x-kid e 'w:pgNumType)]
-               [e (cond [(not numbers) e]
-                        [else (define left (with-attributes (x-attrs numbers) '((w:start . #f))))
-                              (if (null? left) (without-section-children e '(w:pgNumType)) (with-section-child e (x 'w:pgNumType left '())))])])
-          (with-section-child e (type-element start))))
+        (with-section-child (starting-at (without-section-children old '(w:headerReference w:footerReference w:titlePg)) #f) (type-element start)))
       (define (ending q) (with-own-section q first-one))
       (define d
         (cond

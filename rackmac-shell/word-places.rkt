@@ -1,14 +1,14 @@
 #lang racket/base
 ;; What the person chooses from in a Word document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-even-pages? docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels open-docx)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-even-pages? docx-page-starts docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels open-docx)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope-length rope->string [document? text?]))
 (provide
  (contract-out
   [paragraph-numbers (-> any/c list?)]           ; (list at label suffix) for each paragraph that has a number or a bullet, by the place of its break, as they are now
   [definitions-of (-> bytes? any/c)]
-  ;; What a file says of the pages of a section: its page, whether its first page has a header and footer of its own, whether even pages have, and its headers and footers (rackmac-docx/headers.rkt).
-  [struct word-section ([page page?] [first-page? boolean?] [even-pages? boolean?] [stories list?])]
+  ;; What a file says of the pages of a section: the number that its first page has, or #f where they go on; its page, whether its first page has a header and footer of its own, whether even pages have, and its headers and footers (rackmac-docx/headers.rkt).
+  [struct word-section ([page page?] [first-page? boolean?] [even-pages? boolean?] [stories list?] [starts-at (or/c #f exact-nonnegative-integer?)])]
   [sections-in (-> any/c (listof word-section?))]                 ; of a document. '() for one that is from no Word file, or whose pages cannot be read
   [section-at (-> any/c exact-nonnegative-integer? exact-nonnegative-integer?)]       ; which one a place is in
   ;; Its sides in twips, the short one first.
@@ -30,11 +30,11 @@
       (let* ([d (open-docx bytes)] [read (cons (docx-definitions d) (sections-of d))]) (hash-set! read-files bytes read) read)))
 (define (definitions-of bytes) (car (read-of bytes)))
 
-(struct word-section (page first-page? even-pages? stories) #:transparent)
+(struct word-section (page first-page? even-pages? stories starts-at) #:transparent)
 (define (sections-of d)
   (with-handlers ([exn:fail:user? (lambda (_e) '())])
     (define even? (docx-even-pages? d))
-    (for/list ([page (in-list (docx-pages d))] [stories (in-list (docx-stories d))]) (word-section page (car stories) even? (cdr stories)))))
+    (for/list ([page (in-list (docx-pages d))] [stories (in-list (docx-stories d))] [n (in-list (docx-page-starts d))]) (word-section page (car stories) even? (cdr stories) n))))
 (define (file-of document)
   (define n (rope-length (document-text document)))
   (and (positive? n) (hash-ref (property-set-at (document-properties document) (sub1 n)) 'word-file #f)))

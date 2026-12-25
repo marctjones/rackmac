@@ -249,10 +249,10 @@
   (define pages
     (for/list ([(s i) (in-indexed sections)] [at (in-list starts)])
       (define of-section (if (null? (rest sections)) "" (format ", section ~a" (add1 i))))
-      (append (if (null? (rest sections)) '() (list (list (format "Section ~a" (add1 i)) (page-words (word-section-page s)) at #f)))
+      (append (if (null? (rest sections)) '() (list (list (format "Section ~a" (add1 i)) (string-append (page-words (word-section-page s)) (if (word-section-starts-at s) (format ", pages from ~a" (word-section-starts-at s)) "")) at #f)))
               (for/list ([o (in-list (word-section-stories s))] #:when (and (story-here? o) (not (string=? (story-words o) ""))))
                 (list (string-append (if (eq? (story-kind o) 'header) "Header" "Footer") (case (story-type o) [(first) " of the first page"] [(even) " of even pages"] [else ""]) of-section)
-                      (string-normalize-spaces (regexp-replace* #rx"({line}|{cell})+" (regexp-replace* #rx"{tab}" (story-words o) " ") " / ")) at #f)))))
+                      (string-normalize-spaces (regexp-replace* #rx"({line}|{cell})+" (regexp-replace* #rx"{bold}|{plain}" (regexp-replace* #rx"{tab}" (story-words o) " ") "") " / ")) at #f)))))
   ;; an answer has the place of its comment, and the sort leaves it after that
   (define places (for/hash ([c (in-list comments)]) (values (comment-id c) (comment-from c))))
   (sort (append (for/list ([c (in-list comments)])

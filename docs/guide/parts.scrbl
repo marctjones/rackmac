@@ -71,7 +71,7 @@ before. After that the same command puts quotation marks round the words. The ne
 @itemlist[#:style 'ordered
  @item{Make a command with @menu{Tools > New Command…} and call it @tt{Brackets}.}
  @item{Replace the whole program with the one below, and load it.}
- @item{Select a word in a document and press @keys["Cmd+Shift+B" "Ctrl+Shift+B"]. Rackmac asks what to put in brackets. Type
+ @item{Select a word in a document and press @keys["Cmd+Shift+J" "Ctrl+Shift+J"]. Rackmac asks what to put in brackets. Type
        something and press Return.}]
 
 @program["docs/guide/parts/brackets/main.rkt"]
@@ -94,7 +94,7 @@ A file or a folder that you choose is given as a @tech{grant}: the command can u
 
 A title ends in @tt{…} when the command asks for something, so that you know it before you choose it.
 
-@bold{Keys.} @tt{(key-chord "Mod+Shift+B")} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
+@bold{Keys.} @tt{(key-chord "Mod+Shift+J")} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
 @tt{Shift} and @tt{Alt}. Add the command before the key that runs it. Choose a key that
 nothing uses. When a command of Rackmac's or of another part has it, your part may be refused, and the message says whose key it is.
 
