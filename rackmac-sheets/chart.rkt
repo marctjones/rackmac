@@ -40,6 +40,8 @@
   [read-chart (->* ((or/c #f x?) palette?) (#:values-at (-> string? (or/c #f list?)) #:date1904? boolean?) (or/c chart? string?))]
   ;; The chart that a graphic frame shows, given its graphicData and what the frame's part refers to; #f when it holds none.
   [chart-in-frame (->* (office-file? x? hash? palette?) (#:values-at (-> string? (or/c #f list?)) #:date1904? boolean?) (or/c #f chart? string?))]
+  ;; The same of a chart that is given as the bytes of its part, of its document's theme, and of the colours that it has of its own, each #f for none.
+  [chart-of-bytes (-> bytes? (or/c #f bytes?) (or/c #f bytes?) (or/c chart? string?))]
   [chart-words (-> (or/c chart? string?) string?)]))          ; for who cannot see it: its title, its kind and its numbers
 
 (struct chart (title groups categories blanks legend ground ink size title-look legend-look places) #:transparent)
@@ -62,17 +64,22 @@
     [(regexp-match? #rx"/chart$" uri)
      (define c (first-named data "chart"))
      (define r (hash-ref relations (or (and c (for/or ([a (in-list (x-attrs c))]) (and (regexp-match? #rx"(^|:)id$" (symbol->string (car a))) (cdr a)))) "") #f))
-     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not read: ~a" (exn-message e)) damaged)])      ; what is no XML raises other than what is no zip
-      
-       (read-chart (and r (office-tree f (cdr r))) (if r (own-palette f (cdr r) p) p) #:values-at values-at #:date1904? date1904?))]
-    [(regexp-match? #rx"/chartex$" uri) (not-shown "of a kind that came with Office 2016")]
+     (or-damaged
+      (lambda ()
+        (define own (and r (relation-target (office-relations f (cdr r)) "themeOverride")))
+        (read-chart (and r (office-tree f (cdr r))) (own-palette p (and own (office-tree f own))) #:values-at values-at #:date1904? date1904?)))]
+    [(regexp-match? #rx"/chartex$" uri) of-2016]
     [else #f]))
-;; A chart that was brought from another document can have the colours of that one's theme with it.
-(define (own-palette f part p)
-  (define its (relation-target (office-relations f part) "themeOverride"))
-  (define scheme (and its (first-named (office-tree f its) "clrScheme")))
-  (if scheme (struct-copy palette p [theme (struct-copy theme (palette-theme p) [colors (theme-colors (read-theme (office-tree f its)))])]) p))
+(define (chart-of-bytes chart theme own)
+  (define (tree b) (and b (with-usual-prefixes (xdoc-root (bytes->xdoc b)))))
+  (or-damaged (lambda () (read-chart (tree chart) (own-palette (palette (read-theme (tree theme)) (read-color-map #f) #f) (tree own))))))
+;; What is no XML raises other than what is no zip.
+(define (or-damaged read) (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not read: ~a" (exn-message e)) damaged)]) (read)))
+;; A chart that was brought from another document can have the colours of that one's theme with it: a root that holds them, or #f.
+(define (own-palette p root)
+  (if (and root (first-named root "clrScheme")) (struct-copy palette p [theme (struct-copy theme (palette-theme p) [colors (theme-colors (read-theme root))])]) p))
 (define (not-shown kind) (format "This chart is ~a. Rackmac does not show it yet; it stays in the file." kind))
+(define of-2016 (not-shown "of a kind that came with Office 2016"))
 
 ;; ---- small things -----------------------------------------------------------------------------------
 
@@ -138,6 +145,7 @@
   (define other (findf (lambda (e) (not (hash-has-key? kinds (local-name e)))) parts))
   (cond
     [(not root) missing]
+    [(first-named root "chartData") of-2016]      ; a format of its own
     [(null? parts) damaged]
     [(let ([its (remove-duplicates (map (lambda (e) (hash-ref kinds (local-name e) #f)) parts))]) (and (pair? (cdr its)) (not other) (or (memq 'pie its) (memq 'scatter its))))
      (not-shown "of kinds that Rackmac does not draw together")]

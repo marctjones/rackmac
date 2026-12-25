@@ -76,7 +76,7 @@
       [(word-hidden) (within-lines from to hide-range)]
       [(inserted) (if (break-only? from to) '() (style from to added 2))]
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
-      [(word-object) (if (shows-picture? value) '() (object from value))]     ; wordprocessor-pictures shows it
+      [(word-object) (if (or (shows-picture? value) (shows-chart? value)) '() (object from value))]     ; wordprocessor-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
@@ -105,7 +105,7 @@
   (string-append "\u2014\u2009section break" (case start [(continuous) ", same page"] [(even-page) ", even page"] [(odd-page) ", odd page"] [(column) ", next column"] [else ", next page"]) "\u2009\u2014"))
 (define (bracketed s) (string-append "[" s "]"))
 (define (picture-words value detail)
-  (define about (and (list? detail) (= (length detail) 5) (fourth detail)))
+  (define about (and (or (shows-picture? value) (shows-chart? value)) (fourth detail)))
   (bracketed (if (and (string? about) (not (string=? about ""))) (string-append (second value) ": " about) (second value))))
 (define (one-line s) (regexp-replace* #px"[\r\n\u2028\u2029]+" s " "))
 
@@ -117,23 +117,32 @@
 (define most-kept (* 48 1024 1024))      ; bytes of the pictures of one document; past it they are coarser, and then only named
 
 (define (shows-picture? value) (and (eq? (first value) 'image) (list? (third value)) (= (length (third value)) 5)))
+;; A chart has the first five of a picture's too. That of a .pages document has none, and only its name shows.
+(define (shows-chart? value) (and (eq? (first value) 'chart) (list? (third value)) (= (length (third value)) 7)))
+;; Its size, and what of the document's own that is.
 (define (size-of detail)
   (define wide (or (second detail) usual-width))
   (define high (or (third detail) (* 3/4 wide)))
   (define factor (min 1 (/ widest wide)))
-  (values (max 1 (* factor wide)) (max 1 (* factor high))))
-(define (room-for detail scale) (let-values ([(w h) (size-of detail)]) (* 4 w h scale scale)))
+  (values (max 1 (* factor wide)) (max 1 (* factor high)) factor))
+(define (room-for detail scale) (let-values ([(w h _factor) (size-of detail)]) (* 4 w h scale scale)))
 
-;; The pictures of the last document that was looked at, so that an edit reads none again: a picture's bytes -> (list size shown).
+;; The pictures and charts of the last document that was looked at, so that an edit reads none again: a picture's bytes -> (list size shown words).
+;; words: what a chart says, or #f.
 (define read-before (hasheq))
-(define (shown-at detail w h scale)
+(define (shown-at value w h scale factor)
+  (define detail (third value))
   (define size (list w h scale))
   (define before (hash-ref read-before (fifth detail) #f))
-  (if (and before (equal? (first before) size)) (second before) (picture-shown (fifth detail) w h scale)))
+  (cond [(and before (equal? (first before) size)) before]
+        [(shows-chart? value)
+         (define made (chart-shown (fifth detail) (sixth detail) (seventh detail) w h scale (* 4/3 factor)))
+         (list size (car made) (cdr made))]
+        [else (list size (picture-shown (fifth detail) w h scale) #f)]))
 
 (define (wordprocessor-pictures document)
   (define found
-    (filter (lambda (p) (and (eq? (third p) 'word-object) (shows-picture? (fourth p)))) (property-set->list (document-properties document))))
+    (filter (lambda (p) (and (eq? (third p) 'word-object) (or (shows-picture? (fourth p)) (shows-chart? (fourth p))))) (property-set->list (document-properties document))))
   (define fine? (<= (for/sum ([p (in-list found)]) (room-for (third (fourth p)) 2)) most-kept))
   (define scale (if fine? 2 1))
   (define-values (made _room pictures)
@@ -141,14 +150,15 @@
       (define value (fourth p))
       (define detail (third value))
       (define needs (room-for detail scale))
-      (define-values (w h) (size-of detail))
-      (define shown (and (<= needs room) (shown-at detail w h scale)))
-      (define label (picture-words value detail))
+      (define-values (w h factor) (size-of detail))
+      (define it (if (<= needs room) (shown-at value w h scale factor) (list #f #f #f)))
+      (define shown (second it))
+      (define label (if (third it) (bracketed (third it)) (picture-words value detail)))
       (values (cons (replace-range (first p) (second p)
                                    (if shown (inline-image shown #:width w #:height h #:description label) (one-line label)) #:style 'dim)
                     made)
               (if shown (- room needs) room)
-              (hash-set pictures (fifth detail) (list (list w h scale) shown)))))
+              (if (first it) (hash-set pictures (fifth detail) it) pictures))))
   (set! read-before pictures)
   (decoration-set made))
 
