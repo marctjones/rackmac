@@ -8,10 +8,14 @@
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
-         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
+         (only-in "../../rackmac-kernel/main.rkt" document-record-derived document-record-value document-record?) (only-in "../../rackmac-kernel/part/text.rkt" document-text)
+         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
+                       ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
+                       [look-at (-> document-record? exact-nonnegative-integer? list?)]
+                       [link-in-brackets-at? (-> document-record? exact-nonnegative-integer? boolean?)]
                        [inlines-look (-> string? (listof md:inline?) decoration-set?)]
                        [source-look (-> decoration-set? decoration-source/c)]
                        [look-headings (-> decoration-set? rope? (listof (list/c (integer-in 1 6) string? exact-nonnegative-integer?)))]))
@@ -62,6 +66,8 @@
   (define pictures (make-hash))   ; the target of a picture -> how many of them there were
   (define views (filter table-shown? blocks))
   (define charts (filter chart-block? blocks))
+  (define diagrams            ; (cons block flowchart), of those that are understood
+    (for*/list ([b (in-list blocks)] [f (in-value (diagram-of text b))] #:when f) (cons b f)))
   (define shaded '())         ; the starts of the lines of blocks of code
   (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
 
@@ -162,6 +168,8 @@
       [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
       [(and (md:code-block? b) (memq b charts))
        (replace! from to (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
+      [(assq b diagrams)
+       => (lambda (its) (replace! from to (inline-view (inputs diagram-in-text-type #:key (list 'diagram (index-of diagrams its eq?)) #:flowchart (cdr its)))))]
       [(md:code-block? b)
        (style! from to 'code)
        (dim-tokens!)
@@ -228,6 +236,21 @@
                 #:when shown)
       shown))
   (if (< from to) (cons (style-range from to source #:priority 1) marks) marks))
+;; ---- at a place ------------------------------------------------------------------------------------
+
+;; The decorations that a place is in or at an end of.
+(define (look-at record position)
+  (define look (hash-ref (document-record-derived record) 'markdown-look #f))
+  (if (decoration-set? look)
+      (filter (lambda (d) (<= (decoration-from d) position (decoration-to d))) (decorations-in look (max 0 (sub1 position)) (add1 position)))
+      '()))
+(define (link-in-brackets-at? record position)
+  (define text (document-text (document-record-value record)))
+  (for/or ([d (in-list (look-at record position))])
+    (define spec (decoration-spec d))
+    (and (eq? (decoration-kind d) 'mark) (styled? spec) (eq? (styled-style spec) 'link) (< (decoration-from d) (decoration-to d))
+         (string=? (rope-ref-string text (decoration-from d) (add1 (decoration-from d))) "["))))
+
 ;; ---- the headings -----------------------------------------------------------------------------------
 
 ;; Each heading's level, its words without the marks, and where it starts. A heading with no words yet is left out.

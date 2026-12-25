@@ -3,9 +3,9 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-text clip focus! set-clipboard! window-content window-root)
          "../../rally/rally/editor.rkt"
-         (only-in "../../rally/rally/element.rkt" element-bounds element-children element-descendants)
-         (only-in "../../rally/rally/draw.rkt" rect-h)
-         (only-in "../../rally/rally/test.rkt" press! root-focused root-text-input! window-run-frame!)
+         (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants)
+         (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../rally/rally/test.rkt" press! root-focused root-pointer! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../kinds/markdown-table.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -191,4 +191,74 @@
   (until "no table" (lambda () (frame!) (null? (tables))))
   (keys! "s")
   (check-equal? (text-in view) (string-replace drinks "Tea " "Teas "))
+  (close-all!))
+
+;; ---- the mouse, and what is in sight ------------------------------------------------------------------
+
+(define (click-at! element from to)          ; in the middle of these characters
+  (define r (first (text-view-range-rects element from to)))
+  (define b (element-absolute-bounds element))
+  (define-values (x y) (values (+ (rect-x b) (rect-x r) (/ (rect-w r) 2)) (+ (rect-y b) (rect-y r) (/ (rect-h r) 2))))
+  (for ([type '(pointer-down pointer-up)]) (root-pointer! (window-root shell) type x y #:button 'left #:clicks 1))
+  (frame!))
+(define (click-cell! r c)
+  (define cell (text-table-cell-ref (table) r c))
+  (click-at! (cells) (text-table-cell-from cell) (text-table-cell-to cell)))
+
+(test-case "a click goes into a cell, and one in the text goes out of the table, each to where it was"
+  (define view (open-note! drinks))
+  (focus! (note-element)) (frame!)
+  (click-cell! 1 0)
+  (check-true (in-cells?))
+  (keys! "X")
+  (check-true (string-contains? (text-in view) "X") (text-in view))
+  (check-true (regexp-match? #rx"^(TXea|TeXa|XTea|TeaX)$" (cell-words 1 0)))
+  (define at (caar (regexp-match-positions #rx"After" (text-in view))))
+  (click-at! (note-element) at (add1 at))
+  (check-false (in-cells?))
+  (keys! "Y")
+  (check-true (regexp-match? #rx"\n(YAfter|AYfter)[.]\n$" (text-in view)) (text-in view))
+  (click-cell! 2 1)
+  (keys! "5")
+  (check-true (regexp-match? #rx"^(45|54)$" (cell-words 2 1)))
+  (close-all!))
+
+(test-case "the caret stays in sight in a table that is longer than the window"
+  (define view (open-note! (string-append "| n | b |\n|---|---|\n" (string-append* (for/list ([i 80]) (format "| ~a | x |\n" i))))))
+  (into! 0 0)
+  (define (caret-y)
+    (define inner (cells))
+    (define at (text-view-state-caret (text-view-state-of inner)))
+    (+ (rect-y (element-absolute-bounds inner)) (rect-y (text-view-position-rect inner at))))
+  (define pane (element-absolute-bounds (note-element)))
+  (define (in-sight?) (<= (rect-y pane) (caret-y) (+ (rect-y pane) (rect-h pane) -10)))
+  (for ([_ 60]) (key! 'enter))
+  (check-equal? (cell-words 60 0) "59")
+  (check-equal? (in-note) '(60 0))
+  (check-true (in-sight?) (format "~a in ~a" (caret-y) pane))
+  (for ([_ 60]) (key! 'up))
+  (check-true (in-sight?) (format "~a in ~a" (caret-y) pane))
+  (close-all!))
+
+(test-case "going through a table that ends the file changes nothing"
+  (for ([end '("" "\n")] [k '(escape down)])
+    (define view (open-note! (string-append "|a|b|\n|-|-|\n|1|2|" end)))
+    (into! 1 0)
+    (key! k)
+    (check-equal? (text-in view) (string-append "|a|b|\n|-|-|\n|1|2|" end))
+    (check-false (unsaved? view)))
+  (close-all!))
+
+(test-case "Find goes to a word in a cell, from outside the table and from inside"
+  (for ([inside? '(#f #t)])
+    (define view (open-note! drinks))
+    (if inside? (into! 1 0) (focus! (note-element)))
+    (frame!)
+    (run! view 'find-in-text) (frame!)
+    (keys! "Coffee")
+    (define found (text-view-state-selection (text-view-state-of (cells))))
+    (define cell (text-table-cell-ref (table) 2 0))
+    (check-equal? (list (sel-range-from (selection-main found)) (sel-range-to (selection-main found))) (list (text-table-cell-from cell) (text-table-cell-to cell))
+                  (format "from inside: ~a" inside?))
+    (check-equal? (text-in view) drinks))
   (close-all!))
