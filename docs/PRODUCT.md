@@ -168,7 +168,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: âŒ
 - **F6** goes to the next document or panel that shows, and â‡§F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
-- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first.
+- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first. The new name is typed in the note's row, which F2 does too, and Escape leaves the old one.
 
 ### In force: commands, menus, toolbar
 

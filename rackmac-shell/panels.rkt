@@ -10,9 +10,10 @@
 ;; Where a panel goes and how its rows are drawn is the service 'panels, whose provider is a part. It is given the rows' words, never
 ;; what they stand for, so whatever it draws, every panel can be copied and searched as text.
 (require racket/contract/base racket/list racket/set racket/string racket/treelist
-         (only-in "../rally/rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source set-property! signal signal-map
-                  signal-observe! signal-peek signal-ref signal-set! signal-view text text-field tree-source while-attached!)
-         (only-in "../rally/rally/element.rkt" element-descendants element-focusable?)
+         (only-in "../rally/rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source list-view-row-rect list-view-rows list-view-scroll-to! list-view? popup set-property! signal signal-map
+                  signal-observe! signal-peek signal-ref signal-set! signal-view text text-field text-field-select-all! tree-source while-attached!)
+         (only-in "../rally/rally/draw.rkt" rect rect-h rect-w rect-x rect-y)
+         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of perform rows-index)
          (only-in "../rackmac-elements/kinds.rkt" view?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
@@ -20,7 +21,10 @@
          (contract-out
           [panel-pane (-> symbol? #:on-open (-> view-id? any) any/c)]
           [on-panel-shown! (-> (-> (or/c #f symbol?) any) void?)]   ; for the window, once
-          [panel-focused! (-> (or/c #f symbol?) void?)]))
+          [panel-focused! (-> (or/c #f symbol?) void?)]
+          ;; Whether the name that the command asks for is typed in the row of its subject, in the panel that has the focus: then finish is given
+          ;; it, or #f, once the rows have the focus again. For the asker.
+          [name-in-row! (-> symbol? subject? string? (-> (or/c #f string?) any) boolean?)]))
 
 ;; ---- the service ------------------------------------------------------------------------------------
 
@@ -114,6 +118,11 @@
 
 ;; The panel that has the focus, or had it last; #f while that is a document.
 (define front-panel (signal #f))
+;; What asks in a row of the rows that show, by the panel's name.
+(define namers (make-hasheq))
+(define (name-in-row! command subject initial finish)
+  (define ask-there (hash-ref namers (signal-peek front-panel) #f))
+  (and ask-there (ask-there command subject initial finish)))
 (define (panel-focused! name)
   (focus-commands (hasheq))   ; a panel of rows says its own, and then what is chosen in it
   (unless (and name (eq? name (signal-peek front-panel))) (signal-set! subject-signal no-subject))
@@ -220,11 +229,55 @@
     (signal-set! finding? #t)
     (focus! find-field))
 
-  (define pane (column #:grow 1 #:align 'stretch find-field drawn))
+  ;; ---- another name, typed in the row
+  (struct naming (box initial finish))          ; box: where the row is in the window
+  (define named (signal #f #:equal? eq?))
+  (define (end-naming! n answer)
+    (when (eq? n (signal-peek named))
+      (signal-set! named #f)
+      (define (finish) (perform (naming-finish n) answer))
+      (if (element-root-of layer) (element-after-layout! layer (lambda () (call-soon finish))) (finish))))
+  (define (field-over n)
+    (define its (naming-box n))
+    (define from (element-absolute-bounds layer))
+    (define field
+      (text-field (naming-initial n) #:name "New name" #:width (rect-w its) #:height (rect-h its)
+                  #:on-enter (lambda (typed) (end-naming! n typed))))
+    (while-attached! field (lambda () (text-field-select-all! field) void))
+    (popup #:open? #t #:on-dismiss (lambda () (end-naming! n #f)) #:anchor (rect (- (rect-x its) (rect-x from)) (- (rect-y its) (rect-y from)) (rect-w its) 0)
+           field))
+  (define layer (signal-view named (lambda (n) (if n (field-over n) (column)))))
+  (define (renaming) (let ([p (signal-peek the-panel)]) (and p (panel-renames p))))
+  (define (ask-in-row! command subject initial finish)
+    (define chosen (signal-peek chosen-values))
+    (define list-of-rows (findf list-view? (element-descendants drawn)))
+    (define key (signal-peek at))
+    (define i (and list-of-rows (rows-index (list-view-rows list-of-rows) key)))
+    (cond
+      [(and i (eq? command (renaming)) (= (length chosen) 1) (equal? (map presented-value (subject-selection subject)) (map presented-value chosen))
+            (let ([p (part-now key)]) (and p (equal? (part-value p) (presented-value (first chosen))))))
+       (list-view-scroll-to! list-of-rows key)
+       (define all (element-absolute-bounds list-of-rows))
+       (define row (list-view-row-rect list-of-rows i))
+       (define before (signal-peek named))
+       (when before (end-naming! before #f))
+       (signal-set! named (naming (rect (+ (rect-x all) (rect-x row)) (+ (rect-y all) (rect-y row)) (rect-w row) (rect-h row)) initial finish))
+       #t]
+      [else #f]))
+  (define (rename!)
+    (define command (renaming))
+    (define found (and command (registry-lookup 'command command)))
+    (define values (signal-peek chosen-values))
+    (when (and found (= (length values) 1)
+               (let ([takes (command-arguments (entry-value found))])
+                 (and (pair? takes) (presentation-type-accepts? (argument-type (first takes)) (presented-value (first values))))))
+      (void (run-from-window! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject values)))))
+
+  (define pane (column #:grow 1 #:align 'stretch find-field drawn layer))
   (set-property! pane 'context-menu
                  (lambda () (value-menu (signal-peek chosen-values)
                                         #:more (list (list (action 'find-in-panel "Find\u2026" #:keys '((meta #\f)) #:run find!))))))
-  (follow-keys! pane active-view #:also (hash '(meta #\f) find! '(escape) (lambda () (when (signal-peek finding?) (stop-finding!)))))
+  (follow-keys! pane active-view #:also (hash '(meta #\f) find! '(f2) rename! '(escape) (lambda () (when (signal-peek finding?) (stop-finding!)))))
   (while-attached! pane
     (lambda ()
       (define subject-here (computed (lambda () (and (eq? (signal-ref front-panel) name) (chosen-subject (signal-ref chosen-values))))))
@@ -235,8 +288,12 @@
       (define (follow! key) (when key (choose! key)))
       (tell! (signal-peek subject-here))
       (follow! (signal-peek current))
-      (define stops (list (signal-observe! subject-here tell!) (signal-observe! current follow!)))
+      ;; Rows that change under the field would leave it over another one.
+      (define (give-up! _rows) (let ([n (signal-peek named)]) (when n (end-naming! n #f))))
+      (define stops (list (signal-observe! subject-here tell!) (signal-observe! current follow!) (signal-observe! rows give-up!)))
+      (hash-set! namers name ask-in-row!)
       (lambda ()
+        (when (eq? (hash-ref namers name #f) ask-in-row!) (hash-remove! namers name))
         (for ([stop (in-list stops)]) (stop))
         (leave! name))))
   pane)

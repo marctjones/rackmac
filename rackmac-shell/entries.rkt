@@ -76,7 +76,7 @@
   [rename make-panel panel
           (->* (string? side/c (or/c view? (-> context? presentable?)))
                (#:type (or/c #f symbol? (-> any/c (or/c #f symbol?))) #:current (or/c #f (-> context? any/c)) #:activate-on (or/c 'double 'click)
-                #:columns (or/c #f columns/c) #:empty string?)
+                #:columns (or/c #f columns/c) #:empty string? #:renames (or/c #f symbol?))
                panel?)]
   [panel? (-> any/c boolean?)]
   [panel-title (-> panel? string?)]
@@ -86,7 +86,8 @@
   [panel-current (-> panel? (or/c #f procedure?))]
   [panel-activate-on (-> panel? (or/c 'double 'click))]
   [panel-columns (-> panel? (or/c #f columns/c))]
-  [panel-empty (-> panel? string?)]))
+  [panel-empty (-> panel? string?)]
+  [panel-renames (-> panel? (or/c #f symbol?))]))
 
 ;; ---- what a part adds to the window ------------------------------------------------------------------
 
@@ -116,10 +117,11 @@
 ;; asked with the context of the document in front, after each change while the panel shows. The rest is for rows. type: their presentation type,
 ;; whose default command opens one, or a procedure that gives it for a row's value, which only the window's own panels may have. current: gives
 ;; the value whose row is the current one, such as the heading the caret is under, or #f. activate-on: whether one click opens a row, or two.
-(struct panel (title place content type current activate-on columns empty) #:transparent)
+;; renames: the command that gives what a row stands for another name, or #f. F2 runs it, and the name that it asks for is typed in the row.
+(struct panel (title place content type current activate-on columns empty renames) #:transparent)
 (define (make-panel title place content #:type [type #f] #:current [current #f] #:activate-on [activate-on 'double]
-                    #:columns [columns #f] #:empty [empty "Nothing to show"])
-  (panel title place content type current activate-on columns empty))
+                    #:columns [columns #f] #:empty [empty "Nothing to show"] #:renames [renames #f])
+  (panel title place content type current activate-on columns empty renames))
 
 ;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f. help:
 ;; a sentence that says what it is or does, shown while it is chosen, or #f.
