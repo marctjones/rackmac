@@ -4,7 +4,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" document-not-kept document-save! signal-peek) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
          (only-in "../../rally/rally/editor.rkt" selection-single)
-         (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
+         (only-in "../../rackmac-docx/main.rkt" docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
          "../files.rkt" "../workspace.rkt" "../window.rkt")
@@ -214,9 +214,27 @@
   (delete! view "\f\n")
   (save-and-check! view "breaks.odt")
   (define text (text-in view))
-  (for ([command (list (lambda () (command-on! view "First" 'wordprocessor-section-break)) (lambda () (command! view 0 0 'wordprocessor-header "Acme")) (lambda () (command! view 0 0 'wordprocessor-landscape)))])
+  (for ([command (list (lambda () (command-on! view "First" 'wordprocessor-section-break)) (lambda () (command! view 0 0 'wordprocessor-page-start "5")))])
     (check-exn #rx"LibreOffice" command))
   (check-equal? (text-in view) text)
+  (close-all!))
+
+(test-case "the header, page numbers, another first page and the paper of a LibreOffice document"
+  (define view (opened "pages.odt" memo))
+  (command! view 0 0 'wordprocessor-header "Acme{tab}Confidential")
+  (command! view 0 0 'wordprocessor-page-numbers)
+  (command! view 0 0 'wordprocessor-first-page)
+  (command! view 0 0 'wordprocessor-first-header "Welcome")
+  (command! view 0 0 'wordprocessor-landscape)
+  (command! view 0 0 'wordprocessor-margins "3 cm")
+  (type! view "Typed " 0)
+  (save-and-check! view "pages.odt")
+  (define d (open-docx (odt->word (file->bytes (file "pages.odt")))))
+  (check-equal? (map story-words (filter (lambda (s) (eq? (story-kind s) 'header)) (cdr (first (docx-stories d))))) '("Welcome" "Acme{tab}Confidential"))
+  (check-regexp-match #rx"{page} of {pages}" (story-words (last (cdr (first (docx-stories d))))))
+  (define its (first (docx-pages d)))
+  (check-true (> (page-width its) (page-height its)))
+  (check-equal? (map (lambda (f) (f its)) (list page-top page-bottom page-left page-right)) '(1701 1701 1701 1701))
   (close-all!))
 
 (test-case "a copy as a .docx document has nothing of the other format, and neither has a comparison"
