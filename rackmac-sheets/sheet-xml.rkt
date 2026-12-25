@@ -16,6 +16,7 @@
   [row-cells (-> row-xml? (listof cell-xml?))]
   [cell-xml-style (-> cell-xml? index/c)]
   [row-without-height (-> row-xml? (or/c #f row-xml?))]       ; #f when a person has set the height
+  [row-with-hidden (-> sheet-xml? (or/c #f row-xml?) index/c boolean? row-xml?)]      ; the row of this number, or one that is not there yet, hidden or not
   [row-empty? (-> row-xml? boolean?)]                         ; it says nothing but its number
   [cell->xml (-> bytes? index/c cell? (or/c #f cell-xml?))]   ; with the prefix, for a row; #f for one with nothing to say
   [cell-xml-in-row (-> cell-xml? index/c index/c cell-xml?)]  ; the same at another place
@@ -135,6 +136,12 @@
   (define tag (car (regexp-match #rx#"^<[^>]*>" bytes)))
   (and (not (regexp-match? #px#"\\scustomHeight=[\"'](?:1|true)[\"']" tag))
        (row-xml number (bytes-append (without-attribute (without-attribute tag #"ht") #"customHeight") (subbytes bytes (bytes-length tag))))))
+(define (row-with-hidden s r number hidden?)
+  (define bytes (if r (row-xml-bytes r) (bytes-append #"<" (sheet-xml-prefix s) #"row r=\"" (number->bytes (add1 number)) #"\"/>")))
+  (define end (cdar (regexp-match-positions #rx#"^<[^>]*>" bytes)))
+  (define tag (subbytes bytes 0 end))
+  (define shown (without-attribute (regexp-replace #px#"\\sht=[\"']0(?:[.]0*)?[\"']" tag #"") #"hidden"))      ; one without a height does not show either
+  (row-xml number (bytes-append (if hidden? (with-attribute shown #"hidden" #"1") shown) (subbytes bytes end))))
 (define (says-place c row) (if (regexp-match? #px#"^<[^>]*\\sr=" (cell-xml-bytes c)) c (cell-xml-in-row c row (cell-xml-column c))))
 (define (cell-xml-in-row c row column)
   (cell-xml column (with-attribute (cell-xml-bytes c) #"r" (string->bytes/latin-1 (string-append (column->letters column) (number->string (add1 row)))))))

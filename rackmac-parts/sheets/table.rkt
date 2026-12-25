@@ -23,18 +23,21 @@
                         [before (shown-now before #f)]
                         [else #f]))
                 (document-pane-value p) (document-pane-derived p)))
-  (define places (make-hasheqv))      ; the number of a sheet -> its chosen cell, for when the pane is made again
+  (define places (make-hash))         ; the name of a sheet -> its chosen cell, for when the pane is made again
   (define shown (signal 0))           ; each pane has its own, as the one of before still follows its sheets for a moment
-  (define count #f)
+  (define names #f)
   ;; made again only when there are other sheets than before, or one has its first chart
   (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-charts s)) (and (pair? (sheet-charts s)) (sheet-empty? s)))) (shown-now-sheets r)) r)) read)
                (lambda (now)
                  (cond [(not now) (said-instead "Reading the file\u2026")]
                        [(string? now) (said-instead now)]
                        [else
-                        (define its (length now))
-                        (set! shown (signal (if (and count (> its count)) (sub1 its) (signal-peek shown))))      ; a new one is the last
-                        (set! count its)
+                        (define its (map car now))
+                        (define before (and names (< (signal-peek shown) (length names)) (list-ref names (signal-peek shown))))
+                        (set! shown (signal (cond [(and names (> (length its) (length names))) (sub1 (length its))]                       ; a new one is the last
+                                                  [(and names (equal? (sort its string<?) (sort names string<?)) (index-of its before)) => values]      ; the same in another order
+                                                  [else (signal-peek shown)])))
+                        (set! names its)
                         (sheets-pane p read shown places adds? to-read?)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
@@ -85,7 +88,7 @@
                                  #:column-menu column-menu)])
           (hash-set! grids i grid)
           ((document-pane-attach! p) grid)
-          (define before (hash-ref places i #f))
+          (define before (hash-ref places (sheet-name s) #f))
           (when before (call-soon (lambda () (sheet-grid-go! grid (car before) (cdr before)))))
           grid)))
   (define (paste! text)
@@ -216,7 +219,7 @@
     (define s (sheet-now))
     (define grid (grid-now))
     (define cell (sheet-grid-cell grid))
-    (when cell (hash-set! places (number) cell))
+    (when cell (hash-set! places (sheet-name s) cell))
     (signal-set! place (if cell (sheet-place-name s (car cell) (cdr cell)) ""))
     (signal-set! content (if cell (one-line (sheet-cell-content s (car cell) (cdr cell))) ""))
     (signal-set! comments (if cell (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n") ""))
