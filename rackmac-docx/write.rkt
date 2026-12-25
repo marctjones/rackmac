@@ -338,7 +338,8 @@
 
 (define (without-part p from to)
   (if (= from to) p (struct-copy para p [kids (delete-in-kids (para-kids p) '() from to (covered-fields (para-kids p) from to))])))
-;; Of paragraphs that become one the last stays, as the break that is left is its.
+;; Of paragraphs that become one the last stays, as the break that is left is its. The marks in all of them stay, such as the one half of a bookmark
+;; whose other half is outside.
 (define (without ps from to)
   (define-values (i a) (place-in ps from))
   (define-values (j b) (place-in ps to))
@@ -347,8 +348,9 @@
   (define one
     (if (= i j)
         (without-part p a b)
-        (let ([rest-of-q (without-part q 0 b)])
-          (struct-copy para rest-of-q [kids (append (para-kids (without-part p a (paragraph-length p))) (para-kids rest-of-q))]))))
+        (let ([rest-of-q (without-part q 0 b)]
+              [between (for/list ([m (in-list (drop (take ps j) (add1 i)))]) (para-kids (without-part m 0 (paragraph-length m))))])
+          (struct-copy para rest-of-q [kids (append (para-kids (without-part p a (paragraph-length p))) (append* between) (para-kids rest-of-q))]))))
   (append (take ps i) (list one) (drop ps (add1 j))))
 
 (define (with-inserted given at s new-id)
@@ -539,8 +541,8 @@
     (if (null? l) rpr (loop (set-rpr-property rpr (first l) (second l)) (cddr l)))))
 (define (without-key rpr key)
   (case key
-    [(bold) (set-all rpr 'w:b #f)]
-    [(italic) (set-all rpr 'w:i #f)]
+    [(bold) (set-all rpr 'w:b #f 'w:bCs #f)]
+    [(italic) (set-all rpr 'w:i #f 'w:iCs #f)]
     [(underline) (set-all rpr 'w:u #f)]
     [(strike) (set-all rpr 'w:strike #f 'w:dstrike #f)]
     [(word-font) (with-fonts rpr '())]
@@ -554,8 +556,9 @@
   (define on (if v #t "0"))
   (define (digits hex) (string-upcase (substring hex 1)))
   (case key
-    [(bold) (set-all rpr 'w:b on)]
-    [(italic) (set-all rpr 'w:i on)]
+    ;; twice, as Word does: the second is for letters that run from the right
+    [(bold) (set-all rpr 'w:b on 'w:bCs on)]
+    [(italic) (set-all rpr 'w:i on 'w:iCs on)]
     [(underline) (set-all rpr 'w:u (if v "single" "none"))]
     [(strike) (if v (set-all rpr 'w:strike #t) (set-all rpr 'w:strike "0" 'w:dstrike "0"))]
     [(word-font) (if v (with-fonts rpr (list (cons 'w:ascii v) (cons 'w:hAnsi v) (cons 'w:cs v))) rpr)]

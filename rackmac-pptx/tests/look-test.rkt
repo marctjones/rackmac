@@ -140,4 +140,5 @@
   (check-equal? (addresses none) '())
   (check-false (says? none "example.org/a"))
   (check-exn #rx"changed since" (lambda () (linked p "https://a.example" #f #:words "Other")))
-  (check-exn #rx"Type the words" (lambda () (linked (deck-with (title "T") (text-box "<a:p/>")) "https://a.example" #f #:words ""))))
+  (check-exn #rx"Type the words" (lambda () (linked (deck-with (title "T") (text-box "<a:p/>")) "https://a.example" #f #:words "")))
+  (check-exn #rx"Type the words" (lambda () (linked (deck-with (title "T") (text-box "<a:p/><a:p/><a:p><a:r><a:t>Now</a:t></a:r></a:p>")) "https://a.example" '(0 . 2) #:words "\n\nNow"))))

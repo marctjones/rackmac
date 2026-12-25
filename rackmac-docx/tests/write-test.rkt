@@ -35,6 +35,26 @@
   (check-equal? (words after) "One 2 three\n")
   (check-equal? (length (filter (lambda (k) (and (x? k) (memq (x-name k) '(w:bookmarkStart w:bookmarkEnd)))) (para-kids (first (docx-body after))))) 2))
 
+(test-case "the half of a bookmark that stands in a paragraph taken away with its neighbours stays"
+  (define (marks d) (for*/list ([q (in-list (docx-body d))] [k (in-list (para-kids q))] #:when (and (x? k) (memq (x-name k) '(w:bookmarkStart w:bookmarkEnd w:permStart w:permEnd)))) (cons (x-name k) (x-attr k 'w:id))))
+  (define d (opened (p (r "One")) (p "<w:bookmarkStart w:id=\"7\" w:name=\"here\"/><w:permStart w:id=\"8\"/>" (r "Two")) (p (r "Three")) (p (r "Four") "<w:bookmarkEnd w:id=\"7\"/><w:permEnd w:id=\"8\"/>")))
+  (define after (typed d 0 14 ""))
+  (check-equal? (words after) "Four\n")
+  (check-equal? (marks after) (marks d)))
+
+(test-case "letters that run from the right are bold and italic by properties of their own"
+  (define right "<w:rtl/>")
+  (define d (opened (p (r "abc" right) (r "def" "<w:b/>") (r "ghi" "<w:b/><w:rtl/>") (r "jkl" "<w:bCs/><w:szCs w:val=\"40\"/><w:rtl/>"))))
+  (define t (docx->text d))
+  (define (stretches t key) (for/list ([s (in-list (word-text-settings t))] #:when (eq? (third s) key)) (list (first s) (second s) (fourth s))))
+  (check-equal? (stretches t 'bold) '((3 6 #t) (9 12 #t)))
+  (check-not-false (member '(9 12 20) (stretches t 'word-size)))
+  (define bold (docx-with-text d (word-text (word-text-string t) (list* '(0 3 bold #t) '(0 3 italic #t) (word-text-settings t)))))
+  (check-equal? (map x-name (filter x? (x-kids (run-rpr (first (para-kids (first (docx-body bold)))))))) '(w:b w:bCs w:i w:iCs w:rtl))
+  (check-equal? (first (stretches (docx->text bold) 'bold)) '(0 6 #t))
+  (define plain (docx-with-text d (word-text (word-text-string t) (filter (lambda (s) (not (eq? (third s) 'bold))) (word-text-settings t)))))
+  (check-equal? (stretches (docx->text plain) 'bold) '()))
+
 (test-case "Enter makes two paragraphs, and a deleted break one"
   (define d (opened (p (r "One two")) (p (r "Three"))))
   (check-equal? (words (typed d 3 4 "\n")) "One\ntwo\nThree\n")

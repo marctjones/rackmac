@@ -662,6 +662,19 @@
   (close-all!))
 
 (define (notes-of view) (for/list ([s (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third s) 'word-object)) (take (third (fourth s)) 2)))
+(test-case "what is typed beside a footnote's mark looks like the words there, and not like the mark"
+  (define view (opened "marks.docx" (docx-bytes (string-append (p (r "Held" "<w:b/>")) (p (r "Next"))))))
+  (command! view 4 4 'wordprocessor-footnote "A note.")
+  (check-equal? (run! view 'edit-text (list (list 5 5 " again"))) 'done)
+  (check-equal? (run! view 'edit-text (list (list 4 4 "."))) 'done)
+  (check-equal? (text-in view) "Held.\uFFFC again\nNext\n")
+  (check-equal? (marked view 'word-position) '("\uFFFC"))
+  (check-equal? (marked view 'bold) '("Held." " again"))
+  (save-and-check! view "marks.docx")
+  (define xml (bytes->string/utf-8 (package-ref (docx-pkg (open-docx (file->bytes (file "marks.docx")))) "word/document.xml")))
+  (check-equal? (length (regexp-match* #rx"FootnoteReference" xml)) 1)
+  (close-all!))
+
 (test-case "footnotes are put in, changed and deleted"
   (define view (opened "notes.docx" memo))
   (define (note-after! words said) (define-values (_from to) (place view words)) (command! view to to 'wordprocessor-footnote said))

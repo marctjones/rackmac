@@ -141,12 +141,15 @@
   (define end (or (paragraph-end document (min from (sub1 n))) (sub1 n)))
   (define its-break (or (paragraph-end document (min to (sub1 n))) end))      ; the one that is left when two are joined
   (define of-paragraph (property-set-at properties its-break))
+  ;; the mark of a note does not say how the words beside it look
+  (define (mark? i) (let ([o (hash-ref (property-set-at properties i) 'word-object #f)]) (and o (memq (first o) '(footnote endnote)) #t)))
+  (define (letter-after i) (if (and (< i its-break) (mark? i)) (letter-after (add1 i)) (min i its-break)))
+  (define (letter-before i) (and (> i (line-start (document-text document) from)) (if (mark? (sub1 i)) (letter-before (sub1 i)) (sub1 i))))
   (define beside
     (property-set-at properties
-                     (cond [(and (< from to) (< from end)) from]       ; what takes the place of words looks like the first of them
-                           [(and (> from (line-start (document-text document) from)) (< from n)) (sub1 from)]
-                           [(< to its-break) to]
-                           [else its-break])))
+                     (cond [(and (< from to) (< from end)) (letter-after from)]       ; what takes the place of words looks like the first of them
+                           [(and (< from n) (letter-before from))]
+                           [else (letter-after to)])))
   (define around
     (for/fold ([h (hash)]) ([p (in-list (property-set-in properties (max 0 (sub1 from)) (min n (add1 to))))] #:when (and (< (first p) from) (> (second p) to)))
       (hash-set h (third p) (fourth p))))
