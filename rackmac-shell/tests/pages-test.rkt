@@ -19,7 +19,7 @@
   (check-equal? (map second (all d 'align)) '(center))
   ;; the view draws the bullets, which are not in the text
   (check-true (string-contains? (words d) "\nfirst\nsecond\n"))
-  (check-equal? (all d 'list-level) '(("first\nsecond\n" 1)))
+  (check-equal? (all d 'list-level) '(("\n" 1) ("\n" 1)) "what a paragraph is stands on its end")
   (check-equal? (remove-duplicates (map second (all d 'ends))) '(cell row table))
   (check-equal? (map second (all d 'fill)) '("#ffff00"))
   (check-false (regexp-match? #rx"Tab|color|not shown" (words d))))
