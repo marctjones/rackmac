@@ -175,8 +175,9 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Everything a person can do is a command**, and Find a Command (⇧⌘P) finds it by its title.
 - **A title** is in Title Case and says what happens ("Add Notes Folder…"). It ends in "…" when something is asked before anything happens, and only then. **The help** is one plain sentence with a period.
 - **Dim what does not apply; hide only what belongs to another kind of document.** The Format menu is there for notes alone. The same condition holds for the menu, the button, the key and the picker.
-- **Menus:** File, Edit, Format, View, Tools, Help, in this order, with the usual names for what is in them.
+- **Menus:** File, Edit, Format, View, Tools, Window, Help, in this order, with the usual names for what is in them. **Window** has a line for each open document, the one in front checked, and Next Tab and Previous Tab (⌃Tab and ⌃⇧Tab).
 - **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; and in a note Bold, Italic, Bulleted List.
+- **A person can have it otherwise.** A right click on a button moves it left or right or takes it off, and brings the usual buttons back; so does Settings. Any command gets a button with **Add to Toolbar…**, which is also in the menu of its row in Find a Command. A command without a picture shows its title.
 - **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
 
 | Command | Key | | Command | Key |

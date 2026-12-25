@@ -3,10 +3,10 @@
 ;; computed from the workspace; what the menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes
 ;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action call-soon column dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
-                  dock-find dock-layout-sides dock-panes dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
+         (only-in "../rally/rally/main.rkt" action call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
+                  dock-find dock-layout-sides dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
                   drag-data-files drag-data-forms drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
-                  open-document-set-window set-property! signal-map signal-observe! signal-peek
+                  open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
          "part-off.rkt" "picker.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
@@ -66,6 +66,25 @@
 (void (signal-observe! (signal-map workspace-focus workspace-signal) (lambda (_) (focus-document!))))
 (on-panel-shown! (lambda (panel) (if panel (when the-dock (dock-focus-pane! the-dock panel)) (focus-document!))))
 
+;; The open documents in the order of their tabs.
+(define (tabs-in w) (filter (lambda (p) (not (panel-pane? p))) (dock-panes (shown-layout w))))
+(define (several-open? ctx) (> (hash-count (workspace-documents (context-workspace ctx))) 1))
+(define (show-tab! view)
+  (when (and the-dock (view-of (workspace-now) view)) (dock-edited! (dock-select-edit view)) (focus-document!)))
+(define (go-to-tab! step)
+  (call-soon (lambda ()
+               (define tabs (tabs-in (workspace-now)))
+               (define at (index-of tabs (active-view (workspace-now))))
+               (when at (show-tab! (list-ref tabs (modulo (+ at step) (length tabs))))))))
+;; A line for each in the Window menu, the one in front checked.
+(define tabs-signal (signal-map tabs-in workspace-signal #:equal? equal?))
+(define tab-lines
+  (computed (lambda ()
+              (for/list ([view (in-list (signal-ref tabs-signal))])
+                (action (string->symbol (format "tab-~a" view)) (signal-ref (file-title view))
+                        #:checked? (signal-map (lambda (w) (eqv? (active-view w) view)) workspace-signal)
+                        #:run (lambda () (show-tab! view)))))))
+
 ;; The panes that can be seen, in the order of the window, and the keyboard to the one after or before the one that has it.
 (define (panes-in-view)
   (define layout (layout-now (workspace-now)))
@@ -76,13 +95,23 @@
                (define panes (panes-in-view))
                (define at (or (index-of panes front-pane) 0))
                (when (and the-dock (pair? panes)) (dock-focus-pane! the-dock (list-ref panes (modulo (+ at step) (length panes))))))))
+(define-command (next-tab)
+  #:title "Next Tab" #:help "Shows the next document that is open." #:repeatable? #f #:applies several-open?
+  (go-to-tab! 1))
+(define-command (previous-tab)
+  #:title "Previous Tab" #:help "Shows the document before this one." #:repeatable? #f #:applies several-open?
+  (go-to-tab! -1))
 (define-command (next-pane)
   #:title "Next Pane" #:help "Goes to the next document or panel that shows beside this one." #:repeatable? #f
   (go-to-pane! 1))
 (define-command (previous-pane)
   #:title "Previous Pane" #:help "Goes back to the document or panel before this one." #:repeatable? #f
   (go-to-pane! -1))
-(void (register! 'key-binding (key-chord "F6") (invocation-template 'next-pane '()))
+(void (register! 'key-binding (key-chord "Ctrl+Tab") (invocation-template 'next-tab '()))
+      (register! 'key-binding (key-chord "Ctrl+Shift+Tab") (invocation-template 'previous-tab '()))
+      (register! 'menu-item 'next-tab (menu-item 'next-tab 'window 10 10))
+      (register! 'menu-item 'previous-tab (menu-item 'previous-tab 'window 10 20))
+      (register! 'key-binding (key-chord "F6") (invocation-template 'next-pane '()))
       (register! 'key-binding (key-chord "Shift+F6") (invocation-template 'previous-pane '()))
       (register! 'menu-item 'next-pane (menu-item 'next-pane 'view 30 10))
       (register! 'menu-item 'previous-pane (menu-item 'previous-pane 'view 30 20)))
@@ -133,5 +162,5 @@
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))))
-     (install-menus! #:documents (file-entries) #:always (list (ways-out-menu)))])
+     (install-menus! #:documents (file-entries) #:tabs tab-lines #:always (list (ways-out-menu)))])
   shell)
