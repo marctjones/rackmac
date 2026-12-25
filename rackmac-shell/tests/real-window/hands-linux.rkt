@@ -1,7 +1,7 @@
 #lang racket/base
 ;; hands.rkt on X11, by xdotool, whose keys and pointer the X server cannot tell from a real keyboard's and mouse's.
 (require "only-on-github.rkt" racket/math racket/port racket/string racket/system
-         (only-in "../../../rally/rally/main.rkt" call-now window-root) (only-in "../../../rally/rally/private/host/native/driver.rkt" native-window-title)
+         (only-in "../../../rally/rally/main.rkt" call-now window-root)
          (only-in "../../../rally/rally/test.rkt" root-height root-width))
 (provide make-hands)
 
@@ -10,15 +10,16 @@
 (define (ask . args) (string-trim (with-output-to-string (lambda () (apply system* xdotool args)))))
 (define (n->s v) (number->string (exact-round v)))
 
-;; Where the content of w begins on the screen. The window of X has GTK's title bar above the content, and what else it has is the same on each side.
+;; Where the content of w begins on the screen: w is in front, as it is for a person who clicks in it. GTK's own title bar, where it draws one, is above
+;; the content, and what else the window of X has is the same on each side. xwininfo says where that is also when a window manager framed it;
+;; xdotool does not.
+(define xwininfo (or (find-executable-path "xwininfo") (error 'hands "xwininfo is not installed")))
 (define (origin w)
-  (define-values (title width height)
-    (call-now (lambda () (values (native-window-title w) (root-width (window-root w)) (root-height (window-root w))))))
-  (define id (car (reverse (string-split (ask "search" "--onlyvisible" "--name" (string-append "^" (regexp-quote title) "$"))))))
-  (define said (ask "getwindowgeometry" "--shell" id))
-  (define (its name) (string->number (cadr (regexp-match (string-append name "=(-?[0-9]+)") said))))
-  (define side (/ (- (its "WIDTH") width) 2))
-  (values (+ (its "X") side) (+ (its "Y") (- (its "HEIGHT") height side))))
+  (define-values (width height) (call-now (lambda () (values (root-width (window-root w)) (root-height (window-root w))))))
+  (define said (with-output-to-string (lambda () (system* xwininfo "-id" (ask "getactivewindow")))))
+  (define (its name) (string->number (cadr (or (regexp-match (string-append name ": +(-?[0-9]+)") said) (error 'hands "no ~a in ~a" name said)))))
+  (define side (/ (- (its "Width") width) 2))
+  (values (+ (its "Absolute upper-left X") side) (+ (its "Absolute upper-left Y") (- (its "Height") height side))))
 
 (define names (hasheq 'enter "Return" 'escape "Escape" 'tab "Tab" 'backspace "BackSpace" 'left "Left" 'right "Right" 'up "Up" 'down "Down" 'home "Home" 'end "End" 'f6 "F6"))
 (define signs (hash "." "period" "," "comma" "=" "equal" "-" "minus" "/" "slash" " " "space"))

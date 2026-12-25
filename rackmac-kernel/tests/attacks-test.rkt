@@ -170,6 +170,13 @@
    (hole "a place" inspected '(dynamic-place 'racket/base 'void) '(require racket/place))))
 (test-case "a harmless part in full Racket runs there, so what follows is refused for what it does"
   (check-equal? (try-hole '((provide start) (define (start) (string-append "a" "b")))) 'got-out))
+;; Racket reads the lists of installed libraries when it looks for one. The guard refuses that, which Racket says in its log for each name (#959).
+(test-case "a part's code finds Racket's own libraries, and is not sent to the lists of installed ones"
+  (check-equal? (try-hole '((provide start)
+                            (define (start)
+                              (path->string (collection-path "racket"))
+                              (unless (equal? (current-library-collection-links) '(#f)) (error "it reads" (current-library-collection-links))))))
+                'got-out))
 (for ([h (in-list holes)])
   (test-case (format "stopped below the part language: ~a" (car h))
     (check-exn (cadr h) (lambda () (try-hole (caddr h))))

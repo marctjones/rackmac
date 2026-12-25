@@ -23,8 +23,9 @@
   (define c (compartment o namespace (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))
   c)
 
-;; What holds while an owner's code runs: made once, and put on whole. crew: what its threads are taken from, or #f.
-(struct settings (owner crew namespace inspector guard environment in out errors exit) #:authentic)
+;; What holds while an owner's code runs: made once, and put on whole. crew: what its threads are taken from, or #f. lists: the files that say where
+;; installed libraries are.
+(struct settings (owner crew namespace inspector guard environment in out errors exit lists) #:authentic)
 (define current-settings (make-parameter #f))   ; not exported
 (define (call-with-settings s thunk)
   (parameterize ([current-settings s]
@@ -36,7 +37,8 @@
                  [current-input-port (settings-in s)]
                  [current-output-port (settings-out s)]
                  [current-error-port (settings-errors s)]
-                 [exit-handler (settings-exit s)])
+                 [exit-handler (settings-exit s)]
+                 [current-library-collection-links (settings-lists s)])
     (thunk)))
 
 (define (part-settings o namespace)
@@ -51,18 +53,19 @@
                                  (lambda (who from to) (refuse from)))
             (make-environment-variables)
             (open-input-bytes #"") (open-output-nowhere) (open-output-nowhere)
-            (lambda (_) (refuse "ending Rackmac"))))
+            (lambda (_) (refuse "ending Rackmac"))
+            '(#f)))   ; Racket's own folder alone: a part names no other library, and its guard would refuse to read the lists
 
 ;; For a part with the grant (full): what Rackmac itself has. It is still a part, with an owner, a custodian and deadlines, but
 ;; nothing here keeps it from what is not on its list.
 (define (open-settings o namespace)
   (settings o (make-crew o) namespace (current-code-inspector) (current-security-guard) (current-environment-variables)
-            (current-input-port) (current-output-port) (current-error-port) (exit-handler)))
+            (current-input-port) (current-output-port) (current-error-port) (exit-handler) (current-library-collection-links)))
 (define kernel-settings
   (call-in-kernel
    (lambda ()
      (settings kernel-owner #f (current-namespace) (current-code-inspector) (current-security-guard) (current-environment-variables)
-               (current-input-port) (current-output-port) (current-error-port) (exit-handler)))))
+               (current-input-port) (current-output-port) (current-error-port) (exit-handler) (current-library-collection-links)))))
 
 ;; Starting a part's modules, Racket asks where its own libraries are, though they are loaded. It may ask whether something
 ;; exists in the libraries' folders, and nothing more.
