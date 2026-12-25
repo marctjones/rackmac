@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The element that shows a PDF file (pdf.rkt), in a window that is not on the screen, with the stand-in of rackmac-pdf for the program that reads PDF: its files are lists.
-(require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/list
+(require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/list racket/match
          (only-in "../../rally/rally/main.rkt" column request-clipboard-text scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels)
          (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics shortcut-mod semantics-name semantics-text)
          (only-in "../../rally/rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-picture headless-root headless-up! make-headless press! root-element root-focus! root-focused)
@@ -84,6 +84,21 @@
   (root-focus! (headless-root h) v)
   (press! h (list (shortcut-mod) #\a))
   (check-equal? (copied) "Hello world\nClick me\nworld peace\nThe end"))
+
+(test-case "a page that takes long says that it is loading, until it shows"
+  (define-values (_v h) (window (read-file '(page 225 225 (slow 3) (color 255 0 0)))))
+  ;; the line of words is in the first 60 units of the page, which begins 12 from the top
+  (define (words?) (for*/or ([y (in-range 20 68)] [x (in-range 60 270 2)]) (< (apply max (color-at-once x y)) 160)))
+  (define shot #f)
+  (define (color-at-once x y) (match-let ([(list w pixels) shot]) (for/list ([i 3]) (bytes-ref pixels (+ (* 4 (+ x (* w y))) i)))))
+  (define (look!) (headless-frame! h) (define-values (w _h pixels) (picture-pixels (headless-picture h))) (set! shot (list w pixels)))
+  (look!)
+  (check-false (words?))
+  (until "the words" (lambda () (look!) (words?)))
+  (check-equal? (color-at-once 200 200) white)
+  (until-color h 200 200 red)
+  (look!)
+  (check-equal? (color-at-once 160 42) red))
 
 (test-case "links"
   (define-values (v h) (window (three)))

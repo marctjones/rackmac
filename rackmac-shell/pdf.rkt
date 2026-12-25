@@ -5,7 +5,7 @@
 ;; A page is an element. What is drawn of it is a rough picture of the whole page, made once, and over it sharp tiles for what is in view. Painting takes what there is and
 ;; asks for nothing: after each frame look! sees what is in view and lacking, and says so to the file, which forgets what it was told before.
 (require racket/contract/base racket/list racket/match racket/string
-         (only-in "../rally/rally/main.rkt" call-soon scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! set-clipboard-text! while-attached!)
+         (only-in "../rally/rally/main.rkt" call-after call-soon scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! set-clipboard-text! while-attached!)
          (only-in "../rally/rally/draw.rkt" draw-image-scaled! fill-rect! font gfx-backing-scale pixels->picture stroke-rect! size size-w)
          (only-in "../rally/rally/element.rkt" claim-press! constraints constraints-max-h constraints-max-w constraints-min-w define-element draw-text! edit-event? element-children element-data element-root-of element-size event-mods event-type
                   event-x event-y invalidate! key-event-key key-event? layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property root-add-frame-hook!
@@ -78,9 +78,9 @@
 
 ;; Only the window's thread uses it. fit: 'width, 'page or #f. next: where to scroll once the pages are laid out again, (cons y x), or #f. backing: device pixels to a unit.
 ;; rough: page -> picture. tiles: key -> (cons picture when last in view), pixels of them in all. failed: keys of what cannot be drawn. wanted: what was asked last.
-;; words, links: page -> what there is, or 'asked. from, to: (cons page place) of the selection, or #f. matches: page -> places, searching: which search is on, match: (cons page n) or #f.
+;; late: page -> whether it is known to take long, once its first picture was asked for. words, links: page -> what there is, or 'asked. from, to: (cons page place) of the selection, or #f. matches: page -> places, searching: which search is on, match: (cons page n) or #f.
 (struct look (shown pages scroll [placed #:mutable] [fit #:mutable] [next #:mutable] [room #:mutable] [backing #:mutable]
-                    rough tiles [clock #:mutable] failed [wanted #:mutable] words links [from #:mutable] [to #:mutable]
+                    rough late tiles [clock #:mutable] failed [wanted #:mutable] words links [from #:mutable] [to #:mutable]
                     [matches #:mutable] [searching #:mutable] [match #:mutable] [tell #:mutable] [page #:mutable] [hover #:mutable]) #:authentic)
 (define (look-of el) (hash-ref (element-data el) 'look))
 (define (count l) (shown-pdf-count (look-shown l)))
@@ -104,8 +104,13 @@
   (for ([(key t) (in-hash (look-tiles l))] #:when (and (eqv? (first key) i) (= (second key) scale)))
     (match-define (list _ _ x y tw th) key)
     (draw-image-scaled! g (car t) (/ x backing) (/ y backing) (/ tw backing) (/ th backing)))
-  (when (and (not rough) (hash-ref (look-failed l) (list i 'rough) #f))
-    (draw-text! g w (min h 60) "This page cannot be shown." (hasheq 'foreground "#5f6368" 'font (font #:size 13)) #:align 'center))
+  (define instead
+    (cond [rough #f]
+          [(hash-ref (look-failed l) (list i 'rough) #f) "This page cannot be shown."]
+          [(hash-ref (look-late l) i #f) "Loading this page\u2026"]
+          [else #f]))
+  (when instead
+    (draw-text! g w (min h 60) instead (hasheq 'foreground "#5f6368" 'font (font #:size 13)) #:align 'center))
   (define by (points l))
   (define words (words-now l i))
   (define (mark! range color)
@@ -354,11 +359,18 @@
     (define pages (for/list ([i (in-range from (add1 to))]) i))
     (define near (filter (lambda (i) (< -1 i (count l))) (list (add1 to) (sub1 from))))
     (want! l pages near offset across w h)
-    (for ([i (in-list pages)]) (need-words! l i))
+    (for ([i (in-list pages)]) (say-when-late! l i) (need-words! l i))
     (keep-few! (look-rough l) (append pages near) most-pages-rough)
     (keep-few! (look-words l) pages most-pages-words)))
 (define (keep-few! kept wanted most)
   (when (> (hash-count kept) most) (for ([i (in-list (hash-keys kept))] #:unless (memv i wanted)) (hash-remove! kept i))))
+
+;; A page that has no picture after a while says so. Sooner would only flicker.
+(define late-ms 500)
+(define (say-when-late! l i)
+  (unless (or (hash-ref (look-rough l) i #f) (hash-has-key? (look-late l) i))
+    (hash-set! (look-late l) i #f)
+    (void (call-after late-ms (lambda () (when (hash-has-key? (look-late l) i) (hash-set! (look-late l) i #t) (repaint! l i)))))))
 
 ;; Areas by the keys they are kept under: (list page 'rough), or (list page scale x y w h).
 (define (want! l pages near offset across w h)
@@ -393,6 +405,7 @@
 (define (drawn! l key picture)
   (define i (car key))
   (set-look-wanted! l (remove key (look-wanted l)))
+  (when (eq? (second key) 'rough) (hash-remove! (look-late l) i))
   (cond [(not picture) (hash-set! (look-failed l) key #t)]
         [(eq? (second key) 'rough) (hash-set! (look-rough l) i picture)]
         [else (hash-set! (look-tiles l) key (cons picture (look-clock l))) (fewer-tiles! l)])
@@ -515,7 +528,7 @@
   (define sheets (for/vector ([i (in-range (shown-pdf-count s))]) (pdf-sheet i)))
   (define pages (apply pdf-pages (vector->list sheets)))
   (define scroll (scroll-area #:scroll 'both #:grow 1 pages))
-  (define l (look s pages scroll (place-pages (shown-pdf-sizes s) 1) 'width #f #f 1 (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f))
+  (define l (look s pages scroll (place-pages (shown-pdf-sizes s) 1) 'width #f #f 1 (make-hasheqv) (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f))
   (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-hover on-hover))
   (for ([e (in-vector sheets)]) (hash-set! (element-data e) 'look l))
   (hash-set*! (element-data pages) 'look l 'sheets sheets 'frame el 'open! (lambda (words address) (open-outside! view words address)))
@@ -530,7 +543,7 @@
         (set-look-searching! l #f)
         (set-look-wanted! l '())
         (pdf-file-draw! (shown-pdf-file s) '() void)
-        (for ([kept (in-list (list (look-rough l) (look-tiles l) (look-words l)))]) (hash-clear! kept)))))
+        (for ([kept (in-list (list (look-rough l) (look-late l) (look-tiles l) (look-words l)))]) (hash-clear! kept)))))
   el)
 (define (pdf-view-go! el page [top #f]) (go! (look-of el) (max 0 (min page (sub1 (count (look-of el))))) top))
 (define (pdf-view-page el) (look-page (look-of el)))

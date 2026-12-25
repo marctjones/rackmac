@@ -8,8 +8,11 @@ sandbox, sends it a file and asks for what it needs. Section 2 is for whoever wr
 ## 1. How it is run
 
 - **One program for each open file.** It gets one file and never another. Rackmac starts it when the file is opened, ends it when nothing was asked for a minute, and starts it again when needed.
-- **In the sandbox** (Rally's `launch-sandboxed-worker`): no network, no writing of files, no starting of programs, and reading only of its own program folder. The file comes through a pipe and not
-  as a path. Fonts, tables and libraries that it needs have to be in its own folder, since the system's font folders cannot be read.
+- **In the sandbox** (Rally's `launch-sandboxed-worker`): no network, no writing of files, no starting of programs, and reading only of its own program folder and of the system's. The file comes through a pipe and not
+  as a path. Tables and libraries that it needs have to be in its own folder.
+- **The system's fonts can be read**, and Rackmac keeps it so: a file that does not bring its fonts needs them, for Chinese, Japanese and Korean above all. On macOS that is `/System/Library` and `/Library/Fonts`, and the
+  system's own way of finding a font works; tried on macOS 27 on 2026-12-25, where all three gave letters. On Linux it is `/usr` and `/etc/fonts`, by the rules of Rally's sandbox. On Windows an AppContainer may
+  read what every packaged application may, the Windows folder with its fonts among it. Neither of these two has been tried. Fonts that the person installed in their own folder cannot be read.
 - **No window**, and nothing that needs a display. It runs on macOS, Windows and Linux.
 - **Nothing in the file is run or fetched:** no JavaScript, no launch actions, no addresses, no embedded files.
 - **Limits:** files of up to 500 MB, 1500 MB of memory, and 30 seconds for each answer. Rackmac ends the program when it goes over either.
@@ -49,13 +52,21 @@ Flush after each answer. Names that are not known in a question are ignored, so 
 
 ### 2.3 The questions
 
-**`open`** is always the first. The rest is the whole file. `password` is `""` when none was given. `version` is that of these messages, 1.
+**`open`** is always the first. The rest is the whole file. `password` is `""` when none was given. `version` is that of these messages, 1; a program that does not know the number answers `unsupported`.
 
 ```
 question  {"ask":"open","version":1,"password":""}      rest: the file
-answer    {"pages":[[612,792],[792,612]]}               width and height of each page
+answer    {"pages":[[612,792],[792,612]],
+           "program":"excise 3.31.0",
+           "restricted":["copy","print"]}
           {"error":"password"}                          it needs one, or this is a wrong one
 ```
+
+- `pages` has the width and height of each page.
+- `program` is the program's name and version, for Rackmac's log. It can be left out.
+- `restricted` says what the file's author asks readers not to do: `copy`, `print` or both. It is left out or empty when nothing is, and after the owner's password. Names that Rackmac does not know are passed over.
+  It is no protection: what to do about it is Rackmac's to decide, and so far it does nothing (#1022). The program answers every question all the same.
+- A file without a page is `damaged`.
 
 After an error Rackmac ends the program, and starts another to try a password. The user's and the owner's password both open the file.
 
@@ -142,6 +153,9 @@ A page that the file does not have, in a link or a heading, is no fault: that li
 
 These matter most to the person, in this order: the first page soon after opening, then tiles soon after scrolling. So keep the file open and parsed between questions, keep the fonts and pictures of the last
 pages, and read no more of the file for `open` than it takes to know the pages.
+
+A program may draw the whole page when a scale is new and cut the tiles from that. The first tile of a heavy page may then take some seconds; the 30 seconds of section 1 allow for it, and a page that has nothing to show
+after half a second says that it is loading.
 
 ## 3. The view
 
