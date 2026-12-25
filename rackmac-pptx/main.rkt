@@ -355,7 +355,7 @@
        (define typed? (and own-place (string=? (local-name e) "sp")))
        (define to-change
          (if typed?
-             (hasheq 'words (body-words body) 'looks (body-looks body its-looks p)
+             (hasheq 'words (body-words body) 'looks (body-looks body its-looks p (sheet-relations s))
                      'hint (and (not words?) ph (cond [(member (car ph) '("title" "ctrTitle")) "Click to add a title"] [(member (car ph) '("body" "obj" "subTitle")) "Click to add text"] [else #f])))
              (hasheq)))
        (cond

@@ -20,7 +20,7 @@
   ;; (list from to marks) of the text in it; end: the marks of what is typed at its end.
   [struct paragraph-look ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [align symbol?] [bullet (or/c #f 'bullet 'number)] [level (integer-in 0 8)]
                           [margin real?] [indent real?] [stretches (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? hash?))] [end hash?])]
-  [body-looks (-> (or/c #f x?) looks? palette? (listof paragraph-look?))]
+  [body-looks (-> (or/c #f x?) looks? palette? hash? (listof paragraph-look?))]         ; hash: what the part refers to, for links
   [font-named (-> (or/c #f string?) theme? (or/c #f string?))]
   ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod"; and a bullet as this computer can show it, with its font.
   [numbered (-> string? exact-integer? string?)]
@@ -156,7 +156,11 @@
           'body content)))
 
 (struct paragraph-look (from to align bullet level margin indent stretches end) #:transparent)
-(define (body-looks body l p)
+(define (body-looks body l p links)
+  (define (marked properties h)
+    (define target (link-target properties links))
+    (define marks (marks-of h p #f))
+    (if target (hash-set marks 'link target) marks))
   (for/fold ([all '()] [start 0] #:result (reverse all)) ([its (in-list (body-pieces body))])
     (define said (first-named (car its) "pPr"))
     (define level (level-of said))
@@ -165,7 +169,7 @@
     (define-values (stretches end)
       (for/fold ([found '()] [at start]) ([k (in-list (cdr its))])
         (define to (+ at (second k)))
-        (values (if (and (memq (third k) '(text field)) (< at to)) (cons (list at to (marks-of (piece-over (cdr base) (first-named (first k) "rPr") p) p #f)) found) found) to)))
+        (values (if (and (memq (third k) '(text field)) (< at to)) (cons (list at to (let ([its (first-named (first k) "rPr")]) (marked its (piece-over (cdr base) its p)))) found) found) to)))
     (define kind (hash-ref look 'bullet-text #f))
     (values (cons (paragraph-look start end (hash-ref look 'align) (cond [(not kind) #f] [(pair? kind) 'number] [else 'bullet]) level
                                   (hash-ref look 'margin) (hash-ref look 'indent) (reverse stretches)
@@ -174,13 +178,15 @@
             (add1 end))))
 (define (level-of said) (let ([n (number-in said 'lvl)]) (if (and (exact-nonnegative-integer? n) (< n 9)) n 0)))
 
+(define (link-target properties links)
+  (define click (first-named properties "hlinkClick"))
+  (define r (and click (hash-ref links (x-attr click 'r:id "") #f)))
+  (and r (string=? (car r) "hyperlink") (cdr r)))
 (define (pieces e base p links slide-number)
   (define (own-text) (plain (string-append* (map x-text (named e "t")))))
   (define properties (first-named e "rPr"))
   (define h (piece-over base properties p))
-  (define target
-    (let* ([click (first-named properties "hlinkClick")] [r (and click (hash-ref links (x-attr click 'r:id "") #f))])
-      (and r (string=? (car r) "hyperlink") (cdr r))))
+  (define target (link-target properties links))
   (define (text s)
     (define shown (case (hash-ref h 'caps 'no) [(all small) (string-upcase s)] [else s]))
     ;; a line break may also stand in the text itself

@@ -8,6 +8,8 @@
   ;; slide, shape or cell, the words there, which of them, what to do. With nothing between the two places it is the word there. With #f for both it is all
   ;; the words, whatever they are.
   [with-slide-look (-> presentation? string? (listof exact-nonnegative-integer?) (or/c #f string?) range/c look-change/c presentation?)]
+  ;; The same words made a link to an address, or no longer one with #f. Where nothing is selected and the caret is in a link, it is that link.
+  [with-slide-link (-> presentation? string? (listof exact-nonnegative-integer?) string? range/c (or/c #f string?) presentation?)]
   [look-change/c flat-contract?]
   [text-sizes (listof real?)]))
 
@@ -40,6 +42,42 @@
                                                               (cond [(and said (not (string=? (body-words body) said))) (raise-user-error moved-on)]
                                                                     [(not body) e]
                                                                     [else (struct-copy x e [kids (swap (x-kids e) body (relook body))])])))))))
+
+;; ---- links ------------------------------------------------------------------------------------------
+
+(define (with-slide-link p slide place said range address)
+  (void (place-of p slide))
+  (define looks (or (presentation-looks p slide place) (raise-user-error moved-on)))
+  (define its (or (link-around looks range) (if range (chosen-letters said range) (cons 0 (string-length said)))))
+  (when (= (car its) (cdr its)) (raise-user-error "Type the words that are to be a link first."))
+  (define (relinked id)
+    (define (linked look _at)
+      (define kept (filter (lambda (k) (not ((kid-named? '("hlinkClick")) k))) (x-kids look)))
+      (define-values (before after) (splitf-at kept (lambda (k) (not ((kid-named? '("hlinkMouseOver" "rtl" "extLst")) k)))))
+      (cond [(string=? (local-name look) "endParaRPr") look]
+            [else (struct-copy x look [kids (append before (if id (list (x (sibling-name look "hlinkClick") (list (cons 'r:id id)) '())) '()) after)])]))
+    (slide-tree-changed slide (lambda (_root tree)
+                                (tree-with-element tree place
+                                                   (lambda (e)
+                                                     (define body (first-named e "txBody"))
+                                                     (and body (string=? (body-words body) said)
+                                                          (struct-copy x e [kids (swap (x-kids e) body (body-with-looks body (car its) (cdr its) #:letters linked))])))))))
+  (in-turn-within p slide
+                  (lambda (f)
+                    (cond
+                      [address
+                       (define layout (or (relationship-of-type f slide "slideLayout") (raise-user-error moved-on)))
+                       (define-values (relations id) (with-relationship f slide (string-append (type-base layout) "hyperlink") address #:outside? #t))
+                       (hash-set ((relinked id) f) (relations-name slide) relations)]
+                      [else ((relinked #f) f)]))))
+;; All of the link that the caret is in, or #f.
+(define (link-around looks range)
+  (define at (and range (= (car range) (cdr range)) (car range)))
+  (define links (if at (filter (lambda (s) (hash-ref (third s) 'link #f)) (append-map paragraph-look-stretches looks)) '()))
+  (define here (findf (lambda (s) (<= (first s) at (second s))) links))
+  (and here
+       (for/fold ([its (cons (first here) (second here))]) ([s (in-list (append links (reverse links)))] #:when (equal? (hash-ref (third s) 'link) (hash-ref (third here) 'link)))
+         (cond [(= (first s) (cdr its)) (cons (car its) (second s))] [(= (second s) (car its)) (cons (first s) (cdr its))] [else its]))))
 
 ;; ---- letters ----------------------------------------------------------------------------------------
 

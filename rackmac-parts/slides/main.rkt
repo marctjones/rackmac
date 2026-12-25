@@ -145,6 +145,24 @@
   (add-look! 'slide-numbering "Nu&mbered List" "Numbers the chosen paragraphs, or no longer." "Numbered List" '(list . number) 40 20 #:key "Mod+Shift+7")
   (add-look! 'slide-list-in "Increase List Le&vel" "Moves the chosen paragraphs one level in." "List Level" '(level . 1) 40 30 #:key "Mod+]")
   (add-look! 'slide-list-out "&Decrease List Level" "Moves the chosen paragraphs one level out." "List Level" '(level . -1) 40 40 #:key "Mod+[")
+  ;; Links on words, and the colors of what is chosen, whatever it is.
+  (define (add-format! name title help label applies? arguments group order change #:key [key #f])      ; change: of the file, what is chosen and the answers
+    (register! 'command name
+               (make-command name (lambda (ctx c . answers) (commit! ctx label (lambda (p) (apply change p c answers)))) #:title title #:help help #:applies applies? #:arguments (cons chosen arguments))
+               #:scope here)
+    (register! 'menu-item name (menu-item name 'slide-format group order) #:scope here)
+    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+  (define (link-here ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-link c))))
+  (add-format! 'slide-link "Lin&k\u2026" "Makes the chosen words a link, or gives the link here another address." "Link" words?
+               (list (make-argument 'address string-type #:prompt "Address of a web page or an email address" #:default link-here)) 50 10 slide-file-with-link #:key "Mod+K")
+  (add-format! 'slide-remove-link "Remo&ve Link" "Makes the link here ordinary words again." "Remove Link" (lambda (ctx) (and (link-here ctx) #t)) '() 50 20 (lambda (p c) (slide-file-with-link p c #f)))
+  (define (paint-argument) (make-argument 'color slide-paint-type #:prompt "Color"))
+  (add-format! 'slide-fill-color "&Fill Color\u2026" "Fills the chosen shape or cell with the color you pick, or with none." "Fill Color" thing? (list (paint-argument)) 60 10
+               (lambda (p c color) (slide-file-with-paint p c (cons 'fill (slide-paint-code color)))))
+  (add-format! 'slide-line-color "Line Colo&r\u2026" "Gives the chosen line, or the line around what is chosen, the color you pick, or none." "Line Color" thing? (list (paint-argument)) 60 20
+               (lambda (p c color) (slide-file-with-paint p c (cons 'line (slide-paint-code color)))))
+  (add-format! 'slide-line-width "Line &Width\u2026" "Makes the chosen line, or the line around what is chosen, as wide as you type, in points." "Line Width" thing?
+               (list (make-argument 'width number-type #:prompt "Width in points")) 60 30 (lambda (p c n) (slide-file-with-paint p c (cons 'line-width n))))
   (register! 'toolbar-item 'slide-bold (toolbar-item 'slide-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'slide-italic (toolbar-item 'slide-italic 'text-italic 30 20) #:scope here)
   (register! 'toolbar-item 'slide-bullets (toolbar-item 'slide-bullets 'text-bullet-list 30 30) #:scope here)

@@ -9,8 +9,8 @@
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
-(provide slide-editor slide-editor-show! slide-editor-relook! slide-editor-range leaving
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-view.rkt")
+(provide slide-editor slide-editor-show! slide-editor-select! slide-editor-relook! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
           [slide-file-with-words (-> presentation? string? (or/c #f list?) string? string? (or/c string? presentation?))]
@@ -18,6 +18,12 @@
           [slide-file-with-picture (-> presentation? any/c bytes? (or/c string? presentation?))]      ; chosen: a slide-selection
           ;; How the chosen words look: change as look-change/c has it (rackmac-pptx/look.rkt), such as 'bold or (cons 'size 24).
           [slide-file-with-look (-> presentation? any/c look-change/c (or/c string? presentation?))]
+          [slide-file-with-paint (-> presentation? any/c paint/c (or/c string? presentation?))]                  ; the fill or the line of what is chosen
+          ;; The chosen words a link to an address, as a person types it, or with #f no longer one.
+          [slide-file-with-link (-> presentation? any/c (or/c #f string?) (or/c string? presentation?))]
+          [slide-selection-link (-> any/c (or/c #f string?))]   ; the address of the link that something is chosen of
+          [slide-paint-type any/c]                              ; an argument's: a colour or none, whose slide-paint-code is as '#rrggbb or 'none
+          [slide-paint-code (-> any/c (or/c 'none string?))]
           [slide-color-type any/c]                              ; an argument's: a colour for text, whose slide-color-code is as '#rrggbb
           [slide-color-code (-> any/c string?)]
           ;; Something new on that slide, in the middle and on top: 'text-box, 'line, (cons 'shape form) or (list 'table columns rows); or a picture from a file's
@@ -47,6 +53,7 @@
 ;; the words may look otherwise. on-selection: other letters are selected, which
 ;; (slide-editor-range element) says, a pair of places. on-tab: is given whether Shift is
 ;; held too, and says whether it did something; otherwise Tab leaves the box. on-leave: the box lost the keyboard, or Escape was pressed.
+;; on-return: the box that went is given the keyboard back, as when a question was answered that a command asked. (slide-editor-select! element range): these letters.
 ;; (leaving element (lambda () any) #:on-enter (lambda () any)) -> an element with that one in it, which says when the keyboard has left it, or has come.
 
 ;; ---- the file ---------------------------------------------------------------------------------------
@@ -64,6 +71,20 @@
   (define range (slide-selection-range chosen))
   (define-values (slide place words) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-words chosen)))
   (if (and slide place words) (or-why (lambda () (with-slide-look p slide place (and range words) range change))) "Choose a shape with words first."))
+(define (slide-file-with-paint p chosen change)
+  (define-values (slide place) (values (slide-selection-name chosen) (slide-selection-place chosen)))
+  (cond [(not (and slide place)) "Choose something on the slide first."]
+        [(paint/c change) (or-why (lambda () (with-slide-paint p slide place change)))]
+        [else "Type a width from 0.25 to 1584 points."]))
+(define (slide-file-with-link p chosen typed)
+  (define-values (slide place words) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-words chosen)))
+  (if (and slide place words) (or-why (lambda () (with-slide-link p slide place words (slide-selection-range chosen) (and typed (typed-address typed))))) "Choose a shape with words first."))
+(define (slide-selection-link chosen)
+  (define shape (slide-selection-shape chosen))
+  (define range (or (slide-selection-range chosen) '(0 . +inf.0)))
+  (for*/first ([l (in-list (if shape (hash-ref (frame-attrs shape) 'looks '()) '()))] [s (in-list (paragraph-look-stretches l))]
+               #:when (and (hash-ref (third s) 'link #f) (<= (first s) (cdr range)) (>= (second s) (car range))))
+    (hash-ref (third s) 'link)))
 (define (slide-file-with-picture p chosen bytes)
   (define-values (slide place shape) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-shape chosen)))
   (cond
@@ -131,6 +152,15 @@
   #:contract slide-color? #:noun "color" #:examples (list (car colors)) #:candidates (lambda (_ctx) colors)
   #:doc "A color for the words on a slide.")
 
+(struct slide-paint (name code) #:transparent
+  #:methods gen:presentable
+  [(define (present-title c) (slide-paint-name c))
+   (define (present-text c) (slide-paint-name c))])
+(define paints (cons (slide-paint "None" 'none) (for/list ([c (in-list colors)]) (slide-paint (slide-color-name c) (slide-color-code c)))))
+(define-presentation-type slide-paint
+  #:contract slide-paint? #:noun "color" #:examples (list (cadr paints)) #:candidates (lambda (_ctx) paints)
+  #:doc "A color for a shape on a slide or its line, or none.")
+
 (struct slide-shape (name form) #:transparent
   #:methods gen:presentable
   [(define (present-title s) (slide-shape-name s))
@@ -190,7 +220,7 @@
              (size w h))
   #:role 'group)
 
-(define (slide-editor large #:words words #:hint [hint "Words on the slide"] #:on-change on-change #:on-selection [on-selection void] #:on-tab [on-tab (lambda (_back?) #f)] #:on-leave on-leave #:grow [grow 1])
+(define (slide-editor large #:words words #:hint [hint "Words on the slide"] #:on-change on-change #:on-selection [on-selection void] #:on-tab [on-tab (lambda (_back?) #f)] #:on-leave on-leave #:on-return [on-return void] #:grow [grow 1])
   (define shown? (signal #f))
   (define its-font (signal (font #:size 16)))
   ;; how the words look, as the slide was read last; what is typed since moves it along
@@ -201,7 +231,7 @@
     (set! before s)
     (on-change s))
   (define field (text-area words #:name hint #:font its-font #:on-change typed #:decorations (signal-map looks->source looks) #:on-selection (lambda (_from _to) (on-selection)) #:keys (hash 'escape on-leave) #:grow 1))
-  (define holder (leaving-element field #:visible? shown? #:on-leave on-leave #:on-tab on-tab))
+  (define holder (leaving-element field #:visible? shown? #:on-leave on-leave #:on-enter (lambda () (unless (signal-peek shown?) (call-soon on-return))) #:on-tab on-tab))
   (define el (stage large holder #:grow grow))
   (hash-set! (element-data el) 'field field)
   ;; not while the words are others than on the slide that was read
@@ -227,6 +257,7 @@
 (define (slide-editor-range el)      ; selected backwards too, from the one that comes first
   (define-values (a b) (text-view-selection (hash-ref (element-data el) 'field)))
   (cons (min a b) (max a b)))
+(define (slide-editor-select! el range) (text-view-select! (hash-ref (element-data el) 'field) (car range) (cdr range)))
 ;; The slide was read again: the words may look otherwise now.
 (define (slide-editor-relook! el place)
   (define large (car (element-children el)))

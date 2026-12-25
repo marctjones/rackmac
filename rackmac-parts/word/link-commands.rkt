@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Links in a Word document: put on words, given another address, and taken off.
-(require racket/list rackmac/documents rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
+(require racket/list rackmac/docx rackmac/documents rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
 (provide add-link-commands!)
 
 (define (add-link-commands! here)
@@ -24,7 +24,7 @@
 
 (define (put-link! ctx typed)
   (define document (context-value ctx))
-  (define address (whole-address typed))
+  (define address (typed-address typed))
   (define links (links-at document (context-selection ctx)))
   (define-values (from to)
     (let-values ([(from to) (chosen-words document (context-selection ctx))] [(chosen?) (< (first (context-selection ctx)) (second (context-selection ctx)))])
@@ -65,13 +65,3 @@
 
 (define (fixed? document from to)
   (for/or ([p (in-list (property-set-in (document-properties document) from to))]) (and (memq (third p) '(word-field inserted deleted)) #t)))
-
-;; What is typed without its beginning gets the usual one.
-(define (whole-address typed)
-  (define s (regexp-replace* #px"^\\s+|\\s+$" typed ""))
-  (string->immutable-string
-   (cond [(string=? s "") (error "A link needs an address.")]
-         [(regexp-match? #px"\\s" s) (error "An address has no spaces in it.")]
-         [(regexp-match? #px"^(#|[A-Za-z][A-Za-z0-9+.-]*:)" s) s]
-         [(regexp-match? #px"^[^/@]+@[^/@]+$" s) (string-append "mailto:" s)]
-         [else (string-append "https://" s)])))

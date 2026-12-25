@@ -50,11 +50,12 @@
 ;; The commands of main.rkt that change how the chosen words look.
 (define look-commands
   '(slide-bold slide-italic slide-underline slide-larger slide-smaller slide-text-size slide-text-color slide-align-left slide-align-center slide-align-right
-    slide-bullets slide-numbering slide-list-in slide-list-out))
+    slide-bullets slide-numbering slide-list-in slide-list-out slide-link slide-remove-link))
 
 (define add-commands '(slide-add-text slide-add-picture slide-add-shape slide-add-table))
 (define thing-commands
-  '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing slide-row-above slide-row-below slide-column-left slide-column-right slide-delete-row slide-delete-column))
+  '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing slide-row-above slide-row-below slide-column-left slide-column-right slide-delete-row slide-delete-column
+    slide-fill-color slide-line-color slide-line-width))
 
 (define thumb-width 144)
 (define (slides-pane p read at to-read?)
@@ -87,6 +88,16 @@
     (slide-editor-show! editor (and words place))
     (signal-set! editing? (and words #t))
     (choose! place))
+  ;; A question that a command asked is answered, and the keyboard is back: the person goes on in the words that they were in.
+  (define left #f)             ; which shape was last typed in, and what was selected
+  (define (go-on!)
+    (define place (slide-view-chosen large))
+    (cond [(and left place (equal? (car left) place) (shown-slide-words (now) (signal-peek at) place))
+           => (lambda (words)
+                (define range (cdr left))
+                (open-shape! place)
+                (when (<= (cdr range) (string-length words)) (slide-editor-select! editor range)))]
+          [else (focus! large)]))
   ;; In a table Tab goes to the next cell.
   (define (next-cell! back?)
     (define to (shown-slide-next-cell (now) (signal-peek at) (slide-view-chosen large) back?))
@@ -137,7 +148,8 @@
   (define editor
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
                   #:on-selection (lambda () (when (signal-peek editing?) (tell-chosen!)))
-                  #:on-tab next-cell! #:on-leave close-shape!))
+                  #:on-tab next-cell! #:on-leave (lambda () (set! left (and (signal-peek editing?) (cons (slide-view-chosen large) (slide-editor-range editor)))) (close-shape!))
+                  #:on-return (lambda () (go-on!))))
 
   (define (add!) (flush-all!) ((document-pane-run! p) 'slide-new (name-now)))
   (define (delete!) (flush-all!) ((document-pane-run! p) 'slide-delete (name-now)))
