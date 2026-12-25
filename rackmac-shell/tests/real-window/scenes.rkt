@@ -263,11 +263,11 @@
   (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
   (check "the file has the text" (equal? (file->string path) "**Word**")))
 
-;; The system's own checker marks a word that it does not know, and has another for it.
+;; The system's own checker marks a word that it does not know, and has another for it. Not "teh", which macOS lets pass (rally #528).
 (scene spelling
-  (define-values (_path view) (open-text! "Spelling.md" "The gardn opens at nine, and teh tea is served until four."))
+  (define-values (_path view) (open-text! "Spelling.md" "The gardn opens at nine, and the wrng gate is shut."))
   (define (words) (map misspelled-word (misspellings-of (view-record (current-workspace) view))))
-  (until "the misspelled words" (lambda () (equal? '("gardn" "teh") (words))))
+  (until "the misspelled words" (lambda () (equal? '("gardn" "wrng") (words))))
   (until "the window to know of them" (lambda () (let ([marks (hash-ref (document-record-derived (view-record (signal-peek workspace-signal) view)) 'spelling #f)]) (and marks #t))))
   (sleep 1)
   (look! "spelling")
@@ -280,7 +280,7 @@
   (look! "spelling-menu")
   (unless mac?                                 ; its menu is the system's
     (click-on! 'menu-item #rx"^garden$")
-    (text-is! view "The garden opens at nine, and teh tea is served until four.")))
+    (text-is! view "The garden opens at nine, and the wrng gate is shut.")))
 
 ;; A folder of notes is chosen in the system's dialog, so this sets what the dialog would.
 (scene today
@@ -313,10 +313,10 @@
   (in-front! two "the tab before")
   (unless mac?
     (click-on! 'menu-item #rx"^Window$")
-    (until "the menu" (lambda () (shown 'menu-item #rx"^One")))
+    (until "the menu" (lambda () (shown 'menu-item-checkbox #rx"^One")))
     (sleep 0.5)
     (look! "window-menu")
-    (click-on! 'menu-item #rx"^One")
+    (click-on! 'menu-item-checkbox #rx"^One")
     (in-front! one "the document that the menu names")))
 
 ;; With Control held, or Command, a click on a link opens what it leads to.
