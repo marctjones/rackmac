@@ -33,6 +33,7 @@
 
 ;; source, places: what was copied, and out of which file. -> the file, and the places of the new ones, which are on top. They stand where they stood, but beside what is
 ;; there already, and in the middle where that would be outside of the drawing.
+(define most-pasted 3000)      ; each takes a search through the names in the file, and 3,000 took two seconds
 (define (things-with-pasted v source places)
   (define its (filter (lambda (p) (named source p)) (own-places places)))
   (define bs (things-bytes source))
@@ -42,6 +43,7 @@
   (define-values (from-ids to-ids) (values (ids-of source) (ids-of v)))
   (cond
     [(null? its) (values "What was copied is not there any more." '())]
+    [(> (length its) most-pasted) (values (format "These are ~a things. Rackmac pastes up to ~a at once. Make a group of them first, or choose fewer." (length its) most-pasted) '())]
     [(not (andmap (lambda (p) (movable? (named source p))) its)) (values no-move '())]
     [(not (equal? (prefix-of v) (prefix-of source))) (values "The other drawing is written in another way, and Rackmac cannot paste from it." '())]
     [(ormap (lambda (raw) (or (regexp-match? #px#"&(?!#|amp;|lt;|gt;|quot;|apos;)" raw) (and (regexp-match? #rx#"[\200-\377]" raw) (not (equal? (encoding-of bs) (encoding-of (things-bytes v))))))) raws)

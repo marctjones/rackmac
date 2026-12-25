@@ -13,7 +13,7 @@
   ;; What is copied, as bytes for the clipboard; and what those are, or those of a drawing's file: the things of the drawing it came from and the places, or #f.
   [things->clip (-> things? (listof place/c) bytes?)]
   [clip->things (-> bytes? (or/c #f (cons/c things? (listof place/c))))]
-  [drawing-picture (-> things? (listof place/c) (or/c #f picture?))]          ; of these alone
+  [drawing-picture (-> things? (listof place/c) (or/c #f picture?))]          ; of these alone; #f for very much of it
   [places-title (-> things? (cons/c place/c (listof place/c)) string?)]                 ; what they are, for the person
   [drawing-selection (-> things? (listof place/c) any/c)]          ; #f for none
   [drawing-selection-places (-> any/c (listof place/c))]
@@ -49,10 +49,10 @@
      (and v (cons v (for/list ([p (in-list (string-split (bytes->string/latin-1 places)))]) (filter values (map string->number (string-split p "."))))))]
     ;; the text of a drawing, as another program or a page copies it: all that is in it
     [_ (let ([v (drawing-things (bytes->immutable-bytes bs))]) (and v (cons v (things-places v))))]))
-(define most-side 4000)
+(define-values (most-side most-of-it most-bytes) (values 4000 2000 200000))      ; what more there is takes seconds, while the person waits for Copy
 (define (drawing-picture v places)
-  (define alone (things-alone v places))
-  (define shown (and (bytes? alone) (with-handlers ([exn:fail? (lambda (_) #f)]) (read-shown alone))))
+  (define alone (and (<= (length places) most-of-it) (things-alone v places)))
+  (define shown (and (bytes? alone) (<= (bytes-length alone) most-bytes) (with-handlers ([exn:fail? (lambda (_) #f)]) (read-shown alone))))
   (and shown
        (let* ([w (shown-picture-width shown)] [h (shown-picture-height shown)] [k (min 2 (/ most-side (max w h)))])
          (define-values (wide high) (values (max 1 (round (* k w))) (max 1 (round (* k h)))))

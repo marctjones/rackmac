@@ -153,7 +153,7 @@
   (define (to z) (lambda () (picture-view-zoom! view z)))
   (define (looking)
     (wrap-row #:padding 6 #:gap 6
-              (text (signal-map (lambda (now) (let ([facts (facts-of (if now (second now) shown))]) (if (null? missing) facts (string-append facts ". Not shown: " (string-join missing ", ") "."))))
+              (text (signal-map (lambda (now) (let ([facts (facts-of (if (and now (shown-picture? (second now))) (second now) shown))]) (if (null? missing) facts (string-append facts ". Not shown: " (string-join missing ", ") "."))))
                                 (or again (signal #f)))
                     #:wrap? #t)
               (text (if its (hearers-said its) "") #:live 'polite)

@@ -30,6 +30,7 @@
 (define (bytes-now view) (first (kind-value-data (value-of view))))
 (define (words-now view) (bytes->string/utf-8 (bytes-now view)))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
+(check-equal? (filter (lambda (m) (regexp-match? #rx"was left out" m)) (failures)) '() "every part has its keys")
 (define failures-before (failures))
 (define refusals '())      ; what the tests asked for and should not get
 

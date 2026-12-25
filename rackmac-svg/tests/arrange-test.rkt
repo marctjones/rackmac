@@ -85,6 +85,25 @@
   (check-equal? (ends together '(3)) (map (lambda (e) (map (lambda (n) (+ n 5.0)) e)) (ends v '(3))))
   (check-regexp-match #rx"data-to" (things-bytes together)))
 
+(test-case "a line stays attached through grouping, lining up and other sizes"
+  (define-values (v _l) (made+ (things-connected three '((0) (2)) 'arrow)))
+  ;; how far each end is from the shape it belongs to: across and down, 0 for inside or at the edge
+  (define (off v place at) (match-let ([(list l t r b) (thing-box v place)]) (max (- l (car at)) (- (car at) r) (- t (cdr at)) (- (cdr at) b) 0)))
+  (define (attached? v line from to) (match-let ([(list a b) (thing-ends v line)]) (and (< (off v from a) 0.2) (< (off v to b) 0.2))))
+  (check-true (attached? v '(3) '(0) '(2)))
+  (define-values (grouped at) (made+ (things-grouped v '((0) (1)))))
+  (define shapes (things-places grouped))
+  (define moved (made (move grouped (first at) 10 40)))
+  (define line (for/first ([p (things-places moved)] #:when (thing-ends moved p)) p))
+  (define far (for/first ([p (things-places moved)] #:unless (or (equal? p line) (equal? p (first at)))) p))
+  (check-true (attached? moved line (append (first at) '(0)) far) "the shape is in a group that moved")
+  (define-values (all-in its) (made+ (things-grouped v '((0) (2) (3)))))
+  (define together (made (move all-in (first its) 7 9)))
+  (define inside (append (first its) '(2)))
+  (check-equal? (ends together inside) (map (lambda (e) (list (+ 7.0 (first e)) (+ 9.0 (second e)))) (ends v '(3))) "once, not twice")
+  (check-true (attached? (made (things-with-alignment v '((0) (2)) 'left)) '(3) '(0) '(2)))
+  (check-true (attached? (made (things-with-box v '(2) '(150 20 160 30) '(120 50 190 90))) '(3) '(0) '(2))))
+
 (test-case "one with corners, and into an oval and a diamond"
   (define v (things (rect 10 10 20 20 "id='a'") "<ellipse cx='150' cy='70' rx='20' ry='10' id='b'/>" "<polygon id='c' points='100,0 110,10 100,20 90,10'/>"))
   (define-values (w lines) (made+ (things-connected v '((0) (1) (2)) 'elbow)))

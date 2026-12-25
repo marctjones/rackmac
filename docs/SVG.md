@@ -58,7 +58,7 @@ a pixel at a time. Tab goes to the next one, Enter or a double click changes wor
 - **Arrange** connects the chosen shapes, brings them to the front or the back, lines them up, makes the room between them the same, and groups them. **Picture** has the colors, the words, Duplicate, and Fit Page to Drawing. A right click has the most used of these.
 - **A line that connects shapes stays attached**: it ends at their edges and goes along when they are moved. An end that is dragged onto a shape is attached to it, and one that is dragged away is let go. The shape that an end would be attached to is framed meanwhile.
 - **What is dragged goes to the edges and the middles** of the others and of the page when it is within 6 pixels of them, and a red line shows to what. Option or Alt stops that. In a drawing with more than 400 others, the first 400 are looked at.
-- **Copy, Cut and Paste** work within a drawing and between two, with the same look. Other programs, and a slide or a letter, get a picture. The text of an SVG file is pasted as a drawing, and other text as words.
+- **Copy, Cut and Paste** work within a drawing and between two, with the same look. Other programs, and a slide or a letter, get a picture, unless it is more than 2,000 things or 200 KB. Up to 3,000 are pasted at once. The text of an SVG file is pasted as a drawing, and other text as words.
 
 1. **The file is changed, not written anew.** `source.rkt` knows where in the bytes each element and value stands, and `edit.rkt` puts a few other bytes there, so the comments, the spacing, and what Rackmac does not know stay as they were written.
    A change is that piece of bytes, and Undo has the piece that was there.
@@ -75,7 +75,7 @@ In `rackmac-svg`, `things.rkt` finds the things, `changes.rkt` changes them, `ar
 
 ## 6. Left for later
 
-Of #749: line widths and dashes, the size and font of words, turning a thing, and points of a path. And a drawing put into a Word document or a slide; `.svgz`; the test files of the W3C.
+Of #749: moving several when a style sheet has put one of them in its place (nothing moves then, and nobody is told why), line widths and dashes, the size and font of words, turning a thing, and points of a path. And a drawing put into a Word document or a slide; `.svgz`; the test files of the W3C.
 
 ## 7. Where the work stands
 
