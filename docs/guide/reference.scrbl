@@ -800,11 +800,12 @@ What a part adds to the window with, and what the services of the window are giv
 
 @defproc[(panel [title string?] [place (or/c 'sidebar 'right 'bottom)] [content (or/c view? (-> context? any/c))]
            [#:type type (or/c #f symbol?) #f] [#:current current (or/c #f (-> context? any/c)) #f] [#:activate-on activate-on (or/c 'double 'click) 'double]
-           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"] [#:renames renames (or/c #f symbol?) #f]) panel?]{
+           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"] [#:renames renames (or/c #f symbol?) #f]
+           [#:ticks ticks (or/c #f symbol?) #f]) panel?]{
 Something beside the documents, which the View menu lists. @tt{content} is a view, or a procedure whose value has the rows for its parts. The procedure is asked after each change while the panel shows, with the
 context of the document in front. The options are for rows: @tt{type} is the presentation type whose default command opens one, and the part has to be one that may run it; @tt{current} gives the value whose row is the current one;
 @tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; @tt{empty} is what shows when there are none; and @tt{renames} is the command that gives what a row stands for
-another name. F2 runs it, and when a name is all that it still asks for, that is typed in the row. The part has to be one that may run it.}
+another name. F2 runs it, and when a name is all that it still asks for, that is typed in the row. @tt{ticks} is the command that a box in the row runs: each row whose value it takes has one, and Space ticks it too. The part has to be one that may run them.}
 @deftogether[(@defproc[(panel? [v any/c]) boolean?]
               @defproc[(panel-title [p panel?]) string?]
               @defproc[(panel-place [p panel?]) (or/c 'sidebar 'right 'bottom)]
@@ -814,7 +815,8 @@ another name. F2 runs it, and when a name is all that it still asks for, that is
               @defproc[(panel-activate-on [p panel?]) (or/c 'double 'click)]
               @defproc[(panel-columns [p panel?]) (or/c #f (listof list?))]
               @defproc[(panel-empty [p panel?]) string?]
-              @defproc[(panel-renames [p panel?]) (or/c #f symbol?)])]{What a panel was made with.}
+              @defproc[(panel-renames [p panel?]) (or/c #f symbol?)]
+              @defproc[(panel-ticks [p panel?]) (or/c #f symbol?)])]{What a panel was made with.}
 @defstruct*[menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
 @defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
 A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.
@@ -866,7 +868,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (register! 'panel 'long-lines lines)
 (panel? lines)
 (list (panel-title lines) (panel-place lines) (panel-empty lines) (panel-activate-on lines) (panel-columns lines))
-(list (panel-type lines) (panel-current lines) (panel-renames lines) (procedure? (panel-content lines)))
+(list (panel-type lines) (panel-current lines) (panel-renames lines) (panel-ticks lines) (procedure? (panel-content lines)))
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
@@ -965,11 +967,11 @@ that name give worked out again in every document, for one that rests on somethi
 @defstruct*[outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
 @defstruct*[panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
 A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is what commands are given for it. @tt{children} are the rows below it, which show at first when it is @tt{open?}.}
-@defstruct*[panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]{A row as the service @tt{panels} is given it. @tt{opens?} says whether opening it does something.}
+@defstruct*[panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?] [box? boolean?])]{A row as the service @tt{panels} is given it. @tt{opens?} says whether opening it does something, and @tt{box?} whether it has a box to tick.}
 @defstruct*[panel-request ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?] [rows any/c] [source any/c] [at any/c] [chosen any/c]
-                                             [finding? any/c] [open (-> any/c any)])]{
+                                             [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
-@tt{open} does what opening the row with a key does.}
+@tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
 @defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
                                     [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{

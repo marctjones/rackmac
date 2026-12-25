@@ -10,7 +10,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
@@ -48,9 +48,9 @@
   new)
 
 (define (due-from words)
-  (cond [(member (string-foldcase (string-trim words)) '("" "none")) #f]
+  (cond [(no-day? words) #f]
         [(day-from-words words (today))]
-        [else (raise-user-error (format "\u201C~a\u201D is not a day that Rackmac knows. Try tomorrow, Friday, in 2 weeks, Dec 21 or 2027-01-08." words))]))
+        [else (raise-user-error (not-a-day words))]))
 
 ;; ---- the log ------------------------------------------------------------------------------------------
 
@@ -227,7 +227,7 @@
 (define-command (cancel-the-task [task note-task-type #:from-subject])
   #:title "Cancel This Task" #:help "Marks the task in its note as cancelled, with the day." #:repeatable? #f #:applies chosen?
   (move! task 'cancelled "\u201C~a\u201D is cancelled."))
-(define-command (move-the-task [task note-task-type #:from-subject] [day string-type #:prompt "Due (tomorrow, Friday, in 2 weeks, Dec 21, none)"])
+(define-command (move-the-task [task note-task-type #:from-subject] [day day-type #:prompt "Due (tomorrow, Friday, in 2 weeks, Dec 21, none)"])
   #:title "Change Due Date\u2026" #:help "Gives the task in its note another day, or none." #:repeatable? #f #:applies chosen?
   (let ([due (due-from day)])
     (change-task! task (lambda (item) (let ([l (outline-item-item item)]) (if due (set-item-field l 'due due) (remove-item-field l 'due)))))))
@@ -236,5 +236,5 @@
  (register! 'menu-item 'capture (menu-item 'capture 'file 10 15))
  (register! 'key-binding (key-chord "Mod+Shift+I") (invocation-template 'capture '()))
  (register! 'panel 'today
-            (panel "Today" 'sidebar today-rows #:type (lambda (v) (and (note-task? v) 'note-task)) #:activate-on 'click #:columns '(("Task" #f) ("Due" 76))
+            (panel "Today" 'sidebar today-rows #:type (lambda (v) (and (note-task? v) 'note-task)) #:activate-on 'click #:ticks 'finish-the-task #:columns '(("Task" #f) ("Due" 76))
                    #:empty "No open tasks. A line such as \u201C- [ ] Call Jo due 2027-01-08\u201D in a note shows here.")))

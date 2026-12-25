@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/main.rkt" call-soon) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: (only-in "../../rackmac-markdown/main.rkt" edit-end edit-start edit-text task-box-at toggle-task-edits)) "../../rackmac-markdown/outline.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../note-tasks.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../commands.rkt" edit-document! read-only-document?) "../date-words.rkt" "../day-picker.rkt" "../menus.rkt" "../note-tasks.rkt" "../workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -42,8 +42,15 @@
   #:title "&Cancel Task" #:help "Marks the task at the caret as cancelled, with the day." #:applies in-note? #:scope here
   (move! ctx (the-task ctx) 'cancelled "Cancel Task"))
 
+(define-command (fix-task-line)
+  #:title "Fi&x Task Line" #:help "Puts a day and a priority where they count, at the end of the task at the caret, writes days as dates, and gives a ticked task its day." #:applies in-note? #:scope here
+  (let* ([item (the-task ctx)] [new (fixed-task-line (outline-item-item item) (outline-item-workflow item) (today))])
+    (if new
+        (change! ctx item new "Fix Task Line")
+        (arrange! (message-change (make-message "There is nothing to fix in this line."))))))
+
 (define (due-now ctx) (or (let ([t (and (in-note? ctx) (task-of ctx))]) (and t (item-line-field-value (outline-item-item t) 'due))) ""))
-(define-command (due-date [day string-type #:prompt "Due (tomorrow, Friday, in 2 weeks, Dec 21, none)" #:default due-now])
+(define-command (due-date [day day-type #:prompt "Due (tomorrow, Friday, in 2 weeks, Dec 21, none)" #:default due-now])
   #:title "D&ue Date\u2026" #:help "Says when the task at the caret is due, in words or as a date." #:applies in-note? #:scope here
   (let* ([item (the-task ctx)] [l (outline-item-item item)] [due (due-from day)])
     (change! ctx item (if due (set-item-field l 'due due) (remove-item-field l 'due)) "Due Date")))
@@ -62,6 +69,6 @@
   (let* ([item (the-task ctx)] [l (outline-item-item item)] [word (task-priority-word priority)])
     (change! ctx item (if word (set-item-field l 'priority word) (remove-item-field l 'priority)) "Priority")))
 
-(for ([item (in-list '((mark-done 40 10) (start-task 45 10) (cancel-task 45 20) (due-date 45 30) (priority 45 40)))])
+(for ([item (in-list '((mark-done 40 10) (start-task 45 10) (cancel-task 45 20) (due-date 45 30) (priority 45 40) (fix-task-line 45 50)))])
   (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here)))
 (void (register! 'key-binding (key-chord "Mod+Shift+U") (invocation-template 'mark-done '()) #:scope here))

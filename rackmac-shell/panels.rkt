@@ -71,9 +71,14 @@
 
 ;; ---- the rows ---------------------------------------------------------------------------------------
 
+;; Whether the value is what the command takes first, as for a box or a new name in its row.
+(define (takes? command value)
+  (define found (and command (registry-lookup 'command command)))
+  (define arguments (if found (command-arguments (entry-value found)) '()))
+  (and (pair? arguments) (presentation-type-accepts? (argument-type (first arguments)) value)))
 ;; key: its own among all the rows, also where two parts have one key. path: the parts' keys from the panel's value down to it.
 ;; value: what commands are given for it. opens?: whether opening it runs one.
-(struct part (key path value type cells children open? opens?) #:transparent)
+(struct part (key path value type cells children open? opens? box?) #:transparent)
 (define (parts-of p value [parent-key '()] [parent-path '()])
   (for/fold ([seen (hash)] [parts '()] #:result (reverse parts)) ([v (in-treelist (present-parts value))])
     (define k (present-key v))
@@ -84,7 +89,7 @@
     (define type (ask panel-type-of (list p its) #f))
     (values (hash-set seen k (add1 nth))
             (cons (part key path its type (cells v) (parts-of p v key path) (if (panel-item? v) (panel-item-open? v) #t)
-                        (and (default-command type) #t))
+                        (and (default-command type) #t) (and (panel-ticks p) (takes? (panel-ticks p) its) #t))
                   parts))))
 
 (define (cells v) (if (presentable-implements? v 'present-cells) (present-cells v) (list (present-title v))))
@@ -100,7 +105,7 @@
 
 ;; What the view is given of them. The words change less often than what they stand for: a key typed above a heading moves the heading.
 (define (rows-of parts)
-  (for/list ([p (in-list parts)]) (panel-row (part-key p) (part-cells p) (rows-of (part-children p)) (part-open? p) (part-opens? p))))
+  (for/list ([p (in-list parts)]) (panel-row (part-key p) (part-cells p) (rows-of (part-children p)) (part-open? p) (part-opens? p) (part-box? p))))
 ;; value-of: gives what the row of a key stands for now.
 (define (source-of rows value-of)
   (define (label r) (let ([cs (panel-row-cells r)]) (if (null? cs) "" (first cs))))
@@ -190,6 +195,16 @@
       (define outcome (run-from-window! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (signal-peek chosen-values))))
       (define view (active-view (signal-peek workspace-signal)))
       (when (and view (eq? outcome 'done)) (on-open view))))
+  ;; A box shows its tick at once, and the rows as they are then bring what the command made of it.
+  (define ticked (signal (set)))
+  (define (tick! key)
+    (define p (part-now key))
+    (define command (let ([its (signal-peek the-panel)]) (and its (panel-ticks its))))
+    (when (and p command (part-box? p) (not (set-member? (signal-peek ticked) key)))
+      (signal-set! ticked (set-add (signal-peek ticked) key))
+      (define it (presented (part-value p) (address 'workspace (cons name (part-path p))) (workspace-version (signal-peek workspace-signal)) (part-type p)))
+      (define outcome (run-from-window! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (list it))))
+      (unless (eq? outcome 'done) (signal-set! ticked (set-remove (signal-peek ticked) key)))))
   ;; the key of the row that is current by what the panel says, such as the heading the caret is under
   (define current
     (computed (lambda ()
@@ -204,7 +219,8 @@
      ((hash-ref (service-ref 'panels (current-chain)) 'view)
       (panel-request (panel-title p) (panel-columns p) (panel-activate-on p) (panel-empty p) rows source at chosen finding?
                      ;; what a part calls runs on a thread of the kernel's
-                     (kernels-own (lambda (key) (call-soon (lambda () (open! key)))))))))
+                     (kernels-own (lambda (key) (call-soon (lambda () (open! key)))))
+                     ticked (and (panel-ticks p) (kernels-own (lambda (key) (call-soon (lambda () (tick! key))))))))))
   (define provider (following (lambda (chain) (provider-of 'panels chain)) active-view))
   ;; Again when another part provides the service. When none does, asking for it brings back the one Rackmac ships.
   (define drawn
@@ -266,11 +282,8 @@
       [else #f]))
   (define (rename!)
     (define command (renaming))
-    (define found (and command (registry-lookup 'command command)))
     (define values (signal-peek chosen-values))
-    (when (and found (= (length values) 1)
-               (let ([takes (command-arguments (entry-value found))])
-                 (and (pair? takes) (presentation-type-accepts? (argument-type (first takes)) (presented-value (first values))))))
+    (when (and command (= (length values) 1) (takes? command (presented-value (first values))))
       (void (run-from-window! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject values)))))
 
   (define pane (column #:grow 1 #:align 'stretch find-field drawn layer))
@@ -290,7 +303,8 @@
       (follow! (signal-peek current))
       ;; Rows that change under the field would leave it over another one.
       (define (give-up! _rows) (let ([n (signal-peek named)]) (when n (end-naming! n #f))))
-      (define stops (list (signal-observe! subject-here tell!) (signal-observe! current follow!) (signal-observe! rows give-up!)))
+      (define stops (list (signal-observe! subject-here tell!) (signal-observe! current follow!) (signal-observe! rows give-up!)
+                          (signal-observe! value (lambda (_) (signal-set! ticked (set))))))
       (hash-set! namers name ask-in-row!)
       (lambda ()
         (when (eq? (hash-ref namers name #f) ask-in-row!) (hash-remove! namers name))
