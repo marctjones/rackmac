@@ -304,24 +304,6 @@
 ;; ---- shapes ------------------------------------------------------------------------------------------------------
 
 ;; number -> value, over those that it takes after. What is too long for a number stands after them, one after the other: (cons from to).
-(define (settings bs k under)
-  (for/fold ([h under]) ([r (in-list k)] #:when (memv (rec-type r) '(#xF00B #xF121 #xF122))) (settings-in bs r h)))
-(define (settings-in bs r under)
-  (define count (min (rec-instance r) (quotient (- (rec-to r) (rec-from r)) 6)))
-  (for/fold ([h under] [long (+ (rec-from r) (* 6 count))] #:result h) ([i (in-range count)])
-    (define at (+ (rec-from r) (* 6 i)))
-    (define id (u16 bs at))
-    (define key (bitwise-and id #x3FFF))
-    (define v (u32 bs (+ at 2)))
-    (cond [(bitwise-bit-set? id 15) (define end (min (rec-to r) (+ long v (if (array-without-head? bs long v (rec-to r)) 6 0)))) (values (hash-set h key (cons long end)) end)]
-          [else (values (with-setting h key v) long)])))
-;; Some lists say of themselves only how long their items are together, without the six bytes in front.
-(define (array-without-head? bs at long end) (and (> long 0) (<= (+ at 6) end) (= long (* (u16 bs at) (let ([n (u16 bs (+ at 4))]) (if (= n #xFFF0) 4 n))))))
-(define (with-setting h key v)
-    (cond ;; switches: only those that it says something of
-          [(= 63 (remainder key 64)) (let ([said (quotient v 65536)] [old (hash-ref h key 0)])
-                                       (if (exact-integer? old) (hash-set h key (bitwise-ior (bitwise-and old (bitwise-not said)) (bitwise-and v #xFFFF) (arithmetic-shift (bitwise-ior said (quotient old 65536)) 16))) h))]
-          [else (hash-set h key v)]))
 ;; The items of a list in the settings, each where it stands; read: bs, place -> value.
 (define (items-of bs h key size read)
   (define its (hash-ref h key #f))

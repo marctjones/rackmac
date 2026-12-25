@@ -6,6 +6,8 @@
   (define (sign s font) (call-with-values (lambda () (plain-bullet s font)) (lambda (text font) text)))
   (check-equal? (sign "n" "Monotype Sorts") "\u25A0")
   (check-equal? (sign "\uF076" "Zapf Dingbats") "\u2756")
+  (check-equal? (sign "\uF0FC" "Wingdings") "\u2713")
+  (check-equal? (sign "n" "Webdings") "\u2022")
   (check-equal? (sign "\u2022" "Arial") "\u2022"))
 
 (define (read-file bytes) (read-presentation (open-presentation bytes)))
