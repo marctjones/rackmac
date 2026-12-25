@@ -124,7 +124,7 @@
   (check-exn #rx"no folder of notes" (lambda () (run! #f 'capture "x"))))
 
 (write! (note "Lease.md") (format "# Lease\n\n- [ ] Call Bob due ~a !low\n- [ ] Sign due ~a !high\n- [x] Old due ~a\n- [ ] Rent every week due ~a\n```\n- [ ] No task\n```\n" day day day (days -3)))
-(write! (note "Sub" "Trip.md") (format "## TODO Book due ~a\n- [/] Pack\n- [ ] Hidden start ~a\n- [ ] Visa due ~a warn 3w\n- [ ] Far due ~a\n" (days 5) (days 2) (days 20) (days 90)))
+(write! (note "Sub" "Trip.md") (format "## TODO Book due ~a\n- [/] Pack\n- [ ] Hidden start ~a\n- [ ] Visa due ~a warn 3w\n- [ ] Far due ~a\n- [ ] Unpack after [[#Book]]\n" (days 5) (days 2) (days 20) (days 90)))
 (void (choosing notes (run! #f 'add-notes-folder)))
 
 (test-case "Today has the open tasks of all notes, by day and by what matters"
@@ -134,7 +134,8 @@
                       (list "Next 7 Days (1)" (list "Book  \u2013 Trip" (day-in-words (days 5) day)))
                       (list "Coming Up (1)" (list "Visa  \u2013 Trip" (day-in-words (days 20) day)))
                       (list "Later (1)" (list "Far  \u2013 Trip" (day-in-words (days 90) day)))
-                      '("No Date (1)" ("\u25B8 Pack  \u2013 Trip" "")))))
+                      '("No Date (1)" ("\u25B8 Pack  \u2013 Trip" ""))
+                      '("Waiting (1)" ("Unpack  \u2013 Trip, after Book" "")))))
 (test-case "a task done in Today is done in its note, which need not be open, and is in the log"
   (on-row 'finish-the-task "Call Bob")
   (void (until "the note" (lambda () (string-contains? (now-in "Lease.md") (format "- [x] Call Bob due ~a !low done ~a\n" day day)))))

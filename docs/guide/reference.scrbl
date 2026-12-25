@@ -985,9 +985,9 @@ recording does not have it.}
 A file that is open in a view, for @tt{session}: what is selected in it, which range is the main one, and how far down it is.}
 
 @defstruct*[open-task ([text string?] [note string?] [due (or/c #f string?)] [days (or/c #f exact-integer?)] [warn (or/c #f exact-nonnegative-integer?)] [starts (or/c #f exact-integer?)]
-                                  [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]{
+                                  [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)] [waits (listof string?)])]{
 A task in one of the person's notes, for @tt{today}. @tt{due} is its day in words, and @tt{days} how many days away that is, less than 0 when it is late. It wants to be seen @tt{warn} days before, and
-not before @tt{starts} days from now. This part shows the tasks by note instead:}
+not before @tt{starts} days from now. @tt{waits} has the names of what has to be done before it. This part shows the tasks by note instead:}
 
 @example[#:libraries '(rackmac/shell racket/list) #:provides '(today)]|{
 (define (by-note tasks)
@@ -998,7 +998,7 @@ not before @tt{starts} days from now. This part shows the tasks by note instead:
                 (for/list ([p (in-list its)]) (panel-item (open-task-text (cdr p)) (list (open-task-text (cdr p)) (or (open-task-due (cdr p)) "")) (car p) '() #f))
                 #t)))
 (provide-service! 'today by-note)
-(define call (open-task "Call Bob" "Lease" "Friday" 3 #f #f 'high 'open))
+(define call (open-task "Call Bob" "Lease" "Friday" 3 #f #f 'high 'open '()))
 (map panel-item-cells (by-note (list call)))
 (list (open-task-days call) (open-task-warn call) (open-task-starts call) (open-task-priority call) (open-task-state call))
 }|
