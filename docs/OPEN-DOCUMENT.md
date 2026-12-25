@@ -44,6 +44,6 @@ There is one word processor, and it edits both formats. `as-word.rkt` makes a .d
 | Is not changed at all | A text with a digital signature, as with .docx documents. A copy of it as a .docx document can be |
 | Is taken out of a changed file | The small picture of its first page |
 
-Opening a document of 96,000 characters and 400 paragraphs takes 0.045 s, where the reader that could not write took 0.027 s, and writing and checking it after a change 0.2 s, on Marc's Mac (2026-12-25).
+Opening a document of 96,000 characters and 400 paragraphs takes 0.045 s, where the reader that could not write took 0.027 s, and writing and checking it after a change 0.2 s, on Marc's Mac (2026-12-25). Writing happens at each pause in typing, for the copy that a crash leaves, so what the original gives is kept between two of them (`package-of` in from-word.rkt): one of 370,000 characters takes 1 s, where it took 3 s. When a change cannot be saved, a message above the document says so some seconds after it was made, with why and an Undo button (`refused-bar` in rackmac-shell/recovery.rkt).
 
 Tried on 75 of the 79 text templates and examples that come with LibreOffice: a letter typed in up to 20 places of each was saved. The other four hold styles and no text, and do not open.

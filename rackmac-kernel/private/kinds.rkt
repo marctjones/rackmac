@@ -111,6 +111,9 @@
 (define-registry-kind shipped-provider
   #:key symbol? #:value (-> any) #:role 'service #:access 'kernel
   #:doc "Loads Rackmac's own provider of a service, and gives it the service's cell, when nothing provides it.")
+(define-registry-kind shipped-part
+  #:key symbol? #:value (-> list?) #:role 'service #:access 'kernel
+  #:doc "Has a part of Rackmac's own loaded, and gives it back what the person's copy of it provided. Gives the changes that no longer fit.")
 
 ;; ---- the rest -------------------------------------------------------------------------------------
 

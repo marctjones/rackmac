@@ -3,7 +3,7 @@
 ;; to. For a service with a cell the kernel then appoints one provider, on trial until the person accepts it.
 (require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt")
 (provide offer-service! appoint-provider! accept-provider! restore-provider! appointed-provider provider-on-trial?
-         ship-provider! fence-cells!)
+         ship-provider! give-shipped! fence-cells!)
 
 (define (slot-of name)
   (define e (newest-entry (current-registry) 'service-slot name))

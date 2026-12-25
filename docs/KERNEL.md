@@ -961,7 +961,7 @@ minor collection first. It is not known whether the large one is then avoided or
 | `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
 | `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved |
 | `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |
-| `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start |
+| `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start. Turning off a copy of a shipped part has the shipped one back first, and gives the changes that no longer fit |
 | `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
 | `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
 | `safe-mode?` | `(-> boolean?)` | S |
@@ -969,8 +969,12 @@ minor collection first. It is not known whether the large one is then avoided or
 - **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
 - **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
 - **An approval is for the next load.** A loaded part is not given more.
-- **Turned off is written** in the kernel's file, as `(off <id>)`, so it holds at the next start. A shipped part cannot be turned off, only replaced.
+- **Turned off is written** in the kernel's file, as `(off <id>)`, so it holds at the next start. A shipped part cannot be turned off, only replaced or copied.
 - **A part's name is its own.** Who owns something goes by the part's id, so a part of the person's may not take a shipped part's, nor that of a part loaded from another folder.
+- **A copy of a shipped part** has that part's id, and `(copy-of "<hash>")` in its manifest: the hash of the content it was copied from (#840). So the names, hooks and settings of the
+  shipped part are its own. That it may take the place is one request more, `(replace (part <id>))`, which the person approves like any other; without it the copy is not loaded.
+  The copy is loaded before the shipped part ends, and the other way round, so there is no moment without either, and when the copy does not load the shipped part goes on. Turning the copy off,
+  withdrawing its approval, or the kernel's ending it brings the shipped part back; the kind `shipped-part` has how. A copy that was on trial and not kept is not used at the next start.
 - **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
@@ -985,6 +989,7 @@ The kernel has no window. `window.rkt` is for the program that has one; [ELEMENT
 | `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name. The names a part can write are in `part/language.rkt` |
 | `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
 | `call-window` | `(-> (-> any) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread |
+| `names-for-parts` | `(-> (hash/c symbol? (listof symbol?)))` | The names that a part can write and that are not Racket's, by library (What Does This Do?, #619) |
 | `call-view` | `(-> procedure? any)` | For the program: makes a part's view, with the time that loading has |
 
 - **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian
