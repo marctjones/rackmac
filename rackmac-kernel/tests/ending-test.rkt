@@ -98,3 +98,21 @@
   (define answer (sync/timeout 120 said))
   (unless answer (subprocess-kill child #t))
   (check-equal? answer "as it was\n"))
+
+(define-runtime-path made-part.rkt "made-part.rkt")
+(define-runtime-path loader.rkt "../loader.rkt")
+(define-runtime-path invoker.rkt "../private/invoker.rkt")
+;; A kernel of its own, so that all of it can be shut down, as `raco test` does after a file (#1010).
+(test-case "a part that ends because everything does is not said to have reached its memory limit"
+  (define all (make-custodian))
+  (define said (open-output-string))
+  (define-values (at-limit! hoarder)
+    (parameterize ([current-custodian all] [current-namespace (make-base-namespace)] [current-error-port said])
+      (define load-made! (dynamic-require made-part.rkt 'load-made!))
+      (values (dynamic-require invoker.rkt 'at-memory-limit!)
+              ((dynamic-require loader.rkt 'part-owner) (load-made! 'bystander '(define (start _grants) (void)))))))
+  (define heard (make-log-receiver (current-logger) 'warning 'rackmac-kernel))
+  (custodian-shutdown-all all)
+  (check-true (at-limit! hoarder #f))
+  (check-false (sync/timeout 0.2 heard))
+  (check-equal? (get-output-string said) ""))
