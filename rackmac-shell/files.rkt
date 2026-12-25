@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide
  (contract-out
   [application-name string?]
@@ -170,14 +170,42 @@
 (define (read-content view path) (content-of (kind-in view path) (read-file path) path))
 (define (content-of named bytes path)
   (define kind (kind-of-content named bytes))
-  (define-values (value origin) (read-document kind bytes path))
-  (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value origin) bytes))
-    (raise-user-error "Saving it from here would damage it. It is not text in UTF-8, or it has something in it that would be lost."))
-  (content (document-kind-name kind) value origin))
+  (define recoded (and (utf-8-files? kind) (not (bytes-utf-8-length bytes)) (not (says-other-encoding? bytes path)) (old-text->utf-8 bytes)))
+  (define-values (value its-origin) (read-document kind (or recoded bytes) path))
+  (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value its-origin) (or recoded bytes)))
+    (raise-user-error "Saving it from here would damage it. It is not text, or it has something in it that would be lost."))
+  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin)))
+
+;; ---- text that is not in UTF-8 (#434)
+
+;; Programs on Windows also write text in Windows-1252 and in UTF-16. The kinds whose files are UTF-8 read such a file as UTF-8, and the bytes that
+;; were read are the document's origin, by which it is written in its own encoding again.
+(define (utf-8-files? kind)
+  (and (eq? (document-kind-round-trip kind) 'exact) (not (document-kind-keeps-file? kind)) (text? ((document-kind-empty kind)))))
+;; Bytes that are not UTF-8, as UTF-8; #f when they are no text, which is when they would not come back the same, or have characters that no text has.
+(define (old-text->utf-8 bytes)
+  (define text (bytes->text bytes))
+  (and (not (regexp-match? #px"[\u0080-\u009F]" text))
+       (equal? (text->bytes text bytes) bytes)
+       (let ([made (string->bytes/utf-8 text)]) (and (no-controls? made) made))))
+(define (no-controls? bytes) (not (regexp-match? #rx#"[\0-\b\16-\32\34-\37]" bytes)))
+;; A web page that names an encoding which Rackmac cannot write shows as a page only.
+(define (says-other-encoding? bytes path)
+  (define said (and path (source-of (kind-for path)) (regexp-match #rx#"(?i:(?:charset|encoding) *= *[\"']?([a-z0-9_.:-]+))" bytes)))
+  (and said (not (member (string-downcase (bytes->string/latin-1 (cadr said))) '("windows-1252" "cp1252" "iso-8859-1" "latin1" "us-ascii" "utf-8" "utf8" "utf-16")))))
+;; made: what the kind wrote, in UTF-8. With a character that Windows-1252 does not have it stays that, with the mark that says so.
+(define (in-its-encoding made from path)
+  (define written (text->bytes (bytes->string/utf-8 made) (origin-bytes from)))
+  (define told? (or (own? path) (and (file-exists? path) (bytes-utf-8-length (file->bytes path)))))   ; at an earlier Save
+  (when (and (regexp-match? #rx#"^\357\273\277" written) (not told?))
+    (tell! "\u201C~a\u201D has characters now that its old Windows encoding does not have, so it was saved as UTF-8." path))
+  written)
 (define (write-record! record path)
   (define from (document-record-origin record))
-  (define made (document->bytes (kind-named (document-record-kind record)) (document-record-value record) from))
-  (when (and from (not (own? path)))
+  (define kind (kind-named (document-record-kind record)))
+  (define value (document-record-value record))
+  (define made (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from)))
+  (when (and from (document-kind-keeps-file? kind) (not (own? path)))
     ;; recovered work was read from its copy, and the original is still in the file
     (define original
       (cond [(document-record-saved-version record) (origin-bytes from)] [(file-exists? path) (file->bytes path)] [else #f]))
@@ -295,7 +323,7 @@
     (hash-set! copy-names view name)
     (signal-set! copies-named (add1 (signal-peek copies-named)))
     view))
-(define (words? bytes) (and (bytes-utf-8-length bytes) (not (regexp-match? #rx#"[\0-\b\16-\32\34-\37]" bytes))))
+(define (words? bytes) (if (bytes-utf-8-length bytes) (no-controls? bytes) (and (old-text->utf-8 bytes) #t)))
 ;; Rally calls every document without a file Untitled.
 (define copies-named (signal 0))
 (define (file-title view)

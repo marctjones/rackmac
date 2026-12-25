@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Opening and saving the person's files (files.rkt, rackmac #944): what is on the disk afterwards, what the person was asked and
 ;; told, and that a part which opens or saves badly loses nothing.
-(require "isolated.rkt" "support.rkt" rackcheck rackunit racket/file
+(require "isolated.rkt" "support.rkt" racket/match rackcheck rackunit racket/file (only-in racket/list count)
          (only-in "../../rally/rally/main.rkt" document-check! document-kept document-path document-save! document-save-as! document-set-close!
                   document-set-leave! signal-peek)
          (only-in "../../rally/rally/test.rkt" current-file-choice)
@@ -41,13 +41,43 @@
     (check-true (and view #t) (format "~s" content))
     (close-all!)))
 
-(test-case "a file that is not UTF-8 is refused, opens no tab and stays as it is"
-  (for ([(name content) (in-hash (hash "latin.txt" #"caf\351\n" "utf-16.txt" #"\377\376h\0i\0" "photo.data" #"\211PNG\r\n\32\n\0\0\0\rIHDR\377"))])
+(test-case "a file that is no text is refused, opens no tab and stays as it is"
+  (for ([(name content) (in-hash (hash "japanese.txt" #"\202\240\201\100\n" "odd.txt" #"\377\376h\0i" "half.txt" #"\377\376\0\330" "photo.data" #"\211PNG\r\n\32\n\0\0\0\rIHDR\377"))])
     (define path (put! name content))
     (check-false (answering "OK" (open-file! path)) name)
     (check-equal? asked (cannot-open name))
     (check-equal? (open-views) '())
     (check-equal? (file->bytes path) content)))
+
+(test-case "a text in Windows-1252 or UTF-16 is read, and saved in the encoding it had (#434)"
+  (for ([(name content+after) (in-hash (hash "latin.txt" '(#"caf\351 \200 5\r\n" "caf\u00E9 \u20AC 5\r\n" #"\374caf\351 \200 5\r\n")
+                                             "note.md" '(#"\223quoted\224" "\u201Cquoted\u201D" #"\374\223quoted\224")
+                                             "little.txt" '(#"\377\376h\0\351\0" "h\u00E9" #"\377\376\374\0h\0\351\0")
+                                             "big.txt" '(#"\376\377\0h\0\351" "h\u00E9" #"\376\377\0\374\0h\0\351")))])
+    (match-define (list before shown after) content+after)
+    (define view (opened name before))
+    (check-equal? (and view (text-in view)) shown name)
+    (check-false (unsaved? view))
+    (type! view "\u00FC")
+    (save! view)
+    (check-equal? (file->bytes (file name)) after name)
+    (check-false (unsaved? view))
+    (check-equal? (run! view 'undo) 'done)
+    (save! view)
+    (check-equal? (file->bytes (file name)) before name)
+    (close-all!)))
+
+(test-case "a character that Windows-1252 does not have makes the file UTF-8, and the person is told once"
+  (define (times-told) (count (lambda (m) (regexp-match? #rx"wide.txt.*saved as UTF-8" m)) (messages)))
+  (define view (opened "wide.txt" #"caf\351"))
+  (type! view "\u2192 ")
+  (save! view)
+  (check-equal? (file->bytes (file "wide.txt")) (bytes-append #"\357\273\277" (string->bytes/utf-8 "\u2192 caf\u00E9")))
+  (check-equal? (times-told) 1)
+  (type! view "\u2192")
+  (save! view)
+  (check-equal? (times-told) 1)
+  (close-all!))
 
 (test-case "what was typed is in the file after Save, and nothing is left to save"
   (define view (opened "typed.txt" "world\r\n"))
