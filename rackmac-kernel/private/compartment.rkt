@@ -120,9 +120,10 @@
 
 ;; A part with the grant (view elements) gives Rally procedures, and Rally takes changes on the window's thread alone. So these
 ;; are not run as `bounded` runs a call: they run on the thread that calls them, with the part's settings put over the ones that
-;; hold there, so that what Rally keeps in parameters, such as which signals a computed one has read, goes on. Nothing can end
-;; such a call. One that was late is reported when it has returned. After three in a minute that were late, or three that failed, the
-;; part is turned off. What it allocates is not charged to the part, and neither is the time of what it has Rally or another owner do.
+;; hold there, so that what Rally keeps in parameters, such as which signals a computed one has read, goes on. One that was late is
+;; reported when it has returned, and one that holds the window for much longer is ended (stuck calls, below). After three in a minute
+;; that were late, or three that failed, the part is turned off. What it allocates is not charged to the part, and neither is the time of
+;; what it has Rally or another owner do.
 
 (define view-request '(view elements))
 ;; What a view starts, such as a thread or a timer, belongs to the grant's custodian: it ends when the grant is taken back.
@@ -189,10 +190,16 @@
   (define v (visit-now))
   (define outer (and v (visit-clock v)))
   (define clock (make-clock ms))
+  (define call (window-call (current-thread) clock (- ms (max ms stuck-ms)) (make-semaphore 1) (make-semaphore 0)))
   (define here (visit caller (current-thread) clock (on-loop?) (if v (visit-root v) (current-thread))
                       (if v (add1 (visit-depth v)) 1)))
+  (define (used) (inexact->exact (round (- ms (clock-left clock)))))
   (define (failed e)
-    (cond [(exn:fail:kernel? e) (raise e)]   ; a refusal, or a failure that was counted where it happened
+    (cond [(exn:break? e)
+           (define x (failure o subject (format "was ended after ~a ms, since it held the window" (used)) #f))
+           (view-strike! o 'late-view subject late-too-often)
+           (raise x)]
+          [(exn:fail:kernel? e) (raise e)]   ; a refusal, or a failure that was counted where it happened
           [else (define x (failure o subject (message-of e) e))
                 (view-strike! o 'failed-view subject "its views failed too often")
                 (raise x)]))
@@ -200,13 +207,13 @@
    (lambda () (when outer (clock-rest! outer)))
    (lambda ()
      (begin0
-       (with-handlers ([(lambda (e) (not (exn:break? e))) failed])
-         (call-with-settings s (lambda () (parameterize ([current-custodian custodian] [current-visit here]) (thunk)))))
-       (let ([left (clock-left clock)])
-         (when (negative? left)
-           (report! (report 'slow o subject (format "took ~a ms, and could not be ended" (inexact->exact (round (- ms left)))) #f))
-           (view-strike! o 'late-view subject "its views took too long too often")))))
+       (with-handlers ([(lambda (e) (or (not (exn:break? e)) (sent-break? call))) failed])
+         (call-with-settings s (lambda () (parameterize ([current-custodian custodian] [current-visit here] [current-window-call call]) (call-watched call thunk)))))
+       (when (negative? (clock-left clock))
+         (report! (report 'slow o subject (format "took ~a ms on the window's thread" (used)) #f))
+         (view-strike! o 'late-view subject late-too-often))))
    (lambda () (when outer (clock-go-on! outer)))))
+(define late-too-often "its views took too long too often")
 
 (define (view-strike! o what subject why)
   (when (= 3 (strike! (list what (owner-id o)) (now-ms)))
@@ -214,6 +221,67 @@
     (report! (report 'error o subject (format "~a was turned off: ~a" (owner-id o) why) 'turned-off))
     ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
     (void (call-in-kernel (lambda () (thread (lambda () (unload! o) (bring-providers!))))))))
+
+;; ---- stuck calls ----
+
+;; A call that is still at work when it has used this many milliseconds, or all that it was given when that is more, is sent a break. The
+;; part's own code hears breaks and nothing that it calls does (call-window), so what is broken off is the part's; it fails then as any
+;; call that raises. One that catches the break and goes on is sent another at the next look. A foreign call that does not return is not ended.
+(define stuck-ms 2000)
+(define watch-ms 250)
+;; least: what its clock has left when it is stuck. own-code: a semaphore with a post while the part's own code runs. The watcher holds
+;; it to send a break, and the call takes it to leave that code, so that none is sent to what runs next. broken: posted before a break is sent.
+(struct window-call (thread clock least own-code broken) #:authentic)
+(define current-window-call (make-parameter #f))
+(define (window-call-now) (let ([c (current-window-call)]) (and c (eq? (window-call-thread c) (current-thread)) c)))   ; a thread inherits the parameter
+(define (sent-break? c) (and (sync/timeout 0 (semaphore-peek-evt (window-call-broken c))) #t))
+
+(define watched (box 'asleep))     ; the calls at work, on any thread, or that the watcher waits for one
+(define (change-watched! f)
+  (let retry ()
+    (define old (unbox watched))
+    (if (box-cas! watched old (f old)) old (retry))))
+(define (call-watched c thunk)
+  (parameterize-break #f
+    (dynamic-wind
+     (lambda ()
+       (when (eq? 'asleep (change-watched! (lambda (all) (if (eq? all 'asleep) (list c) (cons c all))))) (semaphore-post watcher-wake)))
+     (lambda () (parameterize-break #t (thunk)))
+     (lambda ()
+       (semaphore-wait (window-call-own-code c))
+       (change-watched! (lambda (all) (if (pair? all) (remq c all) all)))
+       ;; one that was sent as the call returned is not left for what runs next
+       (when (sent-break? c) (with-handlers ([exn:break? void]) (parameterize-break #t (void))))))))
+;; Runs thunk, which is not the part's own code, without breaks.
+(define (call-unbroken thunk)
+  (define c (window-call-now))
+  (define own-code (if c (window-call-own-code c) (make-semaphore 1)))
+  ;; a break that was sent before this comes as the second procedure begins, and so in the part's code
+  (dynamic-wind (lambda () (semaphore-wait own-code))
+                (lambda () (parameterize-break #f (parameterize ([current-window-call #f]) (thunk))))
+                (lambda () (semaphore-post own-code))))
+
+;; It looks now and then, and not at each call, of which there are thousands in a second; without calls for a while it sleeps.
+(define watcher-wake (make-semaphore 0))
+(define (watch-window-calls)
+  (semaphore-wait watcher-wake)
+  (let look ([idle 0])
+    (sleep (/ watch-ms 1000.0))
+    (define calls (unbox watched))
+    (for ([c (in-list calls)] #:when (semaphore-try-wait? (window-call-own-code c)))
+      (define clock (window-call-clock c))
+      (when (and (clock-running? clock) (<= (clock-left clock) (window-call-least c)))
+        (semaphore-post (window-call-broken c))
+        (break-thread (window-call-thread c)))
+      (semaphore-post (window-call-own-code c)))
+    (cond [(pair? calls)
+           ;; a thread that was killed did not take its call away
+           (for ([c (in-list calls)] #:when (thread-dead? (window-call-thread c))) (change-watched! (lambda (all) (remq c all))))
+           (look 0)]
+          [(< idle 20) (look (add1 idle))]
+          [(box-cas! watched '() 'asleep) (watch-window-calls)]
+          [else (look 0)])))
+(void (call-in-kernel (lambda () (thread watch-window-calls))))
 
 ;; For the part that runs: does Rally's own work, with the kernel's settings and not the part's, on the same thread. What it
 ;; opens or starts belongs to the part's views, and its time is not the part's.
@@ -224,7 +292,8 @@
      (define custodian (view-custodian o))
      (define v (visit-now))
      (define clock (and v (visit-clock v)))
-     (define (work) (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (thunk)))))
+     (define (work)
+       (call-unbroken (lambda () (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (thunk)))))))
      (if clock
          ;; What is called in turn does not find the clock, so that nothing sets it going before this is done.
          (dynamic-wind (lambda () (clock-rest! clock))

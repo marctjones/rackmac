@@ -12,7 +12,8 @@
 ;; autolink, "[[Target]]" for a wiki link; #f when there is none.
 (define (link-target-at doc pos)
   (define i (link-at doc pos))
-  (cond [(not i) #f] [(link? i) (link-dest i)] [else (string-append "[[" (wiki-link-target i) "]]")]))
+  (cond [(not i) #f] [(link? i) (link-dest i)] [(string=? (wiki-link-target i) "") (string-append "#" (wiki-link-heading i))]
+        [else (string-append "[[" (wiki-link-target i) "]]")]))
 ;; The link or wiki-link covering `pos` itself, or #f.
 (define (link-at doc pos)
   (define blk (block-at doc pos))

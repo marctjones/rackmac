@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Telling the person when a part did not start, or was stopped or passed over because it kept failing (rackmac #942). The kernel says so to
 ;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to Racket's log.
-(require racket/path (only-in "../rally/rally/main.rkt" call-soon) "../rackmac-kernel/main.rkt" "workspace.rkt")
+(require racket/path racket/string (only-in "../rally/rally/main.rkt" call-soon shortcut->string) (only-in "../rally/rally/element.rkt" menu-label-text)
+         "../rackmac-kernel/main.rkt" "keys.rkt" "workspace.rkt")
 
 (define (told r)
   (log-message (current-logger) 'warning 'rackmac-kernel (format "~a: ~a: ~a" (report-level r) (owner-id (report-owner r)) (report-message r)) #f)
@@ -25,6 +26,22 @@
      (cond [(path-string? subject) (format "The part \u201C~a\u201D did not start. ~a" (file-name-from-path subject) (report-message r))]
            [(eq? subject 'the-kernel-file) (format "Your own parts are off: ~a" (report-message r))]
            [else (format "The part that you chose for \u201C~a\u201D could not take its place. ~a" subject (report-message r))])]
+    [(left-out? (report-detail r)) (without-its-key (left-out-entry (report-detail r)) (left-out-for (report-detail r)))]
     [else #f]))
+
+;; A part's command has no key, since another's has it (#996). Another kind of entry that was left out is for who writes the part.
+(define (without-its-key e has-it)
+  (define chords (case (entry-kind e) [(key-binding) (list (entry-key e))] [(key-sequence) (entry-key e)] [else #f]))
+  (define (title of)
+    (define name (invocation-template-command (entry-value of)))
+    (define c (registry-lookup 'command name))
+    (if c (menu-label-text (command-title (entry-value c))) (symbol->string name)))
+  (and chords
+       (format "\u201C~a\u201D has no key: \u201C~a\u201D has ~a already. ~a"
+               (title e) (title has-it) (string-join (for/list ([c (in-list chords)]) (shortcut->string (chord->shortcut c))) " ")
+               (if (null? (cdr chords))
+                   (format "Give it another in the part \u201C~a\u201D, or put (replace (key-binding ~s)) into the needs of its part.rktd."
+                           (owner-id (entry-owner e)) (key-chord->string (car chords)))
+                   (format "Give it others in the part \u201C~a\u201D." (owner-id (entry-owner e)))))))
 
 (void (register! 'service 'reporter (make-provider 'window told "Rackmac's window")))

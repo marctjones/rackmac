@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/promise
          (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string)
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          "note-links.rkt" "workspace.rkt")
 (provide (contract-out
           [struct note-text ([file grant?] [text string?] [the-links promise?])]
@@ -13,13 +13,20 @@
           ;; files: grants to read them. work: is given the notes that can be read, in the order of the files, and how many were left out, on a thread of its
           ;; own. done: what work gave, on the window's thread. For the window's thread.
           [with-note-texts! (-> (listof grant?) (-> (listof note-text?) exact-nonnegative-integer? any/c) (-> any/c any) void?)]
+          ;; Where links lead that mean the note with this file and text: its file, and its old names beside it that no other note has now.
+          [names-of-note (-> path? string? (listof note-text?) (listof path?))]
           [open-text (-> path? (or/c #f string?))]))           ; of a note that is open
 
 (struct note-text (file text the-links))
 (define (path-of file) (string->path (cadr (grant-request file))))
 (define (note-text-path n) (path-of (note-text-file n)))
 (define (note-text-links n) (force (note-text-the-links n)))
-(define (make file text) (note-text file text (delay/sync (links-in text (path-of file)))))
+(define (make file text) (note-text file text (delay/sync (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the links of ~a were not read: ~a" (path-of file) (exn-message e)) '())]) (links-in text (path-of file))))))
+
+(define (names-of-note path text notes)
+  (define-values (folder _name _dir?) (split-path path))
+  (define old (for/list ([a (in-list (aliases-in text))] #:when (regexp-match? #px"^[^/\\\\:\0]+$" a)) (build-path folder (string-append a ".md"))))
+  (cons path (filter (lambda (p) (not (ormap (lambda (n) (same-file? p (note-text-path n))) notes))) old)))
 
 (define most-bytes 2000000)       ; a larger one is no note that a person wrote
 
@@ -45,11 +52,15 @@
            (define made (work those (- (length texts) (length those))))
            (call-soon (lambda () (done made)))))))))
 
+;; Whether a file is as it was when it was read. This is asked of every note each time, and gives nothing that is in one, so it does not go by the door, which
+;; looks at each folder on the way: 3,000 notes took a second and more. What is read does.
+(define (facts-of path) (and (file-exists? path) (hasheq 'size (file-size path) 'modified (file-or-directory-modify-seconds path))))
+
 ;; #f for one that is gone, too large, no text, or only in the cloud: reading that would fetch it.
 (define (from-disk file)
   (define path (path-of file))
   (with-handlers ([exn:fail? (lambda (_) #f)])
-    (define facts (file-facts file))
+    (define facts (facts-of path))
     (define had (hash-ref kept path #f))
     (cond
       [(not facts) (hash-remove! kept path) #f]

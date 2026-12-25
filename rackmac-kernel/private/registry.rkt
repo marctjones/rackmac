@@ -16,11 +16,12 @@
 ;; role: how the invoker treats a procedure in a value of this kind (invoker.rkt). prepare: (registry entry) -> the
 ;; value to store, raising to refuse the entry, for a check the two contracts cannot say. access: what a part must have been
 ;; given to add an entry: 'anyone, 'kernel (no part may), a request, or (registry entry) -> one of these. shared?: whether
-;; each owner may have an entry of one name without taking the name from another.
-(struct registry-kind (name key/c value/c combine doc role prepare access shared?)
+;; each owner may have an entry of one name without taking the name from another. taken: what becomes of a part that registers a name of another's
+;; which it may not replace: it is refused, or only the entry is left out and the reporter told.
+(struct registry-kind (name key/c value/c combine doc role prepare access shared? taken)
   #:transparent
   #:guard (struct-guard/c symbol? contract? contract? (or/c 'resolve 'all) string? (or/c 'callback 'command 'service 'data 'task) (or/c #f procedure?)
-                          (or/c 'anyone 'kernel list? procedure?) boolean?))
+                          (or/c 'anyone 'kernel list? procedure?) boolean? (or/c 'refuse 'leave-out)))
 
 ;; entries: eid -> entry. index: kind -> (key -> entries, newest first). changed: posted when this value is replaced.
 (struct registry (entries index generation next-id changed)
@@ -65,7 +66,7 @@
 
 ;; The one entry nobody registers: the kind of kinds.
 (define kind-of-kinds
-  (registry-kind 'kind symbol? registry-kind? 'resolve "A kind of registry entry: an extension point." 'callback #f 'kernel #f))
+  (registry-kind 'kind symbol? registry-kind? 'resolve "A kind of registry entry: an extension point." 'callback #f 'kernel #f 'refuse))
 (define the-registry
   (box (let-values ([(r _id) (registry-add (registry (hash) (hasheq) 0 0 (make-semaphore))
                                            'kind 'kind kind-of-kinds everywhere kernel-owner #f (registry-kind-doc kind-of-kinds))])

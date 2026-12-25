@@ -82,10 +82,10 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
 2. **Values are immutable.** Structs are immutable and `#:transparent` unless they hide a representation (then
    `#:authentic`, with `gen:equal+hash` where equality matters). **A struct whose fields say who did something, or what
    someone may do, is opaque and `#:sealed`** (`context`, a grant, a handle, a commit): `struct-info` on a transparent one,
-   or a subtype of an open one, hands any code a constructor. No mutable struct field and no `set!` outside the three
+   or a subtype of an open one, hands any code a constructor. No mutable struct field and no `set!` outside the four
    boxes of rule 3.
-3. **The kernel holds exactly three pieces of mutable state, and one box in each kept cell:** the registry's box (§6.1), the
-   log of runs (§10.1) and the invoker's log of strikes and recent reports (§9.2, §7.6). A kept cell holds the value of a
+3. **The kernel holds exactly four pieces of mutable state, and one box in each kept cell:** the registry's box (§6.1), the
+   log of runs (§10.1), the invoker's log of strikes and recent reports (§9.2, §7.6) and the calls on the window's thread that are watched (§9.7). A kept cell holds the value of a
    service while its part is replaced (`private/cell.rkt`, [REDESIGN.md](REDESIGN.md) §3.12); the open documents are in one.
    Owners hold no mutable state: what an owner registered is found in the registry by its owner field (§9.3).
    `tests/layering-test.rkt` reads the modules and fails on any other `set!`, `box`, mutable hash or mutable struct field.
@@ -825,7 +825,7 @@ kernel makes of a request that the manifest asks for *and* the approval of that 
 
 | To do this | A part needs |
 |---|---|
-| Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))` |
+| Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))`. Without it a key is left out and the person told, and the part goes on (#996); anything else is refused |
 | Go round another's entry, or hear another's hook (#937) | `(wrap (<kind> <name>))` |
 | Run another's command, name it in a key binding, a row of keys, a key preset, a menu item or a toolbar button, or read another's setting (#937) | `(call (<kind> <name>))`, unless the command is declared `#:open?` |
 | Give another's setting a value | `(replace (setting <name>))`; the kernel's and the choice of services never |
@@ -989,7 +989,9 @@ The kernel has no window. `window.rkt` is for the program that has one; [ELEMENT
 
 - **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian
   put over the ones that hold there. What the caller keeps in parameters of its own goes on.
-- **Nothing can end such a call,** and what it allocates is not charged to the part. One that took longer than a callback may is reported when it returns; the third within a minute turns the part off, and so does the third that fails.
+- **One that holds the window is ended.** The part's own code gets a break when it has run for 2 seconds, or for all the time that making a view has, and the call fails as one that raises. What it has the window do is never broken off.
+  One that took longer than a callback may is reported when it returns. The third within a minute that was late or was ended turns the part off, and so does the third that fails. A foreign call that does not return cannot be ended, and Stop does not reach these calls, since the window reads its key.
+  What such a call allocates is not charged to the part.
   The time counts the part's own code: not what it has the window or another owner do, and not all of a collection of memory.
 - **All of it needs the grant `(view elements)`.** What a view starts is under that grant's custodian, and ends with it.
 - **A library** goes only to a part whose source names it and which holds what the library needs. Its identity is in the key of the part's kept form.

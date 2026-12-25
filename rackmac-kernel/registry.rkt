@@ -20,9 +20,10 @@
   [struct registry-kind
     ([name symbol?] [key/c contract?] [value/c contract?] [combine (or/c 'resolve 'all)] [doc string?]
      [role (or/c 'callback 'command 'service 'data 'task)] [prepare (or/c #f procedure?)]
-     [access (or/c 'anyone 'kernel known-request? procedure?)] [shared? boolean?])
+     [access (or/c 'anyone 'kernel known-request? procedure?)] [shared? boolean?] [taken (or/c 'refuse 'leave-out)])
     #:omit-constructor]
-  [unregister! (-> entry-id? void?)]
+  [struct left-out ([entry entry?] [for entry?]) #:omit-constructor]
+  [unregister! (-> (or/c #f entry-id?) void?)]
   [rename entries-now registry-entries (->* (symbol?) (any/c) (listof entry?))]
   [registry-lookup (-> symbol? any/c (or/c #f entry?))]
   [entry-wraps (-> entry? (listof entry?))]

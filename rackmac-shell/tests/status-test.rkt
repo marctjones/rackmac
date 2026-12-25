@@ -77,6 +77,22 @@
   (call-with-values (lambda () (load-parts! (list broken))) void)
   (until "it to be told" (lambda () (for/or ([m (in-list (messages))]) (regexp-match? #rx"broken-start.*did not start" m)))))
 
+(test-case "Rackmac's own parts leave no key to another, and one's own part that loses a key is there without it, which is told (#996)"
+  (check-equal? (for/list ([r (in-list (recent-reports 200))] #:when (left-out? (report-detail r))) (report-message r)) '())
+  (define p
+    (load-approved!
+     (part-folder 'late-key '() '(provide start)
+                  '(define (start grants)
+                     (register! 'command 'late-key (make-command 'late-key void #:title "&Late" #:help "Does nothing."))
+                     (register! 'key-binding (key-chord "Mod+Shift+P") (invocation-template 'late-key '()))
+                     (register! 'key-sequence (list (key-chord "Mod+Shift+F9") (key-chord "L")) (invocation-template 'late-key '()))))))
+  (define (told) (for/list ([m (in-list (messages))] #:when (regexp-match? #rx"Late\u201D has no key" m)) m))
+  (until "it to be told" (lambda () (pair? (told))))
+  (check-regexp-match #rx"\u201CFind a Command.*\u201D has .*P already.*late-key.*[(]replace [(]key-binding \"Mod[+]Shift[+]P\"[)][)] into the needs" (first (told)))
+  (check-equal? (length (told)) 1)
+  (check-not-false (registry-lookup 'command 'late-key))
+  (end-part! p))
+
 (test-case "a part that keeps failing is told once it is passed over"
   (with-provider 'status 'failing-line '((lambda (offers) (error "no line")))
     (lambda ()

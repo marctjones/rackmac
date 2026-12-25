@@ -5,7 +5,7 @@
          held? same-owner? owner-ended? owner-rank current-owner
          (struct-out active-run) current-run run-stopped-evt call-in-kernel
          (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop? call-abandoned?
-         make-clock clock-left clock-rest! clock-go-on!
+         make-clock clock-left clock-running? clock-rest! clock-go-on!
          (struct-out provenance) current-provenance current-run-id commit-depth filtering? in-report? in-clock? carrying)
 
 ;; id: symbol; a part's is its manifest's. from: 'kernel, 'person, 'installed or 'shipped: where the code came from, which
@@ -95,6 +95,7 @@
   (cond [since (define passed (- (now) since))
                (- (car s) (max (/ passed 2) (- passed (- (current-gc-milliseconds) (cddr s)))))]
         [else (car s)]))
+(define (clock-running? c) (and (cadr (unbox (clock-state c))) #t))
 (define (clock-rest! c) (set-box! (clock-state c) (list* (clock-left c) #f 0)))
 (define (clock-go-on! c) (set-box! (clock-state c) (list* (clock-left c) (now) (current-gc-milliseconds))))
 

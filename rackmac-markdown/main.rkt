@@ -62,7 +62,8 @@
           [task-box-at (-> document? exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
           ;; one front-matter field, read and set on TEXT (edits.rkt); the edit is into `text`
           [front-matter-field (-> string? string? (or/c string? #f))]
-          [front-matter-field-edit (-> string? string? string? edit?)]))
+          [front-matter-field-edit (-> string? string? string? edit?)]
+          [front-matter-list-edit (-> string? string? (listof string?) edit?)]))
 
 ;; The keyword lists are the `heading-keywords` and `date-keywords` parameters' values now.
 (define (parse-document text #:extensions [extensions no-extensions])

@@ -646,12 +646,13 @@ have been more, for rebuilding a menu.
 @defform[(define-registry-kind name #:key key/c #:value value/c #:doc doc option ...)
          #:grammar [(option (code:line #:combine combine) (code:line #:role role)
                             (code:line #:prepare prepare) (code:line #:access access)
-                            (code:line #:shared? shared?))]]
+                            (code:line #:shared? shared?) (code:line #:taken taken))]]
 @defstruct*[registry-kind ([name symbol?] [key/c contract?] [value/c contract?]
                            [combine (or/c 'resolve 'all)] [doc string?]
                            [role (or/c 'callback 'command 'service 'data 'task)]
                            [prepare (or/c #f procedure?)]
-                           [access (or/c 'anyone 'kernel request? procedure?)] [shared? boolean?])
+                           [access (or/c 'anyone 'kernel request? procedure?)] [shared? boolean?]
+                           [taken (or/c 'refuse 'leave-out)])
             #:omit-constructor]
 )]{
 A new extension point, which others can then @racket[register!] for. Binds @racketidfont{name-kind}.
@@ -663,12 +664,22 @@ gives the value to store or raises. When the kind's owner is unloaded, its entri
 request, or a procedure that gives one of these for a registry and an entry; for @racket['kernel] no part
 may. Whoever has a name first has it: a part that registers it too, in any scope, needs the grant
 @racket[(replace (_kind _name))], unless the kind is @racket[shared?] or all its entries apply.
+Without it @racket[register!] raises; where @racket[taken] is @racket['leave-out], as for a key, it adds no entry, tells the reporter
+and gives @racket[#f].
 
 @examples[#:eval ev
 (define-registry-kind greeting #:key symbol? #:value string? #:doc "Words to start a letter with.")
 (register! 'greeting 'formal "Dear")
 (entry-value (registry-lookup 'greeting 'formal))
 (registry-kind-combine greeting-kind)
+]}
+
+@defstruct*[left-out ([entry entry?] [for entry?]) #:omit-constructor]{
+The detail of a report about an entry that the registry does not have, since the name belongs to the entry @racket[for]:
+one that was left out when it was registered, or that was removed when the kernel registered the name.
+
+@examples[#:eval ev
+(left-out? (registry-lookup 'greeting 'formal))
 ]}
 
 @defproc[(entry-wraps [e entry?]) (listof entry?)]{
@@ -1691,7 +1702,7 @@ Whether a part may be handed the file at all. What is Rackmac's own, such as the
 
 For the program that has the window, and not part of @racketmodname[rackmac-kernel]. A window takes changes on its own
 thread alone, so what a part gives it runs on that thread, with the part's settings put over the ones that hold there.
-Nothing can end such a call. One that is late is reported when it returns, and the third within a minute turns the part off.
+One that is late is reported when it returns, and one that has run for two seconds is ended, and fails. The third within a minute turns the part off.
 
 @defproc[(offer-library! [name symbol?] [path path?] [namespace namespace?]
                          [#:needs needs (or/c #f known-request?) #f] [#:identity identity string?]) void?]{

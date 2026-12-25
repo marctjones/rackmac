@@ -85,7 +85,7 @@ A path is a whole one, or begins with @tt{~/}. Every part has @tt{(view data)} w
 
 @defproc[#:link-target? #f (register! [kind symbol?] [name any/c] [value any/c] [#:scope scope scope? everywhere] [#:doc doc (or/c #f string?) #f]) void?]{
 Adds an entry. It is refused when the value does not fit the kind, when the part lacks what the kind needs, and when somebody else has an entry
-with that name and the part was not given @tt{(replace (kind name))}. For @tt{text-decorations}, @tt{change-listener} and @tt{change-filter} there is no name to take: every entry applies.}
+with that name and the part was not given @tt{(replace (kind name))}. A key alone is left out then, with a message, and the part goes on. For @tt{text-decorations}, @tt{change-listener} and @tt{change-filter} there is no name to take: every entry applies.}
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "Kind" "Name" "Value" "Needs")

@@ -131,6 +131,27 @@
   (check-equal? (length (registry-entries 'command 'kernel-save)) 2)
   (end-part! p))
 
+(test-case "a key that another's command has is left out, and the part goes on (#996)"
+  (define key (key-chord "Mod+Shift+F9"))
+  (define ours (register! 'key-binding key (invocation-template 'kernel-save '())))
+  (define (binder id needs scope)
+    (part-folder id `((needs ,@needs)) '(provide start)
+                 `(define (start grants)
+                    (register! 'command ',id (make-command ',id (lambda (ctx) "mine") #:title "Mine" #:help "Mine."))
+                    (register! 'key-binding (key-chord "Mod+Shift+F9") (invocation-template ',id '()) #:scope ,scope))))
+  (for ([scope '(everywhere (in-kind 'text))] [id '(loses-one loses-another)])
+    (define p (load! (binder id '() scope)))
+    (check-not-false (registry-lookup 'command id))
+    (check-equal? (map (lambda (e) (owner-id (entry-owner e))) (registry-entries 'key-binding key)) '(kernel))
+    (define told (first (reports-about id)))
+    (check-regexp-match #rx"was left out: the name is kernel's" (report-message told))
+    (check-true (left-out? (report-detail told)))
+    (end-part! p))
+  (define p (load! (binder 'keeps-it '((replace (key-binding "Mod+Shift+F9"))) 'everywhere)))
+  (check-equal? (length (registry-entries 'key-binding key)) 2)
+  (end-part! p)
+  (unregister! ours))
+
 (test-case "a name a part had first goes to the kernel when it registers it, and the part is told"
   (define p (load! (part-folder 'squatter '() '(provide start)
                                 '(define (start grants) (register! 'command 'later-name (make-command 'later-name (lambda (ctx) 1) #:title "L" #:help "L."))))))
