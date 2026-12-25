@@ -2,7 +2,7 @@
 ;; Asking the person about parts of theirs that are not approved (docs/REDESIGN.md §3.4), one after another, and turning on one of theirs. The
 ;; questions are in a window of their own, where nothing of a part's can lie over it or look like it. Nothing of a part has run before the answer.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" ask-choice button column open-window row scroll-area signal signal-peek signal-set! signal-view text window-close!
+         (only-in "../rally/rally/main.rkt" ask-choice button checkbox column open-window row scroll-area signal signal-map signal-peek signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" "look.rkt" "parts.rkt" "stop.rkt")
 (provide
@@ -41,11 +41,15 @@
       (define more (rest (signal-peek left)))
       (signal-set! problem #f)
       (if (null? more) (window-close! window) (signal-set! left more)))
-    ;; Approved for all that it asks for, and loaded with that.
-    (define (allow! q)
+    ;; Approved for what the person left ticked, and loaded with that. When it cannot do without the rest, that was no answer: it is asked again.
+    (define (allow! q allowed)
       (define failed
         (with-handlers ([exn:fail? exn-message])
-          (load! (question-path q) (answer-question! q (question-requests q)))
+          (define approval (answer-question! q allowed))
+          (with-handlers ([exn:fail? (lambda (e)
+                                       (unless (= (length allowed) (length (question-requests q))) (withdraw-approval! approval))
+                                       (raise e))])
+            (load! (question-path q) approval))
           #f))
       (cond [failed (signal-set! problem failed)]
             [else (next!)
@@ -63,6 +67,8 @@
   (define requests (question-requests q))
   (define before (question-before q))
   (define new (remove* before requests))
+  (define allowed (signal requests))
+  (define (allow-one! r on?) (signal-set! allowed (filter (lambda (o) (if (equal? o r) on? (member o (signal-peek allowed)))) requests)))
   (define asks
     (cond [(null? requests) "This one asks for nothing more."]
           [(and known? (null? new)) "This one asks for nothing new. It can also:"]
@@ -74,8 +80,14 @@
           (scroll-area #:grow 1
                        (apply column #:gap 8 #:align 'stretch
                               (for/list ([r (in-list requests)])
-                                (text (string-append "\u2022 " (if (and known? (memf (lambda (n) (equal? n r)) new)) "New: " "") (request-words r)) #:wrap? #t))))
+                                (define words (string-append (if (and known? (member r new)) "New: " "") (request-words r)))
+                                ;; the words stand beside the box: in it they would be cut off at the end of the line
+                                (row #:gap 8 #:align 'start
+                                     (checkbox "" #:name words #:checked? (signal-map (lambda (all) (and (member r all) #t)) allowed)
+                                               #:on-change (lambda (on?) (allow-one! r on?)))
+                                     (text words #:wrap? #t #:grow 1)))))
+          (and (pair? requests) (text "Take the tick off what you do not want to allow. The part may then not do all that it says." #:font 'caption #:foreground 'text-2 #:wrap? #t))
           (signal-view problem (lambda (p) (text (if p (string-append "It could not be turned on. " p) "") #:wrap? #t)))
           (row #:gap 8 (column #:grow 1)
                (button "Not Now" #:action next!)
-               (button "Allow and Turn On" #:action (lambda () (allow! q))))))
+               (button "Allow and Turn On" #:action (lambda () (allow! q (signal-peek allowed)))))))

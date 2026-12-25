@@ -75,12 +75,37 @@
   (withdraw! 'capitals)
   (delete-directory/files at))
 
+(test-case "a part can be allowed some of what it asks for"
+  (define at
+    (part-folder 'two-wishes '((needs (clipboard-read) (network "example.com" 443)))
+                 '(provide start) '(define (start grants) (register! 'command 'wishes (make-command 'wishes (lambda (_) (void)) #:title "Wishes" #:help "Counts.")))))
+  (load-with-approval! at #:owner shell)
+  (question!)
+  (click! (find (asking-window) #:role 'checkbox #:name #rx"Connect to example.com"))
+  (turns)
+  (press-button (asking-window) "Allow and Turn On")
+  (until "it to be on" (lambda () (command? 'wishes)))
+  (check-equal? (for/first ([a (in-list (approvals-now))] #:when (eq? (approval-part a) 'two-wishes)) (approval-grants a)) '((clipboard-read)))
+  (withdraw! 'two-wishes))
+
+(test-case "a part that cannot start with what it was allowed is asked about again"
+  (define at (part-folder 'must-have '((provides (service history)) (needs)) '(provide start)
+                          '(define (start grants) (provide-service! 'history #:undo void #:redo void #:steps void))))
+  (load-with-approval! at #:owner shell)
+  (question!)
+  (click! (find (asking-window) #:role 'checkbox #:name #rx"Keep all that you can undo"))
+  (turns)
+  (press-button (asking-window) "Allow and Turn On")
+  (until "why not" (lambda () (says? (asking-window) #rx"It could not be turned on")))
+  (check-true (question? (part-question at)))
+  (press-button (asking-window) "Not Now"))
+
 (test-case "Not Now loads nothing; a part says what it asks for, and a changed one what is new"
   (define at (take-part! 'quotation))
   (load-with-approval! at #:owner shell)
   (question!)
   (check-true (says? (asking-window) #rx"also asks to:"))
-  (check-true (says? (asking-window) (string-append "\u2022 " (request-words '(clipboard-read)))))
+  (check-true (says? (asking-window) (request-words '(clipboard-read))))
   (press-button (asking-window) "Not Now")
   (check-false (command? 'paste-as-quotation))
   (check-equal? (state-of 'quotation) 'not-allowed)
@@ -94,7 +119,7 @@
   (load-with-approval! at #:owner shell)
   (question!)
   (check-true (says? (asking-window) #rx"New: "))
-  (check-equal? (length (find-all (asking-window) #:name #rx"New: ")) 1)
+  (check-equal? (length (find-all (asking-window) #:role 'checkbox #:name #rx"New: ")) 1)
   (press-button (asking-window) "Not Now")
   (check-true (command? 'paste-as-quotation) "the version that was allowed goes on")
   (withdraw! 'quotation)
