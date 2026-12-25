@@ -3,7 +3,7 @@
 ;; be picked are the candidates of the argument's type; without any, the answer is typed and the type reads it. A file or a folder is picked
 ;; in the system's dialog, and the command is given a grant for that one.
 (require racket/contract/base racket/list racket/match
-         (only-in "../rally/main.rkt" call-soon choose-file) (only-in "../rally/element.rkt" menu-label-text)
+         (only-in "../rally/rally/main.rkt" call-soon choose-file) (only-in "../rally/rally/element.rkt" menu-label-text)
          "../rackmac-kernel/main.rkt" "entries.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
 (provide (contract-out [can-ask-for? (-> argument? boolean?)]))
 

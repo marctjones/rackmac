@@ -2,12 +2,12 @@
 ;; A note in the window, without one on the screen, used from the keyboard and by its buttons (rackmac #973): Find and Replace, the
 ;; formatted and the source view, the Format commands, and the text when the part that shows it fails.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/main.rkt" window-content)
-         (only-in "../../rally/editor.rkt" decoration-from decoration-set->list decoration-set? decoration-to
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-set? decoration-to
                   selection-main selection-single sel-range-from sel-range-to text-view?)
-         (only-in "../../rally/element.rkt" element-descendants element-root-of property)
-         (only-in "../../rally/test.rkt" click! find find-all press! root-focused)
-         (prefix-in kit: (only-in "../../rally/test.rkt" type!))
+         (only-in "../../rally/rally/element.rkt" element-descendants element-root-of property)
+         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused)
+         (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 

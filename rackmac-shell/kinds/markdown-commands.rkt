@@ -3,7 +3,7 @@
 ;; step of undo, in both views of the note. rackmac-markdown works out the edits from the note's tree; here they become commands
 ;; with their menu, keys and buttons.
 (require racket/list racket/string
-         (only-in "../../rally/editor.rkt" rope-line-string rope-offset->line sel-range-from sel-range-to selection-cursor
+         (only-in "../../rally/rally/editor.rkt" rope-line-string rope-offset->line sel-range-from sel-range-to selection-cursor
                   selection-main selection-single)
          "../../rackmac-kernel/main.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt")
          (only-in "../../rackmac-kernel/part/text.rkt" document-text)

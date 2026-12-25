@@ -1,5 +1,5 @@
 #lang racket/base
-;; The words alone of a web page that is past the limits of Rally's reader (rally/rally-text/html.rkt): for a saved message and for a file.
+;; The words alone of a web page that is past the limits of Rally's reader (rally-text/html.rkt): for a saved message and for a file.
 (require racket/contract/base racket/string)
 (provide (contract-out [words-of-page (-> string? string?)]))
 

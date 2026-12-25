@@ -10,7 +10,7 @@
 ;; What the window sets applies everywhere. A line for one kind of document or one folder is kept and obeyed, and the window
 ;; does not show it.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" "entries.rkt"
          "registry-changes.rkt" "workspace.rkt")
 (provide

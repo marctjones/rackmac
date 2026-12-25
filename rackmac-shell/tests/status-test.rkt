@@ -2,11 +2,11 @@
 ;; The status line and what is told there (rackmac #942, #955): a message is seen without the Activity Log, another part can arrange the line, and
 ;; the person hears of a part that failed.
 (require "isolated.rkt" "support.rkt" rackunit racket/list
-         (only-in "../../rally/host/window.rkt" window-content)
-         (only-in "../../rally/element.rkt" element-descendants property element-visible?)
-         (only-in "../../rally/signal.rkt" signal-peek)
-         (only-in "../../rally/controls/toolbar.rkt" toolbar?) (only-in "../../rally/elements/text.rkt" text?)
-         (only-in "../../rally/test.rkt" click! find-all)
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants property element-visible?)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/main.rkt" toolbar?) (only-in "../../rally/rally/main.rkt" text?)
+         (only-in "../../rally/rally/test.rkt" click! find-all)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners unload-owner!)
          "../files.rkt" "../panel.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 

@@ -5,8 +5,8 @@
 ;;
 ;; A part's view is made, changed and drawn on the window's thread: in the procedure of its `element-view`, and in what that gave
 ;; Rally. On another thread, such as in a command, a part uses signal-post!.
-(require (except-in "../rally/main.rkt" with-transaction)
-         (only-in "../rally/element.rkt"
+(require (except-in "../rally/rally/main.rkt" with-transaction)
+         (only-in "../rally/rally/element.rkt"
                   action-check-now action-enabled-now? action-offered? action-ready? perform clear-property!
                   cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 ease interpolate mixable?
                   transition-duration transition-easing transition-of cursor/c
@@ -26,7 +26,7 @@
                   wheel-event? wheel-notch wheel-step
                   key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
                   theme-control-rules theme-style-names theme-value)
-         (except-in "../rally/draw.rkt" current-caret-order)
+         (except-in "../rally/rally/draw.rkt" current-caret-order)
          "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt")
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------

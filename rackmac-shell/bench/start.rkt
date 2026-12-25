@@ -4,10 +4,10 @@
 ;; KEPT-FOLDER keeps the parts compiled from one run to the next. Whatever the kernel reported goes to the terminal. It stops with an
 ;; error when something did not work.
 (require racket/list
-         (only-in "../../rally/main.rkt" keep-settings! signal-peek window-root)
-         (only-in "../../rally/element.rkt" root-focused)
-         (only-in "../../rally/test.rkt" current-host-loop headless-window-key! headless-window-type! run-host-step!)
-         (only-in "../../rally/host/native/driver.rkt" native-window-frame-times)
+         (only-in "../../rally/rally/main.rkt" keep-settings! signal-peek window-root)
+         (only-in "../../rally/rally/element.rkt" root-focused)
+         (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-key! headless-window-type! run-host-step!)
+         (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" "../entries.rkt" "../files.rkt" "../picker.rkt"
          "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
          (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))

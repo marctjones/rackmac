@@ -10,9 +10,9 @@
 ;;   (register! 'panel 'counter (panel "Counter" 'right counter))     ; with rackmac/shell
 ;;
 ;; It is described when it is first shown, after each event, and when the part says that it changed: (view-changed! counter).
-(require (except-in "../rally/describe.rkt" drag-description plain-data?) (prefix-in rally: (only-in "../rally/describe.rkt" drag-description))
+(require (except-in "../rally/rally/describe.rkt" drag-description plain-data?) (prefix-in rally: (only-in "../rally/rally/describe.rkt" drag-description))
          "kinds.rkt")
-(provide (all-from-out "../rally/describe.rkt") (rename-out [drag-without-files drag-description])
+(provide (all-from-out "../rally/rally/describe.rkt") (rename-out [drag-without-files drag-description])
          described-view (rename-out [described? described-view?]) view-changed!
          key-press? key-press-type key-press-key key-press-mods)
 

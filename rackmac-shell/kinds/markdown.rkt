@@ -4,7 +4,7 @@
 ;;
 ;; The look is a decoration set that is computed in the background (derived.rkt), and the one there is moves with each edit until
 ;; the next arrives.
-(require racket/string (only-in "../../rally/editor.rkt" decoration-set?)
+(require racket/string (only-in "../../rally/rally/editor.rkt" decoration-set?)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
          "../derived.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations

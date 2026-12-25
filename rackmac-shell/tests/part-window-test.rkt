@@ -2,9 +2,9 @@
 ;; What a part of the person's adds to the window (rackmac #975): a panel of its own, menu items, toolbar buttons and a line in Settings.
 ;; It gets no more by them than it was given, a broken one leaves the window as it was, and all of it goes with the part.
 (require "isolated.rkt" "support.rkt" rackunit racket/runtime-path
-         (only-in "../../rally/main.rkt" dock-panes window-content)
-         (only-in "../../rally/element.rkt" element-descendants element-semantics semantics-name)
-         (only-in "../../rally/test.rkt" current-file-choice window-run-frame!)
+         (only-in "../../rally/rally/main.rkt" dock-panes window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants element-semantics semantics-name)
+         (only-in "../../rally/rally/test.rkt" current-file-choice window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../panel.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)

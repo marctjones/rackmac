@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Writing a file whole (private/whole-file.rkt, rackmac #944): whatever happens it is the old one or the new one, and nothing is
 ;; left beside it.
-(require "../../rally/tests/temp.rkt" rackcheck rackunit racket/file racket/path racket/runtime-path racket/system compiler/find-exe
+(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/path racket/runtime-path racket/system compiler/find-exe
          "../files.rkt" "../main.rkt")
 
 (define folder (make-temporary-directory "whole-~a"))

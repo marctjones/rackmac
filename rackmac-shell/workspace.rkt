@@ -11,9 +11,9 @@
 ;; thread. That thread waits for the loop to answer: an edit is made, or refused, before the key that made it is done. The loop
 ;; never waits for the interface thread.
 (require racket/contract/base racket/list racket/treelist
-         (only-in "../rally/main.rkt" request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set!
+         (only-in "../rally/rally/main.rkt" request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set!
                   dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
-         (only-in "../rally/editor.rkt" change-map-selection changes decoration-set-map decoration-set? selection-cursor)
+         (only-in "../rally/rally/editor.rkt" change-map-selection changes decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits document-text rope-length))
 (provide

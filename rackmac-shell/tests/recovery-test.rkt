@@ -2,9 +2,9 @@
 ;; What a crash leaves of unsaved work (recovery.rkt, launch.rkt, rackmac #945): a copy that the next start offers, which is there
 ;; until the file has the work, and is deleted when it is old or the person says so.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path
-         (only-in "../../rally/main.rkt" document-kept document-not-kept document-path document-save! offer-recovery! recoveries signal-peek)
-         (only-in "../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-data app-paths)
-         (only-in "../../rally/test.rkt" click! find-all)
+         (only-in "../../rally/rally/main.rkt" document-kept document-not-kept document-path document-save! offer-recovery! recoveries signal-peek)
+         (only-in "../../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
+         (only-in "../../rally/rally/test.rkt" click! find-all)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../parts.rkt" "../recovery.rkt" "../settings.rkt" "../window.rkt")
 
 (start-shell!)
@@ -114,7 +114,7 @@
 
 ;; ---- copies that nobody recovers ----------------------------------------------------------------------
 
-;; A copy as a run that ended left it so many days ago (rally/private/recovery.rkt).
+;; A copy as a run that ended left it so many days ago (rally/platform/recovery.rkt).
 (define (leave-copy! text days)
   (define at (build-path (app-dirs-data (app-paths application-name)) "Recovery" (format "left-~a" text)))
   (make-directory* at)

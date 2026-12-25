@@ -10,8 +10,8 @@
 ;; Which headings show, and which are under which, says the service `outline`, whose provider is a part. It is given their levels and
 ;; titles, and is asked again only when one of those changes.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" signal-ref)
-         (only-in "../rally/editor.rkt" sel-range-head selection-cursor selection-main)
+         (only-in "../rally/rally/main.rkt" signal-ref)
+         (only-in "../rally/rally/editor.rkt" sel-range-head selection-cursor selection-main)
          "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide go-to-heading heading-type (struct-out outline-entry)
          (contract-out [headings-in (-> workspace? view-id? (listof outline-entry?))]))   ; none until they were worked out

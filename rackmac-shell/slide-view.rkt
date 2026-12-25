@@ -4,9 +4,9 @@
 ;;
 ;; A slide is always laid out in its own points and drawn as a picture as large as it shows, so lines end at the same words at every size.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/main.rkt" call-after call-soon set-property! while-attached!)
-         (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] draw-image-scaled! fill-rect! gfx-backing-scale render-picture size stroke-rect!)
-         (only-in "../rally/element.rkt" define-element element-bounds element-data event-mods event-time event-type event-x event-y has-state? invalidate! key-event-key key-event? pointer-event-button
+         (only-in "../rally/rally/main.rkt" call-after call-soon set-property! while-attached!)
+         (only-in "../rally/rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] draw-image-scaled! fill-rect! gfx-backing-scale render-picture size stroke-rect!)
+         (only-in "../rally/rally/element.rkt" define-element element-bounds element-data event-mods event-time event-type event-x event-y has-state? invalidate! key-event-key key-event? pointer-event-button
                   pointer-event? properties property run-callback! takes/c wheel-event-dx wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-flow/main.rkt" cell-attrs cell-children make-flow-doc flow-loss-node flow-loss-what flow-loss-detail flow-text)
          "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt"

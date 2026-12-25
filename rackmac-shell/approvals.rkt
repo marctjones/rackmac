@@ -2,7 +2,7 @@
 ;; Asking the person about parts of theirs that are not approved (docs/REDESIGN.md §3.4), one after another, and turning on one of theirs. The
 ;; questions are in a window of their own, where nothing of a part's can lie over it or look like it. Nothing of a part has run before the answer.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" ask-choice button column open-window row scroll-area signal signal-peek signal-set! signal-view text window-close!
+         (only-in "../rally/rally/main.rkt" ask-choice button column open-window row scroll-area signal signal-peek signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" "look.rkt" "parts.rkt")
 (provide

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Find a Command: every command that can be run where the person is, and the documents' own actions, found by typing.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action? action-keys action-title call-soon shortcut->string signal-peek)
-         (only-in "../rally/element.rkt" action-offered? menu-label-text)
+         (only-in "../rally/rally/main.rkt" action? action-keys action-title call-soon shortcut->string signal-peek)
+         (only-in "../rally/rally/element.rkt" action-offered? menu-label-text)
          "../rackmac-kernel/main.rkt" "asker.rkt" "entries.rkt" "keys.rkt" "menus.rkt" "picker.rkt" "workspace.rkt")
 (provide find-command
          (contract-out [offer-actions! (-> (-> list?) void?)]))   ; what gives a menu's entries that are Rally's actions, such as Save

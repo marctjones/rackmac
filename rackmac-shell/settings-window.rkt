@@ -2,7 +2,7 @@
 ;; The Settings window: a line for each settings-item of the registry (settings.rkt), in its section. What is chosen applies at
 ;; once and there is nothing to confirm.
 (require racket/contract/base racket/list racket/math
-         (only-in "../rally/main.rkt" action action? button choice column element? number-field open-window row scroll-area signal-map
+         (only-in "../rally/rally/main.rkt" action action? button choice column element? number-field open-window row scroll-area signal-map
                   switch text text-field window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" "look.rkt" "settings.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]))   ; Settings…, given what opens the window it is in front of

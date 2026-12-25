@@ -2,7 +2,7 @@
 ;; `(require rackmac/mail)` in a part, which takes no grant: a saved message as bytes, to a text with its properties (docs/MAIL.md). Nothing here reads or
 ;; writes a file, and nothing is fetched: of a page in a message Rally's reader for pasted HTML keeps the words, how they look and web links.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/text.rkt" html->styled-text styled-text-properties styled-text-string)
+         (only-in "../rally/rally/text.rkt" html->styled-text styled-text-properties styled-text-string)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties make-document property-set->list string->rope [document? text?])
          (prefix-in m: "../rackmac-mail/main.rkt") "file-names.rkt" "page-words.rkt")
 (provide

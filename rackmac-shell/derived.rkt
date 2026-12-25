@@ -6,7 +6,7 @@
 ;; The procedure is given the document's value, once nothing has changed it for so many milliseconds. What it gives is in the
 ;; record's `derived` under the entry's name. It is no part of the document: nobody undoes or saves it. A decoration set there
 ;; moves with each edit until the next one is computed.
-(require racket/contract/base racket/treelist (only-in "../rally/main.rkt" call-after call-soon signal-observe! signal-peek)
+(require racket/contract/base racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
          "../rackmac-kernel/main.rkt" "entries.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide (struct-out derived))
 

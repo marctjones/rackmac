@@ -2,7 +2,7 @@
 ;; The pictures of a presentation, decoded as they are first drawn, one at a time and away from the window's thread. Only the window's thread calls
 ;; what is here. A small one of each stays; of the large ones, only so many pixels, and those of the slide that shows go last.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" call-soon) (only-in "../rally/draw.rkt" picture? picture-size)
+         (only-in "../rally/rally/main.rkt" call-soon) (only-in "../rally/rally/draw.rkt" picture? picture-size)
          "../rackmac-kernel/time.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) "shown-picture.rkt")
 (provide
  (contract-out

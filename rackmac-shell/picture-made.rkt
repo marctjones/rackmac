@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The pixels of a picture that was changed (picture-change.rkt), and the file that holds them. Rally writes PNG and JPEG, so only those can be changed.
 (require racket/contract/base racket/match
-         (only-in "../rally/draw.rkt" draw-image! draw-image-scaled! picture-pixels picture-size picture? pixels->picture render-picture write-picture)
+         (only-in "../rally/rally/draw.rkt" draw-image! draw-image-scaled! picture-pixels picture-size picture? pixels->picture render-picture write-picture)
          "picture-change.rkt" "picture-colors.rkt" "shown-picture.rkt")
 (provide
  (contract-out

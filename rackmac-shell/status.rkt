@@ -7,8 +7,8 @@
 ;; kernel's limits for a callback, and one that fails is reported and left out. command: what a click runs, or #f. In what
 ;; order they stand is said by the service 'status, a part (rackmac-parts/menus), which is given their names.
 (require racket/contract/base racket/list racket/string racket/treelist
-         (only-in "../rally/main.rkt" action call-after call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text toolbar)
-         (only-in "../rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
+         (only-in "../rally/rally/main.rkt" action call-after call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text toolbar)
+         (only-in "../rally/rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          (only-in "entries.rkt" offered-segment offered-segment? offered-segment-name
                   status-segment status-segment? status-segment-text status-segment-command status-segment-order)

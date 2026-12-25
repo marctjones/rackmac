@@ -2,7 +2,7 @@
 ;; The text of a shape or a table's cell on a slide, laid out and drawn. All lengths are points of the slide; the looks are in the paragraphs' attrs
 ;; and the pieces' marks (rackmac-pptx/text.rkt).
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/draw.rkt" draw-text-layout-line! fill-rect! font gfx? lay-out-text layout-line-baseline layout-line-from layout-line-height layout-line-to
+         (only-in "../rally/rally/draw.rkt" draw-text-layout-line! fill-rect! font gfx? lay-out-text layout-line-baseline layout-line-from layout-line-height layout-line-to
                   layout-line-top layout-line-width layout-line-x rect-h rect-w rect-x rect-y styled-run text-layout-lines text-layout-rtl?
                   text-layout-selection text-layout-text text-layout-width)
          (prefix-in flow: (only-in "../rackmac-flow/main.rkt" atom? atom-kind para? run? run-text inline-marks node-attrs text-block? text-block-content)))

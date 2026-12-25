@@ -2,7 +2,7 @@
 ;; In the window, without one on the screen: Stop ends a part's command from the keyboard (rackmac #947), and no text is lost when
 ;; the part that shows it is ended, fails or is another (#948).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/runtime-path
-         (only-in "../../rally/test.rkt" headless-window-key! headless-window-type!)
+         (only-in "../../rally/rally/test.rkt" headless-window-key! headless-window-type!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners unload-owner!)
          "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 

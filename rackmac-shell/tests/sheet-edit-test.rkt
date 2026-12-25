@@ -2,11 +2,11 @@
 ;; Changing a CSV file in its table, as a person does it: typing in cells, rows and columns, sorting, the filter, Replace, copy and paste, Undo and Save. The app
 ;; runs without a window on the screen, and the files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-draft grid-view-select! grid-range focus! signal-peek set-clipboard-text! request-clipboard-text)
-         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
-         (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-draft grid-view-select! grid-range focus! signal-peek set-clipboard-text! request-clipboard-text)
+         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
+         (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
+         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)

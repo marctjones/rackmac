@@ -2,12 +2,12 @@
 ;; What a pointer does with links in a text: resting on one says where it goes, and a click with Mod follows it. It lies round the editor,
 ;; which is a part's and may be another one, and hears what the text does not use. So every editor with a text view has it.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" set-property!)
-         (only-in "../rally/element.rkt" define-element element-absolute-bounds element-children element-data element? event-type event-x event-y
+         (only-in "../rally/rally/main.rkt" set-property!)
+         (only-in "../rally/rally/element.rkt" define-element element-absolute-bounds element-children element-data element? event-type event-x event-y
                   intrinsic-size layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property
                   run-callback! shortcut? takes/c)
-         (only-in "../rally/draw.rkt" rect-contains? rect-h rect-w rect-x rect-y)
-         (only-in "../rally/editor.rkt" sel-range-empty? selection-main text-view-position-at text-view-range-rects text-view-state-of
+         (only-in "../rally/rally/draw.rkt" rect-contains? rect-h rect-w rect-x rect-y)
+         (only-in "../rally/rally/editor.rkt" sel-range-empty? selection-main text-view-position-at text-view-range-rects text-view-state-of
                   text-view-state-selection text-view?)
          "entries.rkt")
 (provide link-layer)

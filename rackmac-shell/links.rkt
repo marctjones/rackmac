@@ -13,9 +13,9 @@
 ;;
 ;;   (register! 'text-links 'markdown (lambda (record position) (document-link 10 24 "other.md" "the other note")) #:scope (in-kind 'markdown))
 (require racket/contract/base racket/list racket/path racket/string net/uri-codec net/url-string net/url-structs
-         (only-in "../rally/main.rkt" ask-choice call-soon computed signal-observe! signal-peek signal-ref)
-         (only-in "../rally/editor.rkt" sel-range-from selection-cursor selection-main)
-         (only-in "../rally/rally-platform/rally/platform/files.rkt" open-file open-url reveal!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon computed signal-observe! signal-peek signal-ref)
+         (only-in "../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
+         (only-in "../rally/rally/platform/files.rkt" open-file open-url reveal!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write!)
          "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide open-link (struct-out document-link)

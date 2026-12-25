@@ -2,10 +2,10 @@
 ;; The side panels in the window, without one on the screen (rackmac #974): showing one puts the keyboard in it, what a click and a right click do,
 ;; a long one, another part that draws them all, and the outline of the note in front.
 (require "isolated.rkt" "support.rkt" rackunit racket/list
-         (only-in "../../rally/main.rkt" action? action-id dock-panes request-clipboard signal-peek window-content)
-         (only-in "../../rally/editor.rkt" sel-range-head selection-cursor selection-main text-view?)
-         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-root-of property)
-         (only-in "../../rally/test.rkt" accessibility-node-states click! find find-all handle-element handle-node press! root-focused)
+         (only-in "../../rally/rally/main.rkt" action? action-id dock-panes request-clipboard signal-peek window-content)
+         (only-in "../../rally/rally/editor.rkt" sel-range-head selection-cursor selection-main text-view?)
+         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-root-of property)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-states click! find find-all handle-element handle-node press! root-focused)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../panel.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)

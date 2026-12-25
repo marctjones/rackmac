@@ -2,10 +2,10 @@
 ;; `(require rackmac/sheets)` in a part with (view elements): CSV and Excel files as sheets, and the grid that shows one. Nothing here reads or
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string?)
-         (only-in "../rally/main.rkt" call-after canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
+         (only-in "../rally/rally/main.rkt" call-after canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
                   signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal?)
-         (only-in "../rally/element.rkt" key-event-key shortcut?) (only-in "../rally/editor.rkt" text-style)
+         (only-in "../rally/rally/element.rkt" key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)

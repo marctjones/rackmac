@@ -6,7 +6,7 @@
 ;; The procedure is asked again whenever the document or the view's modes change, so on every key: what it needs from a parse
 ;; is computed in the background (derived.rkt), and it reads that. Of entries with one name, the one in the nearest scope counts, so a
 ;; mode can give a kind another look.
-(require racket/contract/base racket/list (only-in "../rally/editor.rkt" decoration-source/c) "../rackmac-kernel/main.rkt" "workspace.rkt")
+(require racket/contract/base racket/list (only-in "../rally/rally/editor.rkt" decoration-source/c) "../rackmac-kernel/main.rkt" "workspace.rkt")
 (provide text-decorations-kind
          (contract-out
           [decorations-for (-> document-record? workspace? view-id? (listof decoration-source/c))]

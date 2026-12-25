@@ -2,9 +2,9 @@
 ;; What the shell's tests share: Rackmac started without a window, on Rally's headless host; a person who answers what is asked; and
 ;; parts that provide a service badly. isolated.rkt comes first.
 (require "isolated.rkt" rackunit compiler/find-exe racket/file racket/list racket/path racket/port racket/runtime-path racket/treelist
-         (only-in "../../rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! screens signal-peek)
-         (only-in "../../rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
+         (only-in "../../rally/rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! screens signal-peek)
+         (only-in "../../rally/rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt"
          ;; what main.rkt requires, so that every part finds what it adds to

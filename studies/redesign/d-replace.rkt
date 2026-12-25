@@ -4,9 +4,7 @@
 ;; its own, under a custodian of its own, with Rally's text library attached once for all (the wall itself is study c).
 ;; No window. Run: racket studies/redesign/d-replace.rkt
 (require racket/runtime-path racket/list
-         "../../rally/rally-text/rope.rkt" "../../rally/rally-text/changes.rkt" "../../rally/rally-text/change.rkt"
-         "../../rally/rally-text/properties.rkt" "../../rally/rally-text/document-changes.rkt"
-         "../../rally/rally-text/history.rkt"
+         (only-in "../../rally/rally/editor.rkt" change-apply changes-single empty-property-set history-path history-record history-undo history? make-history rope->string rope-length string->rope undo-queue) "../../rally/rally-text/document-changes.rkt"
          "queues.rkt")
 
 (define-runtime-path rope-path "../../rally/rally-text/rope.rkt")

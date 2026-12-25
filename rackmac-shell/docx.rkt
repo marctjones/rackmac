@@ -1,7 +1,7 @@
 #lang racket/base
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt.
-(require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
+(require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "word-places.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
