@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Workbooks, made here part by part. No file of anybody's is read.
-(require racket/list racket/string rackunit "../main.rkt" "../formula.rkt" "build.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part office-part-names open-office-file) "../../rackmac-docx/tests/other-prefixes.rkt")
+(require racket/list racket/string rackunit "../main.rkt" "../formula.rkt" "build.rkt" (only-in "../sheet.rkt" pixels->width width->pixels) (only-in "../../rackmac-docx/office-file.rkt" office-part office-part-names open-office-file) "../../rackmac-docx/tests/other-prefixes.rkt")
 
 (define (sheet-with content #:styles [styles ""] #:texts [texts ""] #:about [about ""] #:most-cells [most 1000])
   (first (read-sheets (open-workbook (workbook-of (list (list "One" "visible" content)) #:styles styles #:texts texts #:about about)) #:most-cells most)))
@@ -69,13 +69,25 @@
   (check-equal? (list (cell-text s 0 1) (cell-text s 1 0)) '("3" "5"))
   (check-equal? (list (column-number s 1) (row-number s 1)) '(2 2)))
 
+(test-case "merged cells where the rows below the last are hidden, as a whole and one by one"
+  (define s (sheet-with (string-append "<sheetFormatPr defaultRowHeight=\"15\" zeroHeight=\"1\"/><cols><col min=\"4\" max=\"16384\" width=\"9\" hidden=\"1\"/></cols>"
+                                       "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"3\"><c r=\"B3\"><v>2</v></c></row>"
+                                       (apply string-append (for/list ([r (in-range 4 9)]) (format "<row r=\"~a\" hidden=\"1\"/>" r))) "</sheetData>"
+                                       "<mergeCells><mergeCell ref=\"B3:C3\"/></mergeCells>")))
+  (check-equal? (merges-in (sheet-merges s) 0 0 9 9) (list (merge 2 1 2 2)))
+  (check-equal? (list (sheet-most-rows s) (sheet-most-columns s)) '(3 3)))
+
+(test-case "a column's width in pixels, and back"
+  (check-equal? (map width->pixels '(0.02 0.5 1 6 20)) '(4 8 16 56 168))
+  (for ([w (in-list '(0.5 1 2.25 6.125 20 60.5))]) (check-= (pixels->width (width->pixels w)) w 1/16)))
+
 (test-case "merged cells, frozen rows and widths"
   (define s (sheet-with (string-append "<sheetViews><sheetView><pane ySplit=\"1\" state=\"frozen\"/></sheetView></sheetViews><cols><col min=\"1\" max=\"1\" width=\"20\"/></cols>"
                                        "<sheetData><row r=\"1\" ht=\"30\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"><v>2</v></c></row></sheetData>"
                                        "<mergeCells><mergeCell ref=\"A1:C1\"/><mergeCell ref=\"B1:B4\"/></mergeCells>")))
   (check-equal? (merges-in (sheet-merges s) 0 0 9 9) (list (merge 0 0 0 2)))      ; the second overlaps the first
   (check-equal? (sheet-frozen-rows s) 1)
-  (check-equal? (hash-ref (sheet-widths s) 0) 160)
+  (check-equal? (hash-ref (sheet-widths s) 0) 168)
   (check-true (hash-has-key? (sheet-heights s) 0)))
 
 (test-case "sheets in the workbook's order, without the hidden ones"

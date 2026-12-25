@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
- max-large plain-characters character-pixels
+ max-large plain-characters
  (contract-out
   ;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet. shown?: whether it is not hidden.
   [struct tab ([name string?] [path (or/c #f string?)] [kind (or/c 'chart 'sheet)] [shown? boolean?])]
@@ -24,7 +24,6 @@
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
   [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
-  [width->pixels (-> real? real?)]                                                             ; of a width in characters
   [parse-place (-> string? (or/c #f pair?))]))                                                   ; "BC23" -> (cons 22 54)
 
 (struct tab (name path kind shown?) #:transparent)
@@ -269,10 +268,6 @@
 (define last-column 16384)
 (define max-merges 50000)
 (define max-column-groups 1000)      ; what a sheet says of its columns; each may be of all of them
-;; Excel's measures are for Calibri at 11 points. Rackmac's font is wider and its lines are higher.
-(define character-pixels 8)
-(define (width->pixels w) (max 16 (min 2000 (inexact->exact (round (* character-pixels w))))))
-(define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
 (define (read-sheet name bs texts looks date1904? most)
   ;; numbers of rows and columns are the file's here, from 0

@@ -147,8 +147,8 @@
 (define known-words '(? TRUE FALSE |#NULL!| |#DIV/0!| |#VALUE!| |#REF!| |#NAME?| |#NUM!| |#N/A|))
 ;; The hidden ones are said by the sheet as it shows, and not by the one with everything.
 (define (sheet-hidden-of shown sheets s hidden) (hidden (for/first ([one (in-list shown)] [its (in-list sheets)] #:when (eq? its s)) one)))
-;; The inverse of what xlsx.rkt makes of a file's measures.
-(define (characters pixels) (rounded (/ pixels 8)))
+;; The inverse of what sheet.rkt makes of a file's measures.
+(define (characters pixels) (rounded (pixels->width pixels)))
 (define (points pixels) (rounded (min 409 (* 5/8 pixels))))
 (define (rounded x) (let ([n (/ (round (* 100 (inexact->exact x))) 100)]) (if (integer? n) n (exact->inexact n))))
 

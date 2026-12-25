@@ -127,10 +127,12 @@ with the cells, formulas, looks, widths, merged, hidden and frozen parts. The me
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
 says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file is refused with a sentence. An old `.xls` is read by `rackmac-old-office` ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
-## 6. What Rally 0.11 does not draw
+## 6. What Rally 0.18 does not draw
 
-Read in `grid-source.rkt` and `grid-view.rkt`, not tried: **borders of cells**, **a long text running on over the empty cells beside it**, frozen columns (rally #478), and a mark on a cell that has a comment. The first two matter for how close a
-sheet looks to Excel, and are reported to Rally's project. The reader has the borders already.
+Seen on 2026-12-25, when ten workbooks that Excel saved were drawn off screen and laid beside LibreOffice's pages: **a long text does not run on over the empty cells beside it** (rally #485), so that a title in a narrow first column is only "…"; **borders of cells**
+(rally #484); **the indent of a text** in its cell (rally #515); frozen columns (rally #478); and a mark on a cell that has a comment (rally #500). The first two are what tells a sheet here from one in Excel at the first look. The reader has the borders already.
+
+A width in characters is 8 pixels for each and 8 for the cell's margins (`width->pixels` in `sheet.rkt`), so that a number that Excel shows whole is whole here too. Columns under one character shrink to 4 pixels.
 
 ## 7. The steps, and where the work stands
 
