@@ -4,7 +4,7 @@
          (only-in "../../rally/rally/main.rkt" focus! window-content window-root)
          (only-in "../../rally/rally/editor.rkt" editor-state-text sel-range-from sel-range-to selection-main text-view-document text-view-run! text-view-select! text-view?)
          (only-in "../../rackmac-kernel/part/text.rkt" rope->string)
-         (only-in "../../rally/rally/element.rkt" element-descendants)
+         (only-in "../../rally/rally/element.rkt" element-descendants shortcut-mod)
          (only-in "../../rally/rally/test.rkt" press! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../own-command.rkt" "../recording.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -13,6 +13,8 @@
 (define (frame!) (turns) (window-run-frame! shell) (turns))
 (define (pane) (findf text-view? (element-descendants (window-content shell))))
 (define count 0)
+;; The keys that go to the start and the end of a row, as this system has them.
+(define-values (to-start to-end) (if (eq? (shortcut-mod) 'meta) (values '(meta left) '(meta right)) (values '(home) '(end))))
 (define (open-text! text)
   (close-all!)
   (set! count (add1 count))
@@ -30,7 +32,7 @@
 (test-case "typing and moves are played again further down, and one Undo takes back all of it"
   (define view (open-text! "one\ntwo\nthree\nfour\nfive\n"))
   (caret! 2)
-  (record! view '(meta left) "- " 'down)
+  (record! view to-start "- " 'down)
   (check-equal? (recorded-steps) '((run move-caret row-start) (run type-at-caret "- ") (run move-caret down)))
   (check-equal? (text-in view) "- one\ntwo\nthree\nfour\nfive\n")
   (check-equal? (choose! view 'play-recording-times 3) 'done)
@@ -41,7 +43,7 @@
 (test-case "a step that selects, deletes and runs a command"
   (define view (open-text! "one two\nred blue\n"))
   (caret! 0)
-  (record! view '(shift meta right) 'backspace "x" 'down '(meta left))
+  (record! view (cons 'shift to-end) 'backspace "x" 'down to-start)
   (check-equal? (recorded-steps) '((run move-caret row-end #t) (run delete-at-caret back) (run type-at-caret "x") (run move-caret down) (run move-caret row-start)))
   (choose! view 'play-recording)
   (check-equal? (text-in view) "x\nx\n")
@@ -92,7 +94,7 @@
 (test-case "a key pressed while it plays is seen at once, and the two do not wait for each other"
   (define view (open-text! (string-append* (for/list ([_ 400]) "line\n"))))
   (caret! 0)
-  (record! view '(meta left) "- " 'down)
+  (record! view to-start "- " 'down)
   (check-equal? (choose! view 'play-recording-times 390) 'running)
   (keys! "z")
   (check-true (string-contains? (shown-text) "z"))
@@ -104,7 +106,7 @@
 (test-case "a recording saved as a command is a part with a grant for each command that it runs"
   (define view (open-text! "one\ntwo\nthree\n"))
   (caret! 0)
-  (record! view '(meta left) "\u201cq\\\" " '(shift meta right) 'delete 'down)
+  (record! view to-start "\u201cq\\\" " (cons 'shift to-end) 'delete 'down)
   (define folder (make-own-command! "Mark Lines" #:steps (recorded-steps)))
   (check-true (string-contains? (file->string (build-path folder "main.rkt")) "(do 'move-caret 'row-end #t)"))
   (check-pred part? (load-approved! folder))

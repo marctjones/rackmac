@@ -2,7 +2,7 @@
 ;; Styles and lists of a .docx document: the commands that give a paragraph one, and the numbers that show. What a style or a list looks like is
 ;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
 ;; properties; into the file goes only the name of the style or the list.
-(require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "look.rkt" "tracked.rkt" "typing.rkt")
 (provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of)
 
 (define (add-paragraph-commands! here)
@@ -214,9 +214,10 @@
   (decoration-set
    (for/list ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
      (line-decoration (paragraph-start document (breaks-of document (first n)))
+                      #:prefix-style (label-style (said document (first n)))
                       #:prefix (let ([label (as-text-signs (second n))]) (if (eq? (third n) 'nothing) label (string-append label " ")))))))
 ;; Of the signs that a computer shows as little pictures in colour when the text's font lacks them, the nearest one that it does not. Rally cannot be asked for the
-;; text form, and gives what stands before a line no font of its own (rally #534, #536). Those without such a neighbour stay.
+;; text form (rally #534). Those without such a neighbour stay.
 (define text-signs
   (for/hash ([from (in-string "♦♥♣♠❤❣▶☎✂✏✒✝✡✳✴❄❇➡☝↔↕↖↗↘↙")] [to (in-string "◆♡♧♤♡♡►☏✁✎✑✞✶✱✷❅❈➔☞⟷⇕⇖⇗⇘⇙")]) (values from to)))
 (define (as-text-signs label) (string->immutable-string (list->string (for/list ([c (in-string label)]) (hash-ref text-signs c c)))))
