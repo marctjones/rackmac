@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The rows and columns of a changed text back into the document's tables (tables.rkt), through write.rkt as a save does it.
-(require racket/list racket/string rackunit "../model.rkt" "../text.rkt" "../write.rkt" "../xml.rkt" "build.rkt")
+(require racket/list racket/string rackunit "../model.rkt" (only-in "../model.rkt" [cell a-cell]) "../ranges.rkt" "../text.rkt" "../write.rkt" "../xml.rkt" "build.rkt")
 
 (define (p . inside) (string-append "<w:p>" (string-append* inside) "</w:p>"))
 (define (r s) (string-append "<w:r><w:t xml:space=\"preserve\">" s "</w:t></w:r>"))
@@ -136,3 +136,13 @@
   (check-equal? (said marked) '(cell w:permStart w:bookmarkStart cell w:permEnd w:bookmarkEnd))
   (check-equal? (said (saved marked (with-columns '(1)))) '(w:permStart w:bookmarkStart cell w:permEnd w:bookmarkEnd))
   (check-equal? (said (saved marked (with-columns '(0)))) '(cell w:permStart w:permEnd w:bookmarkStart w:bookmarkEnd)))
+
+(test-case "a beginning that would come after its end goes in front of the end"
+  (define (mark name id) (x name (list (cons 'w:id id)) '()))
+  (define (words . kids) (para "p" '() #f kids))
+  (define-values (begins ends) (values (mark 'w:permStart "1") (mark 'w:permEnd "1")))
+  (define (rows . all) (tbl '() (for/list ([kids (in-list all)]) (row '() kids))))
+  (define before (rows (list (a-cell '() (list (words)))) (list begins (a-cell '() (list (words ends))))))
+  (define merged (rows (list (a-cell '() (list (words ends)))) (list begins (a-cell '() (list (words))))))
+  (check-equal? (with-whole-ranges (list before) (list merged))
+                (list (rows (list (a-cell '() (list (words begins ends)))) (list (a-cell '() (list (words))))))))

@@ -3,7 +3,8 @@
 ;; two. When a row or a column takes one of the two along, the other half would be alone, and what refers to the bookmark would lead nowhere.
 (require racket/contract/base racket/list racket/set "model.rkt" "xml.rkt")
 (provide (contract-out
-          ;; after: the blocks that the blocks before became. A half that is gone from them stands beside its other half, when that is still there.
+          ;; after: the blocks that the blocks before became. A half that is gone from them stands beside its other half, when that is still there,
+          ;; and so does a beginning that came after its end, as when the cell with the end was merged into one of the row above.
           [with-whole-ranges (-> list? list? list?)]))
 
 (define others '#hasheq((w:bookmarkStart . w:bookmarkEnd) (w:bookmarkEnd . w:bookmarkStart) (w:permStart . w:permEnd) (w:permEnd . w:permStart)))
@@ -14,10 +15,16 @@
 
 (define (with-whole-ranges before after)
   (define changed (for/list ([b (in-list before)] #:unless (memq b after)) b))
-  (define kept (list->set (map key (halves-in (filter (lambda (b) (not (memq b before))) after)))))
-  (define gone (for/hash ([k (in-list (halves-in changed))] #:unless (set-member? kept (key k))) (values (key k) k)))
+  (define left (halves-in (filter (lambda (b) (not (memq b before))) after)))
+  (define kept (list->set (map key left)))
+  (define late
+    (for/fold ([late (set)] [ended (set)] #:result late) ([k (in-list left)])
+      (cond [(not (begins? k)) (values late (set-add ended (key k)))]
+            [(set-member? ended (key-of-other k)) (values (set-add late (key k)) ended)]
+            [else (values late ended)])))
+  (define gone (for/hash ([k (in-list (halves-in changed))] #:when (or (set-member? late (key k)) (not (set-member? kept (key k))))) (values (key k) k)))
   (define (whole kids)
-    (append* (for/list ([k (in-list kids)])
+    (append* (for/list ([k (in-list kids)] #:unless (and (half? k) (set-member? late (key k))))
                (define other (and (half? k) (hash-ref gone (key-of-other k) #f)))
                (cond [(not other) (list (mapped k whole))] [(begins? k) (list k other)] [else (list other k)]))))
   (if (hash-empty? gone) after (whole after)))
