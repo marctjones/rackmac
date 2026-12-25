@@ -14,8 +14,8 @@
  (contract-out
   ;; On the interface thread. finish is given one of the request's candidates, or what was typed, or #f, once the window has the focus
   ;; back where it was. One pick shows at a time: another ends the one before. values: what each candidate stands for, as a presented, for the
-  ;; menu of its row; without them a row has none. back: with it there is a button Back, which ends the pick and calls it instead of finish.
-  [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof presented?) #:back (or/c #f (-> any))) void?)]
+  ;; menu of its row; without one a row has none. back: with it there is a button Back, which ends the pick and calls it instead of finish.
+  [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof (or/c #f presented?)) #:back (or/c #f (-> any))) void?)]
   ;; Shows an element of the shell's own in the same place, under this title. What it gives takes the answer, on the window's thread; finish is given that, or #f
   ;; when it is closed without one.
   [show-over! (-> string? (-> element?) (-> any/c any) (-> any/c any))]

@@ -6,8 +6,8 @@
          (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value) "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
-;; What a menu item shows: a command by name, the documents' own entries, every panel, or editing commands that Rally has.
-(define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
+;; What a menu item shows: a command by name, the documents' own entries, the documents that are open, every panel, or editing commands that Rally has.
+(define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'open-documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
 ;; A toolbar button: a command by name, or one of the documents' actions.
 (define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
 ;; How a setting is changed: on or off, words of the person's, a whole number in a range, one of some values with their names, or of those that a
