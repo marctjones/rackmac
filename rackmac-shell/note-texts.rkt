@@ -15,6 +15,7 @@
           ;; of its own. done: what work gave, on the window's thread. For the window's thread.
           [with-note-texts! (-> (listof grant?) (-> (listof note-text?) (listof path?) any/c) (-> any/c any) void?)]
           [notes-index (-> (listof note-text?) (listof path?) note-index?)]          ; of what work is given
+          [open-texts (-> (hash/c path? any/c))]                ; a rope for each file that is open
           [open-text (-> path? (or/c #f string?))]))           ; of a note that is open
 
 (struct note-text (file text the-links the-tasks))
