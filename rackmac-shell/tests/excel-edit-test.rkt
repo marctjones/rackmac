@@ -2,11 +2,11 @@
 ;; Changing an Excel file in its table, as a person does it: typing, rows, sorting, Undo and Save, with formulas and a chart that follow. The app runs without
 ;; a window on the screen, and the workbooks are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-select! focus! signal-peek)
-         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? element-absolute-bounds rect-h rect-w rect-x rect-y shortcut-mod)
-         (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-select! focus! signal-peek)
+         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? element-absolute-bounds rect-h rect-w rect-x rect-y shortcut-mod)
+         (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
+         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-comments sheet-frozen-rows sheet-hidden-rows sheet-merges sheet-name sheet-rows sheet-widths merges-in)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../sheets.rkt" selection-in selection-sheet) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
