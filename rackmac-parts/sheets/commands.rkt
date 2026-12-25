@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
-(require racket/list rackmac/documents rackmac/sheets rackmac/shell)
+(require racket/list racket/string rackmac/documents rackmac/sheets rackmac/shell)
 (provide add-sheet-commands! add-workbook-commands! add-reading-commands!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
@@ -131,9 +131,22 @@
           (commit! ctx (sheet-name s) (list 'freeze count) (if (zero? count) "Unfreeze Headings" "Freeze Headings")))
         chosen? 'sheet-sheets 20 40)
 
+  (add! 'sheet-copy "C&opy Sheet\u2026" "Puts a second sheet like this one after it, with its charts and comments."
+        (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'copy-sheet name) "Copy Sheet")) chosen? 'sheet-sheets 10 25
+        #:arguments (list (make-argument 'name string-type #:prompt "Name of the copy" #:default (lambda (ctx) (name-of-copy (its-sheet ctx))))))
+
+  (add! 'sheet-comment "New Co&mment or Answer\u2026" "Says something at the chosen cell, or answers what is said there."
+        (lambda (ctx typed)
+          (define chosen (selection-in (context-subject ctx)))
+          (define words (string-trim typed))
+          (when (string=? words "") (error "A comment needs some words."))
+          (define author (string-trim (context-setting ctx 'author.name)))
+          (define at (selection-active chosen))
+          (commit! ctx (its-sheet ctx) (comment-said (selection-sheet chosen) (car at) (cdr at) (if (string=? author "") "Author" author) words) "Comment"))
+        chosen? 'sheet-sheets 30 5 #:keys "Mod+Alt+M" #:arguments (list (make-argument 'words string-type #:prompt "Comment")))
   (define (add-comment! name title help run order) (add! name title help run chosen? 'sheet-sheets 30 order))
   (add-comment! 'sheet-next-comment "Ne&xt Comment" "Goes to the next cell with a comment, which shows above the table." (lambda (_ctx) (error "Click in the table first.")) 10)
-  (add-comment! 'sheet-delete-comment "Delete Co&mment" "Takes away all that is said at the chosen cell."
+  (add-comment! 'sheet-delete-comment "Dele&te Comment" "Takes away all that is said at the chosen cell."
                 (lambda (ctx)
                   (define chosen (selection-in (context-subject ctx)))
                   (define-values (s row column) (values (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))
@@ -173,6 +186,12 @@
   (add-chart! 'sheet-chart-line "Insert &Line Chart" 'line "Draws the numbers as lines, as for months or years." 30)
   (add-chart! 'sheet-chart-pie "Insert &Pie Chart" 'pie "Draws the chosen column as parts of a whole." 40))
 
+;; "Prices (2)", and "Prices (3)" of that one. A sheet's name has at most 31 characters.
+(define (name-of-copy name)
+  (define m (regexp-match #px"^(.*) [(]([0-9]{1,3})[)]$" name))
+  (define end (format " (~a)" (if m (add1 (string->number (third m))) 2)))
+  (define stem (if m (second m) name))
+  (string-append (substring stem 0 (min (string-length stem) (- 31 (string-length end)))) end))
 (define most-frozen 30)      ; rows, as a table needs room to scroll
 (define ((sort-by down?) s a active)
   (define-values (rows _headings?) (rows-to-order s a active))

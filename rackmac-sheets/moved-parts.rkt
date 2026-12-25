@@ -18,6 +18,7 @@
   ;; as they are, but with all?.
   [columns-widened (-> bytes? bytes? (hash/c exact-nonnegative-integer? real?) boolean? (values bytes? (listof exact-nonnegative-integer?)))]
   [columns-hidden (-> bytes? bytes? (-> exact-nonnegative-integer? any/c) real? bytes?)]      ; the same with these columns hidden and no others. usual: the width of one that has none
+  [formulas-changed (-> bytes? (-> string? string?) bytes?)]              ; every formula in a part
   [sheet-renamed (-> bytes? string? string? bytes?)]                       ; any part that names a sheet, with its new name there
   [pivot-source-moved (-> bytes? string? axis/c moved/c bytes?)]))
 
@@ -151,9 +152,10 @@
                                                                             (lambda (all) (bytes-append all (string->bytes/latin-1 (format " min=\"~a\" max=\"~a\"" (first g) (second g))))))))
                                       #"</" prefix #"cols>")))))
 
+(define (formulas-changed bs change) (elements-changed bs #"f|formula|formula1|formula2|xm:f|definedName|calculatedColumnFormula|totalsRowFormula" change))
 (define (sheet-renamed bs old new)
   (define (now f) (formula-renamed f old new))
-  (define with-formulas (elements-changed bs #"f|formula|formula1|formula2|xm:f|definedName|calculatedColumnFormula|totalsRowFormula" now))
+  (define with-formulas (formulas-changed bs now))
   (define (attribute-changed bs in change)      ; in: the element's start up to the quote
     (regexp-replace* in bs (lambda (_all before value) (bytes-append before (string->bytes/utf-8 (escaped (change (unescaped (text-of value))))) #"\""))))
   (attribute-changed (attribute-changed with-formulas #px#"(<(?:[^:<> /]+:)?hyperlink\\s[^>]*?\\blocation=\")([^\"]*)\"" now)

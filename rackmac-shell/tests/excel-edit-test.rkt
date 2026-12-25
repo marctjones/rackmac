@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-frozen-rows sheet-merges sheet-name sheet-rows sheet-widths merges-in)
+         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-comments sheet-frozen-rows sheet-merges sheet-name sheet-rows sheet-widths merges-in)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../sheets.rkt" selection-in selection-sheet) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
@@ -313,6 +313,24 @@
   (check-equal? (last (messages)) "This sheet is the last one already.")
   (menu! view 'sheet-move-left)
   (check-equal? (map sheet-name (sheets)) '("Goods" "Sums"))
+  (close-all!))
+
+(test-case "a comment is written and answered, and a sheet is copied, from the menu"
+  (define-values (view grid) (opened-book "said.xlsx" book))
+  (go! grid 2 1)
+  (define (menu-with! name . arguments) (check-not-eq? (apply run-in-focus! view name #:subject (signal-peek subject-signal) arguments) 'failed (symbol->string name)) (frame!))
+  (menu-with! 'sheet-comment "Count again")
+  (check-true (says? #rx"^Comment by .*: Count again$"))
+  (menu-with! 'sheet-comment "Done")
+  (check-true (says? #rx"Count again\n\n.*:\nDone$"))
+  (menu-with! 'sheet-copy "Goods (2)")
+  (define all (begin (saved view) (read-sheets (open-workbook (file->bytes (document-path view))))))
+  (check-equal? (map sheet-name all) '("Goods" "Goods (2)" "Sums"))
+  (check-equal? (map (lambda (s) (length (sheet-comments s))) all) '(1 1 0))
+  (check-equal? (map (lambda (s) (length (sheet-charts s))) all) '(1 1 0))
+  (check-equal? (sheet-name (selected-sheet)) "Goods (2)" "the copy shows")
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (map sheet-name (begin (saved view) (read-sheets (open-workbook (file->bytes (document-path view)))))) '("Goods" "Sums"))
   (close-all!))
 
 (test-case "nothing went wrong unseen" (check-equal? (filter (lambda (m) (not (regexp-match? #rx"cannot be read|protected|use the sheet Goods|one already" m))) (remove* failures-before (failures))) '()))
