@@ -45,6 +45,11 @@
   (define again (at "<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='20' y2='0' spreadMethod='reflect'>" stops "</linearGradient><rect width='100' height='40' fill='url(#g)'/>"))
   (check-color again 40.5 10 red)
   (check-color again 60.5 10 blue)
+  (for ([y2 '(0.01 0.2)])         ; nearly level, and then many times as wide as what shows
+    (define leaning (at (format "<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='50' y1='0' x2='30' y2='~a' spreadMethod='reflect'>" y2) stops "</linearGradient><rect width='100' height='4' fill='url(#g)'/>"))
+    (check-color leaning 50 1 red)
+    (check-color leaning 70 1 blue)
+    (check-color leaning 10 1 red))
   (define oval (at "<radialGradient id='g'>" stops "</radialGradient><rect y='30' width='100' height='40' fill='url(#g)'/>"))
   (check-color oval 50 50 red)
   (check-color oval 75 50 '(128 0 128))

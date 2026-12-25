@@ -180,15 +180,15 @@
   (lambda (g) (fill-path! g paint its 0 0)))
 
 ;; Rally's gradient goes from one side or corner of the box round the outline to the other. So the box is made to be one whose diagonal goes the way that this one does,
-;; by points at its corners that have no area. The place at x, y is ax + by + c.
+;; by points at its corners that have no area. The place at x, y is ax + by + c. One that is nearly level would need a very long box, and is drawn level.
 (define (linear-item a b c stops spread steps)
   (match-define (list l t r d) (steps-box steps))
   (define-values (w h) (values (max 1e-3 (- r l)) (max 1e-3 (- d t))))
   (define-values (across down) (values (abs a) (abs b)))
   (define-values (bw bh from)
     (cond
-      [(< down (* 1e-4 across)) (values w h (if (> a 0) 'left 'right))]
-      [(< across (* 1e-4 down)) (values w h (if (> b 0) 'top 'bottom))]
+      [(< (* down h) (* across (max 0.25 (* 0.005 w)))) (values w h (if (> a 0) 'left 'right))]
+      [(< (* across w) (* down (max 0.25 (* 0.005 h)))) (values w h (if (> b 0) 'top 'bottom))]
       [else
        (define bw (max w (* h (/ across down))))
        (values bw (* bw (/ down across)) (if (> a 0) (if (> b 0) 'top-left 'bottom-left) (if (> b 0) 'top-right 'bottom-right)))]))
@@ -197,19 +197,20 @@
   (define-values (x1 y1) (values (if (> a 0) (+ l bw) l) (if (> b 0) (+ t bh) t)))
   (define-values (from-at to-at)
     (case from [(left right) (values (at x0 t) (at x1 t))] [(top bottom) (values (at l y0) (at l y1))] [else (values (at x0 y0) (at x1 y1))]))
-  (path-item (linear-gradient (stops-between stops spread from-at to-at) #:from from)
+  (define corners (list (at l t) (at r t) (at l d) (at r d)))
+  (path-item (linear-gradient (stops-between stops spread from-at to-at (apply min corners) (apply max corners)) #:from from)
              (append steps (list (list 'move l t) (list 'move (+ l bw) (+ t bh))))))
 
 (define most-turns 60)
-;; The part of a gradient from one place to another, which may lie beyond its ends, with the places from 0 to 1.
-(define (stops-between stops spread from to)
+;; The part of a gradient from one place to another, which may lie beyond its ends, with the places from 0 to 1. Only what is between low and high is seen.
+(define (stops-between stops spread from to low high)
   (define span (max 1e-9 (- to from)))
   (define all
     (cond
       [(eq? spread 'pad) stops]
       [else
-       (define first-turn (exact-floor from))
-       (append* (for/list ([n (in-range first-turn (min (exact-ceiling to) (+ first-turn most-turns)))])
+       (define first-turn (exact-floor (max from low)))
+       (append* (for/list ([n (in-range first-turn (max (add1 first-turn) (min (exact-ceiling (min to high)) (+ first-turn most-turns))))])
                   (define its (if (and (eq? spread 'reflect) (odd? n)) (reverse (for/list ([s (in-list stops)]) (cons (- 1 (car s)) (cdr s)))) stops))
                   (append (list (cons n (cdr (first its)))) (for/list ([s (in-list its)]) (cons (+ n (car s)) (cdr s))) (list (cons (add1 n) (cdr (last its)))))))]))
   (define kept (filter (lambda (s) (< from (car s) to)) all))
