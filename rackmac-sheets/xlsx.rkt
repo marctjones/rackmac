@@ -406,9 +406,11 @@
   (define near (+ columns 50 (length hidden-columns)))       ; what is said of columns further on is about nothing that shows
   (define (by-column h) (for/hasheqv ([(c v) (in-hash h)] #:when (< c near)) (values c v)))
   (values
-   (sheet name made rows columns looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
-          (if hide-rest? rows last-row) last-column (min frozen-rows rows) frozen-columns (vector) (vector) (make-merges merges) date1904?
-          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '() (let ([f (and filter-at (read-filter (subbytes bs filter-at) #f))]) (if f (list f) '())) #f)
+   (make-sheet name made rows columns looks #:widths (by-column widths) #:heights heights #:width (width->pixels width) #:height (height->pixels height)
+          #:row-looks row-looks #:column-looks (by-column column-looks) #:most-rows (if hide-rest? rows last-row) #:most-columns last-column
+          #:frozen-rows (min frozen-rows rows) #:frozen-columns frozen-columns #:merges (make-merges merges) #:date1904? date1904?
+          #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))
+          #:filters (let ([f (and filter-at (read-filter (subbytes bs filter-at) #f))]) (if f (list f) '())))
    (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
    (if cut (add1 most) count)))
 

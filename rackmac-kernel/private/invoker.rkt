@@ -297,11 +297,14 @@
   (cond
     [(or (not e) (set-aside? name e)) (apply (or fallback f) args)]
     [else
-     ;; the collector's time is nobody's fault, so it does not count (#958)
+     ;; Only what the call itself did counts: neither the collector's time (#958), nor that of other threads and programs which ran meanwhile. One that
+     ;; waits, as for a file or a lock, takes no time of its own, so it is late when it was away for many times as long.
+     (define (own-time) (- (current-process-milliseconds (current-thread)) (current-gc-milliseconds)))
      (define (clock) (- (current-inexact-monotonic-milliseconds) (current-gc-milliseconds)))
-     (define start (clock))
+     (define-values (start own-start) (values (clock) (own-time)))
      (define outcome (with-handlers ([exn:fail? (lambda (x) x)]) (call-with-values (lambda () (if kept? (parameterize ([current-provenance from]) (apply f args)) (apply f args))) list)))
-     (define late? (> (- (clock) start) (service-slot-deadline slot)))
+     (define deadline (service-slot-deadline slot))
+     (define late? (or (> (- (own-time) own-start) deadline) (> (- (clock) start) (* 10 deadline))))
      ;; A refusal is an answer, such as that there is no such document, and no failure of the provider's.
      (define failed? (and (exn? outcome) (not (exn:fail:kernel:refused? outcome))))
      (cond
