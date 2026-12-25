@@ -284,3 +284,15 @@
   (check-equal? (picture-of smaller 0) '(20 10 #f))
   (check-true (and (has? smaller "decorative") (not (has? smaller "sizeRelH"))))
   (check-false (has? (with-picture-description marked 0 "A box") "decorative")))
+
+(test-case "the picture in a header is made smaller and described, and what stands at the right follows"
+  (define png (bytes-append #"\211PNG\r\n\32\n" #"not looked at"))
+  (define d (again (with-story-picture (again (with-story plain 0 'header 'default "Acme Ltd{tab}Memo{tab}Confidential")) 0 'header 'default png '(400 . 100))))
+  (define its (docx-story-picture d 0 'header 'default))
+  (check-equal? (/ (first its) (second its)) 4)
+  (define small (again (with-story-picture-description (again (with-story-picture-width d 0 'header 'default 40)) 0 'header 'default "Acme's mark")))
+  (check-equal? (docx-story-picture small 0 'header 'default) '(40 10 "Acme's mark"))
+  (check-equal? (fourth (first (first (stories small)))) "{picture}Acme Ltd{tab}Memo{tab}Confidential")
+  (check-equal? (stops small "word/header1.xml") '() "the middle is in the middle again")
+  (check-false (docx-story-picture plain 0 'header 'default))
+  (check-exn #rx"no picture here" (lambda () (with-story-picture-width plain 0 'header 'default 40))))

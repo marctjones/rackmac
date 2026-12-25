@@ -15,6 +15,12 @@
   (add! 'wordprocessor-reject-all "Reject All Cha&nges" "Takes every change in the document back." (all #f "Reject All Changes") 50)
   (add! 'wordprocessor-next-change "Ne&xt Change" "Goes to the next tracked change." (go-to-change #t) 60)
   (add! 'wordprocessor-previous-change "&Previous Change" "Goes to the tracked change before this one." (go-to-change #f) 70)
+  (add! 'wordprocessor-remove-restriction "Remove Restri&ction\u2026" "Opens a copy that can be changed freely, without what its author restricted. The document itself stays as it is." remove-restriction! 80)
+  (register! 'command 'wordprocessor-remove-restriction-with
+             (make-command 'wordprocessor-remove-restriction-with remove-restriction-with! #:title "Remove Restriction with Password\u2026" #:repeatable? #f
+                           #:help "Opens a copy without what its author restricted with a password. The document itself stays as it is."
+                           #:arguments (list (make-argument 'password string-type #:prompt "The password of the restriction")))
+             #:scope here)
   (register! 'status-segment 'wordprocessor-tracking
              (status-segment (lambda (ctx) (and (document? (context-value ctx)) (tracking? (context-value ctx)) "Tracking Changes")) 'wordprocessor-track-changes 25) #:scope here))
 
@@ -23,6 +29,7 @@
 (define (track! ctx)
   (define document (context-value ctx))
   (define n (size document))
+  (unforced! document)
   (unless (for/or ([p (in-list (property-set->list (document-properties document)))]) (eq? (third p) 'word-paragraph)) (error "This document cannot be changed here."))
   (if (tracking? document)
       (commit-always! ctx "Stop Tracking" (text-change document '() #:remove (list (list 0 n 'word-tracking))))
@@ -101,6 +108,7 @@
 ;; What is changed inside a field, such as the number that a reference shows, is answered in the file, since no part of a field can be changed in the text.
 (define (answer! ctx label from to accept? [what 'all])
   (define document (context-value ctx))
+  (unforced! document)
   (define fields (ranges-in document from to '(word-field)))
   (define inside
     (sort (remove-duplicates

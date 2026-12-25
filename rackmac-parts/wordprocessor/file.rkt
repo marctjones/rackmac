@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; A .docx document as a file and back, and what is done to the file itself.
 (require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
-(provide prepare-to-send! sending-choices decode encode decode-open-text encode-open-text open-docx-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
+(provide prepare-to-send! sending-choices remove-restriction! remove-restriction-with! unforced! decode encode decode-open-text encode-open-text open-docx-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
 ;; changed since. 'word-open-text says that this file was made of an OpenDocument text. Typing never takes away the last break of a text, so it is always found.
@@ -22,9 +22,12 @@
   (define file (encode document))
   (if (string? file) (string-replace file "the .docx file" "this document") (docx->open-text file)))
 (define (open-docx-copy! ctx)
-  (define file (encode (context-value ctx)))
-  (when (string? file) (error file))
-  (void (run-named-command 'open-copy ctx (copy-name ctx ".docx") (docx-alone file))))
+  (define file (its-file ctx))
+  (define left (left-out-alone file))
+  (define-values (name copy) (values (copy-name ctx ".docx") (docx-alone file)))
+  (void (if left
+            (run-named-command 'open-copy ctx name copy #f (string->immutable-string (format "This copy is without ~a." left)))
+            (run-named-command 'open-copy ctx name copy))))
 
 ;; A copy for somebody else.
 
@@ -38,10 +41,32 @@
   (define-values (gone left) (values (second made) (third made)))
   (define words
     (string-append (if (null? gone) "There was nothing to take out." (format "This copy is without ~a." (listed gone)))
+                   (let ([lost (left-out-alone file)]) (if lost (format " It is also without ~a." lost) ""))
                    (if (null? left) "" (format " Still in it: ~a." (string-join left "; ")))
+                   (if (and (eq? (cdr (assoc which for-sending)) 'neither) (tracking-forced? (context-value ctx)))
+                       " The author wanted every change to be tracked, and this copy does not show them."
+                       "")
                    " Save it, and send that file."))
   (void (run-named-command 'open-copy ctx (copy-name ctx " to send.docx") (first made) #f (string->immutable-string words))))
 (define (listed all) (if (null? (rest all)) (first all) (format "~a; and ~a" (string-join (drop-right all 1) "; ") (last all))))
+
+;; A copy without what its author restricted. The document itself keeps it.
+(define (its-file ctx) (let ([file (encode (context-value ctx))]) (if (string? file) (error file) file)))
+(define (remove-restriction! ctx)
+  (define file (its-file ctx))
+  (case (restriction-of file)
+    [(#f) (error "There is no restriction on this document that can be removed.")]
+    [(password) (make-invocation 'wordprocessor-remove-restriction-with ctx)]      ; one that comes after this can ask the person
+    [else (open-unrestricted! ctx file #f)]))
+(define (remove-restriction-with! ctx password)
+  (define file (its-file ctx))
+  (unless (restriction-of file) (error "There is no restriction on this document that can be removed."))
+  (open-unrestricted! ctx file password))
+(define (open-unrestricted! ctx file password)
+  (define made (without-restriction (docx-alone file) password))
+  (when (string? made) (error made))
+  (define words (string-append "This copy is without the restriction." (if (second made) (string-append " Track Changes is on. " (second made)) "")))
+  (void (run-named-command 'open-copy ctx (copy-name ctx " without restriction.docx") (first made) #f (string->immutable-string words))))
 
 ;; For what the text cannot say by itself, such as a field or a footnote: it is done to the file, and the text is read from that anew. One step of undo, which
 ;; also brings back the file as it was. change: the bytes -> new ones, or in words for the person why not.
@@ -52,7 +77,12 @@
 (define (put-in-place! ctx label new) (commit-structure! ctx label (document-difference (context-value ctx) new)))
 
 ;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.
-(define (untracked! ctx) (when (tracking? (context-value ctx)) (error "This cannot be tracked. Turn off Track Changes to do it.")))
+(define (untracked! ctx)
+  (define document (context-value ctx))
+  (when (tracking-forced? document) (error "This cannot be tracked, and the author of this document wants every change to be tracked."))
+  (when (tracking? document) (error "This cannot be tracked. Turn off Track Changes to do it.")))
+(define (unforced! document)
+  (when (tracking-forced? document) (error "The author of this document wants every change to be tracked. Remove Restriction in the Review menu makes a copy without that.")))
 
 (define (tracked ctx) (and (tracking? (context-value ctx)) (stamp ctx)))
 

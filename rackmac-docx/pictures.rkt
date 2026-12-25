@@ -12,6 +12,7 @@
           [with-picture-description (-> docx? exact-nonnegative-integer? string? docx?)]
           ;; for headers.rkt. The document with the bytes as a part that the part of this name refers to, and the reference's id.
           [with-picture-part (-> docx? string? bytes? (values docx? string?))]
+          [picture-of (-> para? (or/c #f list?))] [with-picture-of (-> para? (-> x? x?) para?)] [given-width (-> (and/c rational? (>/c 0)) (-> x? x?))] [given-description (-> string? (-> x? x?))]
           ;; most-wide, most-high: in twips
           [picture-run (->* (string? pixels/c #:most-wide (>/c 0) #:most-high (>/c 0)) (#:about string? #:look (or/c #f x?)) run?)]))
 
@@ -81,41 +82,48 @@
 
 ;; ---- a picture that is there -----------------------------------------------------------------------------
 
-(define (with-picture-width d at wide)
-  (with-drawing d at
-    (lambda (drawing)
-      (define its (picture-in drawing))
-      (define data (find-desc drawing (named? "graphicData")))
-      (unless (and (second its) (third its) data (equal? (map local-name (x-elements data)) '("pic"))) (cannot "The size of this picture cannot be changed here."))
-      (define by (/ wide (second its)))
-      (define (scaled e names)
-        (struct-copy x e [attrs (for/list ([a (in-list (x-attrs e))])
-                                  (define n (and (memq (car a) names) (string->number (cdr a) 10)))
-                                  (if n (cons (car a) (number->string (max 1 (inexact->exact (round (* by n)))))) a))]))
-      (define (within e change) (struct-copy x e [kids (filter values (map (lambda (k) (if (x? k) (change k) k)) (x-kids e)))]))
-      ;; both sizes grow by the same, so that a picture that is turned stays right
-      (define (frame e)
-        (case (local-name e)
-          [("extent") (scaled e '(cx cy))]
-          [("sizeRelH" "sizeRelV") #f]                  ; a size as a part of the page's, which would count for more
-          [("graphic" "graphicData" "pic" "spPr" "xfrm") (within e frame)]
-          [("ext") (scaled e '(cx cy))]
-          [else e]))
-      (within drawing (lambda (e) (within e frame))))))
+(define (with-picture-width d at wide) (with-drawing d at (given-width wide)))
+(define (with-picture-description d at about) (with-drawing d at (given-description about)))
 
-(define (with-picture-description d at about)
-  (with-drawing d at
-    (lambda (drawing)
-      (define (said e)
-        (define others (filter (lambda (a) (not (eq? (car a) 'descr))) (x-attrs e)))
-        (struct-copy x e [attrs (if (string=? about "") others (append others (list (cons 'descr about))))]))
-      ;; one that is marked as only an ornament is passed over by what reads aloud
-      (define (ornament? k) (and (x? k) (equal? (local-name k) "extLst") (find-desc k (named? "decorative")) #t))
-      (let look ([e drawing])
-        (case (local-name e)
-          [("docPr") (let ([new (said e)]) (if (string=? about "") new (struct-copy x new [kids (filter (lambda (k) (not (ornament? k))) (x-kids e))])))]
-          [("cNvPr") (said e)]
-          [else (struct-copy x e [kids (map (lambda (k) (if (x? k) (look k) k)) (x-kids e))])])))))
+;; Each: w:drawing -> w:drawing.
+(define ((given-width wide) drawing)
+  (define its (picture-in drawing))
+  (define data (find-desc drawing (named? "graphicData")))
+  (unless (and (second its) (third its) data (equal? (map local-name (x-elements data)) '("pic"))) (cannot "The size of this picture cannot be changed here."))
+  (define by (/ wide (second its)))
+  (define (scaled e names)
+    (struct-copy x e [attrs (for/list ([a (in-list (x-attrs e))])
+                              (define n (and (memq (car a) names) (string->number (cdr a) 10)))
+                              (if n (cons (car a) (number->string (max 1 (inexact->exact (round (* by n)))))) a))]))
+  (define (within e change) (struct-copy x e [kids (filter values (map (lambda (k) (if (x? k) (change k) k)) (x-kids e)))]))
+  ;; both sizes grow by the same, so that a picture that is turned stays right
+  (define (frame e)
+    (case (local-name e)
+      [("extent") (scaled e '(cx cy))]
+      [("sizeRelH" "sizeRelV") #f]                  ; a size as a part of the page's, which would count for more
+      [("graphic" "graphicData" "pic" "spPr" "xfrm") (within e frame)]
+      [("ext") (scaled e '(cx cy))]
+      [else e]))
+  (within drawing (lambda (e) (within e frame))))
+(define ((given-description about) drawing)
+  (define (said e)
+    (define others (filter (lambda (a) (not (eq? (car a) 'descr))) (x-attrs e)))
+    (struct-copy x e [attrs (if (string=? about "") others (append others (list (cons 'descr about))))]))
+  ;; one that is marked as only an ornament is passed over by what reads aloud
+  (define (ornament? k) (and (x? k) (equal? (local-name k) "extLst") (find-desc k (named? "decorative")) #t))
+  (let look ([e drawing])
+    (case (local-name e)
+      [("docPr") (let ([new (said e)]) (if (string=? about "") new (struct-copy x new [kids (filter (lambda (k) (not (ornament? k))) (x-kids e))])))]
+      [("cNvPr") (said e)]
+      [else (struct-copy x e [kids (map (lambda (k) (if (x? k) (look k) k)) (x-kids e))])])))
+
+;; The first picture in a paragraph, for headers.rkt: as picture-in gives it, or #f; and the paragraph with that one changed.
+(define (picture-of p) (let ([drawing (first-drawing (para-kids p) picture-in)]) (and drawing (picture-in drawing))))
+(define (with-picture-of p change)
+  (define drawing (first-drawing (para-kids p) picture-in))
+  (if (and drawing (eq? (x-name drawing) 'w:drawing))
+      (struct-copy para p [kids (map (lambda (k) (replaced k drawing change)) (para-kids p))])
+      (cannot "This picture is kept in a way that Rackmac cannot change.")))
 
 ;; The document with the w:drawing of the picture at a place changed.
 (define (with-drawing d at change)

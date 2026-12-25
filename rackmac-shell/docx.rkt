@@ -34,6 +34,8 @@
   [docx->open-text (-> bytes? (or/c string? bytes?))]
   [of-open-text? (-> bytes? boolean?)]
   [new-open-text (-> bytes?)]
+  ;; What docx-alone leaves out, in words, or #f: what an OpenDocument text has and a .docx document has not got.
+  [left-out-alone (-> bytes? (or/c #f string?))]
   [docx-alone (-> bytes? bytes?)]          ; such a .docx document without the text that it is of, for a file of its own
   ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
   [docx-compared (-> bytes? bytes? string? (or/c string? bytes?))]
@@ -62,6 +64,10 @@
   [picture-description-changed (-> bytes? exact-nonnegative-integer? string? (or/c string? bytes?))]
   ;; A picture from a file's bytes, such as a logo, before the words of a header or footer.
   [story-picture-added (-> bytes? section/c symbol? symbol? bytes? (or/c string? bytes?))]
+  ;; The one there: (list width height words), in pixels, each or #f. And as for a picture in the text.
+  [story-picture (-> bytes? section/c symbol? symbol? (or/c #f list?))]
+  [story-picture-width-changed (-> bytes? section/c symbol? symbol? (and/c rational? (>/c 0)) (or/c string? bytes?))]
+  [story-picture-description-changed (-> bytes? section/c symbol? symbol? string? (or/c string? bytes?))]
   ;; The number that the first page of a section has. #f: they go on from the section before.
   [page-start-changed (-> bytes? section/c (or/c #f exact-nonnegative-integer?) (or/c string? bytes?))]
   [page-numbers-added (-> bytes? section/c (or/c string? bytes?))]
@@ -69,12 +75,19 @@
   ;; For somebody else: nothing that is only for the people who wrote it. keep: the tracked changes, or these and the comments, or neither, so that the changes are
   ;; accepted. -> the file, what is no longer in it, and what still is and may matter; or why not, in words for the person
   [docx-for-sending (-> bytes? (or/c 'neither 'changes 'changes-and-comments) (or/c string? (list/c bytes? (listof string?) (listof string?))))]
+  ;; What its author restricted, for the commands that take it away: #f for nothing, or whether a password is needed. / A copy without that, or in words why not.
+  ;; password: #f when none is needed. Where every change was to be tracked, tracking stays on in the copy, and the second is what is to be said of it, or #f.
+  [restriction-of (-> bytes? (or/c #f 'free 'password))]
+  [without-restriction (-> bytes? (or/c #f string?) (or/c string? (list/c bytes? (or/c #f string?))))]
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
 (define text->docx plain-docx-bytes)
 (define (new-open-text) (empty-odf-bytes 'text))
 (define docx-alone word-alone)
+(define (left-out-alone bytes)
+  (define n (word-alone-leaves-out bytes))
+  (and (positive? n) (if (= n 1) "a shape, chart or other object that a .docx file cannot have from here" (format "~a shapes, charts or other objects that a .docx file cannot have from here" n))))
 (define (of-open-text? bytes) (and (word-original bytes) #t))
 (define (open-text->docx bytes)
   (with-handlers ([exn:fail:user? exn-message]
@@ -102,6 +115,23 @@
                                "A copy to send cannot be made of this document.")])
     (define-values (d gone left) (docx-to-send (open-docx bytes) #:changes (if (eq? keep 'neither) 'accept 'keep) #:comments? (eq? keep 'changes-and-comments)))
     (list (docx->bytes d) gone left)))
+
+;; A signature is no restriction: it is broken by any change, whoever makes it.
+(define (restriction-of bytes)
+  (define its (docx-protection (open-docx bytes)))
+  (cond [(or (protection-signed? its) (not (or (protection-enforced? its) (protection-marked-final? its) (protection-recommend-read-only? its)))) #f]
+        [(protection-password? its) 'password]
+        [else 'free]))
+(define (without-restriction bytes password)
+  (define d (open-docx bytes))
+  (define its (docx-protection d))
+  (define opened (or (not (protection-password? its)) (and password (protection-opened-by? d password))))
+  (case opened
+    [(#f) "This is not the password of the restriction."]
+    [(unknown) "Rackmac cannot check the password of this restriction. Take the restriction away in Word."]
+    [else
+     (define tracked? (and (protection-enforced? its) (equal? (protection-edit its) "trackedChanges")))
+     (list (docx->bytes (open-docx (docx->package d #:parts (remove-protection-parts d #:track-revisions (if tracked? 'on 'keep))))) (and tracked? override-warning))]))
 
 (define (style-looks bytes) (docx-style-looks (definitions-of bytes)))
 (define (list-look bytes id level) (docx-list-look (definitions-of bytes) id level))
@@ -167,6 +197,9 @@
         [(string? extent) extent]
         [(not extent) "This file is not a picture that Rackmac can put in a document: PNG, JPEG, GIF or BMP."]
         [else (remade bytes (lambda (d) (change d upright extent)))]))
+(define (story-picture bytes section kind type) (docx-story-picture (open-docx bytes) section kind type))
+(define (story-picture-width-changed bytes section kind type wide) (remade bytes (lambda (d) (with-story-picture-width d section kind type wide))))
+(define (story-picture-description-changed bytes section kind type about) (remade bytes (lambda (d) (with-story-picture-description d section kind type about))))
 (define (page-start-changed bytes section n) (remade bytes (lambda (d) (with-page-start d section n))))
 (define (page-numbers-added bytes section) (remade bytes (lambda (d) (with-page-numbers d section))))
 (define (signatures-added bytes at parties track) (remade bytes (lambda (d) (with-signatures d at parties track))))

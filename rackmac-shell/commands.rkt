@@ -3,29 +3,36 @@
 ;; history part's.
 (require racket/contract/base racket/list racket/string "workspace.rkt"
          (only-in "../rally/rally/editor.rkt" selection? sel-range-empty? sel-range-from selection-cursor selection-main)
+         (only-in "../rally/rally/main.rkt" signal signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type
          (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
-                       [only-to-read! (-> document-number? void?)]               ; before it is shown: nothing changes this document
+                       ;; before it is shown: nothing changes this document. why: what the person is told of it, and whether they may change it all the same.
+                       [only-to-read! (->* (document-number?) ((or/c #f why-to-read/c)) void?)]
+                       [why-to-read (-> document-number? (or/c #f why-to-read/c))]
+                       [why-to-read/c flat-contract?]
                        [no-longer-only-to-read! (-> document-number? void?)]
                        [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean? #:carets (or/c #f selection?)) void?)]))
 
 (define (read-only-document? record)
   (define kind (registry-lookup 'document-kind (document-record-kind record)))
-  (or (hash-has-key? to-read (document-record-ref record)) (and kind (document-kind-read-only? (entry-value kind)))))
+  (or (hash-has-key? (signal-ref to-read) (document-record-ref record)) (and kind (document-kind-read-only? (entry-value kind)))))
 
 ;; Such as an earlier version. Its view says so, and the filter refuses what a command would do to it all the same.
-(define to-read (make-hasheqv))      ; document's number -> the entry of its filter
-(define (only-to-read! number)
-  (hash-set! to-read number
-             (register! 'change-filter 'only-to-read (lambda (e _value) (and (eq? (hash-ref (edit-note e) 'purpose 'edit) 'background) (edit-change e)))
-                        #:scope (in-document number))))
+(define to-read (signal (hasheqv)))      ; document's number -> (cons the entry of its filter, why)
+(define why-to-read/c (list/c string? boolean?))
+(define (only-to-read! number [why #f])
+  (define filter
+    (register! 'change-filter 'only-to-read (lambda (e _value) (and (eq? (hash-ref (edit-note e) 'purpose 'edit) 'background) (edit-change e)))
+               #:scope (in-document number)))
+  (void (signal-set! to-read (hash-set (signal-peek to-read) number (cons filter why)))))
 (define (no-longer-only-to-read! number)
-  (define filter (hash-ref to-read number #f))
-  (when filter
-    (unregister! filter)
-    (hash-remove! to-read number)))
+  (define its (hash-ref (signal-peek to-read) number #f))
+  (when its
+    (unregister! (car its))
+    (void (signal-set! to-read (hash-remove (signal-peek to-read) number)))))
+(define (why-to-read number) (let ([its (hash-ref (signal-ref to-read) number #f)]) (and its (cdr its))))
 
 ;; Who the person is to others who get their documents: what stands at a comment or a tracked change that they make. Until they say it, the name that
 ;; they log in with.

@@ -3,7 +3,8 @@
 ;; and Rackmac does not, so that it is a file like any other.
 (require racket/contract/base racket/list racket/string (only-in "../rackmac-docx/package.rkt" package->bytes part part-data part-name pkg pkg-parts read-package) "../rackmac-docx/xml.rkt"
          "as-word.rkt")
-(provide (contract-out [word-alone (-> bytes? bytes?)]))      ; the same bytes, when there is no such text in it
+(provide (contract-out [word-alone (-> bytes? bytes?)]       ; the same bytes, when there is no such text in it
+                       [word-alone-leaves-out (-> bytes? exact-nonnegative-integer?)]))      ; how many shapes, charts and other objects are not in that one
 
 (define (word-alone bytes)
   (cond
@@ -23,6 +24,16 @@
 (define (without-kids e gone?) (struct-copy x e [kids (filter (lambda (k) (not (and (x? k) (gone? k)))) (x-kids e))]))
 
 (define (ours? name) (regexp-match? #rx"^(xmlns:)?odf(:|$)" (symbol->string name)))
+(define (word-alone-leaves-out bytes)
+  (define (count e) (for/sum ([k (in-list (x-elements e))]) (if (object-without-picture? k) 1 (count k))))
+  (if (word-original bytes)
+      (for/sum ([p (in-list (pkg-parts (read-package bytes)))] #:when (regexp-match? #rx"^word/[^/]*[.]xml$" (part-name p))) (count (xdoc-root (bytes->xdoc (part-data p)))))
+      0))
+;; What stands for a thing of the OpenDocument text that has no picture beside it.
+(define (object-without-picture? k)
+  (case (x-name k) [(w:object) (null? (x-elements k))] [(w:drawing) (not (has-picture? k))] [else #f]))
+(define (has-picture? e) (or (eq? (x-name e) 'a:blip) (ormap has-picture? (x-elements e))))
+
 (define (for-others root)
   (define pictures 0)
   (define (clean e [extent #f])
@@ -46,8 +57,5 @@
         (case (x-name k)
           [(w:proofErr) (not (x-attr k 'w:type))]
           [(w:documentProtection) #t]          ; there for a signature, which the copy does not have
-          [(w:object) (null? (x-elements k))]
-          [(w:drawing) (not (has-picture? k))]
-          [else #f])))
-  (define (has-picture? e) (or (eq? (x-name e) 'a:blip) (ormap has-picture? (x-elements e))))
+          [else (object-without-picture? k)])))
   (clean root))

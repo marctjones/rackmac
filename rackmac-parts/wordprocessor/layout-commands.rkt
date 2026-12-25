@@ -18,7 +18,7 @@
   (add! 'wordprocessor-insert-picture "Insert Pict&ure…" "Puts a picture from a file at the caret. One that is larger than the page has room for is made smaller." insert-picture! 15 10
         #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
   (add! 'wordprocessor-picture-width "Picture &Width…" "Makes the picture here larger or smaller. It keeps its shape." picture-width! 15 20 #:applies picture-here
-        #:arguments (list (make-argument 'width string-type #:prompt "How wide" #:default (lambda (ctx) (let ([p (picture-here ctx)]) (if (and p (second (third p))) (width-said ctx p) ""))))))
+        #:arguments (list (make-argument 'width string-type #:prompt "How wide" #:default (lambda (ctx) (let ([p (picture-here ctx)]) (if (and p (second (third p))) (width-said ctx (second (third p))) ""))))))
   (add! 'wordprocessor-picture-description "Picture Des&cription…" "Says what the picture here shows, for people who do not see it." picture-description! 15 30 #:applies picture-here
         #:arguments (list (make-argument 'words string-type #:prompt "What the picture shows" #:default (lambda (ctx) (let ([p (picture-here ctx)]) (or (and p (fourth (third p))) ""))))))
   (add! 'wordprocessor-paper "Paper Si&ze…" "Sets the paper that the document is for." paper! 20 10 #:arguments (list (make-argument 'paper paper-type #:prompt "Paper size")))
@@ -35,6 +35,11 @@
   (add-story! 'wordprocessor-footer "&Footer…" "Changes what stands below the text on each page." 'footer 'default 20)
   (add! 'wordprocessor-header-picture "Logo &in Header…" "Puts a picture from a file before the words of the header, or in the place of the one there." picture! 30 25
         #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
+  (define logo? (for-documents (lambda (document) (ormap (lambda (s) (regexp-match? #px"^((?![{]line[}]).)*[{]picture[}]" (header-words s))) (sections-in document)))))
+  (add! 'wordprocessor-logo-width "Logo &Width…" "Makes the picture in the header larger or smaller. It keeps its shape." logo-width! 30 26 #:applies logo?
+        #:arguments (list (make-argument 'width string-type #:prompt "How wide" #:default (lambda (ctx) (let ([p (logo-here ctx)]) (if (and p (first p)) (width-said ctx (first p)) ""))))))
+  (add! 'wordprocessor-logo-description "Logo Des&cription…" "Says what the picture in the header shows, for people who do not see it." logo-description! 30 27 #:applies logo?
+        #:arguments (list (make-argument 'words string-type #:prompt "What the picture shows" #:default (lambda (ctx) (let ([p (logo-here ctx)]) (or (and p (third p)) ""))))))
   (add! 'wordprocessor-page-numbers "Page &Numbers" "Puts the number of the page and of all pages in the footer." page-numbers! 30 30)
   (add! 'wordprocessor-page-start "Start Page Numbers &At…" "Gives the first page of this section a number, or lets the numbers go on from the section before." page-start! 30 35
         #:arguments (list (make-argument 'number string-type #:prompt "Number of the first page, or nothing to go on from the section before"
@@ -157,23 +162,42 @@
                [v (in-value (hash-ref (property-set-at (document-properties document) i) 'word-object #f))] #:when (and v (shows-picture? v)))
     (list i (add1 i) (third v))))
 (define (its-picture ctx) (untracked! ctx) (or (picture-here ctx) (error "There is no picture here.")))
-(define (width-said ctx p) (length-said (* 15 (second (third p))) (unit-of (page-here ctx))))
+(define (width-said ctx wide) (length-said (* 15 wide) (unit-of (page-here ctx))))
 (define (picture-width! ctx typed)
   (define its (its-picture ctx))
+  (define wide (width-asked ctx typed (second (third its)) (third (third its))))
+  (when wide (remake! ctx "Picture Width" (lambda (bytes) (picture-width-changed bytes (first its) wide)))))
+;; now, high: of the picture as it is, or #f. -> how wide it is to be, in pixels; #f for what is as the prompt had it, which changes nothing.
+(define (width-asked ctx typed now high)
   (define here (page-here ctx))
   (define unit (unit-of here))
   (define wide (or (length-of (string-trim typed) unit) (error (format "Give a width, such as ~a." (if (string=? unit "cm") "8 cm" "3 in")))))
-  (define-values (now high) (values (second (third its)) (third (third its))))
   (unless (and now high) (error "The document does not say how large this picture is, so its size cannot be changed here."))
   (unless (and (<= 15 wide (page-width here)) (<= (* wide (/ high now)) (page-height here)))
     (error (format "The picture would not go on the page, which is ~a wide and ~a high." (length-said (page-width here) unit) (length-said (page-height here) unit))))
-  ;; what is as the prompt had it changes nothing
-  (unless (string=? (length-said wide unit) (width-said ctx its))
-    (remake! ctx "Picture Width" (lambda (bytes) (picture-width-changed bytes (first its) (/ wide 15))))))
+  (and (not (string=? (length-said wide unit) (width-said ctx now))) (/ wide 15)))
 (define (picture-description! ctx typed)
   (define its (its-picture ctx))
-  (define words (string->immutable-string (string-trim (regexp-replace* #px"[\u0000-\u001f\uFFFC]+" typed " "))))
-  (remake! ctx "Picture Description" (lambda (bytes) (picture-description-changed bytes (first its) words))))
+  (remake! ctx "Picture Description" (lambda (bytes) (picture-description-changed bytes (first its) (as-description typed)))))
+(define (as-description typed) (string->immutable-string (string-trim (regexp-replace* #px"[\u0000-\u001f\uFFFC]+" typed " "))))
+
+;; The one in the header that most pages of the section have, (list width height words); #f when there is none.
+(define (logo-here ctx)
+  (define file (encode (context-value ctx)))
+  (and (bytes? file) (story-picture file (number-here ctx) 'header 'default)))
+(define (its-logo ctx) (untracked! ctx) (or (logo-here ctx) (error "The header here has no picture in its first line.")))
+(define (header-words section)
+  (define its (findf (lambda (s) (and (eq? (story-kind s) 'header) (eq? (story-type s) 'default))) (word-section-stories section)))
+  (if its (story-words its) ""))
+(define (logo-width! ctx typed)
+  (define its (its-logo ctx))
+  (define n (number-here ctx))
+  (define wide (width-asked ctx typed (first its) (second its)))
+  (when wide (remake! ctx "Logo Width" (lambda (bytes) (story-picture-width-changed bytes n 'header 'default wide)))))
+(define (logo-description! ctx typed)
+  (its-logo ctx)
+  (define n (number-here ctx))
+  (remake! ctx "Logo Description" (lambda (bytes) (story-picture-description-changed bytes n 'header 'default (as-description typed)))))
 (define (picture! ctx file)
   (untracked! ctx)
   (define n (number-here ctx))

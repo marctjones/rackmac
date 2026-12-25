@@ -27,7 +27,7 @@
          (struct-out page-geometry) default-page-geometry
          (struct-out word-text) docx->text note-label docx-with-text plain-docx-bytes
          with-changes-answered with-reference with-references-updated with-footnote with-note-changed with-picture with-picture-width with-picture-description with-contents with-contents-updated without-contents (struct-out defined-term) defined-terms without-leftovers
-         (struct-out page) docx-pages with-pages with-section-break without-section-break with-page-break (struct-out story) docx-stories docx-even-pages? with-story with-first-page with-own-stories with-page-numbers with-story-picture docx-page-starts with-page-start with-signatures
+         (struct-out page) docx-pages with-pages with-section-break without-section-break with-page-break (struct-out story) docx-stories docx-even-pages? with-story with-first-page with-own-stories with-page-numbers with-story-picture docx-story-picture with-story-picture-width with-story-picture-description docx-page-starts with-page-start with-signatures
          docx-definitions docx-style-looks docx-list-look docx-list-kind docx-bullets docx-labels
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
          (contract-out
@@ -64,6 +64,8 @@
           [content-item-message (-> content-item? string?)]
           [docx-protection (-> docx? protection?)]
           [protection-reasons (-> protection? (listof string?))]
+          [protection-only-to-read (-> protection? (or/c #f (list/c string? boolean?)))]
+          [protection-opened-by? (-> docx? string? (or/c #t #f 'unknown))]
           [remove-protection-parts (->* (docx?) (#:track-revisions (or/c 'keep 'on 'off)) list?)]
           [track-revisions-parts (-> docx? boolean? list?)]
           [docx->package (->* (docx?) (#:force? boolean? #:parts list?) pkg?)]

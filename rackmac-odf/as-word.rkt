@@ -312,7 +312,7 @@
                    (and (hash-ref notes 'footnote #f) (list "footnotes" (x 'w:footnotes spaces (reverse (hash-ref notes 'footnote)))))
                    (and (hash-ref notes 'endnote #f) (list "endnotes" (x 'w:endnotes spaces (reverse (hash-ref notes 'endnote)))))
                    (list "settings" (x 'w:settings spaces (append (if tracking? (list (x 'w:trackRevisions '() '())) '())
-                                                                  (if signed? (list (x 'w:documentProtection '((w:edit . "readOnly") (w:enforcement . "1")) '())) '())
+                                                                  (if signed? (list (x 'w:documentProtection '((w:edit . "signed") (w:enforcement . "1")) '())) '())
                                                                   (if even? (list (x 'w:evenAndOddHeaders '() '())) '()))))
                    story-parts)))
   (define relations       ; (list id type target external?), the last first

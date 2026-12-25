@@ -33,7 +33,7 @@ requires nothing of Rally. Every value is plain data, which `rackmac/text` deman
 compares: when text and properties are still equal to that, the bytes are the answer, and the part is not asked (`rackmac-kernel/private/document-files.rkt`). So `encode` only ever gets a document that differs, with the bytes of its file.
 
 **5. What cannot be saved cannot be typed.** A `change-filter` in the kind's scope (`rackmac-parts/wordprocessor/typing.rkt`) sees every change before it is made. It gives new text the look of the
-text round it, and leaves as they are: the breaks of tables, which only the Table menu changes, content controls, tables in cells, parts of fields, and all of a document that is signed, restricted or set to track changes (until step 6).
+text round it, and leaves as they are: the breaks of tables, which only the Table menu changes, content controls, tables in cells, parts of fields, and all of a document that is signed.
 
 **5a. A save changes the file's own paragraphs** (`rackmac-docx/write.rkt`). The text is compared with what the file gives when it is read, and only the difference is done, to the XML that is there. So
 pictures, notes, bookmarks and unknown elements stay in a paragraph that was typed in. The result is read again, and unless its words are exactly those on the screen nothing is written and the person is told.
@@ -118,7 +118,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 6, tracked changes (#497): Track Changes in the Review menu (Mod+Shift+E) is the file's own setting, and the status line says when it is on. What is typed is then
   shown as inserted and what is deleted is struck through, with the name and the time (`tracked.rkt` in the part); what one put in oneself goes when it is deleted. Accept and
   Reject work on the change at the caret, on the selection, on a change in the panel Comments, which lists them, and on all (`change-commands.rkt`). Changes that others made in a
-  file are answered the same way, rows of tables and moved words among them. A document that asks for tracking opens with it on and can be edited; one that is restricted stays read only.
+  file are answered the same way, rows of tables and moved words among them. A document that asks for tracking opens with it on and can be edited; one that is restricted to
+  that cannot turn it off, nor accept or reject.
   `rackmac-docx/revision-changes.rkt` writes them.
 - Tracked formatting (#993): letters say in `word-was`, and a paragraph's break in `word-paragraph-was`, who changed their look, when, and what each changed property was before. The
   first state of one person's changes is kept, and what is put back by hand is no change. In the file that is `w:rPrChange` and `w:pPrChange`. A rejected one says `word-restored` or
@@ -129,6 +130,12 @@ the app without a window and compares each saved file with the screen. Nobody ha
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
 - Prepare to Send (#440) in the File menu asks what the copy has and opens a .docx copy without what only concerns the writers (`prepare-to-send!` in `file.rkt` of the part,
   `rackmac-docx/scrub.rkt`). A message, which the Activity Log keeps, says what went and what is still in it. The copy is saved like any new document.
+- Restrictions (#438): a document that its author restricted to reading, to comments or to forms, marked as final or recommended to be read, or that is signed, opens to be read, and a bar
+  above it says why. So does any file that opens as text, a note too, and that
+  Word or LibreOffice has open, by the file that they keep beside it (`rackmac-shell/held.rkt`). Edit Anyway, in the bar and in the Edit menu, is for as
+  long as the document is open and writes nothing; a signed one does not have it. What is in the file the reader says on all of the text, in `only-to-read`, as any kind of text may. Remove
+  Restriction in the Review menu opens a copy without it, after its password if it has one (`rackmac-docx/password.rkt`), and says what that can mean where every change was to be tracked.
+  Restricted to comments, a document takes none before Edit Anyway, where Word would take them.
 - **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
   from it anew (`remake!` in `file.rkt` of the part). It is one step of undo, which brings the old file back too, since the text says which file it is from. So `write.rkt` needs to know
   nothing of it.
@@ -138,7 +145,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Pictures (#997): Insert Picture in the Layout menu puts one from a file at the caret, in a .docx or an .odt document (`rackmac-docx/pictures.rkt`): PNG, JPEG, GIF or BMP, in the line as a letter is.
   One that is larger than the page has room for is made smaller.
   Picture Width makes the one that is selected or beside the caret larger or smaller, and it keeps its shape. Picture Description gives it words for people who do not see it. Neither can be
-  tracked, and both are for pictures in the text, not for a logo in a header.
+  tracked. Logo Width and Logo Description do the same for the picture in the first line of the header.
 - Footnotes (#450): put in at the caret, and changed, also those that a file came with and endnotes, whose formatting stays (`rackmac-docx/footnotes.rkt`). Deleting the mark deletes one. Their
   words are in the panel Comments; under the page they come with Rally's pages. A note of several paragraphs is changed in Word.
 - Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be

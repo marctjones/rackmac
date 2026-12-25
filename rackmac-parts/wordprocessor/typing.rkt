@@ -36,7 +36,7 @@
   (cond
     [(and next (> place (line-start (document-text document) place)))
      (define at (add1 place))
-     (define (kept? key) (or (pair? key) (memq key '(word-file word-open-text word-tracking)) (memq key of-its-own)))
+     (define (kept? key) (or (pair? key) (memq key '(word-file word-open-text word-tracking only-to-read)) (memq key of-its-own)))
      (define its (filter (lambda (p) (not (kept? (car p)))) next))
      (define old (hash-ref said 'word-paragraph-was #f))
      (define record
@@ -164,7 +164,7 @@
     (values (for/list ([(k v) (in-hash wanted)] #:unless (equal? (hash-ref around k #f) v)) (list a b k v))
             (for/list ([k (in-hash-keys around)]
                        #:unless (hash-has-key? wanted k)
-                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-open-text word-tracking)))))
+                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-open-text word-tracking only-to-read)))))
               (list a b k))))
   (let loop ([lines (regexp-split #rx"\n" string)] [at at] [sets '()] [removals '()])
     (define after (+ at (string-length (first lines))))

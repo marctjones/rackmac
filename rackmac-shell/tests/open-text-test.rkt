@@ -4,10 +4,10 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" document-not-kept document-save! signal-peek) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
          (only-in "../../rally/rally/editor.rkt" selection-single)
-         (only-in "../../rackmac-docx/main.rkt" docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
+         (only-in "../../rackmac-docx/main.rkt" docx-story-picture docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
-         (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) "../files.rkt" "../workspace.rkt" "../window.rkt")
+         (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../workspace.rkt" "../window.rkt")
 (start-shell!)
 (define shell (open-shell!))
 (turns)
@@ -237,6 +237,30 @@
   (check-equal? (map (lambda (f) (f its)) (list page-top page-bottom page-left page-right)) '(1701 1701 1701 1701))
   (close-all!))
 
+(test-case "a logo in the header of a LibreOffice document gets a size and a description"
+  (define view (opened "logo.odt" memo))
+  (command! view 0 0 'wordprocessor-header "Acme")
+  (define picture (put! "logo.png" (write-picture (render-picture 400 100 (lambda (g) (fill-rect! g "#0000ff" 0 0 400 100))))))
+  (parameterize ([current-file-choice (lambda _ (list (path->string picture)))]) (run! view 'wordprocessor-header-picture) (turns))
+  (define (its-logo) (docx-story-picture (open-docx (odt->word (file->bytes (file "logo.odt")))) 0 'header 'default))
+  (until "the logo" (lambda () (regexp-match? #rx"picture" (format "~a" (hash-ref (document-record-derived (view-record (current-workspace) view)) 'wordprocessor-notes "")))))
+  (command! view 0 0 'wordprocessor-logo-width "1 in")
+  (command! view 0 0 'wordprocessor-logo-description "The mark of Acme")
+  (save-and-check! view "logo.odt")
+  (define its (its-logo))
+  (check-equal? (map round (take its 2)) '(96 24))
+  (check-equal? (third its) "The mark of Acme")
+  (close-all!))
+
+(test-case "a copy as a .docx document says what it is without"
+  (define shape "<draw:custom-shape text:anchor-type=\"as-char\" svg:width=\"2cm\" svg:height=\"2cm\"><draw:enhanced-geometry draw:type=\"rectangle\"/></draw:custom-shape>")
+  (define view (opened "shape.odt" (odf 'text (p (string-append "A shape " shape)))))
+  (define before (open-views))
+  (command! view 0 0 'wordprocessor-copy-as-docx)
+  (until "the copy" (lambda () (> (length (open-views)) (length before))))
+  (until "what is said" (lambda () (member "This copy is without a shape, chart or other object that a .docx file cannot have from here." (messages))))
+  (close-all!))
+
 (test-case "a picture from a file"
   (define view (opened "pictured.odt" memo))
   (define picture (put! "blue.png" (write-picture (render-picture 40 20 (lambda (g) (fill-rect! g "#0000ff" 0 0 40 20))))))
@@ -275,6 +299,43 @@
   (save! view)
   (check-equal? (word-text-string (read "at once.odt")) (text-in view))
   (check-false (unsaved? view))
+  (close-all!))
+
+(define (bar) (find-all shell #:name #rx"^This document is open to be read[.]"))
+(define (its-button) (find-all shell #:role 'button #:name "Edit Anyway"))
+(test-case "a text that LibreOffice has open is read, and a bar says why, until the person wants to change it all the same"
+  (define beside (put! ".~lock.shared.odt#" #",ann,desk,25.12.2026 09:00,file:///x;"))
+  (define view (opened "shared.odt" memo))
+  (define (held?) (read-only-document? (view-record (current-workspace) view)))
+  (turns)
+  (check-true (held?))
+  (check-equal? (length (bar)) 1)
+  (check-regexp-match #rx"seems to have it open" (first (why-to-read (document-record-ref (view-record (current-workspace) view)))))
+  ;; the bar is about the document in front
+  (define other (opened "beside.odt" memo))
+  (turns)
+  (check-equal? (bar) '())
+  (give-up-file! other)
+  (show-view! view)
+  (turns)
+  (click! (last (its-button)))
+  (until "it can be changed" (lambda () (not (held?))))
+  (turns)
+  (check-equal? (bar) '())
+  (type! view "Dear all. " 0)
+  (check-true (string-prefix? (text-in view) "Dear all. "))
+  (save! view)
+  (delete-file beside)
+  (close-all!))
+
+(test-case "a signed text is read, says why, and cannot be changed all the same"
+  (define view (opened "signed.odt" (odf 'text (p "Signed") #:more (list (cons "META-INF/documentsignatures.xml" "<document-signatures/>")))))
+  (check-equal? (why-to-read (document-record-ref (view-record (current-workspace) view))) '("It is digitally signed: saving it would break the signature." #f))
+  (turns)
+  (check-equal? (length (bar)) 1)
+  (check-equal? (its-button) '())
+  (void (run! view 'edit-anyway))
+  (check-true (read-only-document? (view-record (current-workspace) view)))
   (close-all!))
 
 (test-case "a copy as a .docx document has nothing of the other format, and neither has a comparison"
