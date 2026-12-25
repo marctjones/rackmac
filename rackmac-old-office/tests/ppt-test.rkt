@@ -164,6 +164,17 @@
 (test-case "a letter that is a place in a font of signs is the sign"
   (check-equal? (words (first (only-frames (file (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "\uF065 = \uF0D62")))))))) "ε = √2"))
 
+(test-case "a shape that says nothing of its looks has those that the file says all have, and braces are drawn"
+  (define common (record 3 #xF00B (n2 #x181) (n4 #x0000FF) (n2 #x1C0) (n4 #xFF0000) (n2 #x1FF) (n4 #x80008)))
+  (define (shown . shapes)
+    (define a-slide (sheet #x3EE #x80000000 7 0 (apply drawn shapes)))
+    (only-frames (file (list (list (cons 'document (document #:rest (holds 0 #x40B (holds 0 #xF000 common)))) (cons 2 plain-master) (cons 3 a-slide))))))
+  (define (line-color f) (let ([l (its (frame-attrs f) 'line)]) (and l (vector-ref l 1))))
+  (define all (shown (shape 1 title-place) (shape 202 title-place #:box (text-of "Words")) (shape 1 title-place #:settings '((#x181 #x00FF00))) (shape 75 title-place #:settings '((#x104 1))) (shape 87 title-place)))
+  (check-equal? (map (lambda (f) (its (frame-attrs f) 'fill)) (take all 3)) '("#ff0000" "#ff0000" "#00ff00"))
+  (check-equal? (map line-color all) '("#0000ff" "#0000ff" "#0000ff" #f "#0000ff"))
+  (check-true (> (length (its (frame-attrs (last all)) 'outline)) 5)))
+
 (test-case "a level that says nothing is like the one above it"
   (define styles (record 1 #xFA3 (n2 2) (n4 0 #x60000) (n2 30) (n4 #xFE0000FF) (n4 0 0)))
   (define text (bytes-append (record 0 #xF9F (n4 1)) (record 0 #xFA0 (wide "One\rTwo")) (record 0 #xFA1 (n4 4) (n2 0) (n4 0) (n4 4) (n2 1) (n4 0) (n4 8) (n4 0))))
