@@ -80,26 +80,28 @@
 (define (looks record)
   (define read (hash-ref (document-record-derived record) 'org #f))
   (define value (document-record-value record))
-  (append (if read (list (car read)) '())
+  (append (if read (list read) '())
           (list (decoration-set (for/list ([h (in-list (hidden value))]) (replace-range (car h) (cdr h) " \u2026" #:style 'dim))))))
-;; -> decorations and the headings as (level title place), worked out in the background
-(define (work-out value)
+;; Worked out in the background. A set of decorations is moved with each key until the next one, when it is all that is given.
+(define (work-out-looks value)
   (define s (text-of value))
   (define d (reading s))
   (define tree (org-text-tree d))
   (define all (headings-of d))
-  (list (decoration-set
+  (decoration-set
          (append
           (for/list ([h (in-list all)]) (style-range (node-begin h) (line-end s (node-begin h) (string-length s)) 'keyword))
           (append* (for/list ([l (in-list (nodes-of tree 'link))] #:when (and (memq 'bracket (node-facts l)) (node-inside l)))
                      (filter values (list (and (< (node-begin l) (node-inside l)) (hide-range (node-begin l) (node-inside l)))
-                                          (hide-range (node-inside-end l) (- (node-end l) (node-blank l)))))))))
-        (for/list ([h (in-list all)]) (list (car (node-facts h)) (title-of s h) (node-begin h)))))
+                                          (hide-range (node-inside-end l) (- (node-end l) (node-blank l))))))))))
+(define (work-out-headings value)      ; -> list of (level title place)
+  (define s (text-of value))
+  (for/list ([h (in-list (headings-of (reading s)))]) (list (car (node-facts h)) (title-of s h) (node-begin h))))
 (define (title-of s h)
   (define line (substring s (node-begin h) (line-end s (node-begin h) (string-length s))))
   (string-trim (regexp-replace #px"[ \t]+:[^ \t]+:[ \t]*$" (regexp-replace #px"^\\*+[ \t]*" line "") "")))
 (define (outline record)
-  (for/list ([h (in-list (let ([read (hash-ref (document-record-derived record) 'org #f)]) (if read (cadr read) '())))]) (outline-entry (car h) (cadr h) (caddr h))))
+  (for/list ([h (in-list (hash-ref (document-record-derived record) 'org-headings '()))]) (outline-entry (car h) (cadr h) (caddr h))))
 ;; Only what the file itself says is an address of the web or of mail. Nothing that a file defines (#+LINK) is followed, and
 ;; shell: and elisp: lead nowhere.
 (define (link-at record place)
@@ -170,12 +172,16 @@
              (and b
                   (let* ([end (let back ([i (node-end b)] [k (node-blank b)]) (if (= k 0) i (back (previous-line s i) (sub1 k))))]
                          [newline (if (regexp-match? #rx"\r\n" (substring s (node-begin b) end)) "\r\n" "\n")]
-                         [result (string-append "#+RESULTS:" newline
-                                                (string-append* (for/list ([l (in-list (string-split (string-trim output #px"\n+" #:left? #f) "\n" #:trim? #f))])
+                         [indent (car (regexp-match #px"^[ \t]*" s (node-begin b)))]
+                         [result (string-append indent "#+RESULTS:" newline
+                                                (string-append* (for/list ([l (in-list (string-split (string-trim output #px"\n+" #:left? #f) "\n" #:trim? #f))] #:unless (string=? output ""))
                                                                   (define line (list->string (filter (lambda (c) (or (char=? c #\tab) (char>=? c #\space))) (string->list l))))
-                                                                  (string-append (if (string=? line "") ":" (string-append ": " line)) newline))))]
-                         [old (regexp-match-positions #px"^(?:[ \t]*\r?\n)*([ \t]*#\\+(?i:results)[^\n]*(?:\n|$)((?:[ \t]*:(?: [^\n]*)?\r?(?:\n|$))*))" s end)])
-                    (cond [(and old (string=? result (substring s (car (cadr old)) (cdr (cadr old))))) '()]   ; no empty step of Undo
+                                                                  (string-append indent ": " line newline))))]
+                         ;; the result that stands there: its line, and the plain text or the example under it
+                         [old (regexp-match-positions #px"^(?:[ \t]*\r?\n)*([ \t]*#\\+(?i:results)[^\n]*(?:\n|$)(?:[ \t]*#\\+(?i:begin_example)[^\n]*\n.*?\n[ \t]*#\\+(?i:end_example)[ \t]*\r?(?:\n|$)|(?:[ \t]*:(?: [^\n]*)?\r?(?:\n|$))*))" s end)]
+                         [other? (and old (not (regexp-match? #px"^[ \t]*(?:\r?\n|$)" s (cdr (cadr old)))) (regexp-match? #px"^[^\n]*\n$" (substring s (car (cadr old)) (cdr (cadr old)))))])
+                    (cond [other? (log-info "The result under this block is of a kind that Run does not write, so it was left.") #f]
+                          [(and old (string=? result (substring s (car (cadr old)) (cdr (cadr old))))) '()]   ; no empty step of Undo
                           [old (list (list (car (cadr old)) (cdr (cadr old)) result))]
                           [else (list (list end end (string-append (if (char=? (string-ref s (sub1 end)) #\newline) "" newline) newline result)))]))))
            context))
@@ -191,7 +197,8 @@
   (define shell (grant 'program))
   (register! 'document-kind 'org
              (make-text-kind 'org #:doc "An Org file." #:files '("*.org") #:examples '("* TODO Call the printer\n- [ ] ask about paper\n")))
-  (register! 'derived 'org (derived work-out 40) #:scope here)
+  (register! 'derived 'org (derived work-out-looks 40) #:scope here)
+  (register! 'derived 'org-headings (derived work-out-headings 40) #:scope here)
   (register! 'text-decorations 'org looks #:scope here)
   (register! 'text-outline 'org outline #:scope here)
   (register! 'text-links 'org link-at #:scope here)
