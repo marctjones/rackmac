@@ -9,7 +9,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" selection-cursor) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
 (start-shell!)
@@ -153,6 +153,28 @@
   (for ([smooth '("" "<c:smooth val=\"1\"/>")])
     (check-true (some-of? (chart-drawn (chart-xml (format "<c:lineChart>~a</c:lineChart>" (series-xml 0 (string-append red-line smooth) '("a" "b" "c") 1 9 4)))) '(255 0 0))))
   (check-true (some-of? (chart-drawn (chart-xml (format "<c:scatterChart><c:ser>~a<c:xVal><c:numLit>~a</c:numLit></c:xVal><c:yVal><c:numLit>~a</c:numLit></c:yVal></c:ser></c:scatterChart>" red-line (points 1 2) (points 3 4)))) '(255 0 0))))
+
+(test-case "a chart is drawn where the file puts it, and words that have no room are turned and not left out"
+  (define (inked at x0 y0 x1 y1) (for*/sum ([x (in-range x0 x1)] [y (in-range y0 y1)] #:unless (near? (at x y) '(255 255 255))) 1))
+  (define (placed names more)
+    (define xml (chart-xml (string-append (format "<c:barChart>~a<c:gapWidth val=\"0\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>" (apply series-xml 0 (colored "FF0000") names (map (lambda (_) 10) names)))
+                                          "<c:catAx><c:axId val=\"1\"/><c:axPos val=\"b\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:scaling><c:max val=\"10\"/></c:scaling><c:axPos val=\"l\"/></c:valAx>")))
+    (chart-drawn (string-replace xml "<c:layout/>" (format "<c:layout><c:manualLayout><c:layoutTarget val=\"inner\"/><c:xMode val=\"edge\"/><c:yMode val=\"edge\"/>~a</c:manualLayout></c:layout>" more))))
+  (define at (placed '("Aa" "Bb") "<c:x val=\"0.5\"/><c:y val=\"0.25\"/><c:w val=\"0.4\"/><c:h val=\"0.5\"/>"))
+  (for ([p '((104 54) (176 54) (104 146) (176 146))]) (check-colour at (first p) (second p) '(255 0 0)))
+  (for ([p '((90 100) (190 100) (140 40))]) (check-colour at (first p) (second p) '(255 255 255)))
+  ;; eight names 20 apart: each has its own strip of ink, longer than a line is high, within the picture
+  (define many (placed (for/list ([_ 8]) "Netherlands") "<c:x val=\"0.1\"/><c:y val=\"0.1\"/><c:w val=\"0.8\"/><c:h val=\"0.4\"/>"))
+  (for ([i 8])
+    (define x (+ 20 (* 20 i)))
+    (check-true (> (inked many x 104 (+ x 20) 125) 10) (format "~a" i))
+    (check-true (> (inked many x 135 (+ x 20) 160) 10) (format "~a" i)))
+  (check-equal? (inked many 0 190 200 200) 0))
+
+(test-case "a font that is not there has one of its kind in its place"
+  (for ([name '("Lucida Sans Unicode" "Courier New" "Source Code Pro" "Fira Code" "Georgia" "Encode Sans" "Wingdings")]
+        [kind '(sans-serif monospace monospace monospace serif sans-serif sans-serif)])
+    (check-equal? (last (families name)) kind name)))
 
 ;; Everything round and in a chart at once.
 (test-case "titles, legends, names of axes, values at the points, a second axis and bars on each other are drawn"

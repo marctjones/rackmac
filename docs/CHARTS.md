@@ -23,7 +23,10 @@ with its cells. A sheet that is only a chart shows it as large as the pane.
 |---|---|
 | Columns and bars, lines, pies and rings, scattered points; side by side, on top of each other, and as parts of 100% | Area, radar, bubble, stock and surface charts, a pie with a second one, and the kinds that came with Office 2016: a sentence names the kind |
 | Lines over columns, with a second axis at the right | A chart that has one kind which is not shown is not shown at all, nor one that mixes pies or scattered points with other kinds |
-| Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | The name of an upright axis stands level above it; words are never turned, so labels that do not fit are left out in turn |
+| Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | The name of an upright axis stands level above it |
+| Words along the lower axis side by side, on up to five lines, or turned where they have no room or the file asks for it | Words that the file wants slanted stand upright. Rally draws no turned words yet (rally #491), so their pixels are turned (#1003) |
+| The places of the plot, the legend and the title, and the size, colour and bold letters of each one's words, where the file says them | Places given as a move from the usual one; the font; words of several looks in one title have that of the first |
+| The colours of a chart's style, and those that it brought from another document | Drawings that somebody put into the chart itself, such as an arrow |
 | The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot. Pie slices that stand out are drawn in |
 | Missing values as a gap, as zero, or with a line over them | Trend lines, error bars, a table of the data; dates along an axis stand at even distances |
 
@@ -45,7 +48,8 @@ A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file 
 ## 5. Where the work stands
 
 In `develop` since 2026-12-24 for .xlsx files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
-They pass. **Their charts are written by hand after the standard: no chart that Excel itself wrote has been tried, and nobody has looked at one.** Slides are next, with the same two functions.
+They pass. Charts on slides are drawn too, by the same two functions. On 2026-12-25 the ten charts of two decks that PowerPoint wrote (bars, lines, and a mix, from the test files of Apache POI) were drawn and compared with LibreOffice's pictures
+of the same slides: marks, numbers, colours, places and steps of the axes agree. The outlines of bars, the places, the looks of words, the styles and the turned words were made for that. Not compared yet: pies, scattered points and charts in .xlsx files that Excel wrote.
 
 ## In a note
 

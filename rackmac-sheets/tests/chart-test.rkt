@@ -115,3 +115,63 @@
   (check-equal? (stack-values '(#(1 -2) #(3 -4 5)) 'sum) (list (vector '(0 . 1) '(0 . -2) #f) (vector '(1 . 4) '(-2 . -6) '(0 . 5))))
   (check-equal? (stack-values '(#(1) #(3)) 'percent) (list (vector '(0 . 1/4)) (vector '(1/4 . 1))))
   (check-equal? (stack-values '(#(1 #f)) #f) (list (vector '(0 . 1) #f))))
+
+;; As PowerPoint and Excel write them: the places, sizes and colours that somebody chose.
+(test-case "the file says where the plot, the legend and the title are, and how their words look"
+  (define (at x y [more ""]) (format "<c:layout><c:manualLayout>~a<c:xMode val=\"edge\"/><c:yMode val=\"edge\"/><c:x val=\"~a\"/><c:y val=\"~a\"/>~a</c:manualLayout></c:layout>" more x y "~a"))
+  (define (size w h) (format "<c:w val=\"~a\"/><c:h val=\"~a\"/>" w h))
+  (define (text attributes [turn ""]) (format "<c:txPr><a:bodyPr ~a/><a:p><a:pPr><a:defRPr ~a/></a:pPr></a:p></c:txPr>" turn attributes))
+  (define xml
+    (chart-xml #:more (string-append "<c:title><c:tx><c:rich><a:p><a:pPr><a:defRPr/></a:pPr><a:r><a:rPr sz=\"1400\"/><a:t>Sales</a:t></a:r></a:p></c:rich></c:tx>" (format (at 0.1 0.2) "") "</c:title>")
+               (string-append (format "<c:barChart>~a~a</c:barChart>" (ser 0 "Tea" quarters (numbers 1 2 3) (format "<c:spPr>~a<a:ln w=\"12700\">~a</a:ln></c:spPr>" solid solid)) ids)
+                              "<c:catAx><c:axId val=\"1\"/><c:axPos val=\"b\"/><c:tickLblSkip val=\"1\"/>" (text "sz=\"800\" b=\"1\"" "rot=\"-2700000\"") "</c:catAx><c:valAx><c:axId val=\"2\"/><c:axPos val=\"l\"/></c:valAx>"
+                              "</c:plotArea><c:legend><c:legendPos val=\"r\"/>" (format (at 0.3 0.02) (size 0.4 0.1)) (text "sz=\"1200\"") "</c:legend><c:plotArea>")))
+  (define c (chart-of (string-replace xml "<c:plotArea><c:layout/>" (string-append "<c:plotArea>" (format (at 0.05 0.1 "<c:layoutTarget val=\"inner\"/>") (size 0.9 0.7))) #:all? #f)))
+  (check-equal? (chart-places c) (places '(0.1 0.2) '(0.3 0.02 0.4 0.1) '(0.05 0.1 0.9 0.7) #t))
+  (check-equal? (list (lettering-size (chart-title-look c)) (lettering-bold? (chart-title-look c))) '(14 #t))
+  (check-equal? (list (lettering-size (chart-legend-look c)) (lettering-bold? (chart-legend-look c))) '(12 #f))
+  (define across (group-across (first (chart-groups c))))
+  (check-equal? (list (axis-turn across) (axis-every across) (lettering-size (axis-look across)) (lettering-bold? (axis-look across))) '(-45 1 8 #t))
+  (check-equal? (vector-ref (series-line (only c)) 0) 1.0))
+
+(test-case "a title that was emptied is none, and one without words has the name of the only series"
+  (define (titled title) (chart-title (chart-of (chart-xml #:more title (format "<c:barChart>~a~a</c:barChart>~a" (ser 0 "Tea" quarters (numbers 1 2 3)) ids axes)))))
+  (check-equal? (titled "<c:title/>") "Tea")
+  (check-false (titled "<c:title><c:tx><c:rich><a:p><a:endParaRPr/></a:p></c:rich></c:tx></c:title>"))
+  (check-false (titled "")))
+
+(test-case "a chart's style, and colours that it brought from another document"
+  (define plain (chart-xml (format "<c:barChart>~a~a~a</c:barChart>~a" (ser 0 "A" quarters (numbers 1)) (ser 1 "B" quarters (numbers 1)) ids axes)))
+  (define (fills xml . more)
+    (define c (placed-chart-chart (first (sheet-charts (first (read-sheets (open-workbook (workbook-of (list (list "My data" "visible" cells)) #:more (append more (chart-parts xml))))))))))
+    (map series-fill (group-series (first (chart-groups c)))))
+  (define (styled n) (string-replace plain "<c:chart>" (format "<c:style val=\"~a\"/><c:chart>" n)))
+  (define usual (fills plain))
+  (check-equal? (fills (styled 2)) usual)
+  (check-equal? (fills (styled 18)) usual)
+  ;; from darker to lighter, of the second accent
+  (define faded (fills (styled 12)))
+  (define (light color) (for/sum ([i '(1 3 5)]) (string->number (substring color i (+ i 2)) 16)))
+  (check-true (< (light (first faded)) (light (second usual)) (light (second faded))))
+  (check-equal? (fills plain (cons "xl/charts/_rels/chart0.xml.rels" (relations '("t" "themeOverride" "../theme/themeOverride1.xml")))
+                       (cons "xl/theme/themeOverride1.xml" "<a:themeOverride xmlns:a=\"a\"><a:clrScheme><a:accent1><a:srgbClr val=\"010203\"/></a:accent1></a:clrScheme></a:themeOverride>"))
+                (list "#010203" (second usual))))
+
+(test-case "words along an axis: side by side, on lines, turned, or some of them"
+  ;; every letter is 1 wide, and a line 2 high
+  (define (plan step most #:asked [asked #f] #:every [every #f] . words)
+    (define p (plan-labels (list->vector words) step 2 most string-length #:asked asked #:every every))
+    (list (label-plan-turn p) (label-plan-each p) (label-plan-high p)))
+  (check-equal? (wrapped "one two three" 7 string-length) '("one two" "three"))
+  (check-equal? (wrapped "incomprehensible is" 5 string-length) '("incomprehensible" "is"))
+  (check-equal? (wrapped "" 5 string-length) '())
+  (check-equal? (plan 8 20 "North" "South") '(level 1 2))
+  (check-equal? (plan 8 20 "North" "New South Wales") '(level 1 6))
+  (check-equal? (plan 8 20 "North" "Netherlands") '(up 1 11))              ; a word that has no room
+  (check-equal? (plan 8 5 "North" "Netherlands") '(up 1 5))
+  (check-equal? (plan 8 3 "North" "New South Wales") '(up 1 3))            ; too many lines
+  (check-equal? (plan 8 20 #:asked -45 "North" "South") '(up 1 5))
+  (check-equal? (plan 8 20 #:asked 90 "North" "South") '(down 1 5))
+  (check-equal? (plan 1 20 "a" "b" "c" "dd") '(up 2 1))                    ; no room for a line
+  (check-equal? (plan 4 20 #:asked 0 "North" "South") '(level 2 2))        ; level, as the file wants
+  (check-equal? (plan 4 20 #:every 3 "North" "South" "East" "West") '(level 3 2)))
