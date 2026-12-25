@@ -43,9 +43,9 @@
 ;; into one built for another refmap. A parser (for `text%` tabs) is a memo plus the last
 ;; document; `parser-reparse!` is `reparse` from that document.
 ;;
-;; The memo is mutable and unsynchronized: one rule, touched on one thread. Forcing a leaf's
-;; inline tree (`block-inlines`) writes to the table too, so that counts as touching it.
-(require racket/list racket/promise
+;; The memo is mutable and unsynchronized: one thread parses with it. Reading a leaf's inline tree
+;; (`block-inlines`) writes to the table too, one entry at a time, which any thread may do.
+(require racket/list
          "ast.rkt" "blocks.rkt" "inlines.rkt" "lines.rkt"
          (only-in "workflow.rkt" workflow-keywords builtin-workflow))
 (provide make-parser parser? parser-extensions parser-document
@@ -198,8 +198,8 @@
                (when (and known-old-refdefs (not refmap-changed?) (not keywords-changed?))
                  (for ([mt (in-list matched)])
                    (define rel (inline-cell-relative (leaf-cell (car mt))))
-                   (when (promise-forced? rel)
-                     (hash-set! reuse (inline-cell-content (leaf-cell (cdr mt))) (force rel)))))
+                   (when (known? rel)
+                     (hash-set! reuse (inline-cell-content (leaf-cell (cdr mt))) (known rel)))))
                report)
              (full-report doc))))
   (when (> (hash-count table) (parse-memo-limit m))
@@ -217,8 +217,8 @@
   (define t (make-hash))
   (for ([b (in-list (leaf-blocks doc))])
     (define rel (inline-cell-relative (leaf-cell b)))
-    (when (promise-forced? rel)
-      (hash-set! t (cons (leaf-kind b) (inline-cell-content (leaf-cell b))) (force rel))))
+    (when (known? rel)
+      (hash-set! t (cons (leaf-kind b) (inline-cell-content (leaf-cell b))) (known rel))))
   t)
 
 (define none (string->uninterned-symbol "none"))
@@ -637,7 +637,7 @@
                       (segment (segment-content-start g) (segment-content-length g)
                                (+ d (segment-source-start g)) (segment-source-length g))))
   (define (cell c gs) (let ([rel (inline-cell-relative c)])
-                        (inline-cell (inline-cell-content c) gs rel (delay (relocate-inlines (force rel) gs)))))
+                        (inline-cell (inline-cell-content c) gs rel (later (relocate-inlines (known rel) gs)))))
   (define (lns ls) (for/list ([l (in-list ls)]) (list (+ d (car l)) (+ d (cadr l)) (caddr l))))
   (define (kids ks) (for/list ([k (in-list ks)]) (shift-block k d)))
   (cond
