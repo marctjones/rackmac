@@ -64,6 +64,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). All three do since 2026-12-24, and texts can be changed and saved since 2026-12-25, in the word processor | Saving spreadsheets and presentations |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. All three since 2026-12-24, to read ([OLD-OFFICE.md](OLD-OFFICE.md)) | Files that Office itself wrote, to try them on |
 | **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. All three since 2026-12-24, to read | The formulas of Numbers; files that people made, to try them on |
+| **Docling** (.json that Docling saved, #904) | What Docling read from a PDF or another file, with its headings, lists, tables and pictures; it can be changed and saved. Since 2026-12-25 ([DOCLING.md](DOCLING.md)) | Its YAML, DocTags and DocLang; new tables and pictures |
 
 ## Rules for all of them
 

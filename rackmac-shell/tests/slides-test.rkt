@@ -1,12 +1,14 @@
 #lang racket/base
 ;; .pptx files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
-(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "support.rkt" rackunit racket/file racket/list racket/string
+(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "support.rkt" rackunit racket/file racket/list racket/math racket/string
          (only-in "../../rally/rally/main.rkt" as-picture clip request-clipboard-text set-clipboard! set-clipboard-text! document-save! document-set-close! signal-peek window-closed? window-root)
          (only-in "../../rally/rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type! root-pointer!)
+         (only-in "../../rally/rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type! root-pointer! root-width)
+         (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
+         (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
@@ -100,6 +102,15 @@
 (define (all-of name [w shell])
   (let look ([el (root-element (window-root w))])
     (append (if (eq? (element-type-name (element-type el)) name) (list el) '()) (append-map look (element-children el)))))
+;; Whether the window has this color in el, so far across and down.
+(define (drawn-at? el across down color)
+  (define frame (native-window-frame shell))
+  (define-values (w _h pixels) (picture-pixels ((drawing-backend-read-frame (frame-backend frame)) frame)))
+  (define scale (/ w (root-width (window-root shell))))
+  (define at (element-absolute-bounds el))
+  (define (pixel from size part) (exact-floor (* scale (+ from (* size part)))))
+  (define i (* 4 (+ (pixel (bounds-x at) (bounds-w at) across) (* w (pixel (bounds-y at) (bounds-h at) down)))))
+  (equal? (for/list ([k 3]) (bytes-ref pixels (+ i k))) color))
 (define (large) (let ([found (all-of 'slide-canvas)]) (and (pair? found) (car found))))
 (define (at) (property (large) 'index))
 (define (record view) (view-record (current-workspace) view))
@@ -114,6 +125,8 @@
   (until "the keyboard to be with them" (lambda () (eq? (root-focused (window-root shell)) (large))))
   (turns)
   (check-equal? (length (all-of 'slide-thumb)) 3)
+  ;; white, where the list behind is not
+  (until "the small ones to be drawn" (lambda () (window-run-frame! shell) (for/and ([t (in-list (all-of 'slide-thumb))]) (drawn-at? t 1/10 3/4 '(255 255 255)))))
   (check-equal? (at) 0)
   (headless-window-key! shell 'right)
   (until "the second slide" (lambda () (= (at) 1)))

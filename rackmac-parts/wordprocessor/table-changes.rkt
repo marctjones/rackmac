@@ -13,7 +13,7 @@
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own
-  '(word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill column-widths word-table word-columns word-row cell-inserted cell-deleted word-section))
+  '(docling-cell word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill column-widths word-table word-columns word-row cell-inserted cell-deleted word-section))
 
 (define (said-at document at) (property-set-at (document-properties document) at))
 (define (table-here? document at) (and (text-table-at document at) #t))
@@ -58,7 +58,9 @@
 (define (cell-like said name)
   (define-values (cell) (hash-set (copied said) 'ends 'cell))
   (define with-shape (for/fold ([h cell]) ([k (in-list '(column-span fill))] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
-  (if (hash-ref said 'word-paragraph #f) (hash-set with-shape 'word-paragraph name) with-shape))
+  ;; a new cell of a Docling document has only its words, also beside one whose letters have a look
+  (define with-kind (if (hash-ref said 'word-one-piece #f) (hash-set with-shape 'word-plain #t) with-shape))
+  (if (or (hash-ref said 'word-paragraph #f) (hash-ref said 'docling-cell #f)) (hash-set with-kind 'word-paragraph name) with-kind))
 ;; A new row's cell is in a column that can be a tracked change itself, and is as the others of that one.
 (define (cell-of-row said name)
   (for/fold ([h (cell-like said name)]) ([k (in-list cell-changes)] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
@@ -89,7 +91,8 @@
   (for/list ([at (in-range (text-table-row-from r) (text-table-row-to r))] #:when (eq? (hash-ref (said-at document at) 'ends #f) 'cell)) at))
 (define (cells-of-row t n) (for/list ([c (in-range (text-table-column-count t))]) (text-table-cell-ref t n c)))
 (define (one-row? cell n) (and (= (text-table-cell-row cell) n) (= (text-table-cell-row-span cell) 1)))
-(define (own? cell) (and (hash-ref (text-table-cell-properties cell) 'word-paragraph #f) #t))
+;; Whether a cell is one of the file's own. One of a Docling document can be so and yet have words that cannot be changed.
+(define (own? cell) (for/or ([key (in-list '(word-paragraph docling-cell))]) (and (hash-ref (text-table-cell-properties cell) key #f) #t)))
 
 ;; ---- rows -----------------------------------------------------------------------------------------------
 

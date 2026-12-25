@@ -500,6 +500,16 @@ only where Microsoft's program is meant, as in "can only be changed in Word". En
 
 **Where.** Marc's messages in the project chat, 2026-12-25, 05:27 and 05:28 UTC, recorded here from the coordinator's report.
 
+## 31. Docling documents are opened, edited and saved (2026-12-25)
+
+**Decision.** Rackmac opens, shows, edits and saves Docling documents.
+
+**Reason.** None was given. It is the JSON that Docling saves; that Docling's other formats (YAML, DocTags, DocLang) are left out for now, and that Rackmac does not run Docling, is how the request was read here ([DOCLING.md](DOCLING.md)).
+
+**Replaces or amends.** The answer minutes before to drop the old app's view of them.
+
+**Where.** The owner's message in the project, 2026-12-25, 05:39 UTC: "We want rackman to support ppening and viewing and editing docling files".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

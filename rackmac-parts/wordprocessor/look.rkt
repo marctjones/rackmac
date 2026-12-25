@@ -2,7 +2,7 @@
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "table-changes.rkt")
-(provide wordprocessor-look wordprocessor-pictures headings notes link-of heading-of-entry)
+(provide wordprocessor-look wordprocessor-pictures headings notes link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 

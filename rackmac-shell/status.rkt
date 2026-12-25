@@ -128,6 +128,7 @@
          [(docx) ".docx"]
          [(doc) ".doc"]
          [(xlsx) ".xlsx"]
+         [(open-text) ".odt"]
          [(picture) "Picture"]
          [(pptx) ".pptx"]
          [(xls) ".xls"]
