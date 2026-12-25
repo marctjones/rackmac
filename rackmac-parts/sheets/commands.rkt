@@ -141,6 +141,13 @@
         (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'copy-sheet name) "Copy Sheet")) chosen? 'sheet-sheets 10 25
         #:arguments (list (make-argument 'name string-type #:prompt "Name of the copy" #:default (lambda (ctx) (name-of-copy (its-sheet ctx))))))
 
+  (define (listed? ctx) (let ([chosen (selection-in (context-subject ctx))]) (and chosen (sheet-cell-list? (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))))
+  (add! 'sheet-choose "C&hoose from List\u2026" "Puts one of the values in the chosen cell that the file allows there."
+        (lambda (ctx value)
+          (define chosen (selection-in (context-subject ctx)))
+          (define at (selection-active chosen))
+          (commit! ctx (its-sheet ctx) (typed (selection-sheet chosen) (area (car at) (cdr at) (car at) (cdr at)) (allowed-value-typed value)) "Choose"))
+        listed? 'edit 40 40 #:keys "Mod+Alt+L" #:arguments (list (make-argument 'value allowed-value-type #:prompt "Value")))
   (add! 'sheet-comment "New Co&mment or Answer\u2026" "Says something at the chosen cell, or answers what is said there."
         (lambda (ctx typed)
           (define chosen (selection-in (context-subject ctx)))

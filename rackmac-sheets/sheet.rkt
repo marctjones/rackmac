@@ -10,7 +10,7 @@
 (provide
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
  ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
- (struct-out cell) (struct-out line) (except-out (struct-out sheet) whole-sheet) (struct-out placed-chart)
+ (struct-out rulebook) (struct-out cell) (struct-out line) (except-out (struct-out sheet) whole-sheet) (struct-out placed-chart)
  make-sheet     ; the only way to make one: what it does not say is as in an empty sheet, so that a new field breaks none of them
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
@@ -58,16 +58,20 @@
 ;; charts: placed-charts, from the top. comments: those of comments.rkt. filters: the file's own, as in file-filter.rkt. whole: the sheet with its hidden rows and columns
 ;; too, when it is one of a workbook that shows; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole)
+               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole rules rulebook)
   #:authentic #:constructor-name whole-sheet)
+;; rules: what the file allows in its cells, as in allowed.rkt. rulebook: the same as it can be asked, of a sheet of a workbook that shows; or #f.
+;; Each is a procedure of a row and a column of the file. lists?: whether there is a list to choose from. choices: (list what-shows what-is-typed-for-it) for each of
+;; its values. prompt: what the file says at the cell, or #f. broken: #f when what is in the cell is allowed, or the words of the answer.
+(struct rulebook (lists? choices prompt broken))
 ;; Nothing is hidden yet: without-rows and without-columns do that.
 (define (make-sheet name lines rows columns looks
                     #:widths [widths (hasheqv)] #:heights [heights (hasheqv)] #:width [width 100] #:height [height 24]
                     #:row-looks [row-looks (hasheqv)] #:column-looks [column-looks (hasheqv)] #:most-rows [most-rows rows] #:most-columns [most-columns columns]
                     #:frozen-rows [frozen-rows 0] #:frozen-columns [frozen-columns 0] #:merges [merges no-merges] #:date1904? [date1904? #f]
-                    #:notes [notes '()] #:charts [charts '()] #:filters [filters '()])
+                    #:notes [notes '()] #:charts [charts '()] #:filters [filters '()] #:rules [rules '()])
   (whole-sheet name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-         (vector) (vector) merges date1904? notes charts (hasheqv) '() filters #f))
+         (vector) (vector) merges date1904? notes charts (hasheqv) '() filters #f rules #f))
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.

@@ -4,7 +4,8 @@
 ;; A value is a number, a string, 'TRUE or 'FALSE, an error such as '|#N/A|, or #f for an empty cell. A zone is a range of cells, a matrix values in rows. An error that is
 ;; used is raised, as a fault. What this file does not know, or is not sure to do as Excel does, raises unknown, so that no wrong number shows.
 (require racket/contract/base racket/list racket/math racket/string "kinds.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "scan.rkt" "values.rkt")
-(provide (contract-out [result-of (-> any/c place? book? any/c)]))      ; a value, or '? for unknown
+(provide (contract-out [result-of (-> any/c place? book? any/c)]                             ; a value, or '? for unknown
+                       [range-of (-> any/c place? book? (or/c '? zone? list?))]))            ; the cells, or the values that are no cells'
 
 (struct matrix (rows columns values))      ; values: a vector, row after row
 (struct fault (error))
@@ -24,6 +25,11 @@
     (define v (work tree c))
     (when (matrix? v) (give-up))       ; it would fill more than its cell
     (tidy (or (one v c) 0))))
+(define (range-of tree place b)
+  (define c (context place b #f))
+  (with-handlers ([fault? (lambda (_) '())] [unknown? (lambda (_) '?)])
+    (define v (work tree c))
+    (cond [(zone? v) v] [(matrix? v) (filter values (vector->list (matrix-values v)))] [else (list (tidy (or (one v c) 0)))])))
 (define (tidy v)
   (cond [(not (real? v)) (if (string? v) (string->immutable-string v) v)]
         [(or (nan? (exact->inexact v)) (infinite? (exact->inexact v))) no-number]

@@ -7,7 +7,7 @@
                   signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal?)
          (only-in "../rally/rally/element.rkt" key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
-         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
+         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "workspace.rkt")
 (define index/c exact-nonnegative-integer?)
@@ -32,6 +32,13 @@
   [sheet-cell-decimals (-> sheet? index/c index/c index/c)]   ; how many a number shows, 0 for all else
   [sheet-cell-comments (-> sheet? index/c index/c (listof string?))]       ; what is said at a cell, each with who says it
   [comment-said (-> sheet? index/c index/c string? non-empty-string? change/c)]    ; at a cell, by whom: a new comment, or an answer to the one there; as of now
+  ;; what the file allows in a cell: whether it has a list to choose from; what the file says there, or #f; and after a change of cells, what it answers to
+  ;; what it lets pass but does not like
+  [sheet-cell-list? (-> sheet? index/c index/c boolean?)]
+  [sheet-cell-prompt (-> sheet? index/c index/c (or/c #f string?))]
+  [sheet-change-answer (-> sheet? change/c (or/c #f string?))]
+  [allowed-value-type any/c]                                  ; of the list of the chosen cell, for a command's argument
+  [allowed-value-typed (-> allowed-value? string?)]           ; what is typed for it
   [sheet-comment-after (-> sheet? (or/c #f (cons/c index/c index/c)) (or/c #f (cons/c index/c index/c)))]      ; the next cell with a comment, and from the last one the first
   [sheet-comment-count (-> sheet? index/c)]                   ; of cells that have some
   [sheet-cell-bold? (-> sheet? index/c index/c boolean?)]
@@ -233,6 +240,28 @@
   (if m (string-length (cadr m)) 0))
 (define (sheet-cell-comments s r c)
   (for/list ([its (in-list (comments-at s r c))]) (string-append "Comment" (if (string=? (comment-author its) "") "" (string-append " by " (comment-author its))) ": " (comment-text its))))
+;; Kernel's own, since a list may be worked out from many cells.
+(define (of-rulebook s get r c [none #f]) (if (sheet-rulebook s) ((get (sheet-rulebook s)) (row-number s r) (column-number s c)) none))
+(define (sheet-cell-list? s r c) (of-rulebook s rulebook-lists? r c))
+(define (sheet-cell-prompt s r c) (of-rulebook s rulebook-prompt r c))
+(define sheet-change-answer
+  (kernels-own (lambda (s change)
+                 (and (sheet-rulebook s) (eq? (car change) 'cells) (= (length (cadr change)) 1)
+                      ((rulebook-broken (sheet-rulebook s)) (first (first (cadr change))) (second (first (cadr change))))))))
+(struct allowed-value (shown typed)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title a) (allowed-value-shown a))
+   (define (present-text a) (allowed-value-shown a))])
+(define allowed-values
+  (kernels-own (lambda (ctx)
+                 (define chosen (selection-in (context-subject ctx)))
+                 (define at (and chosen (selected-cells-active chosen)))
+                 (if at (for/list ([v (in-list (of-rulebook (selected-cells-sheet chosen) rulebook-choices (car at) (cdr at) '()))]) (apply allowed-value v)) '()))))
+(define-presentation-type allowed-value
+  #:contract allowed-value? #:noun "value" #:examples (list (allowed-value "Tea" "Tea"))
+  #:candidates (lambda (ctx) (allowed-values ctx))
+  #:doc "One of the values that an Excel file allows in the chosen cell.")
 (define (comment-said s r c author words)
   (define d (seconds->date (current-seconds) #f))
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))

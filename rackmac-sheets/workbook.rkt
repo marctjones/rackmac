@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "file-filter.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "allowed.rkt" "file-filter.rkt" (only-in "values.rkt" place zone? zone-sheet zone-top zone-left zone-bottom zone-right) "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -64,8 +64,8 @@
                 [b (book-of w st)]
                 [whole (for/list ([t (in-list (book-file-tabs b))] [s (in-vector (contents-sheets (state-contents st)))] [i (in-naturals)] #:when (tab-shown? t))
                          (struct-copy sheet s [filters (filters-of b st i)]))]
-                [shown (for/list ([s (in-list (shown-sheets b (state-contents st)))] [t (in-list (filter tab-shown? (book-file-tabs b)))] [all (in-list whole)])
-                         (struct-copy sheet s [filters (sheet-filters all)] [whole all]
+                [shown (for/list ([s (in-list (shown-sheets b (state-contents st)))] [(t i) (in-parallel (filter tab-shown? (book-file-tabs b)) (indexes-where (book-file-tabs b) tab-shown?))] [all (in-list whole)])
+                         (struct-copy sheet s [filters (sheet-filters all)] [whole all] [rulebook (rulebook-of b st i)]
                                       [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
                                       [notes (if copies (append (sheet-notes s) (list copies)) (sheet-notes s))]))]) (set-state-shown! st shown) shown))]))
 
@@ -140,7 +140,7 @@
   (case (car change)
     [(all) (for/fold ([st st]) ([c (in-list (cdr change))]) (changed w st i c))]
     [(on) (sheet-changed w st (cons (cadr change) (caddr change)))]
-    [(cells) (rows-fitted (cells-typed w st i (cadr change)) i (cadr change))]
+    [(cells) (allowed-only w (rows-fitted (cells-typed w st i (cadr change)) i (cadr change)) i (cadr change))]
     [(copies) (cells-copied w st i (cadr change))]
     [(order-rows) (apply rows-ordered w st i (cdr change))]
     [(look) (cells-looked w st i (cadr change) (caddr change))]
@@ -443,6 +443,66 @@
   (define-values (left _columns) (hidden-in with-rows-shown i))
   (with-hidden (if (null? columns) with-rows-shown (with-head-hidden with-rows-shown i '())) i left '()))
 
+;; ---- what the file allows ---------------------------------------------------------------------------
+
+(define (rules-of st i) (sheet-rules (sheet-of (with-own-filter st i) i)))
+;; What one of a rule's formulas comes to at a cell: see asked in calculate.rkt.
+(define (asker b st i one r c)
+  (define-values (rows columns) (rule-shift one r c))
+  (lambda (formula as) (asked-of b (state-contents st) formula as (place i r c rows columns))))
+(define most-choices 5000)
+(define (listed-in ask one) (if (rule-one one) (ask (rule-one one) 'range) '?))      ; '?, a zone or a list of values
+(define (zone-values st z)       ; (list value sheet row column) for what is not empty
+  (define s (sheet-of st (zone-sheet z)))
+  (for*/list ([l (in-vector (sheet-lines s))] #:when (<= (zone-top z) (line-row l) (zone-bottom z)) [c (in-vector (line-cells l))]
+              #:when (and (<= (zone-left z) (cell-column c) (zone-right z)) (cell-value c)))
+    (list (cell-value c) s (line-row l) (cell-column c))))
+;; seen: the values of the ranges that were asked for already
+(define (broken-rule b st i r c rules [seen (make-hash)])
+  (define one (rule-at rules r c))
+  (define s (sheet-of st i))
+  (define v (let ([its (cell-at s r c)]) (and its (cell-value its))))
+  (define ask (and one v (rule-style one) (asker b st i one r c)))
+  (and ask
+       (not (allows? one v (cell-text s r c) (lambda (f) (ask f 'value))
+                     (lambda ()
+                       (define its (listed-in ask one))
+                       (if (zone? its) (hash-ref! seen its (lambda () (map first (zone-values st its)))) its))))
+       one))
+(define (allowed-only w st i typed)
+  (define rules (rules-of st i))
+  (define seen (make-hash))
+  (unless (null? rules)
+    (define b (book-of w st))
+    (for ([t (in-list typed)])
+      (define one (broken-rule b st i (first t) (second t) rules seen))
+      (when (and one (eq? (rule-style one) 'stop))
+        (refuse (if (null? (cdr typed)) (answer-of one) (format "~a~a: ~a" (column->letters (second t)) (add1 (first t)) (answer-of one)))))))
+  st)
+(define (rulebook-of b st i)
+  (define rules (rules-of st i))
+  (define (list-at r c) (let ([one (rule-at rules r c)]) (and one (rule-picks? one) one)))
+  (and (pair? rules)
+       (rulebook (lambda (r c) (and (list-at r c) #t))
+                 (lambda (r c)
+                   (define one (list-at r c))
+                   (define its (cond [(not one) '()] [(written-list one) => values] [else (listed-in (asker b st i one r c) one)]))
+                   (define its-look (look-of (sheet-of st i) (cell-at (sheet-of st i) r c)))
+                   (define (typed-for v shown) (to-type v shown (look-format its-look) (sheet-date1904? (sheet-of st i))))
+                   (define all
+                     (cond [(eq? its '?) '()]
+                           [(zone? its) (for/list ([v (in-list (zone-values st its))]) (let ([shown (cell-text (second v) (third v) (fourth v))]) (list shown (typed-for (first v) shown))))]
+                           [(and one (written-list one)) (for/list ([t (in-list its)]) (list t t))]
+                           [else (for/list ([v (in-list its)]) (let ([shown (if (string? v) v (format "~a" v))]) (list shown (typed-for v shown))))]))
+                   (define different (remove-duplicates (filter (lambda (a) (not (string=? (first a) ""))) all)))
+                   (if (> (length different) most-choices) (take different most-choices) different))
+                 (lambda (r c) (let ([one (rule-at rules r c)]) (and one (rule-prompt one))))
+                 (lambda (r c) (let ([one (broken-rule b st i r c rules)]) (and one (answer-of one)))))))
+;; What a person would type to get this value, in a cell with this format.
+(define (to-type v shown format date1904?)
+  (define (gives? s) (let-values ([(now formula _code) (with-handlers ([exn:fail:user? (lambda (_) (values #f #f #f))]) (typed-value s format #:date1904? date1904?))]) (and (not formula) (equal? now v))))
+  (cond [(gives? shown) shown] [(string? v) (string-append "'" v)] [(real? v) (number->string v)] [else (symbol->string v)]))
+
 ;; ---- the filter -------------------------------------------------------------------------------------
 
 (define (filters-of b st i) (all-filters b (state-contents (with-own-filter st i)) i))
@@ -450,7 +510,7 @@
 (define (with-own-filter st i)
   (define sx (hash-ref (state-xml st) i #f))
   (define f (and sx (read-filter (sheet-xml-tail sx) #f)))
-  (if sx (struct-copy state st [contents (with-sheet (state-contents st) i (struct-copy sheet (sheet-of st i) [filters (if f (list f) '())]))]) st))
+  (if sx (struct-copy state st [contents (with-sheet (state-contents st) i (struct-copy sheet (sheet-of st i) [filters (if f (list f) '())] [rules (read-rules (sheet-xml-tail sx))]))]) st))
 (define (filtered-in-file w st i table top left bottom right columns)
   (define b (book-of w st))
   (define all (filters-of b st i))
