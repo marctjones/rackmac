@@ -10,8 +10,8 @@
 (require racket/contract/base racket/list racket/match racket/string
          (only-in "../../rally/rally/main.rkt" call-soon default-text-keymap focus! signal signal-map signal-observe! signal-peek signal-set! )
          (only-in "../../rally/rally/draw.rkt" rect-h rect-y size size-h size-w text-size)
-         (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-ancestors element-children element-data element-look element-root-of
-                  element-type? inputs-key invalidate! layout-child! look-properties look-ref place-child! properties property root-focused set-children! while-attached!)
+         (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-absolute-bounds element-ancestors element-children element-data element-look element-root-of
+                  element-type? fire! inputs-key invalidate! layout-child! make-wheel-event look-properties look-ref place-child! properties property root-focused set-children! while-attached!)
          "../../rally/rally/editor.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
@@ -163,7 +163,7 @@
   (again! #f)
   (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal #:equal? equal?))
   (call-soon (lambda () (take-selection! el)))
-  (define stops (list (signal-observe! lines again!) (signal-observe! selection (lambda (_) (unless (its el 'typing?) (take-selection! el)))) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
+  (define stops (list (hear-outside! view (lambda () (call-soon (lambda () (when (signal-peek lines) (put! el 'mirrored #f) (take-selection! el)))))) (signal-observe! lines again!) (signal-observe! selection (lambda (_) (unless (its el 'typing?) (take-selection! el)))) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
   (lambda () (for ([stop (in-list stops)]) (stop))))
 
 (define (make-inner! el look read-only?)
@@ -275,7 +275,7 @@
   (when (and now range t (focused? el))
     (define main (selection-main (text-view-state-selection (text-view-state-of inner))))
     (cond
-      [(>= (sel-range-from main) (text-table-to t)) (call-soon (lambda () (when (focused? el) (leave! el 'after))))]
+      [(>= (sel-range-from main) (text-table-to t)) (call-soon (lambda () (when (focused? el) (or (leave! el 'after) (last-cell! el)))))]
       [else
        (define grid (table-grid (source-table now)))
        (define (place p)
@@ -285,7 +285,8 @@
          (+ (car range) (if there? (table-place->position (source-table now) r n (min (max 0 (- p (text-table-cell-from c))) (string-length (list-ref (list-ref grid r) n)))) 0)))
        (define its-place (selection-single (place (sel-range-from main)) (place (sel-range-to main))))
        (put! el 'mirrored its-place)
-       (select-inside! (its el 'view) its-place)])))
+       (select-inside! (its el 'view) its-place)
+       (call-soon (lambda () (show-caret! el)))])))
 
 ;; The other way: what a command, Find or Undo selected in the note's text, when it is in a cell, is selected there. The keyboard comes too when the note has it.
 (define (take-selection! el)
@@ -308,28 +309,60 @@
       (when (and root (eq? (root-focused root) (outer el))) (focus! inner))
       (text-view-select! inner from to))))
 
-;; The keyboard goes to the text around, before the table or on the line after it, which is made where there is none.
-(define (leave! el side)
+;; The keyboard goes to the text around: before the table, or on the line after it. Typing on the line that comes right after a table's last would be
+;; a row of it, so at the end of a note there may be no such line. It is made when `make?`, which a person means by Return in the last row; else,
+;; since going through a note changes nothing, 'after gives #f and the caret stays.
+(define (leave! el side #:make? [make? #f])
   (define text (outer el))
   (define range (range-now el))
-  (when (and text range)
-    (define all (document-text (document-record-value (record-now el))))
-    (define place
-      (cond
-        [(eq? side 'before) (car range)]
-        [else
-         (define end (cdr range))
-         (define rest-of (rope-ref-string all end (min (rope-length all) (+ end 200))))
-         (cond
-           [(regexp-match #px"^\r?\n(?:[ \t]*\r?\n)?" rest-of)
-            => (lambda (m)
-                 (define at (+ end (string-length (first m))))
-                 (cond [(= at (rope-length all)) (run! (its el 'view) 'edit-text #:source 'key (list (list at at "\n"))) (add1 at)] [else at]))]
-           [else (run! (its el 'view) 'edit-text #:source 'key (list (list end end "\n\n"))) (+ end 2)])]))
+  (define place
+    (and text range
+         (cond [(eq? side 'before) (car range)]
+               [(line-after el (cdr range))]
+               [make? (make-line-after! el (cdr range))]
+               [else #f])))
+  (when place
     (focus! text)
-    (text-view-select! text place place)))
+    (text-view-select! text place place))
+  (and place #t))
+(define (after-text el end)
+  (define all (document-text (document-record-value (record-now el))))
+  (rope-ref-string all end (min (rope-length all) (+ end 200))))
+(define (line-after el end)
+  (match (regexp-match #px"^(\r?\n)([ \t]*\r?\n)?(.?)" (after-text el end))
+    [(list _ one more next) #:when (or more (not (string=? next ""))) (+ end (string-length one) (string-length (or more "")))]
+    [_ #f]))
+(define (make-line-after! el end)
+  (define break (match (regexp-match #px"^\r?\n" (after-text el end)) [(list one) one] [_ ""]))
+  (define at (+ end (string-length break)))
+  (define new (if (string=? break "") "\n\n" "\n"))
+  (run! (its el 'view) 'edit-text #:source 'key (list (list at at new)))
+  (+ at (string-length new)))
+
+;; The caret has a place in the cells alone, and not after the table in their text.
+(define (last-cell! el)
+  (define inner (its el 'inner))
+  (define row (last (text-table-rows (table-of (text-view-document inner)))))
+  (define end (text-table-cell-to (last (text-table-row-cells row))))
+  (text-view-select! inner end end))
 
 ;; The table is gone, or shows as its characters: the keyboard is at the selection in the text again.
+;; Rally's text view brings its own caret in sight, and the note's knows nothing of the cells'.
+(define (show-caret! el)
+  (define text (outer el))
+  (define inner (its el 'inner))
+  (define caret (and text (focused? el) (text-view-position-rect inner (text-view-state-caret (text-view-state-of inner)))))
+  (when caret
+    (define pane (element-absolute-bounds text))
+    (define top (+ (rect-y (element-absolute-bounds inner)) (rect-y caret) -8))
+    (define bottom (+ top (rect-h caret) 16))
+    (define too-low (- bottom (+ (rect-y pane) (rect-h pane))))
+    (define too-high (- (rect-y pane) top))
+    (cond [(positive? too-high) (scroll-note! el (/ (- too-high) wheel-step))]
+          [(positive? too-low) (scroll-note! el (/ too-low wheel-step))])))
+(define wheel-step 16)       ; pixels in one of a wheel's lines, in Rally
+(define (scroll-note! el lines) (fire! (outer el) (make-wheel-event #:dy lines)))
+
 (define (give-back! el)
   (define text (and (focused? el) (outer el)))
   (define now (view-of (signal-peek workspace-signal) (its el 'view)))       ; #f: it is closed
@@ -360,8 +393,8 @@
     (define t (table-of (view-context-document c)))
     (define cell (and t (text-table-cell-at t (text-view-state-caret s))))
     (cond [(not cell) #f]
-          [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after) #t]
+          [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after #:make? #t) #t]
           [else (view-move s (text-table-cell-to (text-table-cell-ref t (add1 (text-table-cell-row cell)) (text-table-cell-column cell))) 'before)]))
   (for/fold ([keys usual]) ([k (in-list (list (cons 'up (or-leave 'up 'before)) (cons 'left (or-leave 'left 'before)) (cons 'down (or-leave 'down 'after))
-                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons 'escape (lambda (_) (leave! el 'after) #t))))])
+                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons 'escape (lambda (_) (or (leave! el 'after) (leave! el 'before)) #t))))])
     (hash-set keys (car k) (cdr k))))

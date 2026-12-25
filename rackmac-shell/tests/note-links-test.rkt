@@ -35,7 +35,7 @@
   (select! view 8 8)
   (link! view "ann@example.com")
   (check-equal? (text-in view) "See [our page](mailto:ann@example.com) now\n")
-  (check-equal? (run! view 'remove-link) 'done)
+  (until "the look to know the link" (lambda () (frame!) (eq? 'done (run! view 'remove-link))))
   (check-equal? (text-in view) "See our page now\n")
   (select! view 1 1)
   (link! view "https://example.com")

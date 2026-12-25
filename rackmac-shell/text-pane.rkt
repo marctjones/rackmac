@@ -98,7 +98,10 @@
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed (change 'edit-text))
         (handed (change 'replace-text))
-        (handed (lambda (selection) (unless (inside? view) (update-view! view #:selection selection))))
+        ;; While something in the text has the keyboard only a program, such as Find, selects here, and then that is what is selected.
+        (handed (lambda (selection)
+                  (cond [(not (inside? view)) (update-view! view #:selection selection)]
+                        [(not (equal? selection its-own)) (back-outside! view selection)])))
         (handed (lambda (position) (update-view! view #:scroll position)))
         (handed zoom-text!)
         (handed attach)))
