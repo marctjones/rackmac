@@ -134,7 +134,9 @@ the app without a window and compares each saved file with the screen. Nobody ha
   to date, as tracked changes while tracking is on (`reference-commands.rkt` in the part, `rackmac-docx/references.rkt` and `fields.rkt`). A reference whose paragraph is deleted is never
   taken for one to the paragraph after it. They are updated by the command alone, and one that is out of date is not marked. A tracked change inside a field can be accepted and rejected.
 - Pictures (#997): Insert Picture in the Layout menu puts one from a file at the caret, in a .docx or an .odt document (`rackmac-docx/pictures.rkt`): PNG, JPEG, GIF or BMP, in the line as a letter is.
-  One that is larger than the page has room for is made smaller. Its size cannot be changed here yet, and it gets no description.
+  One that is larger than the page has room for is made smaller.
+  Picture Width makes the one that is selected or beside the caret larger or smaller, and it keeps its shape. Picture Description gives it words for people who do not see it. Neither can be
+  tracked, and both are for pictures in the text, not for a logo in a header.
 - Footnotes (#450): put in at the caret, and changed, also those that a file came with and endnotes, whose formatting stays (`rackmac-docx/footnotes.rkt`). Deleting the mark deletes one. Their
   words are in the panel Comments; under the page they come with Rally's pages. A note of several paragraphs is changed in Word.
 - Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be

@@ -435,14 +435,16 @@
   (define tables (make-hasheq))
   (define cells (make-hasheq))
   (define links (make-hasheq))
+  (define drawings (make-hasheq))      ; frame -> how wide and high its picture was, and what it said, as picture-in gives them
   (define fields (make-hasheq))
   (define seen-lists (make-hash))      ; (cons outermost list's element, w:numId)
   (define (look-inline! e)
     (for ([k (in-list (x-elements e))])
       (case (x-name k)
+        [(w:drawing) (let ([e (its-element k)] [found (picture-in k)]) (when (and e found) (hash-set! drawings e (rest found))))]
         [(w:hyperlink) (hash-set! links (its-element k) (link-target was k)) (look-inline! k)]
         [(w:fldSimple) (hash-set! fields (its-element k) (x-text k))]
-        [(w:ins w:del) (look-inline! k)]
+        [(w:ins w:del w:r) (look-inline! k)]
         [else (void)])))
   (define (look! kids)
     (for ([i (in-list (grouped kids))])
@@ -907,9 +909,30 @@
          [(w:commentReference) (if (ranged? (x-attr i 'w:id)) '() (list (piece (annotation (x-attr i 'w:id)) #f link inserted deleted)))]
          [(w:drawing w:object w:pict)
           (define e (its-element i))
-          (one (if e (kept e) (new-picture i)))]
+          (one (if e (changed-picture (kept e) (hash-ref drawings e #f) i) (new-picture i)))]
          [(w:fldChar w:instrText w:delInstrText) (cannot "cross-references and other fields can only be put in with LibreOffice")]
          [else (cannot "it has a part of a kind that is only in .docx files")]))))
+  ;; e: the frame, as it was but for the size of its picture and what that says. before: these two as they were, or #f for what is no picture.
+  (define (changed-picture e before drawing)
+    (define now (and before (picture-in drawing)))
+    (define-values (wide high about) (if now (apply values (rest now)) (values #f #f #f)))
+    (define sized
+      (if (and now wide high (not (equal? (take before 2) (list wide high))))
+          (struct-copy x e [attrs (without (with-attribute (with-attribute (x-attrs e) 'svg:width (as-points (* 3/4 wide))) 'svg:height (as-points (* 3/4 high)))
+                                           'style:rel-width 'style:rel-height 'fo:min-width 'fo:min-height)])
+          e))
+    (if (and now (not (equal? (third before) about))) (with-description sized (or about "")) sized))
+  ;; A title is what shows first, so words that are there go into the one that shows; without any words there is neither.
+  (define (with-description e about)
+    (define (empty-one? k) (or (string=? about "") (string=? (x-text k) "")))
+    (define kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(svg:title svg:desc)) (empty-one? k)))) (x-kids e)))
+    (define shown (or (findf (lambda (k) (named? k 'svg:title)) (filter x? kids)) (findf (lambda (k) (named? k 'svg:desc)) (filter x? kids))))
+    (define new (x (if shown (x-name shown) 'svg:desc) '() (list about)))
+    (struct-copy x e [kids (cond [(string=? about "") kids]
+                                 [shown (map (lambda (k) (if (eq? k shown) new k)) kids)]
+                                 ;; after what shows, and before what says where a click leads
+                                 [else (let-values ([(before after) (splitf-at kids (lambda (k) (not (and (x? k) (memq (x-name k) '(draw:image-map draw:contour-polygon draw:contour-path))))))])
+                                         (append before (list new) after))])]))
   (define frame-names (for/hash ([e (in-vector elements)] #:when (x-attr e 'draw:name)) (values (x-attr e 'draw:name) #t)))
   (define frame-count 0)
   (define (new-picture e)
@@ -1485,6 +1508,8 @@
           [else (values (list (x 'w:p '() '())) '())]))
   (with-root (with-root p "word/document.xml" (lambda (root) (struct-copy x root [kids (list (x 'w:body '() kids))])))
              (rels-name "word/document.xml") (lambda (root) (struct-copy x root [kids (append (x-kids root) relations)]))))
+;; Of a picture its words and its bytes, for the name of its part is another in each document. #f for one that is only named.
+(define (picture-as-read detail) (and (list? detail) (= (length detail) 5) (list (or (fourth detail) "") (fifth detail))))
 (define (check-same-text wanted got)
   ;; A field whose words were changed is no field any longer, so what one of the two has as a field counts for neither.
   (define in-one (let ([a (hash-ref wanted 'in-fields)] [b (hash-ref got 'in-fields)]) (filter (lambda (i) (not (and (hash-ref a i #f) (hash-ref b i #f)))) (append (hash-keys a) (hash-keys b)))))
@@ -1493,6 +1518,7 @@
   (define wrong
     (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
           [(not (same-pages? (hash-ref wanted 'pages) (hash-ref got 'pages))) 'pages]
+          [(not (same-sizes? (hash-ref wanted 'sizes) (hash-ref got 'sizes))) 'sizes]
           [else (for/or ([key (in-list (list* 'levels 'comments 'labels 'notes compared))])
                   (define-values (a b) (values (without-fields key (hash-ref wanted key)) (without-fields key (hash-ref got key))))
                   (and (not (equal? a b)) (not (and (eq? key 'labels) (not (and a b)))) (list key (difference a b))))]))
@@ -1505,6 +1531,11 @@
 (define (same-pages? wanted got)
   (and (= (length wanted) (length got))
        (for/and ([w (in-list wanted)] [g (in-list got)]) (or (= (car w) (car g)) (and (cdr w) (= (add1 (car w)) (car g)))))))
+;; Pixels, of which the file keeps fewer digits. A side of less than one is as none.
+(define (same-sizes? wanted got)
+  (define (near? a b) (if (and a b) (< (abs (- a b)) 1/20) (<= (or a b 0) 1)))
+  (and (= (length wanted) (length got))
+       (for/and ([w (in-list wanted)] [g (in-list got)]) (and (= (car w) (car g)) (andmap near? (cdr w) (cdr g))))))
 (define (difference a b)
   (if (hash? a)
       (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f)))
@@ -1571,8 +1602,11 @@
                                      (for/list ([r (in-list (sort (settings-of 'word-number) < #:key first))]) (list (at (first r)) (third (fourth r)))))
                         'notes (for/list ([r (in-list (sort (settings-of 'word-object) < #:key first))] #:when (memq (first (fourth r)) '(footnote endnote image)))
                                  (define v (fourth r))
-                                 ;; of a picture its bytes, for the name of its part is another in each document
-                                 (list (at (first r)) (if (eq? (first v) 'image) (list 'image (and (list? (third v)) (= (length (third v)) 5) (fifth (third v)))) v)))
+                                 (list (at (first r)) (if (eq? (first v) 'image) (list 'image (picture-as-read (third v))) v)))
+                        ;; how wide and high each picture is
+                        'sizes (for*/list ([r (in-list (sort (settings-of 'word-object) < #:key first))] [v (in-value (fourth r))]
+                                           #:when (and (eq? (first v) 'image) (list? (third v)) (= (length (third v)) 5)))
+                                 (cons (at (first r)) (take (rest (third v)) 2)))
                         ;; where each page break is, and whether it is the last thing in its paragraph
                         'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (cons (at i) (char=? (string-ref s (add1 i)) #\newline)))
                         ;; paragraphs that a deleted end makes one of have one place in the lists

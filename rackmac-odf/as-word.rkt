@@ -575,7 +575,7 @@
                 (set! out '())))])
          (set! space? outer)]))
     (define (drawing! k spans deleted)
-      (define (about) (let ([e (or (element k 'svg:title) (element k 'svg:desc))]) (and e (x-text e))))
+      (define (about) (for*/or ([name (in-list '(svg:title svg:desc))] [e (in-value (element k name))]) (and e (not (string=? (x-text e) "")) (x-text e))))
       (define (size name) (let ([p (points (x-attr k name))]) (digits (if (and p (> p 0.75)) (inexact->exact (round (* 12700 p))) 0))))
       (define kids (x-elements k))
       (define (one name) (findf (lambda (e) (eq? (x-name e) name)) kids))

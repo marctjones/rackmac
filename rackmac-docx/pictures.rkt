@@ -1,11 +1,15 @@
 #lang racket/base
 ;; Pictures from a file's bytes put in a document (docs/WORD-PROCESSOR.md). A place is one of the text that text.rkt gives, where a picture is one character.
 (require racket/contract/base racket/list
-         "model.rkt" "package.rkt" "references.rkt" "sections.rkt" "text.rkt" "xml.rkt" (only-in "ops.rkt" call-with-id-source) (only-in (submod "ops.rkt" internals) next-id!))
+         "model.rkt" (only-in "objects.rkt" local-name find-desc named? picture-in) "package.rkt" "references.rkt" "sections.rkt" "text.rkt" "xml.rkt" (only-in "ops.rkt" call-with-id-source)
+         (only-in (submod "ops.rkt" internals) cut-kids next-id! replace-paragraphs))
 (define pixels/c (cons/c exact-positive-integer? exact-positive-integer?))     ; how wide and how high
 (provide (contract-out
           ;; about: what it shows, in words, for people who do not see it. It is made smaller where the page has no room for it, and never larger.
           [with-picture (-> docx? exact-nonnegative-integer? bytes? pixels/c string? track/c docx?)]
+          ;; The picture at a place gets this width, in pixels, and keeps its shape. / It says this of itself, "" for nothing.
+          [with-picture-width (-> docx? exact-nonnegative-integer? (and/c rational? (>/c 0)) docx?)]
+          [with-picture-description (-> docx? exact-nonnegative-integer? string? docx?)]
           ;; for headers.rkt. The document with the bytes as a part that the part of this name refers to, and the reference's id.
           [with-picture-part (-> docx? string? bytes? (values docx? string?))]
           ;; most-wide, most-high: in twips
@@ -74,3 +78,72 @@
                                    ;; with a line of words above or below it
                                    #:most-high (room (page-height its) (page-top its) (page-bottom its) 720))))
               track))))
+
+;; ---- a picture that is there -----------------------------------------------------------------------------
+
+(define (with-picture-width d at wide)
+  (with-drawing d at
+    (lambda (drawing)
+      (define its (picture-in drawing))
+      (define data (find-desc drawing (named? "graphicData")))
+      (unless (and (second its) (third its) data (equal? (map local-name (x-elements data)) '("pic"))) (cannot "The size of this picture cannot be changed here."))
+      (define by (/ wide (second its)))
+      (define (scaled e names)
+        (struct-copy x e [attrs (for/list ([a (in-list (x-attrs e))])
+                                  (define n (and (memq (car a) names) (string->number (cdr a) 10)))
+                                  (if n (cons (car a) (number->string (max 1 (inexact->exact (round (* by n)))))) a))]))
+      (define (within e change) (struct-copy x e [kids (filter values (map (lambda (k) (if (x? k) (change k) k)) (x-kids e)))]))
+      ;; both sizes grow by the same, so that a picture that is turned stays right
+      (define (frame e)
+        (case (local-name e)
+          [("extent") (scaled e '(cx cy))]
+          [("sizeRelH" "sizeRelV") #f]                  ; a size as a part of the page's, which would count for more
+          [("graphic" "graphicData" "pic" "spPr" "xfrm") (within e frame)]
+          [("ext") (scaled e '(cx cy))]
+          [else e]))
+      (within drawing (lambda (e) (within e frame))))))
+
+(define (with-picture-description d at about)
+  (with-drawing d at
+    (lambda (drawing)
+      (define (said e)
+        (define others (filter (lambda (a) (not (eq? (car a) 'descr))) (x-attrs e)))
+        (struct-copy x e [attrs (if (string=? about "") others (append others (list (cons 'descr about))))]))
+      ;; one that is marked as only an ornament is passed over by what reads aloud
+      (define (ornament? k) (and (x? k) (equal? (local-name k) "extLst") (find-desc k (named? "decorative")) #t))
+      (let look ([e drawing])
+        (case (local-name e)
+          [("docPr") (let ([new (said e)]) (if (string=? about "") new (struct-copy x new [kids (filter (lambda (k) (not (ornament? k))) (x-kids e))])))]
+          [("cNvPr") (said e)]
+          [else (struct-copy x e [kids (map (lambda (k) (if (x? k) (look k) k)) (x-kids e))])])))))
+
+;; The document with the w:drawing of the picture at a place changed.
+(define (with-drawing d at change)
+  (define settings (filter (lambda (s) (and (<= (first s) at) (< at (second s)))) (word-text-settings (docx->text d))))
+  (define its (for/first ([s (in-list settings)] #:when (and (eq? (third s) 'word-object) (eq? (first (fourth s)) 'image))) (third (fourth s))))
+  (unless (and (list? its) (not (findf (lambda (s) (eq? (third s) 'deleted)) settings))) (cannot "There is no picture here that can be changed."))
+  (define place (place-in d at))
+  (define (this? e) (and (eq? (x-name e) 'w:drawing) (let ([found (picture-in e)]) (and found (equal? (rest found) (take (rest its) 3))))))
+  (define changed? #f)
+  (define new
+    (docx-with-body d
+      (replace-paragraphs (docx-body d)
+        (hash (car place)
+              (lambda (p)
+                (define-values (_before after _split?) (cut-kids (para-kids p) '() (cdr place) #:any-depth? #t))
+                (define wanted (first-drawing after this?))
+                (if wanted (struct-copy para p [kids (map (lambda (k) (replaced k wanted (lambda (e) (set! changed? #t) (change e)))) (para-kids p))]) p))))))
+  (unless changed? (cannot "This picture is kept in a way that Rackmac cannot change."))
+  new)
+
+(define (kids-of k) (cond [(run? k) (run-items k)] [(rev? k) (rev-kids k)] [(wrap? k) (wrap-kids k)] [(x? k) (x-kids k)] [else '()]))
+(define (first-drawing kids this?) (for/or ([k (in-list kids)]) (if (and (x? k) (this? k)) k (first-drawing (kids-of k) this?))))
+;; k with this very element in it changed
+(define (replaced k element change)
+  (define (all kids) (map (lambda (k) (replaced k element change)) kids))
+  (cond [(eq? k element) (change k)]
+        [(run? k) (struct-copy run k [items (all (run-items k))])]
+        [(rev? k) (struct-copy rev k [kids (all (rev-kids k))])]
+        [(wrap? k) (struct-copy wrap k [kids (all (wrap-kids k))])]
+        [(x? k) (struct-copy x k [kids (all (x-kids k))])]
+        [else k]))

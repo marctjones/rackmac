@@ -248,6 +248,17 @@
   (until "the picture" (lambda () (string-contains? (text-in view) "at noon.\uFFFC")))
   (save-and-check! view "pictured.odt")
   (check-equal? (rest (third (fourth (findf (lambda (s) (eq? (third s) 'word-object)) (word-text-settings (read "pictured.odt")))))) (list 40 20 #f (file->bytes picture)))
+  ;; its size, and what it says of itself. The caret is beside it
+  (define (picture-saved) (save-and-check! view "pictured.odt") (take (rest (third (fourth (findf (lambda (s) (eq? (third s) 'word-object)) (word-text-settings (read "pictured.odt")))))) 3))
+  (check-equal? (run! view 'wordprocessor-picture-width "3 in") 'done)
+  (check-equal? (run! view 'wordprocessor-picture-description "A blue box") 'done)
+  (check-equal? (picture-saved) (list 288 144 "A blue box"))
+  (check-exn #rx"would not go on the page" (lambda () (run! view 'wordprocessor-picture-width "300 in")))
+  (check-exn #rx"Give a width, such as" (lambda () (run! view 'wordprocessor-picture-width "wide")))
+  (check-equal? (picture-saved) (list 288 144 "A blue box"))
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (picture-saved) (list 40 20 #f))
   (check-equal? (run! view 'undo) 'done)
   (check-equal? (text-in view) before)
   ;; what is no picture is said, and changes nothing
