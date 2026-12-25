@@ -5,7 +5,7 @@
          (only-in "../rally/rally/draw.rkt" call-with-clip call-with-opacity call-with-translation draw-image-scaled! draw-text-layout! fill-path! font gfx-backing-scale
                   gfx-set-smoothing! gfx? lay-out-text layout-line-baseline linear-gradient path picture-size radial-gradient rect-x render-picture styled-run text-layout-caret
                   text-layout-height text-layout-lines text-layout-text)
-         (except-in "../rackmac-svg/main.rkt" shift) (only-in "../rackmac-svg/main.rkt" [shift moving]) "slide-text.rkt" "svg-pixels.rkt")
+         (except-in "../rackmac-svg/main.rkt" shift) (only-in "../rackmac-svg/main.rkt" [shift moving]) "slide-text.rkt" "svg-effects.rkt" "svg-pixels.rkt")
 (provide
  (contract-out
   [svg-picture? (-> any/c boolean?)]
@@ -25,13 +25,15 @@
 (define (svg-picture-heavy? p)
   (define d (svg-picture-drawing p))
   (define all (max 1e-9 (* (drawing-width d) (drawing-height d))))
-  (define (part-of ops) (match (steps-under ops 1) [#f 1] [(list l t r b) (min 1 (/ (max 0 (* (- (min r (drawing-width d)) (max l 0)) (- (min b (drawing-height d)) (max t 0)))) all))]))
+  (define (part-of ops) (match (ops-box ops) [#f 1] [(list l t r b) (min 1 (/ (max 0 (* (- (min r (drawing-width d)) (max l 0)) (- (min b (drawing-height d)) (max t 0)))) all))]))
   (define pixels
     (let count ([ops (drawing-ops d)])
       (for/sum ([o (in-list ops)])
         (match o
           [(group _ _ cover _ ops) (+ (count ops) (if cover (+ (count cover) (* for-all (part-of cover))) 0))]
           [(fill (? radial?) _) (* for-all (part-of (list o)))]
+          [(mixed _ ops) (+ (count ops) (* 2 for-all (part-of ops)))]
+          [(filtered effects _ _ ops _) (+ (count ops) (* for-all (length effects) (part-of (list o))))]
           [_ 0]))))
   (> (+ (drawing-steps d) pixels) heavy))
 
@@ -41,9 +43,10 @@
   (let look ([ops (drawing-ops d)])
     (for ([o (in-list ops)])
       (match o
-        [(photo _ _ _ bytes)
+        [(photo _ _ _ bytes _)
          (hash-set! pictures bytes (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a picture in a drawing: ~a" (exn-message e)) #f)]) (read-levels bytes)))]
         [(group _ _ cover _ ops) (when cover (look cover)) (look ops)]
+        [(or (mixed _ ops) (filtered _ _ _ ops _)) (look ops)]
         [_ (void)])))
   (svg-picture d pictures #f))
 
@@ -73,10 +76,20 @@
 (struct sizes (k wide high scale left pictures layers))
 (define most-layers 20)            ; one in another; each takes room for its pixels
 (define fewest 40000)              ; of one, so that there is something of it when there have been very many
-(define most-pixels 40000000)
-(define most-of-one 8000000)
+(define most-pixels 24000000)
+(define most-of-one 6000000)
 (define (draw-all g items) (for ([i (in-list items)]) (i g)))
-(define (made-items ops s) (filter values (for/list ([o (in-list ops)]) (guarded (lambda () (item-of o s))))))
+;; What is mixed with the colors behind it has those of the ones before it in the list, and is then laid over them like any other.
+(define (made-items ops s)
+  (reverse (for/fold ([out '()]) ([o (in-list ops)])
+             (define its (guarded (lambda () (match o [(mixed mode ops) (mixed-item mode ops (reverse out) s)] [_ (item-of o s)]))))
+             (if its (cons its out) out))))
+(define (mixed-item mode ops behind s)
+  (define items (made-items ops s))
+  (define its (region (box-under ops s) s))
+  (cond [(or (null? items) (not its)) #f]
+        [(null? behind) (lambda (g) (draw-all g items))]
+        [else (pixels-item its s (lambda (draw) (mixed-picture (draw items) (draw behind) mode)))]))
 ;; What cannot be drawn is left out, and the rest stays.
 (define (guarded make) (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a part of a drawing was not drawn: ~a" (exn-message e)) #f)]) (make)))
 
@@ -85,33 +98,54 @@
   (match o
     [(fill paint steps) (fill-item paint (moved-steps (scaling k k) steps) s)]
     [(words m x y anchor fit pieces) (words-item (matrix-times (scaling k k) m) x y anchor fit pieces s)]
-    [(photo m box fit bytes) (photo-item (matrix-times (scaling k k) m) box fit (hash-ref (sizes-pictures s) bytes #f) s)]
+    [(photo m box fit bytes crisp?) (photo-item (matrix-times (scaling k k) m) box fit (hash-ref (sizes-pictures s) bytes #f) crisp? s)]
+    [(filtered effects box linear? ops usual)
+     ;; what is outside the drawing counts too, as far as the effects bring it in
+     (define far (for/sum ([e (in-list effects)]) (match e [(list _ _ (or 'blur 'offset) x y) (* 3 k (max (abs x) (abs y)))] [_ 0])))
+     (define its (region (map (lambda (v) (* k v)) box) s (min far (* 2 (max (sizes-wide s) (sizes-high s))))))
+     (define items (made-items ops s))
+     (define (its-picture draw p-scale) (effected-picture (draw items) effects linear? (* k p-scale) (* p-scale (first its)) (* p-scale (second its))))
+     (cond [(not its) #f]
+           [else ;; what is only seen blurred needs no more pixels than the blur leaves
+                 (define least (* k (least-blur effects)))
+                 (define fine (fineness its (if (> (* least (sizes-scale s)) enough) (struct-copy sizes s [scale (/ enough least)]) s)))
+                 (define made (guarded (lambda () (pixels-item its s (lambda (draw) (its-picture draw fine)) fine))))
+                 (or made (let ([plain (made-items usual s)]) (lambda (g) (draw-all g plain))))])]
     [(group opacity clip cover by-light? ops)
      (define layer? (and (not cover) (not clip)))
      (define items (made-items ops (if layer? (struct-copy sizes s [layers (add1 (sizes-layers s))]) s)))
      (cond
        [(null? items) #f]
        [cover
-        (define b (region (steps-under cover k) s))
+        (define b (region (box-under (list o) s) s))
         (and b (pixels-item b s (lambda (draw) (covered-picture (draw items) (draw (made-items cover s)) by-light?))))]
        [clip (match-define (list l t r b) (map (lambda (v) (* k v)) clip))
              (lambda (g) (call-with-clip g l t (- r l) (- b t) (lambda () (draw-all g items))))]
        [(>= (sizes-layers s) most-layers) (lambda (g) (draw-all g items))]
        ;; a layer of its own, no larger than it need be
-       [(region (steps-under ops k) s)
+       [(region (box-under ops s) s)
         => (lambda (b) (match-let ([(list x y w h) b]) (lambda (g) (call-with-opacity g opacity x y w h (lambda () (draw-all g items))))))]
        [else #f])]))
 
-;; The box round these, times k, or #f where that is not known without drawing them.
-(define (steps-under ops k)
-  (define boxes (for/list ([o (in-list ops)]) (match o [(fill _ steps) (steps-box steps)] [_ #f])))
-  (and (pair? boxes) (andmap values boxes)
-       (for/list ([pick (in-list (list min min max max))] [i (in-naturals)]) (* k (apply pick (map (lambda (b) (list-ref b i)) boxes))))))
-;; A box as whole units inside the drawing, x y w h, or #f when nothing of it is. box: #f for all of the drawing.
-(define (region box s)
+(define enough 4)        ; pixels of a blur's sigma
+;; The least that anything of the picture itself is blurred on its way to what shows, in the drawing's units.
+(define (least-blur effects)
+  (define done
+    (for/fold ([done (hash 'source 0 'alpha 0)]) ([e (in-list effects)])
+      (match-define (list* name inputs kind words) e)
+      (define before (for/fold ([least +inf.0]) ([i (in-list inputs)]) (min least (hash-ref done i 0))))
+      (hash-set done name (case kind [(blur) (+ before (min (first words) (second words)))] [(flood) (if (second words) 0 +inf.0)] [else before]))))
+  (define least (hash-ref done (first (last effects))))
+  (if (= least +inf.0) 0 least))
+
+;; The box round these as they are drawn, or #f where that is not known without drawing them.
+(define (box-under ops s) (let ([b (ops-box ops)]) (and b (map (lambda (v) (* (sizes-k s) v)) b))))
+;; A box as whole units inside the drawing, x y w h, or #f when nothing of it is. box: #f for all of the drawing. more: how far outside the drawing it may go.
+(define (region box s [more 0])
+  (define far (exact-ceiling more))
   (match-define (list l t r b) (or box (list 0 0 (sizes-wide s) (sizes-high s))))
-  (define-values (x y) (values (max 0 (exact-floor (sub1 l))) (max 0 (exact-floor (sub1 t)))))
-  (define-values (w h) (values (- (min (sizes-wide s) (exact-ceiling (add1 r))) x) (- (min (sizes-high s) (exact-ceiling (add1 b))) y)))
+  (define-values (x y) (values (max (- far) (exact-floor (sub1 l))) (max (- far) (exact-floor (sub1 t)))))
+  (define-values (w h) (values (- (min (+ far (sizes-wide s)) (exact-ceiling (add1 r))) x) (- (min (+ far (sizes-high s)) (exact-ceiling (add1 b))) y)))
   (and (> w 0) (> h 0) (list x y w h)))
 ;; How many pixels a unit of the region gets: as many as the surface has, unless that makes too many.
 (define (fineness region s)
@@ -123,9 +157,8 @@
   (if (<= want may) (sizes-scale s) (sqrt (/ may (* w h 1.0)))))
 
 ;; make: is given what draws items on a picture of the region, and gives the picture to show there.
-(define (pixels-item region s make)
+(define (pixels-item region s make [fine (fineness region s)])
   (match-define (list x y w h) region)
-  (define fine (fineness region s))
   (picture-item
    (make (lambda (items) (render-picture w h #:scale fine (lambda (g) (gfx-set-smoothing! g 'smoothed) (call-with-translation g (- x) (- y) (lambda () (draw-all g items)))))))
    x y w h))
@@ -210,7 +243,7 @@
 
 (define (upright? m) (match-let ([(vector a b c d _ _) m]) (and (> a 0) (> d 0) (< (+ (abs b) (abs c)) (* 1e-6 (+ a d))))))
 
-(define (photo-item m box fit levels s)
+(define (photo-item m box fit levels crisp? s)
   (cond
     [(not levels) #f]
     [else
@@ -225,7 +258,8 @@
           (define k ((if whole? min max) (/ w pw) (/ h ph)))
           (values (+ l (* across (- w (* k pw)))) (+ t (* down (- h (* k ph)))) (* k pw) (* k ph) (not whole?))]))
      (define need (* wide (matrix-growth m) (sizes-scale s)))
-     (define level (or (for/last ([p (in-vector levels)] #:when (let-values ([(w _h) (picture-size p)]) (>= w need))) p) (vector-ref levels 0)))
+     (define times (if crisp? (min 64 (exact-ceiling (/ need pw)) (exact-floor (sqrt (/ most-of-one 2 (max 1 (* pw ph)))))) 1))
+     (define level (or (and (> times 1) (enlarged-picture (vector-ref levels 0) times)) (for/last ([p (in-vector levels)] #:when (let-values ([(w _h) (picture-size p)]) (>= w need))) p) (vector-ref levels 0)))
      (define-values (lw lh) (picture-size level))
      (define placed (matrix-times m (matrix-times (moving x y) (scaling (/ wide lw) (/ high lh)))))
      (define item

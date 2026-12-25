@@ -59,6 +59,26 @@
   (check-color masked 60 50 '(255 127 127))
   (check-color masked 90 50 white))
 
+;; How much of a box is dark.
+(define (dark look l t r b) (for*/sum ([x (in-range l r 1/2)] [y (in-range t b 1/2)]) (if (< (apply + (look x y)) 380) 1 0)))
+(test-case "shadows, blur and mixed colors"
+  (define look (at "<filter id='f' x='-1' y='-1' width='3' height='3' color-interpolation-filters='sRGB'><feOffset in='SourceAlpha' dx='20'/><feGaussianBlur stdDeviation='1'/><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>"
+                   "<rect x='10' y='10' width='15' height='15' fill='red' filter='url(#f)'/><filter id='b' x='-1' y='-1' width='3' height='3'><feGaussianBlur stdDeviation='5'/></filter><rect x='60' y='0' width='40' height='40' fill='blue' filter='url(#b)'/>"
+                   "<rect y='50' width='30' height='40' fill='#ff0'/><rect x='20' y='50' width='30' height='40' fill='#0ff' style='mix-blend-mode:multiply'/>"))
+  (check-color look 17 17 red)
+  (check-color look 37 17 '(0 0 0))
+  (check-color look 28 17 '(255 255 255))
+  (check-color look 80 20 blue)
+  (check-color look 60 20 '(128 128 255))      ; half of it at its edge
+  (check-color look 10 70 '(255 255 0))
+  (check-color look 25 70 '(0 255 0))
+  (check-color look 45 70 '(0 255 255)))
+
+(test-case "words in a gradient are seen, turned ones too"
+  (define words (at "<linearGradient id='g'><stop stop-color='#300'/><stop offset='1' stop-color='#003'/></linearGradient><text y='25' font-size='24' fill='url(#g)'>HHHH</text><text transform='translate(80 95) rotate(-90)' font-size='20' fill='url(#g)'>HHH</text>"))
+  (check-true (> (dark words 0 5 60 26) 100))
+  (check-true (> (dark words 64 45 81 95) 100)))
+
 (define two (string-append "data:image/png;base64," (bytes->string/latin-1 (base64-encode (write-picture (render-picture 20 20 (lambda (g) (fill-rect! g "#ff0000" 0 0 10 20) (fill-rect! g "#0000ff" 10 0 10 20)))) #""))))
 (test-case "a picture in it, level and turned"
   (define level (at "<image href='" two "' x='10' y='10' width='40' height='40'/>"))
@@ -69,8 +89,6 @@
   (check-color turned 40 40 blue)
   (check-color turned 70 20 white))
 
-;; How much of a box is dark.
-(define (dark look l t r b) (for*/sum ([x (in-range l r 1/2)] [y (in-range t b 1/2)]) (if (< (apply + (look x y)) 380) 1 0)))
 ;; Pictures that say they are far too large, or are cut off.
 (test-case "a picture in it that cannot be read is said"
   (define bad (read-shown (svg "<rect width='50' height='50' fill='red'/><image width='9' height='9' href='data:image/png;base64,iVBORw0KGgo='/>")))
