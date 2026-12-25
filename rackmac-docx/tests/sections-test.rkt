@@ -238,3 +238,23 @@
   (check-true (string-suffix? (text-of at-end) "\n\n"))
   (check-equal? (string-trim (text-of (docx-with-body at-end (reject-all (docx-body at-end))))) (string-trim (text-of plain)))
   (check-equal? (list-revisions (accept-all (docx-body at-end))) '()))
+
+(test-case "a picture in the text"
+  (define png (bytes-append #"\211PNG\r\n\32\n" #"not looked at"))
+  (define (pictures d) (for/list ([s (in-list (word-text-settings (docx->text d)))] #:when (eq? (third s) 'word-object)) (cons (first s) (fourth s))))
+  (define at (+ 4 (place plain "Two words")))
+  (define a (again (with-picture plain at png '(40 . 20) "A small one" #f)))
+  (check-equal? (text-of a) (string-replace (text-of plain) "Two words" "Two \uFFFCwords"))
+  (define its (first (pictures a)))
+  (check-equal? (car its) at)
+  (check-equal? (second its) 'image)
+  (check-equal? (rest (fourth its)) (list 40 20 "A small one" png))
+  ;; as wide as the text at most, 6.5 inches of 96, and with a line's room as high as it
+  (define (size d) (take (rest (fourth (first (pictures d)))) 2))
+  (check-equal? (size (again (with-picture plain at png '(6240 . 624) "" #f))) '(624 312/5))
+  (check-equal? (second (size (again (with-picture plain at png '(100 . 9000) "" #f)))) 816)
+  ;; the same again is another one, and both are kept
+  (check-equal? (map car (pictures (again (with-picture a 0 png '(10 . 10) "" #f)))) (list 0 (add1 at)))
+  (define tracked (again (with-picture plain at png '(40 . 20) "" track)))
+  (check-equal? (for/list ([s (in-list (word-text-settings (docx->text tracked)))] #:when (eq? (third s) 'inserted)) (take s 2)) (list (list at (add1 at))))
+  (check-exn #rx"Only PNG" (lambda () (with-picture plain at #"hello" '(1 . 1) "" #f))))

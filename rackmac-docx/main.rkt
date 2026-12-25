@@ -4,7 +4,7 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "contents.rkt" "footnotes.rkt" "terms.rkt" "leftovers.rkt" "headers.rkt" "signatures.rkt" (except-in "sections.rkt" with-pages without-section-break section-number-at text-width section-start/c with-blocks section-elements with-section-elements with-section-child without-section-children own-references references-in-effect)
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "contents.rkt" "footnotes.rkt" (only-in "pictures.rkt" with-picture) "terms.rkt" "leftovers.rkt" "headers.rkt" "signatures.rkt" (except-in "sections.rkt" with-pages without-section-break section-number-at text-width section-start/c with-blocks section-elements with-section-elements with-section-child without-section-children own-references references-in-effect)
          (only-in "references.rkt" with-changes-answered with-reference with-references-updated) "scrub.rkt" "ops.rkt" "comment-ops.rkt" "track.rkt" "page.rkt" "format.rkt"
          (except-in "text.rkt" run-properties alignment highlights paragraph-looks with-a-paragraph) "looks.rkt" "plain.rkt" "write.rkt" (only-in "objects.rkt" what-label what-status))
 
@@ -26,7 +26,7 @@
          (struct-out edit-state) (struct-out changes) (struct-out exn:fail:docx-op) no-changes
          (struct-out page-geometry) default-page-geometry
          (struct-out word-text) docx->text note-label docx-with-text plain-docx-bytes
-         with-changes-answered with-reference with-references-updated with-footnote with-note-changed with-contents with-contents-updated without-contents (struct-out defined-term) defined-terms without-leftovers
+         with-changes-answered with-reference with-references-updated with-footnote with-note-changed with-picture with-contents with-contents-updated without-contents (struct-out defined-term) defined-terms without-leftovers
          (struct-out page) docx-pages with-pages with-section-break without-section-break with-page-break (struct-out story) docx-stories docx-even-pages? with-story with-first-page with-own-stories with-page-numbers with-story-picture docx-page-starts with-page-start with-signatures
          docx-definitions docx-style-looks docx-list-look docx-list-kind docx-bullets docx-labels
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
