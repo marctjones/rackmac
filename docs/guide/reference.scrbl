@@ -784,10 +784,11 @@ What a part adds to the window with, and what the services of the window are giv
 
 @defproc[(panel [title string?] [place (or/c 'sidebar 'right 'bottom)] [content (or/c view? (-> context? any/c))]
            [#:type type (or/c #f symbol?) #f] [#:current current (or/c #f (-> context? any/c)) #f] [#:activate-on activate-on (or/c 'double 'click) 'double]
-           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"]) panel?]{
+           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"] [#:renames renames (or/c #f symbol?) #f]) panel?]{
 Something beside the documents, which the View menu lists. @tt{content} is a view, or a procedure whose value has the rows for its parts. The procedure is asked after each change while the panel shows, with the
 context of the document in front. The options are for rows: @tt{type} is the presentation type whose default command opens one, and the part has to be one that may run it; @tt{current} gives the value whose row is the current one;
-@tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; and @tt{empty} is what shows when there are none.}
+@tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; @tt{empty} is what shows when there are none; and @tt{renames} is the command that gives what a row stands for
+another name. F2 runs it, and when a name is all that it still asks for, that is typed in the row. The part has to be one that may run it.}
 @deftogether[(@defproc[(panel? [v any/c]) boolean?]
               @defproc[(panel-title [p panel?]) string?]
               @defproc[(panel-place [p panel?]) (or/c 'sidebar 'right 'bottom)]
@@ -796,7 +797,8 @@ context of the document in front. The options are for rows: @tt{type} is the pre
               @defproc[(panel-current [p panel?]) (or/c #f procedure?)]
               @defproc[(panel-activate-on [p panel?]) (or/c 'double 'click)]
               @defproc[(panel-columns [p panel?]) (or/c #f (listof list?))]
-              @defproc[(panel-empty [p panel?]) string?])]{What a panel was made with.}
+              @defproc[(panel-empty [p panel?]) string?]
+              @defproc[(panel-renames [p panel?]) (or/c #f symbol?)])]{What a panel was made with.}
 @defstruct*[menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
 @defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
 A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.}
@@ -846,7 +848,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (register! 'panel 'long-lines lines)
 (panel? lines)
 (list (panel-title lines) (panel-place lines) (panel-empty lines) (panel-activate-on lines) (panel-columns lines))
-(list (panel-type lines) (panel-current lines) (procedure? (panel-content lines)))
+(list (panel-type lines) (panel-current lines) (panel-renames lines) (procedure? (panel-content lines)))
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; When the part that writes a kind of file is off, because it failed too often, was turned off or its approval was withdrawn, what is open and unsaved
-;; of that kind cannot be saved, nor have a recovery copy (#942). The window says so at once, and turns the part on again.
-(require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action call-soon computed document-set-ids document-set-ref document-title document-unsaved element? signal-map signal-peek signal-ref window?)
+;; of that kind cannot be saved, nor have a recovery copy (#942). The window says so at once, turns the part on again, and saves the words alone when that does not help.
+(require racket/contract/base racket/list racket/path
+         (only-in "../rally/rally/main.rkt" action button call-soon choose-file computed document-set-ids document-set-ref document-title document-unsaved element? row signal-map signal-peek signal-ref window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "part-name.rkt" "parts.rkt" "workspace.rkt")
 (provide
@@ -30,11 +30,24 @@
                   ""))))
 
 (define (part-off-bar window on-again)
-  (info-bar message #:kind 'caution #:visible? (signal-map (lambda (s) (and s #t)) stranded)
-            #:action (action 'turn-on-missing-part "Turn On Part"
-                             #:run (lambda ()
-                                     (define s (signal-peek stranded))
-                                     (when s (turn-on! s window on-again))))))
+  (define (doing do!) (lambda () (let ([s (signal-peek stranded)]) (when s (do! s)))))
+  (row #:gap 8 #:align 'center #:visible? (signal-map (lambda (s) (and s #t)) stranded)
+       (info-bar message #:kind 'caution #:grow 1
+                 #:action (action 'turn-on-missing-part "Turn On Part" #:run (doing (lambda (s) (turn-on! s window on-again)))))
+       (button "Save Text Only\u2026" #:visible? (signal-map (lambda (s) (and s (words-in (car s)) #t)) stranded)
+               #:action (doing (lambda (s) (save-text! (car s) window))))))
+
+;; The document stays open and unsaved: its looks are in no file yet.
+(define (save-text! view window)
+  (define title (signal-peek (document-title (document-set-ref files view))))
+  (choose-file (window) 'save #:name (path->string (path-replace-extension title #".txt"))
+               (lambda (paths)
+                 (when paths
+                   (define path (simple-form-path (first paths)))
+                   (with-handlers ([exn:fail? (lambda (e) (say! (format "The text was not saved. ~a" (exn-message e))))])
+                     (save-words! view path)
+                     (say! (format "The words of \u201C~a\u201D are in \u201C~a\u201D now, without pictures and looks. The document itself is still not saved."
+                                   title (path->string (file-name-from-path path)))))))))
 
 ;; One of the person's is loaded as from the Parts window, which asks when what is in it was changed. Rackmac's own is loaded beside the window, since a large one takes a while.
 (define coming #f)      ; the thread that loads one of Rackmac's own: another press while it does starts no second one

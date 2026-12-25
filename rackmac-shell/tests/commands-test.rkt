@@ -96,6 +96,26 @@
   (check-false (picking?))
   (check-false greeting))
 
+(test-case "Back asks the question before again, with what was typed there"
+  (set! greeting #f)
+  (find-a-command! "greet")
+  (press 'enter)
+  (until "the first question" (lambda () (there? "Whose name" #:role 'text-input)))
+  (check-false (there? "Back" #:role 'button))
+  (typing "Jo")
+  (press 'enter)
+  (until "the second" (lambda () (equal? (offered) '("Yes" "No"))))
+  (click! (find shell #:role 'button #:name "Back"))
+  (until "the first again" (lambda () (there? "Whose name" #:role 'text-input)))
+  (check-false (there? "Back" #:role 'button))
+  (typing "anna")
+  (press 'enter)
+  (until "the second" (lambda () (equal? (offered) '("Yes" "No"))))
+  (press 'enter)
+  (until "it to run" (lambda () greeting))
+  (check-equal? greeting '("Joanna" #t))
+  (set! greeting #f))
+
 (define-command (count-to [n number-type #:prompt "How far"]) #:title "Count" #:help "Counts." (set! greeting n))
 (test-case "an answer that is not allowed is said, and the question stands"
   (find-a-command! "count")

@@ -275,6 +275,6 @@
  (register! 'menu-item 'add-notes-folder (menu-item 'add-notes-folder 'file 20 10))
  (register! 'menu-item 'refresh-notes (menu-item 'refresh-notes 'view 20 20))
  (register! 'panel 'folders
-            (panel "Notes" 'sidebar note-items #:activate-on 'click #:current note-in-front
+            (panel "Notes" 'sidebar note-items #:activate-on 'click #:current note-in-front #:renames 'rename-note
                    #:type (lambda (v) (cond [(grant-for? 'file v) 'note-file] [(added? v) 'notes-folder] [(grant-for? 'folder v) 'folder-with-notes] [else #f]))
                    #:empty "No folder yet. Choose File > Add Notes Folder.")))

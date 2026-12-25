@@ -15,7 +15,7 @@
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope->string rope-length [document? text?])
          (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
 (provide
  application-name
@@ -44,6 +44,9 @@
   [refusal? (-> string? boolean?)]                            ; whether this is why some content could not be written, and not why the disk took none
   ;; The part, by its id, that is off and without which the view's document cannot be saved, or #f. A computed signal that asks follows it.
   [part-missing (-> view-id? (or/c #f symbol?))]
+  ;; The words alone of what the view shows, or #f when it is no text; and writes them to a file, as plain text. The document stays as it is, unsaved.
+  [words-in (-> view-id? (or/c #f string?))]
+  [save-words! (-> view-id? path? void?)]
   [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
   ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
   [file-renamed! (-> view-id? path? void?)]
@@ -162,6 +165,13 @@
   (signal-ref (registry-signal))
   (define record (view-record (signal-ref shown-signal) view))
   (and record (part-missing-for record)))
+;; For when that part cannot come back. A picture or another thing among the words is one character of its own, and so is the end of a page.
+(define (words-in view)
+  (define value (document-record-value (view-record (current-workspace) view)))
+  (and (text? value) (regexp-replace* #rx"\f" (regexp-replace* #rx"\uFFFC" (rope->string (document-text value)) "") "\n")))
+(define (save-words! view path)
+  (when (view-of-file path) (raise-user-error (format "\u201C~a\u201D is open in Rackmac. Give the text another name." (path->string (file-name-from-path path)))))
+  (save-file! path (string->bytes/utf-8 (words-in view))))
 (define (check-its-part-is-there record)
   (define part (part-missing-for record))
   (when part

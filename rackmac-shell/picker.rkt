@@ -3,7 +3,7 @@
 ;; shows. The part is given titles and gives a view; what they stand for, and what is done with the one picked, it never sees. Which titles go with what
 ;; is typed is said here (matching.rkt), and so is what else can be done with the one that is highlighted: the commands that take what it stands for.
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" call-soon column element? focus! menu popup signal signal-peek signal-set! signal-view)
+         (only-in "../rally/rally/main.rkt" button call-soon column element? focus! menu popup signal signal-peek signal-set! signal-view)
          (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform root-focused root-height root-open-overlay! root-width theme-color)
          (only-in "../rally/rally/draw.rkt" fill-rounded-rect! rect rect-bottom rect-x rect-y shadow stroke-rounded-rect!)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
@@ -14,8 +14,8 @@
  (contract-out
   ;; On the interface thread. finish is given one of the request's candidates, or what was typed, or #f, once the window has the focus
   ;; back where it was. One pick shows at a time: another ends the one before. values: what each candidate stands for, as a presented, for the
-  ;; menu of its row; without them a row has none.
-  [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof presented?)) void?)]
+  ;; menu of its row; without them a row has none. back: with it there is a button Back, which ends the pick and calls it instead of finish.
+  [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof presented?) #:back (or/c #f (-> any))) void?)]
   ;; Shows an element of the shell's own in the same place, under this title. What it gives takes the answer, on the window's thread; finish is given that, or #f
   ;; when it is closed without one.
   [show-over! (-> string? (-> element?) (-> any/c any) (-> any/c any))]
@@ -29,11 +29,11 @@
 (register! 'setting 'services.picker
            (make-setting-spec 'services.picker symbol? 'default #:doc "Which provider the service picker uses."))
 
-(struct open-pick (title make finish highlighted) #:authentic)   ; make: gives the element. highlighted: gives the presented of the row that is, or #f
+(struct open-pick (title make finish highlighted back) #:authentic)   ; make: gives the element. highlighted: gives the presented of the row that is, or #f
 (define shown (signal #f #:equal? eq?))
 (define layer #f)
 
-(define (pick! request finish #:values [values #f])
+(define (pick! request finish #:values [values #f] #:back [back #f])
   (define (answered answer)
     (define its
       (if (candidate? answer)
@@ -52,22 +52,22 @@
              (kernels-own (lambda (typed) (for/list ([i (in-list (matching typed titles))]) (vector-ref candidates i))))
              (kernels-own (lambda (c) (set! at (and c (for/first ([(its i) (in-indexed candidates)] #:when (eqv? (candidate-key its) (candidate-key c))) i)))))))
   (define view (choose asked (kernels-own answered)))
-  (define give! (show! (view-title view) (lambda () (view-element view #:on-described focus-first!)) finish (lambda () (and values at (list-ref values at)))))
+  (define give! (show! (view-title view) (lambda () (view-element view #:on-described focus-first!)) finish (lambda () (and values at (list-ref values at))) back))
   (void))
-(define (show-over! title make finish) (show! title make finish (lambda () #f)))
+(define (show-over! title make finish) (show! title make finish (lambda () #f) #f))
 ;; What is given takes the answer, on the window's thread.
-(define (show! title make finish highlighted)
+(define (show! title make finish highlighted back)
   (define before (signal-peek shown))
-  (define now (open-pick title make finish highlighted))
+  (define now (open-pick title make finish highlighted back))
   (when before (end! before #f))
   (void (signal-set! shown now))
   (lambda (answer) (end! now answer)))
 
 ;; An answer that comes again, or late, is nothing.
-(define (end! p answer)
+(define (end! p answer) (close! p (lambda () (perform (open-pick-finish p) answer))))
+(define (close! p finish)
   (when (eq? p (signal-peek shown))
     (signal-set! shown #f)
-    (define (finish) (perform (open-pick-finish p) answer))
     ;; At the turn after the frame that closes it is laid out, the focus is where it was.
     (if (and layer (element-root-of layer)) (element-after-layout! layer (lambda () (call-soon finish))) (finish))))
 
@@ -92,7 +92,9 @@
                  #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 8
                  #:context-menu (lambda () (row-menu p))
                  #:keys (for/hash ([key (in-list menu-keys)]) (values key (lambda () (open-row-menu! p))))
-                 ((open-pick-make p)))))
+                 ((open-pick-make p))
+                 ;; under it, since a popup gives the keyboard to the first that takes it
+                 (and (open-pick-back p) (button "Back" #:align-self 'start #:action (lambda () (close! p (open-pick-back p))))))))
 
 ;; What can be done with the highlighted row beside picking it. The picker stays, so that several can be done, one after another.
 (define (row-menu p)

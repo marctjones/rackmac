@@ -128,7 +128,7 @@ Rackmac's own features are made of what anyone can add: commands, keys, settings
 For the person who wants more, the path is graded. **Settings…** (⌘,) has every setting, finds one by its name or by what it does, and takes one back to its usual value. Notes and .docx documents can have values of their own, such as a larger text; Bigger Text then changes that one. **Tools > New Command…** writes a small program that works at once
 and opens it in a tab; **Load This Part** puts a change in place while Rackmac runs. **Tools > Customize a Copy…** copies one of the parts that Rackmac itself is made of, to be changed; the copy is used in place of Rackmac's own once it is loaded, and turning it off has Rackmac's own back. **Tools > What Does This Do?** finds any command, key, setting or part and shows which part made it, which others change it, and where that is written. The **Parts** window turns a part off, says what went wrong with it, and puts another one in the
 place of one of Rackmac's own. A part says what it needs, such as a file or the clipboard, and the person is asked before it runs. When a part keeps Rackmac from starting, it starts in safe mode.
-How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (⇧⌘P) lists every command by its plain name, so power is one search away and never in the way of writing a note.
+How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (⇧⌘P) lists every command by its plain name, so power is one search away and never in the way of writing a note. When a command asks more than one thing, **Back** asks the question before again.
 
 **Tools > Record Actions** records what a person types and does, until **Stop Recording**; the status line says "Recording" and stops it with a click.
 **Play Recording** does it again where the caret is, and **Play Recording Several Times…** as often as asked, in one step of Undo. Typing, the keys that move
@@ -168,7 +168,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **F6** goes to the next document or panel that shows, and ⇧F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
-- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first.
+- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first. The new name is typed in the note's row, which F2 does too, and Escape leaves the old one.
 
 ### In force: commands, menus, toolbar
 
@@ -243,7 +243,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Office words.** Document, tab, note, folder, cut, paste. Nothing named after Emacs, and no "buffer", "mode", "kill" or "yank" in a title, help or message. What a person adds is a *part*.
 - **Say what happened and what to do**, in a sentence, with the name of the file. No codes, no blame, no exclamation marks.
 - **Messages** go to the status line and stay in the Activity Log until Rackmac ends, newest first, each with its part, kind and time. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Delete", "Cancel"), and what loses something is never the one that Return presses.
-- **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. When the part that writes a kind of file is off, a bar says that what is open and unsaved of that kind cannot be saved, and has a button that turns the part on again. Every command is one step of Undo. One that fails or is stopped leaves the text, what is selected and what can be undone or redone as they were.
+- **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. When the part that writes a kind of file is off, a bar says that what is open and unsaved of that kind cannot be saved, and has a button that turns the part on again, and one that saves the words alone as plain text. Every command is one step of Undo. One that fails or is stopped leaves the text, what is selected and what can be undone or redone as they were.
 - **Reopen Closed Tab (File, ⇧⌘T)** opens the file whose tab was closed last, where the tab was, with the caret and the scroll it had, and then the one before it. It is the file as it is now: what was not saved, and what Undo knew, is gone. It goes back as far as this start of Rackmac.
 - **Typing never waits.** What takes long is done beside it, and Stop ends it.
 - **Everything works from the keyboard**, with the focus seen by its shape and not only its colour.
