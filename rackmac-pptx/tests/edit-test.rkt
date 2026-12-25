@@ -263,14 +263,19 @@
 
 ;; ---- other prefixes -----------------------------------------------------------------------------------
 
-(test-case "a file that has other prefixes for the standard's namespaces shows the same, can be changed and is whole afterwards (#1002)"
-  (define (file-of q) (open-office-file (presentation-bytes q) #:not-one "" #:locked ""))
+(define (file-of q) (open-office-file (presentation-bytes q) #:not-one "" #:locked ""))
+(define (rewritten how)
   (define file (file-of p))
-  (define q (saved (presentation-with p (for/hash ([n (in-list (office-part-names file))] #:when (regexp-match? #rx"^ppt/.*[.](xml|rels)$" n))
-                                          (values n (with-other-prefixes (office-part file n 10000000)))))))
+  (saved (presentation-with p (for/hash ([n (in-list (office-part-names file))] #:when (regexp-match? #rx"^ppt/.*[.](xml|rels)$" n)) (values n (how (office-part file n 10000000)))))))
+(test-case "a file that has other prefixes for the standard's namespaces shows the same, can be changed and is whole afterwards (#1002)"
+  (define q (rewritten with-other-prefixes))
   (check-true (regexp-match? #rx#"zzr:id=" (office-part (file-of q) "ppt/presentation.xml" 10000000)) "the parts are as another program writes them")
   (check-equal? (length (deck-slides (deck-of q))) 3)
   (check-equal? (format "~s" (deck-of q)) (format "~s" (deck-of p)))
   (define changed (saved (with-text "Bolder and thin\nsecond 9" #:from q)))
   (check-equal? (words-now changed) "Bolder and thin\nsecond 9")
   (check-whole changed "changed, with other prefixes"))
+(test-case "a file of the standard's Strict edition shows the same (#1002)"
+  (define q (rewritten strict))
+  (check-true (regexp-match? #rx#"purl.oclc.org/ooxml/presentationml/main" (office-part (file-of q) "ppt/presentation.xml" 10000000)))
+  (check-equal? (format "~s" (deck-of q)) (format "~s" (deck-of p))))

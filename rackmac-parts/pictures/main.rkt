@@ -1,8 +1,10 @@
 #lang rackmac/part
-;; Pictures (docs/PICTURES.md): PNG, JPEG, GIF, BMP and SVG files, to look at. PNG and JPEG can be cropped, turned and resized.
+;; Pictures (docs/PICTURES.md): PNG, JPEG, GIF, BMP and SVG files, to look at. PNG and JPEG can be cropped, turned and resized, and
+;; what is in an SVG drawing can be changed (drawing.rkt).
 ;;
-;; A document's data is (list bytes change): the file as it was read, and what was done to its picture since. Changing it puts another change there.
-(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell)
+;; A document's data is (list bytes change): the file as it was read, and what was done to its picture since. Changing it puts another change there, or
+;; in a drawing other bytes.
+(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell "drawing.rkt")
 (provide start)
 
 (define here (in-kind 'picture))
@@ -12,17 +14,20 @@
                                  #:keeps-file? #t
                                  #:empty (list one-pixel no-change)
                                  #:present (lambda (_data) "Picture")
-                                 #:apply (lambda (new data) (values (list (first data) new) (second data)))
+                                 #:apply change-applied
                                  #:decode (lambda (bytes)
                                             (if (picture-format bytes)
                                                 (list (bytes->immutable-bytes bytes) no-change)
                                                 "This is not a PNG, JPEG, GIF, BMP or SVG picture, whatever its name says."))
                                  #:encode (lambda (data _file) (apply write-changed-picture data))))
-  (register! 'change-filter 'picture-writable (lambda (e value) (and (writable? value) (edit-change e)))
+  (register! 'change-filter 'picture-writable (lambda (e value) (and (or (writable? value) (changeable? value)) (edit-change e)))
              #:scope here #:doc "Refuses changes to a picture in a format that cannot be written.")
   (register! 'derived 'picture-shown
-             (derived (lambda (value) (list (second (kind-value-data value)) (apply read-shown-picture (kind-value-data value)))) 0)
-             #:scope here #:doc "A picture's pixels, with the change that they show.")
+             (derived (lambda (value)
+                        (define shown (apply read-shown-picture (kind-value-data value)))
+                        (list (second (kind-value-data value)) shown (and (not (string? shown)) (shown-picture-things? shown) (drawing-things (first (kind-value-data value))))))
+                      0)
+             #:scope here #:doc "A picture's pixels, with the change that they show; or a drawing, with the things in it that can be changed.")
   (register! 'document-view 'picture (lambda (p) (element-view "Picture" (lambda () (picture-pane p)))) #:scope here #:doc "Shows a picture.")
   (add-view-command! 'zoom-in "Zoom &In" "Shows the picture larger." 'in 10 "Mod+=" "Mod+Plus")
   (add-view-command! 'zoom-out "Zoom &Out" "Shows the picture smaller." 'out 20 "Mod+-")
@@ -34,6 +39,7 @@
   (add-change! 'turn-picture-right "Turn &Right" "Turns the picture a quarter to the right." (turn 1 "Turn Right") 20 20)
   (add-change! 'resize-picture "Re&size\u2026" "Gives the picture another number of pixels, in the same shape." resize! 30 10
                (make-argument 'width number-type #:prompt "New width in pixels. The height follows." #:default current-width))
+  (add-drawing-commands! here)
   (register! 'toolbar-item 'turn-picture-right (toolbar-item 'turn-picture-right 'arrow-clockwise 30 10) #:scope here))
 
 ;; A GIF of one pixel that can be seen through: a kind has an empty value, though nobody makes a new picture here.
@@ -55,6 +61,11 @@
 
 ;; ---- changing ---------------------------------------------------------------------------------------
 
+(define (change-applied new data)
+  (unless (eq? (drawing-change? new) (eq? (picture-format (first data)) 'svg)) (error "A drawing is not changed as a photo is."))
+  (if (drawing-change? new)
+      (apply-drawing-change new data)
+      (values (list (first data) new) (second data))))
 (define (writable? value) (and (kind-value? value) (picture-writable? (first (kind-value-data value)))))
 (define (add-change! name title help run group order . arguments)
   (register! 'command name
@@ -99,16 +110,29 @@
 ;; ---- the pane ---------------------------------------------------------------------------------------
 
 (define (picture-pane p)
-  (define shown (signal-map (lambda (all) (and all (hash-ref all 'picture-shown #f))) (document-pane-derived p)))
-  (signal-view #:grow 1 shown
+  ;; While a drawing is read again after a change, the one of before stays, and so does the element that shows it.
+  (define last-read #f)
+  (define shown
+    (signal-map (lambda (all)
+                  (define now (and all (hash-ref all 'picture-shown #f)))
+                  (when (or now (not (and last-read (third last-read)))) (set! last-read now))
+                  last-read)
+                (document-pane-derived p)))
+  (define state (signal-map (lambda (now) (if (and now (third now)) 'drawing now)) shown))
+  (signal-view #:grow 1 state
                (lambda (now)
                  (cond [(not now) (said-instead "Reading the picture\u2026")]
+                       [(eq? now 'drawing) (let ([now (signal-peek shown)]) (shown-pane p (first now) (second now) shown))]
                        [(string? (second now)) (said-instead (second now))]
                        [else (shown-pane p (first now) (second now))]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
 (define (pixels w h) (format "~a \u00D7 ~a pixels" w h))
-(define (shown-pane p change shown)
+;; again: for a drawing whose things can be changed, a signal with what was read of it last.
+(define (shown-pane p change shown [again #f])
+  (define things (and again (signal (third (signal-peek again)))))
+  (define-values (on-choose on-put on-words on-delete said commands read-again!)
+    (if again (drawing-hearers p (lambda () view) (lambda () (signal-peek things))) (values #f #f #f #f (signal "") (hasheq) void)))
   (define missing (shown-picture-missing shown))
   (define zoom (signal 'fit))
   (define frame (signal #f))
@@ -125,12 +149,14 @@
     (focus! view))
   (define view
     (picture-view shown #:grow 1 #:name (string-append "Picture, " facts)
-                  #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-frame (lambda (f) (signal-set! frame f)) #:on-accept crop!))
+                  #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-frame (lambda (f) (signal-set! frame f)) #:on-accept crop!
+                  #:things (and things (signal-peek things)) #:on-choose on-choose #:on-put on-put #:on-words on-words #:on-delete on-delete))
   ((document-pane-attach! p) view)
   (define (to z) (lambda () (picture-view-zoom! view z)))
   (define (looking)
     (wrap-row #:padding 6 #:gap 6
               (text (if (null? missing) facts (string-append facts ". Not shown: " (string-join missing ", ") ".")) #:wrap? #t)
+              (text said #:live 'polite)
               (icon-button 'zoom-out #:name "Zoom Out" #:action (to 'out))
               (text (signal-map (lambda (z) (if (eq? z 'fit) "Fit" (format "~a%" (inexact->exact (round (* 100 z)))))) zoom) #:width 48 #:align 'center)
               (icon-button 'zoom-in #:name "Zoom In" #:action (to 'in))
@@ -154,5 +180,18 @@
   (while-attached! pane
     (lambda ()
       (set! views (hash-set views name mine))
-      (lambda () (when (eq? (hash-ref views name #f) mine) (set! views (hash-remove views name))))))
+      (define stop
+        (cond [again
+               ((document-pane-commands! p) commands)
+               (on-choose #f)
+               (signal-observe! again (lambda (now)
+                                         (define old (signal-peek things))
+                                         (when (and now (third now) (not (eq? (third now) old)))
+                                           (signal-set! things (third now))
+                                           (read-again! old (second now) (third now)))))]
+              [else void]))
+      (lambda ()
+        (when again (thing-told! view))
+        (stop)
+        (when (eq? (hash-ref views name #f) mine) (set! views (hash-remove views name))))))
   pane)

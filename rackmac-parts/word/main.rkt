@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Word documents (docs/WORD-EDITOR.md). A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
+;; Word documents (docs/WORD-EDITOR.md), and OpenDocument texts. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed.
 (require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
@@ -9,6 +9,16 @@
              (make-text-kind 'word #:files '("*.docx") #:empty (decode (new-docx))
                              #:doc "A Word document: paragraphs, tables and what is in them, formatted."
                              #:decode decode #:encode (lambda (document _file) (encode document))))
+  ;; An OpenDocument text is a Word document in memory (rackmac-shell/docx.rkt), so its kind is a child of this one and has all that is registered below.
+  (register! 'document-kind 'open-text
+             (make-text-kind 'open-text #:parent 'word #:files '("*.odt" "*.ott") #:empty (decode-open-text (new-open-text))
+                             #:doc "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, formatted."
+                             #:decode decode-open-text #:encode (lambda (document _file) (encode-open-text document))))
+  (register! 'command 'word-copy
+             (make-command 'word-copy open-word-copy! #:title "Open a Copy as Word &Document" #:repeatable? #f
+                           #:help "Opens a copy of this document in the format of Word. The document itself stays as it is.")
+             #:scope (in-kind 'open-text))
+  (register! 'menu-item 'word-copy (menu-item 'word-copy 'file 20 20) #:scope (in-kind 'open-text))
   (define here (in-kind 'word))
   (register! 'change-filter 'word-typing typed #:scope here
              #:doc "Gives new text the look of what is round it, and leaves what could not be saved as it is.")

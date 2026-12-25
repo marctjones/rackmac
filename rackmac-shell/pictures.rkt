@@ -1,19 +1,20 @@
 #lang racket/base
 ;; `(require rackmac/pictures)` in a part with (view elements): a picture file as bytes, and the element that shows one (docs/PICTURES.md). Nothing here
 ;; reads or writes a file. Rally decodes PNG, JPEG, GIF, of which the first picture shows, and BMP; a photo is turned as its camera says. An SVG file is a drawing
-;; (docs/SVG.md), and is only looked at.
+;; (docs/SVG.md), and the things in it can be chosen and changed: drawing-file.rkt, drawing-hold.rkt.
 ;; What is done to a picture is a picture-change, beside the file's bytes.
 (require racket/contract/base racket/match racket/math
          (only-in "../rally/rally/main.rkt" set-property!)
          "../rally/rally/element.rkt"
-         (only-in "../rackmac-svg/main.rkt" looks-like-svg?) (only-in "../rally/rally/draw.rkt" call-with-clip fill-rect! gfx-backing-scale size stroke-rect!)
+         (only-in "../rackmac-svg/main.rkt" drawing-width looks-like-svg?) (only-in "../rally/rally/draw.rkt" call-with-clip fill-rect! gfx-backing-scale size stroke-rect!)
          (only-in "../rally/rally/element.rkt" define-element element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
                   pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! size-h size-w takes/c wheel-event-dx
                   wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "elsewhere.rkt" "picture-change.rkt" "picture-frame.rkt" "picture-made.rkt" "picture-place.rkt" "shown-picture.rkt")
+         "color-choice.rkt" "drawing-file.rkt" "drawing-hold.rkt" "elsewhere.rkt" "picture-change.rkt" "picture-frame.rkt" "picture-made.rkt" "picture-place.rkt" "shown-picture.rkt" (only-in "svg-paint.rkt" svg-picture-drawing))
 (provide
- shown-picture? shown-picture-width shown-picture-height most-pixels
+ (all-from-out "drawing-file.rkt") (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code]) thing-chosen thing-choose! thing-told!
+ shown-picture? shown-picture-things? shown-picture-width shown-picture-height most-pixels
  shown-picture-missing      ; what of a drawing does not show, in words for the person
  picture-change? no-change changed-size turned cropped resized
  (contract-out
@@ -23,9 +24,12 @@
   [read-shown-picture (->* (bytes?) (picture-change?) (or/c string? shown-picture?))]
   [write-changed-picture (-> bytes? picture-change? (or/c string? bytes?))]
   [picture-writable? (-> bytes? boolean?)]                                    ; whether it is in a format that can be written
+  [picture-view-show! (-> picture-view? shown-picture? things? void?)]          ; the same drawing as it is now
   [picture-view-size (-> picture-view? (or/c 'fit real?))]
   [picture-view-frame (-> picture-view? (or/c #f frame/c))]))
 ;; (picture-view shown #:name string #:on-zoom (lambda (zoom) any) #:on-frame (lambda (frame) any) #:on-accept (lambda () any)) -> the element.
+;; For a drawing also #:things, what drawing-things gave, with #:on-choose (lambda (place-or-#f) any), #:on-put (lambda (place from to) any) when the chosen one was moved
+;; or made another size, for things-with-put, and #:on-words and #:on-delete (lambda () any), that its words are to be changed or it is to go.
 ;; zoom: 'fit, or how large each of its pixels is.
 ;; (picture-view-frame! element on?): puts a frame round all of the picture, for the person to make smaller, or takes it away. on-frame is told of each change
 ;; to it, with x, y, width and height, or #f when it is gone, as after Escape; on-accept, that Enter was pressed.
@@ -66,6 +70,12 @@
 ;; ---- the element ------------------------------------------------------------------------------------
 
 ;; What the person did to it is in its data: zoom, and x and y, the point of the picture in the middle. held: where a drag was last.
+;; Whether what is in it may be chosen: not when it has so much in it that it is kept as pixels.
+(define (shown-picture-things? p) (and (shown-picture-drawing p) #t))
+(define (picture-view-show! el p v)
+  (set-property! el 'shown p)
+  (set-property! el 'things v)
+  (things-read! el))
 (define (its el key default) (hash-ref (element-data el) key default))
 (define (put! el key v) (hash-set! (element-data el) key v))
 (define (picture-view-size el) (its el 'zoom 'fit))
@@ -93,7 +103,16 @@
         (fill-rect! g "#ffffff" left top (max 0 (- (min w (+ x its-w)) left)) (max 0 (- (min h (+ y its-h)) top)))
         (draw-shown! g p x y its-w its-h)
         (define frame (picture-view-frame el))
-        (when frame (paint-frame g frame zoom whole x y its-w its-h))))))
+        (when frame (paint-frame g frame zoom whole x y its-w its-h))
+        (paint-chosen-thing g el (drawing-at el))))))
+;; Where the drawing is in the pane, as drawing-hold.rkt has it.
+(define (drawing-at el)
+  (define-values (w h) (room el))
+  (define-values (wide high) (extents el))
+  (define-values (mx my) (middle el))
+  (define zoom (zoom-in-room el w h))
+  (define d (shown-picture-drawing (property el 'shown)))
+  (list (start-of mx wide zoom w) (start-of my high zoom h) (if d (/ (* zoom wide) (drawing-width (svg-picture-drawing d))) 1)))
 
 ;; What goes is dark. The lines and the eight places to take hold of are white in black, so that they show on any picture.
 (define grip-size 8)
@@ -211,6 +230,7 @@
 (define (on-event el e)
   (cond
     [(not (property el 'shown)) #f]
+    [(and (property el 'things) (thing-event el e (drawing-at el))) #t]
     [(zoom-behavior el e (lambda (by) (let-values ([(w h) (room el)]) (zoom-to! el (* by (zoom-in-room el w h)) (event-x e) (event-y e))))) #t]
     [(wheel-event? e) (move! el (* wheel-step (wheel-event-dx e)) (* wheel-step (wheel-event-dy e)))]
     [(and (key-event? e) (picture-view-frame el)) (and (eq? (event-type e) 'key-down) (on-frame-key el (key-event-key e) (event-mods e)))]
@@ -241,11 +261,16 @@
     [else #f]))
 
 (define-element picture-view
-  #:keeps '(zoom x y)
+  #:keeps '(zoom x y chosen)
   #:properties (properties [shown #f paint accessibility #:contract (or/c #f shown-picture?)]
                            [on-zoom #f #:contract (or/c #f (takes/c (-> (or/c 'fit real?) any)))]
                            [on-frame #f #:contract (or/c #f (takes/c (-> (or/c #f frame/c) any)))]
-                           [on-accept #f #:contract (or/c #f (takes/c (-> any)))])
+                           [on-accept #f #:contract (or/c #f (takes/c (-> any)))]
+                           [things #f #:contract (or/c #f things?)]
+                           [on-choose #f #:contract (or/c #f (takes/c (-> (or/c #f list?) any)))]
+                           [on-put #f #:contract (or/c #f (takes/c (-> list? list? list? any)))]
+                           [on-words #f #:contract (or/c #f (takes/c (-> any)))]
+                           [on-delete #f #:contract (or/c #f (takes/c (-> any)))])
   #:content 'shown
   #:intrinsic (lambda (_el) (size 60 60))      ; it takes the room it is given
   #:paint paint
@@ -255,6 +280,7 @@
   #:cursor (lambda (el x y)
              (and (property el 'shown)
                   (or (and (picture-view-frame el) (frame-cursor el x y))
+                      (and (property el 'things) (thing-cursor el x y (drawing-at el)))
                       (and (pair? (room-to-move el)) (if (has-state? el 'pressed) 'grabbing 'grab)))))
   #:focusable? #t
   #:role 'image)

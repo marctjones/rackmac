@@ -7,6 +7,7 @@
   [styles? (-> any/c boolean?)]
   ;; Two sets of a file: of what is in its content, and of what is in its styles.xml, such as master pages. Each has names of its own beside the common ones.
   [read-styles (-> office-file? (or/c #f x?) (or/c #f x?) (values styles? styles?))]      ; of content.xml: its automatic styles and its fonts
+  [styles-with (-> styles? x? boolean? styles?)]             ; with one more style, automatic or common
   [styles-root (-> styles? (or/c #f x?))]                    ; of styles.xml
   [style-look (-> styles? string? (or/c #f string?) hash?)]  ; family and name; #f for the default of the family
   [look-over (-> styles? hash? string? string? hash?)]       ; a look with a style of this family and name put over it, as for some letters of a paragraph
@@ -36,6 +37,15 @@
   (define defaults (for/hash ([e (in-list (if common (x-elements common) '()))] #:when (eq? (x-name e) 'style:default-style)) (values (x-attr e 'style:family "") e)))
   (define (with own) (styles root (index shared own) defaults fonts (make-hash)))
   (values (with automatic) (with (element root 'office:automatic-styles))))
+
+(define (styles-with st e common?)
+  (define root (styles-root st))
+  (define kids (and root (x-kids root)))
+  (define new-root
+    (if (and common? root)
+        (struct-copy x root [kids (for/list ([k (in-list kids)]) (if (and (x? k) (eq? (x-name k) 'office:styles)) (struct-copy x k [kids (append (x-kids k) (list e))]) k))])
+        root))
+  (struct-copy styles st [root new-root] [named (hash-set (styles-named st) (cons (x-attr e 'style:family "") (x-attr e 'style:name "")) e)] [looks (make-hash)]))
 
 (define (index all e)
   (for/fold ([all all]) ([s (in-list (if e (x-elements e) '()))])

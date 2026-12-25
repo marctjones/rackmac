@@ -4,8 +4,8 @@ _Written by Claude on 2026-12-24, on Rally 0.16, for #748. The choices are Claud
 
 ## 1. What it is
 
-An `.svg` file opens as a picture ([PICTURES.md](PICTURES.md)), and shows in a Markdown note where a picture would. It fills the pane, since a drawing is sharp at any size. It can be zoomed and moved, and not changed: Crop, Turn and Resize are
-dim. OpenDocument files, and PowerPoint and Word files that hold a drawing alone, show it too. Most programs keep an ordinary picture beside a drawing in such files; then that one shows, since it is complete.
+An `.svg` file opens as a picture ([PICTURES.md](PICTURES.md)), and shows in a Markdown note where a picture would. It fills the pane, since a drawing is sharp at any size. It can be zoomed and moved, and what is in it can be changed
+(section 5). Crop, Turn and Resize are dim. OpenDocument files, and PowerPoint and Word files that hold a drawing alone, show it too. Most programs keep an ordinary picture beside a drawing in such files; then that one shows, since it is complete.
 
 What a drawing has that does not show is said beside its size: "Not shown: movement."
 
@@ -48,13 +48,29 @@ element but not a part of a drawing (#1003). What is only seen blurred is made w
 
 A drawing with more than 60,000 steps, where a mask, a radial gradient or an effect counts for as many as 20,000 by how large it is, would hold the window up, so it is drawn once in the background, 3,000 pixels wide or high, and shown as a picture. It is soft when zoomed far in. Of very many masks the later ones are rougher, and layers more than 20 deep in one another are drawn as one. Effects are worked out in fewer pixels the more steps they have, and when there have been very many, the shapes that are left are drawn without theirs. A filter that lights all of a thing is left out; one that only adds a shine loses the shine.
 
-## 5. Left for later
+## 5. Changing one
 
-Changing drawings (#749); a drawing put into a Word document or a slide; copying one as a picture; `.svgz`; the test files of the W3C.
+The first step of #749. A click chooses a thing, and a second click goes to the thing inside a group. The chosen one has a frame with places to take hold of; a line or an arrow has its two ends. It is dragged, or moved with the arrow keys: Shift
+changes its size, Option or Alt goes a pixel at a time. Tab goes to the next one, Enter or a double click changes words, Delete takes it out. The Picture menu, and a right click, have the colors of the fill and the line, and the menu puts in rectangles, ovals, lines, arrows and words.
 
-## 6. Where the work stands
+1. **The file is changed, not written anew.** `source.rkt` knows where in the bytes each element and value stands, and `edit.rkt` puts a few other bytes there, so the comments, the spacing, and what Rackmac does not know stay as they were written.
+   A change is that piece of bytes, and Undo has the piece that was there.
+2. **A thing is given another place in the simplest way that holds**: numbers of its own for a plain rectangle, oval or line made larger, and else a `transform` in front of its own.
+3. **A color is written where it wins**, also over a style sheet in the file. Such a sheet is left as it is, since others use it.
+4. **What cannot be followed is only looked at**: a file in UTF-16, and one where Rackmac's two ways of reading it do not find the same elements. The commands say so. In one with so much in it that it is shown as pixels nothing can be chosen, and new things can be added. A thing that a style sheet has put in its place
+   can be chosen, colored and taken out, and not moved; its frame has nothing to take hold of. One that others are made of goes into `defs` when it is taken out.
+5. While the file is read again after a change, the old drawing stays with the frame in its new place.
+
+`rackmac-shell/drawing-hold.rkt` is the pointer and the keys, `drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
+
+## 6. Left for later
+
+Of #749: connectors that stay attached, lining things up and snapping, groups made and undone, the order from back to front, line widths, copy and paste, a new empty drawing. And a drawing put into a Word document or a slide; copying one as a picture; `.svgz`; the test files of the W3C.
+
+## 7. Where the work stands
 
 Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
+`rackmac-svg/tests/edit-test.rkt` is for the changes to a file, and `rackmac-shell/tests/drawing-edit-test.rkt` for the mouse, the keys, the commands, Undo and Save.
 All on files made for them. **Nobody has looked at one in the window**, and no Word or PowerPoint file that holds a drawing alone was tried.
 
 Measured on Marc's Mac: small files are read in 1 or 2 milliseconds. At a new size, on the window's thread, 4,000 lines take half a second, and the worst that still counts as light, two

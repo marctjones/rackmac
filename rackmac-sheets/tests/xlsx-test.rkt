@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Workbooks, made here part by part. No file of anybody's is read.
-(require racket/list racket/string rackunit "../main.rkt" "../formula.rkt" "build.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part office-part-names open-office-file))
+(require racket/list racket/string rackunit "../main.rkt" "../formula.rkt" "build.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part office-part-names open-office-file) "../../rackmac-docx/tests/other-prefixes.rkt")
 
 (define (sheet-with content #:styles [styles ""] #:texts [texts ""] #:about [about ""] #:most-cells [most 1000])
   (first (read-sheets (open-workbook (workbook-of (list (list "One" "visible" content)) #:styles styles #:texts texts #:about about)) #:most-cells most)))
@@ -99,3 +99,17 @@
 
 (test-case "an empty workbook"
   (check-equal? (workbook-names (open-workbook (empty-workbook-bytes))) '("Sheet1")))
+
+(test-case "a workbook with other prefixes, or of the standard's Strict edition, shows the same and can be changed (#1002)"
+  (define plain (workbook-of (list (list "One" "visible" "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><f>1+1</f><v>2</v></c></row></sheetData>") (list "Two" "visible" "<sheetData/>"))
+                             #:texts "<si><t>Tea</t></si>"))
+  (define (rewritten how)
+    (define p (open-office-file plain #:not-one "" #:locked ""))
+    (zip (for/list ([n (in-list (office-part-names p))]) (cons n (if (regexp-match? #rx"^xl/.*[.](xml|rels)$" n) (how (office-part p n 100000)) (office-part p n 100000))))))
+  (define (what bytes) (for/list ([s (in-list (read-sheets (open-workbook bytes)))]) (list (sheet-name s) (cell-text s 0 0) (cell-text s 0 1))))
+  (check-equal? (what plain) '(("One" "Tea" "2") ("Two" "" "")))
+  (for ([how (in-list (list with-other-prefixes strict))])
+    (define its (rewritten how))
+    (check-false (equal? its plain))
+    (check-equal? (what its) (what plain))
+    (check-equal? (what (workbook-bytes (workbook-changed (open-workbook its) "Two" '(cells ((0 0 "8")))))) '(("One" "Tea" "2") ("Two" "8" "")))))

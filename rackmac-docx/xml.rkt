@@ -162,6 +162,7 @@
                                                      "number" "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
                                                      "anim" "urn:oasis:names:tc:opendocument:xmlns:animation:1.0"
                                                      "dr3d" "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0"
+                                                     "drawooo" "http://openoffice.org/2010/draw"
                                                      "xlink" "http://www.w3.org/1999/xlink"
                                                      "dc" "http://purl.org/dc/elements/1.1/"
                                                      "loext" "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"))])

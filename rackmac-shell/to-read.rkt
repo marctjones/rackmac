@@ -45,7 +45,5 @@
         (made-slides 'old-powerpoint '("*.ppt" "*.pps") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)
         (made-slides 'apple-keynote '("*.key") "A Keynote presentation: slides, to read." (empty-keynote-bytes) check-keynote read-keynote)))
 (define texts-to-read
-  (list (made 'open-text '("*.odt" "*.ott") "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, to read." #:keep? #f
-              (empty-odf-bytes 'text) (lambda (bytes) (open-odf bytes 'text)) odt->text)
-        (made 'apple-pages '("*.pages") "A Pages document: its text, and the text boxes, pictures and tables of its pages, to read." #:keep? #f
+  (list (made 'apple-pages '("*.pages") "A Pages document: its text, and the text boxes, pictures and tables of its pages, to read." #:keep? #f
               (empty-pages-bytes) check-pages pages->text)))
