@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" ask-choice button column open-window row scroll-area signal signal-peek signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "look.rkt" "parts.rkt")
+         "../rackmac-kernel/main.rkt" "look.rkt" "parts.rkt" "stop.rkt")
 (provide
  (contract-out
   ;; on-allowed: called with the id of each that was allowed and is on
@@ -52,7 +52,7 @@
                   (void (on-allowed (question-part q)))]))
     (define known (map approval-part (approvals-now)))
     (define window
-      (open-window (signal-view #:grow 1 left (lambda (qs) (page (first qs) (and (memq (question-part (first qs)) known) #t) problem allow! next!)))
+      (open-window (hear-stop! (signal-view #:grow 1 left (lambda (qs) (page (first qs) (and (memq (question-part (first qs)) known) #t) problem allow! next!))))
                    #:title "Allow a Part?" #:width 480 #:height 420 #:min-width 380 #:min-height 260 #:menu-bar? #f
                    #:follow-appearance window-theme #:owner owner))
     (set! asking window)
