@@ -29,7 +29,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - **A name that Rally adds is not passed on to parts until somebody has looked at it** ([ELEMENTS.md](ELEMENTS.md) §5).
 - **The kernel requires no window**, nothing of Rackmac, and of Rally only the text package. Something goes into the kernel only if a part that replaced it could give itself anything, or if a
   person needs it to get back from a mistake.
-- **Format libraries stand alone** (#726, #727): any Racket program can use `rackmac-markdown`, `rackmac-docx`, `rackmac-odf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-mail`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides` and `rackmac-lens`. Each requires only what its
+- **Format libraries stand alone** (#726, #727): any Racket program can use `rackmac-markdown`, `rackmac-docx`, `rackmac-odf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides` and `rackmac-lens`. Each requires only what its
   `info.rkt` names, and nothing of the editor. A format joins its model through a lens, whose laws `rackmac-lens/state.rkt` checks.
 - No new dependency beyond the standard Racket distribution without asking. `rackcheck` is for tests only.
 - Security rules (data files, other programs, documents that run nothing) are in [SECURITY.md](../SECURITY.md), "Rules for anyone changing Rackmac".
