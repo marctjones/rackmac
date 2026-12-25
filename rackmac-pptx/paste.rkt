@@ -6,12 +6,18 @@
 ;; itself, since the other slide may have another one: its box, and how its words look.
 (require racket/contract/base racket/list racket/string
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-docx/drawing-colors.rkt" number-in) (only-in "../rackmac-slides/main.rkt" rect-h rect-w rect-x rect-y)
-         "body.rkt" "change.rkt" (only-in "edit.rkt" copied) "file.rkt" (only-in "look.rkt" body-with-own-looks) (only-in "main.rkt" movable-box presentation-looks presentation-movable) "things.rkt")
+         "body.rkt" "change.rkt" "file.rkt" (only-in "look.rkt" body-with-own-looks) (only-in "main.rkt" movable-box presentation-looks presentation-movable) "things.rkt")
 (provide
  (contract-out
+  ;; Whether it can be, which is to be asked before it is cut.
+  [slide-copy-possible? (-> presentation? string? thing/c boolean?)]
   ;; Onto that slide, on top: from which presentation, slide and what there. It is where it was, or a little beside something that is already there.
   [with-slide-copy (-> presentation? string? presentation? string? thing/c presentation?)]))
 
+(define (slide-copy-possible? p slide thing)
+  (define f (presentation-office p))
+  (define ids (relation-ids (find-thing (slide-tree f slide) thing)))
+  (for/and ([r (in-list (relationships f slide))] #:when (member (x-attr r 'Id) ids)) (or (outside? r) (and (member (type-of r) (list* "slide" "chart" media)) #t))))
 (define (with-slide-copy p slide from from-slide thing)
   (void (place-of p slide))
   (define source (presentation-office from))
@@ -49,39 +55,55 @@
 (define (with-relations e ids)
   (mapped e (lambda (k) (struct-copy x k [attrs (map (lambda (a) (if (relation? a) (cons (car a) (hash-ref ids (cdr a) "")) a)) (x-attrs k))]))))
 (define (relation-ids e) (remove-duplicates (append (for/list ([a (in-list (x-attrs e))] #:when (and (relation? a) (not (string=? (cdr a) "")))) (cdr a)) (append-map relation-ids (x-elements e)))))
-(define most-copied-picture (* 256 1024 1024))
-;; -> (cons the package with all of it, the parts that are new or other), and for each id in the element the one on the other slide. A link to a slide of
-;; another presentation leads nowhere there, and has none.
+
+;; now: the package with all that was brought until here, and the parts that are new or other in it.
+(define (with-parts now parts) (cons (office-file-with (car now) parts) (for/fold ([all (cdr now)]) ([(name b) (in-hash parts)]) (hash-set all name b))))
+
+;; -> now, and for each id in the element the one on the other slide. A link to a slide of another presentation leads nowhere there, and has none.
 (define (with-led-to f slide e source from-slide same-file?)
   (define theirs (relationships source from-slide))
   (for/fold ([now (cons f (hash))] [ids (hash)]) ([id (in-list (relation-ids e))])
     (define r (or (findf (lambda (r) (equal? (x-attr r 'Id) id)) theirs) (raise-user-error moved-on)))
-    (define kind (type-of r))
-    (define (with-parts now parts) (cons (office-file-with (car now) parts) (for/fold ([all (cdr now)]) ([(name b) (in-hash parts)]) (hash-set all name b))))
     (define (related now target outside?)
       (define-values (relations new-id) (with-relationship (car now) slide (x-attr r 'Type) target #:outside? outside?))
       (values (with-parts now (hash (relations-name slide) relations)) (hash-set ids id new-id)))
     (cond
       [(outside? r) (related now (x-attr r 'Target "") #t)]
-      [else
+      [(string=? (type-of r) "slide")
        (define target (named-by from-slide r))
-       (define there? (and same-file? (office-part (car now) (without-fragment target) most-copied-picture)))
-       (cond
-         [(string=? kind "slide") (if there? (related now target #f) (values now ids))]
-         [(member kind '("image" "media" "video" "audio" "hdphoto"))
-          (cond
-            [there? (related now target #f)]
-            [else
-             (define content (or (office-part source target most-copied-picture) (raise-user-error "A part of the file is missing, so this cannot be copied.")))
-             (define name (free-name (car now) (resolve-target (presentation-name (car now)) (string-append "media/" (last (string-split target "/"))))))
-             (define type (content-type source target))
-             (define types (with-types (car now) (list (cons name (and (not (equal? (content-type (car now) name) type)) type)))))
-             (related (with-parts now (hash name content types-name types)) name #f)])]
-         [(and (string=? kind "chart") there?)
-          (define-values (parts copy) (copied (car now) target))
-          (related (with-parts now parts) copy #f)]
-         [(string=? kind "chart") (raise-user-error "A chart cannot be copied to another presentation here yet.")]
-         [else (raise-user-error "A diagram or an object of another program cannot be copied here yet.")])])))
+       (if (and same-file? (office-part f (without-fragment target) most-copied)) (related now target #f) (values now ids))]
+      [(member (type-of r) (cons "chart" media))
+       (define-values (with-it name _names) (brought now source (named-by from-slide r) (type-of r) same-file? (hash)))
+       (related with-it name #f)]
+      [else (raise-user-error "A diagram or an object of another program cannot be copied here yet.")])))
+
+;; What many may lead to. Anything else gets a copy of its own, as a chart does, whose numbers are changed for one of them.
+(define media '("image" "media" "video" "audio" "hdphoto"))
+
+;; A part of the source, with all that it leads to; names: the keys of what is brought already -> their names. -> now, its name there, and names
+(define (brought now source name type same-file? names)
+  (define content (or (office-part source name most-copied) (raise-user-error "A part of the file is missing, so this cannot be copied.")))
+  (cond
+    [(hash-ref names (part-key name) #f) => (lambda (its) (values now its names))]
+    ;; with the same content: after Undo another part may have come under its name
+    [(and same-file? (member type media) (equal? (office-part (car now) name most-copied) content)) (values now name (hash-set names (part-key name) name))]
+    [else
+     (define new (free-name (car now) name))
+     (define its-type (content-type source name))
+     (define types (with-types (car now) (list (cons new (and (not (equal? (content-type (car now) new) its-type)) its-type)))))
+     (define relations (relations-name name))
+     (define-values (with-others targets all)
+       (for/fold ([now (with-parts now (hash new content types-name types))] [targets (hash)] [names (hash-set names (part-key name) new)])
+                 ([r (in-list (relationships source name))] #:unless (outside? r))
+         (define-values (next its all) (brought now source (named-by name r) (type-of r) same-file? names))
+         (values next (hash-set targets (x-attr r 'Id) (relative-target new its)) all)))
+     (values (if (office-part source relations most-tree)
+                 (with-parts with-others
+                   (hash (relations-name new)
+                         (changed source relations
+                                  (lambda (root) (mapped root (lambda (r) (let ([to (hash-ref targets (x-attr r 'Id "") #f)]) (if to (x-set-attr r 'Target to) r))))))))
+                 with-others)
+             new all)]))
 
 ;; ---- how it looks by itself -------------------------------------------------------------------------
 

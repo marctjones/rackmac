@@ -2,7 +2,7 @@
 ;; Changing the slides of a PowerPoint file, for the library rackmac/slides (docs/SLIDES.md): what each change makes of the file, and the elements in which a
 ;; person types words where they stand on the slide.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" call-soon focus! set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/rally/editor.rkt" style-range text-style text-view-select! text-view-selection)
+         (only-in "../rally/rally/main.rkt" call-soon focus! menu? set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/rally/editor.rkt" style-range text-style text-view-select! text-view-selection)
          (only-in "../rally/rally/draw.rkt" picture? write-picture [rect-h bounds-h] [rect-w bounds-w] font)
          (only-in "../rally/rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-mods event-type key-event-key
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
@@ -34,6 +34,7 @@
           [slide-copied (-> presentation? any/c (or/c #f copied-thing?))]
           [slide-pasted (-> (or/c copied-thing? string? picture?) any/c)]                                        ; as a value that a command can be given
           [slide-file-with-pasted (-> presentation? string? any/c (or/c string? presentation?))]
+          [slide-file-with-cut (-> presentation? any/c (or/c string? presentation?))]                            ; the same, but only what can be pasted again
           [slide-file-without-thing (-> presentation? any/c (or/c string? presentation?))]                       ; chosen: a slide-selection
           [slide-file-with-thing-order (-> presentation? any/c symbol? (or/c string? presentation?))]
           [slide-file-with-table (-> presentation? any/c table-change/c (or/c string? presentation?))]            ; the rows and columns of the chosen cell's
@@ -109,6 +110,9 @@
   (define-values (slide thing) (values (slide-selection-name chosen) (slide-selection-thing chosen)))
   (if (and slide thing) (or-why (lambda () (change slide thing))) "Choose something on the slide first."))
 (define (slide-file-without-thing p chosen) (about-thing chosen (lambda (slide thing) (without-slide-thing p slide thing))))
+(define (slide-file-with-cut p chosen)
+  (about-thing chosen (lambda (slide thing)
+                        (if (slide-copy-possible? p slide thing) (without-slide-thing p slide thing) (raise-user-error "A diagram or an object of another program cannot be cut, as it could not be pasted again.")))))
 (define (slide-file-with-thing-order p chosen to) (about-thing chosen (lambda (slide thing) (with-slide-thing-order p slide thing to))))
 (define (slide-file-with-table p chosen change)
   (define-values (slide place) (values (slide-selection-name chosen) (slide-selection-place chosen)))
@@ -210,11 +214,12 @@
                (and (eq? (event-type e) 'key-down) (eq? (key-event-key e) 'tab) (member (event-mods e) '(() (shift)))
                     (property el 'on-tab) ((property el 'on-tab) (pair? (event-mods e))) #t))
   #:role 'group)
-;; Also while a menu is open that was asked for there.
+;; Also while a menu is open that was asked for there, or one of the menu bar's: what is chosen in it is about these words.
 (define (keyboard-in? el)
   (define root (element-root-of el))
   (define all (element-descendants el))
-  (or (for/or ([e (in-list all)]) (has-state? e 'menu)) (and root (memq (root-focused root) all) #t)))
+  (define focused (and root (root-focused root)))
+  (or (for/or ([e (in-list all)]) (has-state? e 'menu)) (and focused (or (memq focused all) (menu? focused)) #t)))
 (define (leaving inside on-leave #:on-enter [on-enter void] #:grow [grow 0]) (leaving-element inside #:grow grow #:on-leave on-leave #:on-enter on-enter))
 
 ;; ---- words on the slide -----------------------------------------------------------------------------

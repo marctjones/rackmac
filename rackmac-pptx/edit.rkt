@@ -17,8 +17,6 @@
   [layout-after (-> presentation? (or/c #f string?) (or/c #f file-layout?))]      ; that of a new slide after this one, or of the first
   [with-slide-added (-> presentation? string? (or/c #f string?) presentation?)]    ; from the layout of that part, after that slide or, with #f, at the end
   [with-slide-moved (-> presentation? string? exact-nonnegative-integer? presentation?)] ; to that place, from 0
-  ;; A copy of a part, as a chart, with what only one may have: the parts to add, with their types, and the copy's name. For paste.rkt.
-  [copied (-> office-file? string? (values (hash/c string? bytes?) string?))]
   [with-slide-copied (-> presentation? string? presentation?)]            ; the copy comes right after it
   [without-slide (-> presentation? string? presentation?)]))
 
