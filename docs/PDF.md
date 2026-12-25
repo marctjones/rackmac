@@ -1,0 +1,147 @@
+# Reading PDF files
+
+Rackmac shows PDF files, to read (#224). The pages are drawn by a separate program made from **Excise** ([DECISIONS.md](DECISIONS.md), entry 34). Rackmac starts it in the system's
+sandbox, sends it a file and asks for what it needs. Section 2 is for whoever writes that program, in any language.
+
+**Where this stands on 2026-12-25:** Rackmac's side of the messages is written and tested with a stand-in. The view is being built. The program is not there yet.
+
+## 1. How it is run
+
+- **One program for each open file.** It gets one file and never another. Rackmac starts it when the file is opened, ends it when nothing was asked for a minute, and starts it again when needed.
+- **In the sandbox** (Rally's `launch-sandboxed-worker`): no network, no writing of files, no starting of programs, and reading only of its own program folder. The file comes through a pipe and not
+  as a path. Fonts, tables and libraries that it needs have to be in its own folder, since the system's font folders cannot be read.
+- **No window**, and nothing that needs a display. It runs on macOS, Windows and Linux.
+- **Nothing in the file is run or fetched:** no JavaScript, no launch actions, no addresses, no embedded files.
+- **Limits:** files of up to 500 MB, 1500 MB of memory, and 30 seconds for each answer. Rackmac ends the program when it goes over either.
+- **A crash is allowed for.** Rackmac starts it again and asks once more. A page that ends it twice is given up, and the other pages still show.
+
+## 2. The messages
+
+Rackmac writes questions to the program's **standard input** and reads answers from its **standard output**, both as bytes. There is one answer to each question, in the same order, and the next
+question may come only after the answer. The program ends when its standard input ends.
+
+**Standard output carries answers and nothing else.** One stray line there breaks the connection. What the program wants to log goes to standard error, of which Rackmac keeps the first 2000 bytes.
+
+### 2.1 The form of a message
+
+The same in both directions:
+
+| Bytes | What |
+|---|---|
+| 4 | J: how many bytes of JSON follow. Unsigned, least significant byte first |
+| 4 | R: how many other bytes follow the JSON. The same; 0 when there are none |
+| J | One JSON object, in UTF-8, with no byte order mark |
+| R | The rest: a file, pixels or places, as 2.3 says |
+
+`{"ask":"outline"}` is 17 bytes, so that question is these 25: `11 00 00 00  00 00 00 00  7B 22 61 73 6B 22 3A 22 6F 75 74 6C 69 6E 65 22 7D`.
+
+Flush after each answer. Names that are not known in a question are ignored, so that more can be added later. An `ask` that is not known is answered with `{"error":"unsupported"}`.
+
+### 2.2 Pages and places
+
+- **Pages** count from 0.
+- **Places** are in points, 72 to an inch, from the **top left** corner of the page **as it shows**: after its crop box and its rotation. x grows to the right and y **down**. A page of 612 by 792 that the
+  file turns by 90 degrees is 792 wide and 612 high, and everything is measured on that.
+- **Numbers** are ordinary JSON numbers. NaN and infinity are not allowed anywhere, in the rest either.
+
+### 2.3 The questions
+
+**`open`** is always the first. The rest is the whole file. `password` is `""` when none was given. `version` is that of these messages, 1.
+
+```
+question  {"ask":"open","version":1,"password":""}      rest: the file
+answer    {"pages":[[612,792],[792,612]]}               width and height of each page
+          {"error":"password"}                          it needs one, or this is a wrong one
+```
+
+After an error Rackmac ends the program, and starts another to try a password. The user's and the owner's password both open the file.
+
+**`draw`** draws a part of a page.
+
+```
+question  {"ask":"draw","page":0,"scale":2.6667,"x":512,"y":0,"width":512,"height":300}
+answer    {}                                            rest: 4 × width × height bytes
+```
+
+- `scale` is pixels to a point. At `scale` the page is `w × scale` by `h × scale` pixels, and `x`, `y`, `width` and `height`, all whole numbers, say which of them are wanted. Tiles that lie side by side have to fit
+  without a seam, so a tile is what the whole page drawn at that scale would have there.
+- The rest is row by row from the top, 4 bytes a pixel: **red, green, blue, alpha**, with no padding between rows and colours not multiplied by alpha. Pages are drawn on white, so alpha is 255.
+- A tile can reach past the edge of the page by a pixel. What is outside is white.
+- What the file shows on the page is drawn too: pictures, form fields as they are filled in, and visible annotations.
+- Rackmac asks for at most 16,000,000 pixels at once. Usually it is one picture of a whole page, up to 900 pixels on its longer side, and then tiles of up to 512 by 512.
+
+**`words`** gives the page's text and where each letter stands.
+
+```
+question  {"ask":"words","page":0}
+answer    {"text":"Hello\nworld"}                       rest: 16 bytes for each character of the text
+```
+
+- For each character, in order: left, top, right, bottom, each a 32-bit floating-point number, least significant byte first.
+- **A character is a Unicode code point**, not a UTF-16 unit: `😀` counts once, though it is two `char` in C#.
+- The text is in reading order, as a person would copy it. Words are parted by a space and lines by `\n`, also where the file has only a gap. A character that stands nowhere, such as `\n`, has 0, 0, 0, 0.
+- A ligature that gives several letters, such as "fi", gives each a part of its box. The box is as high as the line's letters are, not as the ink of this one.
+- A page without text, such as a scan, gives `{"text":""}` and an empty rest.
+
+**`links`** gives the links of a page.
+
+```
+question  {"ask":"links","page":0}
+answer    {"links":[{"boxes":[[72,100,180,114]],"page":4,"top":320.5},
+                    {"boxes":[[72,130,200,144],[72,146,110,160]],"address":"https://example.com/"},
+                    {"boxes":[[72,170,90,184]]}]}
+```
+
+- `boxes` is a list of left, top, right, bottom: one for each line that the link is on.
+- A link into the file has `page` and, if the file says how far down, `top`. One to an address has `address`, exactly as the file has it. Any other, such as one that starts a program or opens another file, has neither.
+
+**`outline`** gives the outline that is in the file, in order.
+
+```
+question  {"ask":"outline"}
+answer    {"outline":[{"level":1,"title":"Summary","page":0},
+                      {"level":2,"title":"Costs","page":3,"top":96}]}
+```
+
+- `level` is 1 for the outermost. A heading that leads to no page has no `page`. Without an outline the answer is `{"outline":[]}`.
+
+### 2.4 Errors
+
+Any question can be answered with `{"error":…}`:
+
+| Error | When |
+|---|---|
+| `password` | The file needs a password, or the one given is wrong. Only for `open` |
+| `damaged` | It cannot be read as a PDF file |
+| `unsupported` | It is protected or written in a way that the program does not know, or the question is not known |
+| `too-large` | It is over a limit of the program's own |
+| `failed` | Anything else. The program goes on, and Rackmac asks for the other pages |
+
+A page with a fault in it is best drawn as far as it goes, as other readers do.
+
+### 2.5 What Rackmac refuses
+
+The program reads files from strangers, so Rackmac trusts none of its answers. It ends the program when an answer is not as above, or is over one of these:
+
+| | At most |
+|---|---|
+| JSON of one answer | 16 MiB |
+| Pages of a file | 20,000, each side over 0 and under 200,000 points |
+| Characters of a page | 2,000,000 |
+| Links of a page | 20,000 |
+| Headings | 50,000; of a title the first 500 characters show |
+| An address | 4,000 characters; a longer one counts as no address |
+
+### 2.6 What it takes to be good
+
+These matter most to the person, in this order: the first page soon after opening, then tiles soon after scrolling. So keep the file open and parsed between questions, keep the fonts and pictures of the last
+pages, and read no more of the file for `open` than it takes to know the pages.
+
+## 3. Where the code is
+
+| | |
+|---|---|
+| `rackmac-pdf/wire.rkt` | The form of a message |
+| `rackmac-pdf/answers.rkt` | Checks each answer |
+| `rackmac-pdf/main.rkt` | Starts and ends the program, and asks it |
+| `rackmac-pdf/tests/stand-in.rkt` | A program of about 90 lines that speaks these messages, for tests. It reads a made-up file and no PDF |

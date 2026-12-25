@@ -541,6 +541,16 @@ Rally's sandbox is out since 0.19 (rally #414), so PDF no longer waits.
 **Where.** The owner's "1. yes, 2. yes" in the project thread on this plan, 2026-12-25, 14:34 UTC, to the two questions of 2026-12-24 there. The second asked whether it is fine that PDF waits or whether the
 sandbox should come earlier; the yes is read as fine.
 
+## 34. Excise reads PDF files, not PDFium (2026-12-25)
+
+**Decision.** Rackmac's PDF reader is a program made from Excise, the owner's own PDF project. It has no window, runs in the sandbox and answers over its pipes. PDFium is out. This replaces "the PDF engine is PDFium"
+and the approval of PDFium for drawing, both in the table below. The rule that Rackmac does not use Excise no longer holds for this.
+
+**What it means.** The Excise project builds its side, and Rackmac changes nothing there. The messages between the two are in [PDF.md](PDF.md). No ready-made build of PDFium is downloaded.
+
+**Where.** The project chat, 2026-12-25: asked at 14:13 UTC about downloading PDFium, the owner answered "Why not use excise", and at 14:36 "5., yes" to Excise for PDF. Recorded here from the owner's words as the
+coordinator passed them on.
+
 ## 35. Git gets a panel; a terminal and files over SSH stay out; patterns in Find are turned on by who wants them (2026-12-25)
 
 **Decision.** Of what Emacs has built in ([EVERYDAY-TOOLS-PLAN.md](EVERYDAY-TOOLS-PLAN.md)): a panel for Git comes, in Developer Tools, off by default and built last. There is no terminal inside Rackmac
@@ -563,7 +573,7 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-10-10 | No Emacs compatibility preset ships | REPLAN §8 (also a product rule in DEVELOPMENT.md) |
 | 2026-10-17 | Settings are a text-first file, `settings.rkt` in `#lang rackmac/settings`, parsed and never evaluated | REPLAN §6 |
 | 2026-12-13 | Rackmac draws its own controls with `racket/draw`, not native controls; Skia stays possible later behind the drawing layer | HANDOFF 12-12 |
-| before 2026-12 | For email, Outlook is the target and Apple Mail is not. Storage is SharePoint, OneDrive and plain folders. The PDF engine is PDFium, on every system. ("Word editing happens in Word for the web" was replaced on 2026-10-18 and by entry 19) | DESIGN.md §10 |
+| before 2026-12 | For email, Outlook is the target and Apple Mail is not. Storage is SharePoint, OneDrive and plain folders. The PDF engine is PDFium, on every system (replaced by entry 34). ("Word editing happens in Word for the web" was replaced on 2026-10-18 and by entry 19) | DESIGN.md §10 |
 | 2026-12-12 | The first extension to be built was Matters | PLATFORM-DESIGN §7 |
 | 2026-12-13 | An extension describes a panel and does not draw its own view, for now (replaced by entry 22: a part may, with the grant) | PLATFORM-DESIGN §10.5 |
 | 2026-10-17 | One owner for each open document: its undo is there, and everything else that shows it is worked out from it. Files are loaded and saved as bytes, by the kind of document | DESIGN.md §1 (now REDESIGN.md §3.12) |
@@ -589,7 +599,7 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-20 | Third-party extensions declare the files, network and programs they use and are held to it, with a grant in Settings; built-ins stay trusted | PLAN §8, FAST-PATH §13 |
 | 2026-12-20 | A slow extension is offered for turning off, and a person's own one is turned off automatically after it has held typing up three times; one shared worker place, measured before adding more | PLAN §8 |
 | 2026-12-20 | No limit on the core's size: what is checked is architecture, not size | FAST-PATH §14 |
-| 2026-12-20 | Every file format is implemented natively in Racket; other programs are test references only. In-process FFI is decided case by case, and is approved for PDF rendering | FAST-PATH §15 |
+| 2026-12-20 | Every file format is implemented natively in Racket; other programs are test references only. In-process FFI is decided case by case, and is approved for PDF rendering (replaced by entry 34) | FAST-PATH §15 |
 | 2026-12-20 | Rally is its own repository, included in Rackmac as the submodule `rally/` | FAST-PATH §15 |
 | 2026-12-21 | Third-party extensions require only the stable doors (`rackmac/api`, `rackmac/text-api`, `rackmac/services-api`, `#lang rackmac`, each extension's `api.rkt`); built-ins keep the internal modules; the private modules are refused to all | FAST-PATH §15 |
 | 2026-12-21 | The setting `own-extensions-use-internals`, off by default, gives the person's own code the internal tier, labelled "may break on update" (#843) | FAST-PATH §15 |

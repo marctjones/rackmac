@@ -33,7 +33,7 @@
 ;; symbol ('monday ... 'sunday, then `n` is 1). from-done?: count from the day it was completed, not from
 ;; its date. until: "YYYY-MM-DD" or #f.
 (struct repeat (n unit from-done? until) #:transparent)
-;; A duration: `n` units, unit 'minute 'hour 'day 'week (warn uses day and week).
+;; A duration: `n` units, unit 'minute 'hour 'day 'week (warn uses day and week, or minute and hour).
 (struct duration (parts) #:transparent) ; parts: (listof (cons n unit)), as written
 ;; A reference in `after`: kind 'id (`^draft`) or 'link (`[[Lease#Budget]]`), target as written.
 (struct task-ref (kind target) #:transparent)
@@ -204,7 +204,7 @@
 (define (duration-minutes d)
   (for/sum ([p (in-list (duration-parts d))])
     (* (car p) (case (cdr p) [(minute) 1] [(hour) 60] [(day) 480] [(week) 2400]))))
-;; Warnings count calendar days.
+;; Warnings count calendar days; one of hours and minutes, which is for a reminder, has none.
 (define (duration-days d)
   (for/sum ([p (in-list (duration-parts d))])
     (* (car p) (case (cdr p) [(day) 1] [(week) 7] [else 0]))))
@@ -236,7 +236,8 @@
                    (make 'at v (add1 i)))))]
     [(equal? word "warn")
      (define v (w (add1 i)))
-     (define d (and v (parse-duration v '(day week))))
+     ;; days and weeks for Today, or hours and minutes for a reminder; not both
+     (define d (and v (or (parse-duration v '(day week)) (parse-duration v '(minute hour)))))
      (and d (make 'warn d (add1 i)))]
     [(equal? word "estimate")
      (define v (w (add1 i)))

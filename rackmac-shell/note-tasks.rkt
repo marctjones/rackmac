@@ -10,7 +10,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
@@ -126,7 +126,7 @@
   (define l (outline-item-item item))
   (define (days name) (let ([day (item-line-field-value l name)]) (and day (date-diff now day))))
   (define due (item-line-field-value l 'due))
-  (define warn (item-line-field-value l 'warn))
+  (define warn (let ([w (item-line-field-value l 'warn)]) (and w (positive? (duration-days w)) w)))    ; hours and minutes are for a reminder
   (open-task (item-line-title-text l) (stem-of (note-text-path n)) (and due (day-in-words due now)) (days 'due) (and warn (duration-days warn)) (days 'start)
              (item-line-field-value l 'priority) (item-line-kind l (outline-item-workflow item)) (waits (note-text-path n) item)))
 
@@ -158,7 +158,8 @@
 
 (define provider (following (lambda (chain) (provider-of 'today chain)) active-view))
 (define last-rows (list #f #f '()))      ; what was found and the provider that the rows are for, and the rows
-(define (today-rows ctx)
+(define (today-rows ctx) (append (calendar-rows) (task-rows ctx)))
+(define (task-rows ctx)
   (define texts
     (for/hash ([(number r) (in-hash (workspace-documents (context-workspace ctx)))] #:when (and (path? (document-record-source r)) (document? (document-record-value r))))
       (values number (document-record-version r))))
