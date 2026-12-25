@@ -156,7 +156,9 @@
 (define most-choices 6)
 (define (chosen-values c ctx)
   (define candidates (and (pair? (command-arguments c)) (presentation-type-candidates (argument-type (first (command-arguments c))))))
-  (for/list ([given (if candidates (candidates ctx) '())] [place (in-range most-choices)])
+  ;; a part's that fails has been reported by the kernel, and the rest of the menu is still there
+  (define all (with-handlers ([exn:fail? (lambda (_) '())]) (for/list ([v (if candidates (candidates ctx) '())] [_ (in-range most-choices)]) v)))
+  (for/list ([given (in-list all)] [place (in-naturals)])
     (define v (if (presented? given) (presented-value given) given))
     (chosen-value (command-name c) place (present-title v) v)))
 

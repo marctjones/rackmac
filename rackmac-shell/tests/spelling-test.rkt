@@ -18,6 +18,10 @@
   (for*/list ([s (in-list (selection-decorations-for (record-of view) w view (view-state-selection (view-of w view))))] #:when (decoration-set? s)
               [d (in-list (decoration-set->list s))])
     (substring text (decoration-from d) (decoration-to d))))
+(define (whole view)     ; also what is not shown yet
+  (define text (text-in view))
+  (define all (computed view))
+  (and all (for/list ([d (in-list (decoration-set->list all))]) (substring text (decoration-from d) (decoration-to d)))))
 (define (marks-are view . words) (until (format "~s" words) (lambda () (and (computed view) (equal? (marked view) words)))))
 (define (caret! view at) (update-view! view #:selection (selection-cursor at)) (turns))
 
@@ -33,6 +37,11 @@
   (caret! view 4)
   (run! view 'type-at-caret "caat")
   (until "the check" (lambda () (let ([d (computed view)]) (and d (pair? (decoration-set->list d))))))
+  (check-equal? (marked view) '())
+  (run! view 'type-at-caret "z")
+  (check-equal? (marked view) '() "nor when more of it is typed after a pause")
+  (until "the next check" (lambda () (equal? (whole view) '("caatz"))))
+  (run! view 'delete-at-caret 'back)
   (check-equal? (marked view) '())
   (run! view 'type-at-caret " ")
   (check-equal? (marked view) '("caat"))
@@ -88,6 +97,17 @@
   (until "the word" (lambda () (equal? (text-in view) "the cat\nthe cat sat\n")))
   (run! view 'undo)
   (check-equal? (text-in view) "the cat\nthe caat sat\n"))
+
+(test-case "a right click is about the word under the pointer, wherever the caret was"
+  (define view (open-file! (put! "k.txt" (string-append "mzt\n" (string-append* (make-list 60 (string-append (string-append* (make-list 40 "caat ")) "\n")))))))
+  (turns 30)
+  (caret! view 1)
+  (click! (last (find-all shell #:name "Document")) #:button 'right)
+  (turns 20)
+  (check-equal? (for/list ([h (in-list (take (find-all shell #:role 'menu-item) 9))] #:when (member (accessibility-node-name (handle-node h)) '("cat" "mat" "sat"))) (accessibility-node-name (handle-node h)))
+                '("cat" "mat" "sat") "for mzt, mat would be the first")
+  (press! shell 'escape)
+  (turns))
 
 (test-case "with checking off, a right click offers the same"
   (define view (open-file! (put! "g.txt" "the caat")))

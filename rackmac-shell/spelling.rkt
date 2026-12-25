@@ -68,7 +68,7 @@
 ;; A word that is wrong takes the checker about ten milliseconds, for its suggestions, and nothing else runs meanwhile. So a text is checked in
 ;; pieces, with a turn for the others after each, and what a piece gave is kept: after an edit only the line it was in is checked.
 (define most-kept 20000)
-(define longest-piece 200)
+(define longest-piece 100)
 (define kept (box (hash)))     ; piece -> list of misspelled, by their places in it. Two threads may lose each other's, which are then checked again
 
 (define (misspellings text)

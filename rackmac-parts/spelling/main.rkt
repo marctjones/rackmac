@@ -31,18 +31,27 @@
 
 ;; ---- the marks --------------------------------------------------------------------------------------
 
+(define mark (text-style #:underline 'wavy))     ; in the text's own colour: 'error would make the word red too (rally #519)
 (define (marks record)
   (define text (prose-in record))
-  (decoration-set (if text (for/list ([m (in-list (misspellings text))]) (style-range (misspelled-from m) (misspelled-to m) 'error)) '())))
+  (decoration-set (if text (for/list ([m (in-list (misspellings text))]) (style-range (misspelled-from m) (misspelled-to m) mark)) '())))
 
-;; All but the one that the caret is at the end of: that word may still be being typed.
+;; All but those in the word that the caret is at the end of, which may still be being typed: a mark can be on the beginning of it, from a pause.
 (define (shown record selection)
   (define all (hash-ref (document-record-derived record) 'spelling #f))
   (define at (and selection (sel-range-empty? (selection-main selection)) (sel-range-from (selection-main selection))))
+  (define from (and at (typed-from (document-text (document-record-value record)) at)))
+  (define (in-it? d) (and (< (decoration-from d) at) (> (decoration-to d) from)))
   (cond [(not (decoration-set? all)) '()]
-        [(and at (ormap (lambda (d) (= (decoration-to d) at)) (decorations-in all (max 0 (- at 1)) at)))
-         (list (decoration-set-filter all (lambda (d) (not (= (decoration-to d) at)))))]
+        [(and from (ormap in-it? (decorations-in all from at))) (list (decoration-set-filter all (lambda (d) (not (in-it? d)))))]
         [else (list all)]))
+
+;; Where the word starts that ends at this place, or #f when none does.
+(define longest-word 60)
+(define (typed-from text at)
+  (define before (regexp-match #px"(?:\\p{L}|\\p{M}|['\u2019])+$" (rope-ref-string text (max 0 (- at longest-word)) at)))
+  (define after (rope-ref-string text at (min (rope-length text) (add1 at))))
+  (and before (not (regexp-match? #px"^\\p{L}" after)) (- at (string-length (first before)))))
 
 ;; ---- the commands -----------------------------------------------------------------------------------
 
