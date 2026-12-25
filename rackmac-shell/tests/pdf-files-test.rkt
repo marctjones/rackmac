@@ -3,6 +3,7 @@
 ;; those that are shipped until there is such a program, so it is loaded here.
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match
                   (only-in "../../rally/rally/element.rkt" shortcut-mod)
+         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
@@ -42,6 +43,28 @@
   (until-says at-page-1)
   (check-equal? (run! view 'pdf-fit-page) 'done)
   (check-equal? (file->bytes (file "Book.PDF")) (apply stand-in-file book))
+  (close-all!))
+
+(test-case "a file that asks readers not to copy says so and is copied from all the same, and the line can be closed"
+  (define asks #rx"^The author of this file asks readers not to ")
+  (void (opened "asks.pdf" '(restricted "print" "copy" "fill") '(page 200 300 (words "Hello world" 15 30))))
+  (until-says #rx"^The author of this file asks readers not to copy from it or print it[.] Rackmac leaves that to you[.]$")
+  (define (copied) (define got #f) (request-clipboard-text (lambda (t) (set! got t))) (turns) got)
+  (set-clipboard-text! "before")
+  ;; the pages get it just after they show
+  (until "the keyboard" (lambda () (frame!) (pair? (find-all shell #:name "PDF file" #:states '(focused)))))
+  (press! shell (list (shortcut-mod) #\a))
+  (press! shell (list (shortcut-mod) #\c))
+  (until "the copy" (lambda () (frame!) (equal? (copied) "Hello world")))
+  (click! (find shell #:role 'button #:name "Close Note"))
+  (check-false (says? asks))
+  (close-all!)
+  (void (opened "print.pdf" '(restricted "print") '(page 200 300)))
+  (until-says #rx"asks readers not to print it[.]")
+  (close-all!)
+  (void (opened "free.pdf" '(page 200 300)))
+  (until-says #rx"^Page 1 of 1$")
+  (check-false (says? asks))
   (close-all!))
 
 (test-case "the outline goes to a page"

@@ -21,6 +21,7 @@
   [shown-pdf-read (-> bytes? (or/c #f shown-pdf?))]             ; what that gave for these very bytes, while somebody has them
   [shown-pdf-locked? (-> shown-pdf? boolean?)]                  ; it has a password, which nobody gave yet
   [shown-pdf-count (-> shown-pdf? count/c)]                      ; how many pages; 0 while it is locked
+  [shown-pdf-asks-not (-> shown-pdf? (listof (or/c 'copy 'print)))]      ; what its author asks readers not to do. Copy works all the same (docs/PDF.md, section 3)
   ;; Both wait for the program. A page's text, "" where it has none or cannot be read; and the headings, which may be none.
   [shown-pdf-text (-> shown-pdf? count/c string?)]
   [shown-pdf-outline (-> shown-pdf? (listof pdf-heading?))]))
@@ -33,12 +34,12 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; sizes: of the pages, #f while it is locked. texts: of each page, or #f before it was asked for; any thread may put one there.
-(struct shown-pdf (file [sizes #:mutable] [texts #:mutable]))
+;; sizes: of the pages, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
+(struct shown-pdf (file [sizes #:mutable] [texts #:mutable] [asks-not #:mutable]))
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
-    [(? vector? sizes) (set-shown-pdf-texts! s (make-vector (vector-length sizes) #f)) (set-shown-pdf-sizes! s sizes) s]
+    [(pdf-opened sizes asks-not) (set-shown-pdf-asks-not! s asks-not) (set-shown-pdf-texts! s (make-vector (vector-length sizes) #f)) (set-shown-pdf-sizes! s sizes) s]
     ['password s]
     [trouble (trouble-words trouble)]))
 (define (trouble-words t)
@@ -55,7 +56,7 @@
      (cond [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (define s (opened! (shown-pdf file #f #f) (pdf-file-open file)))
+                 (define s (opened! (shown-pdf file #f #f '()) (pdf-file-open file)))
                  (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
                  s]))))
 (define read-ones (make-weak-hasheq))

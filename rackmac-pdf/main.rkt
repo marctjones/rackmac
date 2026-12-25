@@ -15,8 +15,8 @@
   ;; start: starts one. The thread, and so the program, belongs to the custodian that is current here.
   [make-pdf-file (->* (bytes? (-> program?)) (#:idle-seconds (>/c 0) #:patience (>/c 0)) pdf-file?)]
   [pdf-file? (-> any/c boolean?)]
-  ;; Waits. The size of each page in points; or why there are none.
-  [pdf-file-open (->* (pdf-file?) (string?) (or/c trouble/c (vectorof (cons/c real? real?))))]
+  ;; Waits. The size of each page in points, and what the file asks for; or why there are none.
+  [pdf-file-open (->* (pdf-file?) (string?) (or/c trouble/c pdf-opened?))]
   ;; Wait too. #f: it could not be found out.
   [pdf-file-words (-> pdf-file? count/c (or/c #f pdf-words?))]
   [pdf-file-links (-> pdf-file? count/c (or/c #f (listof pdf-link?)))]
@@ -109,7 +109,7 @@
 
 (define (open-with j s password)
   (define-values (after answer) (asked j (without-program s) 'open #f void #:password password))
-  (values (if (vector? answer) (struct-copy state after [password password] [pages (vector-length answer)]) after) answer))
+  (values (if (pdf-opened? answer) (struct-copy state after [password password] [pages (vector-length (pdf-opened-sizes answer))]) after) answer))
 
 ;; What `check` makes of the answer, or a symbol of what went wrong. object: #f only to open the file.
 (define (asked j s key object check #:password [password (state-password s)])
@@ -135,7 +135,7 @@
      (exchanged j (struct-copy state s [program p]) (hasheq 'ask "open" 'version 1 'password password) (job-bytes j) (lambda (a _rest)
                   (define name (hash-ref a 'program #f))
                   (when (string? name) (log-info "rackmac-pdf: read by ~s" (substring name 0 (min 100 (string-length name)))))
-                  (answer->pages a)))]
+                  (answer->opened a)))]
     [else (values (failed-once s) 'late)]))
 
 ;; Says it and takes the answer, both on a thread, since a program that hangs reads no more either.

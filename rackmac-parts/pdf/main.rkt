@@ -104,6 +104,11 @@
           (wrap-row #:gap 6 field (button "Open" #:enabled? (computed (lambda () (not (or (signal-ref busy?) (string=? (signal-ref words) ""))))) #:action try!))
           (text said #:wrap? #t #:live 'polite)))
 
+;; The person is told, and nothing is refused (docs/PDF.md, section 3).
+(define (asked-words asks-not)
+  (define what (string-join (for/list ([a (in-list asks-not)]) (case a [(copy) "copy from it"] [(print) "print it"])) " or "))
+  (and (pair? asks-not) (format "The author of this file asks readers not to ~a. Rackmac leaves that to you." what)))
+
 (define (pages-pane p s)
   (define at (signal 0))
   (define zoom (signal 1))
@@ -114,9 +119,14 @@
   ((document-pane-attach! p) view)
   (define (by n) (lambda () (pdf-view-go! view (+ (signal-peek at) n))))
   (define find (make-finder view))
+  (define asked (asked-words (shown-pdf-asks-not s)))
+  (define asked? (signal (and asked #t)))
   (define pane
     (column #:grow 1 #:align 'stretch
             (finder-bar find)
+            (row #:visible? asked? #:padding 6 #:gap 6
+                 (text (or asked "") #:wrap? #t #:grow 1 #:live 'polite)
+                 (icon-button 'dismiss #:name "Close Note" #:action (lambda () (signal-set! asked? #f) (focus! view))))
             (wrap-row #:padding 6 #:gap 6
                       (button "Previous Page" #:enabled? (signal-map positive? at) #:action (by -1))
                       (button "Next Page" #:enabled? (signal-map (lambda (i) (< (add1 i) count)) at) #:action (by 1))
