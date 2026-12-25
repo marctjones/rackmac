@@ -8,7 +8,8 @@
 ;; and its own, on breaks:
 ;;   docling-item   (list label level), what sort of paragraph it is: Docling's own word for it, and the level of a heading or #f
 ;;   docling-list   (list group mark), the list that an item is in and what stands before it (list-marks in tree.rkt)
-;;   docling-ref    the item, of what is shown and cannot be changed; docling-table, the table that ends here; docling-header, on a heading cell
+;;   docling-ref    the item, of what is shown and cannot be changed; docling-table, the table that ends here; docling-header, on a heading cell;
+;;                  docling-cell, which of the table's cells ends here, also one that cannot be changed
 ;;   word-one-piece Enter makes a new line in it and no paragraph, for the file has no place for one there
 ;;   word-plain     its letters cannot be formatted
 (require racket/contract/base racket/list racket/string net/base64 "json.rkt" "tree.rkt")
@@ -205,7 +206,7 @@
     (define header? (or (eq? (jref cell "column_header") #t) (eq? (jref cell "row_header") #t)))
     (void (paragraph! runs (and id (string->immutable-string (format "~a/cells/~a" name i)))
                       (list (cons 'word-one-piece #t) (cons 'word-plain plain?) (cons 'docling-header header?))
-                      (list (cons 'ends 'cell) (cons 'column-span (and (> column-span 1) column-span)) (cons 'row-span (and (> row-span 1) row-span))))))
+                      (list (cons 'ends 'cell) (cons 'docling-cell i) (cons 'column-span (and (> column-span 1) column-span)) (cons 'row-span (and (> row-span 1) row-span))))))
 
   (walk! "#/body" 0 #t 0)
   (when (= at 0) (void (paragraph! '() "#/body/empty" plain-paragraph)))
