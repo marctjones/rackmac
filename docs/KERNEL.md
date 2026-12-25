@@ -130,7 +130,7 @@ A document kind is a registry entry of the built-in kind `document-kind` (§6.4)
 | `value/c` | a flat contract: what a value of this kind is |
 | `decode`, `encode` | from bytes, with the file's path when there is one, and to bytes. Pure: they do no reading or writing. `decode` may give a string instead: why the file cannot be shown; so may the `encode` of a kind with `keeps-file?`: why it cannot be written |
 | `keeps-file?` | whether a value does not say all that is in its file. Then the bytes and what they were read as stay in the document's record, as its `origin`; `encode` also gets the bytes; and a document that is as it was read is saved as those bytes |
-| `read-only?` | whether it can only be shown |
+| `read-only?` | whether it can only be shown. The kernel then refuses every change but one with the purpose `background` |
 | `empty` | makes a new, empty document |
 | `files` | the names of its files, as patterns: `'("*.md" "*.markdown")` |
 | `examples` | values, for the check below and the one test over every kind |

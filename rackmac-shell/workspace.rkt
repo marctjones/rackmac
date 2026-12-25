@@ -14,7 +14,8 @@
 (require racket/async-channel racket/contract/base racket/list racket/treelist
          (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction
                   dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
-         (only-in "../rally/rally/editor.rkt" change-map-selection changes decoration-set-map decoration-set? selection-cursor)
+         (only-in "../rally/rally/editor.rkt" caret change-map-selection changes changes-map-pos make-selection sel-range sel-range-anchor sel-range-empty? sel-range-from sel-range-head sel-range-to selection-main-index selection-ranges
+                  decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" change? change-apply document-change? document-change-edits document-text rope-length)
          "waiting.rkt")
@@ -234,7 +235,20 @@
   (define edits (if (document-change? change) (document-change-edits change) '()))
   (cond [(not selection) #f]
         [(and (memq (purpose-of c) '(undo redo)) (pair? edits)) (selection-cursor (end-of edits))]
+        [(ormap (lambda (r) (replaced-edge? r edits)) (selection-ranges selection))
+         (define all (changes (rope-length (document-text (commit-before c))) edits))
+         (make-selection (map (lambda (r) (moved-range r edits all)) (selection-ranges selection)) (selection-main-index selection))]
         [else (change-map-selection change selection)]))
+;; Rally leaves only a caret of what was selected when other words take its place (rally #516). Here those are selected then.
+(define (replaced-from? r edits) (for/or ([e (in-list edits)]) (and (= (first e) (sel-range-from r)) (< (first e) (second e)))))
+(define (replaced-to? r edits) (for/or ([e (in-list edits)]) (and (= (second e) (sel-range-to r)) (< (first e) (second e)))))
+(define (replaced-edge? r edits) (and (not (sel-range-empty? r)) (or (replaced-from? r edits) (replaced-to? r edits))))
+(define (moved-range r edits all)
+  (cond [(sel-range-empty? r) (caret (changes-map-pos all (sel-range-from r) #:side 'after))]
+        [else
+         (define from (changes-map-pos all (sel-range-from r) #:side (if (replaced-from? r edits) 'before 'after)))
+         (define to (max from (changes-map-pos all (sel-range-to r) #:side (if (replaced-to? r edits) 'after 'before))))
+         (if (< (sel-range-head r) (sel-range-anchor r)) (sel-range to from) (sel-range from to))]))
 ;; Where the last of the edits ends in the text they give.
 (define (end-of edits)
   (for/fold ([place 0] [shift 0] #:result place) ([e (in-list edits)])

@@ -44,8 +44,8 @@
          cons car cdr caar cadr cdar cddr caddr cadddr null list list* length append reverse map for-each andmap ormap filter foldl foldr
          member memq memv memf findf assoc assq assv assf list-ref list-tail sort remove remq remove* build-list
          ;; text
-         string string-length string-ref substring string-append string-append-immutable string=? string<? string>? string-ci=?
-         string-upcase string-downcase string-titlecase string-foldcase string->list list->string string->symbol symbol->string
+         string string-length string-ref substring string-append string-append-immutable string=? string<? string>? string-ci=? string-ci<?
+         string-upcase string-downcase string-titlecase string-foldcase string-normalize-nfc string-normalize-nfd string->list list->string string->symbol symbol->string
          symbol<? string->keyword keyword->string string->immutable-string string-copy make-string
          string-set! string-fill! build-string
          char=? char<? char-alphabetic? char-numeric? char-whitespace? char-punctuation? char-upper-case? char-lower-case?
