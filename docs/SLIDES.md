@@ -17,7 +17,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 - **New Slide** (⌥⌘N, and the button below the slide) adds one after the slide that shows, from the layout that PowerPoint would take; the menu has one that asks for the layout.
 - **A click on a shape's edge, a picture or a table chooses it**, and Escape does so from its words. Then it can be dragged, made larger or smaller at its eight grips, and moved with the arrow keys (6 points, with ⌥ one, with ⇧ its size). Tab goes to the next one.
 - **The menu Insert** puts a text box, a picture, a simple shape, a line or a table in the middle of the slide. A text box opens to type in at once, and goes again when nothing was typed.
-- **Delete** takes what is chosen off the slide. The menu Slide, and a right click, bring it to the front (⇧⌘F) or send it to the back (⇧⌘B), or one step either way (with ⌥ too).
+- **Delete** takes what is chosen off the slide. The menu Slide, and a right click, bring it to the front (⇧⌘]) or send it to the back (⇧⌘[), or one step either way (with ⌥ too).
 - **Copy, Cut and Paste** put what is chosen on another slide, also of another presentation. It comes where it was, or a little beside something that is there already. Words from another program come in a new text box, and a picture as a picture.
 - **The menu Table**, and a right click on a cell, insert a row or a column beside the cell's, and delete the cell's own.
 - **Replace Picture** puts another picture in the place of the chosen one, as large as fits there.

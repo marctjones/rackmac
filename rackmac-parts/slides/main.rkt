@@ -96,10 +96,10 @@
     (when in-context (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context 7 in-context) #:scope here))
     (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
   (define ((ordered to) p c) (slide-file-with-thing-order p c to))
-  (add-to-chosen! 'slide-to-front "Bring to &Front" "Puts what is chosen on top of everything else on the slide." "Bring to Front" 10 (ordered 'front) #:key "Mod+Shift+F" #:context 10)
-  (add-to-chosen! 'slide-to-back "Send to &Back" "Puts what is chosen behind everything else on the slide." "Send to Back" 20 (ordered 'back) #:key "Mod+Shift+B" #:context 20)
-  (add-to-chosen! 'slide-forward "Bring Fo&rward" "Puts what is chosen one step further to the front." "Bring Forward" 30 (ordered 'forward) #:key "Mod+Alt+Shift+F")
-  (add-to-chosen! 'slide-backward "Send Bac&kward" "Puts what is chosen one step further to the back." "Send Backward" 40 (ordered 'backward) #:key "Mod+Alt+Shift+B")
+  (add-to-chosen! 'slide-to-front "Bring to &Front" "Puts what is chosen on top of everything else on the slide." "Bring to Front" 10 (ordered 'front) #:key "Mod+Shift+]" #:context 10)
+  (add-to-chosen! 'slide-to-back "Send to &Back" "Puts what is chosen behind everything else on the slide." "Send to Back" 20 (ordered 'back) #:key "Mod+Shift+[" #:context 20)
+  (add-to-chosen! 'slide-forward "Bring Fo&rward" "Puts what is chosen one step further to the front." "Bring Forward" 30 (ordered 'forward) #:key "Mod+Alt+Shift+]")
+  (add-to-chosen! 'slide-backward "Send Bac&kward" "Puts what is chosen one step further to the back." "Send Backward" 40 (ordered 'backward) #:key "Mod+Alt+Shift+[")
   (add-to-chosen! 'slide-remove-thing "Delete from Sl&ide" "Takes what is chosen off the slide." "Delete" 50 slide-file-without-thing #:context 30)
 
   ;; The rows and columns of the table that the chosen cell is in. The names are in show.rkt too.

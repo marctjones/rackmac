@@ -171,7 +171,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 |---|---|---|---|---|
 | Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
-| Find a Command | ⇧⌘P | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
+| Search All Notes | ⇧⌘F | | Find a Command | ⇧⌘P |
+| | | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
 | Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
 | Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
 | Show Markdown Source | ⌥⌘U | | Increase / Decrease List Level | ⌘] / ⌘[ |
@@ -179,13 +180,16 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 | New Markdown Note | ⇧⌘N | | Stop the Running Command | ⌘. |
 | Start Slide Show / from This Slide | ⇧⌘Return / ⌘Return | | New Slide / Duplicate Slide | ⌥⌘N / ⇧⌘D |
 | Underline (Word, slides) | ⌘U | | Larger / Smaller Text (slides) | ⇧⌘. / ⇧⌘, |
-| Bring to Front / Send to Back (slides) | ⇧⌘F / ⇧⌘B | | Bring Forward / Send Backward (slides) | ⌥⇧⌘F / ⌥⇧⌘B |
+| Bring to Front / Send to Back (slides) | ⇧⌘] / ⇧⌘[ | | Bring Forward / Send Backward (slides) | ⌥⇧⌘] / ⌥⇧⌘[ |
 
 ### In force: a note
 
 - A Markdown note has two views of the same text: **Formatted**, with headings sized and the marks hidden, and **Markdown Source**, with every character there. ⌥⌘U changes between them. The file is the same in both.
 - The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
 - **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
+- **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are.
+- **Links to This Note** is a panel with the other notes that link to the one in front, and the lines that do.
+- **Renaming a note** in the Notes panel asks whether to change the links to it, when there are any. In a note that is open that is one step of Undo, not saved yet; in any other the file is changed at once.
 - **A link never starts a program** (#862). An address goes to the browser or the mail program, and a file that can only be a document opens. Any other file is shown in its folder. What is on the network or on another disk is refused.
 - **Insert Link (⌘K)** makes the chosen words, or the word the caret is in, a link to what is typed: a web or email address, a note beside this one, a heading of this note or a file in its folder. On a link it changes where that goes, and
   Remove Link leaves its words. After `[[` and a letter the notes beside this one are offered, and after `#` the headings of the note that is named, or of this one.

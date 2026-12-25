@@ -1,0 +1,63 @@
+#lang racket/base
+;; The texts of many notes, for what looks through all of them: the search, what links to a note, and renaming one. They are read in the background, and
+;; kept, so that the next time only files that changed since are read. A note that is open counts as it is on the screen.
+(require racket/contract/base racket/list racket/promise
+         (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string)
+         (only-in "../rally/rally/platform/files.rkt" cloud-only?)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
+         "note-links.rkt" "workspace.rkt")
+(provide (contract-out
+          [struct note-text ([file grant?] [text string?] [the-links promise?])]
+          [note-text-path (-> note-text? path?)]
+          [note-text-links (-> note-text? (listof note-link?))]
+          ;; files: grants to read them. work: is given the notes that can be read, in the order of the files, and how many were left out, on a thread of its
+          ;; own. done: what work gave, on the window's thread. For the window's thread.
+          [with-note-texts! (-> (listof grant?) (-> (listof note-text?) exact-nonnegative-integer? any/c) (-> any/c any) void?)]
+          [open-text (-> path? (or/c #f string?))]))           ; of a note that is open
+
+(struct note-text (file text the-links))
+(define (path-of file) (string->path (cadr (grant-request file))))
+(define (note-text-path n) (path-of (note-text-file n)))
+(define (note-text-links n) (force (note-text-the-links n)))
+(define (make file text) (note-text file text (delay/sync (links-in text (path-of file)))))
+
+(define most-bytes 2000000)       ; a larger one is no note that a person wrote
+
+;; path -> (cons facts note-text), of files as they were read. Only a task that has the turn uses it.
+(define kept (make-hash))
+(define turn (make-semaphore 1))
+
+(define (open-texts)
+  (for*/hash ([r (in-hash-values (workspace-documents (signal-peek workspace-signal)))] [path (in-value (document-record-source r))]
+              #:when (and (path? path) (document? (document-record-value r))))
+    (values path (document-text (document-record-value r)))))
+(define (open-text path) (let ([t (hash-ref (open-texts) path #f)]) (and t (rope->string t))))
+
+(define (with-note-texts! files work done)
+  (define open (open-texts))
+  (void
+   (spawn-task #:name 'read-notes
+     (lambda (_w)
+       (call-with-semaphore turn
+         (lambda ()
+           (define texts (for/list ([f (in-list files)]) (cond [(hash-ref open (path-of f) #f) => (lambda (t) (make f (rope->string t)))] [else (from-disk f)])))
+           (define those (filter values texts))
+           (define made (work those (- (length texts) (length those))))
+           (call-soon (lambda () (done made)))))))))
+
+;; #f for one that is gone, too large, no text, or only in the cloud: reading that would fetch it.
+(define (from-disk file)
+  (define path (path-of file))
+  (with-handlers ([exn:fail? (lambda (_) #f)])
+    (define facts (file-facts file))
+    (define had (hash-ref kept path #f))
+    (cond
+      [(not facts) (hash-remove! kept path) #f]
+      ;; the same file and links, by the grant of now
+      [(and had (equal? (car had) facts)) (let ([n (cdr had)]) (if (grant-live? (note-text-file n)) n (note-text file (note-text-text n) (note-text-the-links n))))]
+      [(or (> (hash-ref facts 'size) most-bytes) (cloud-only? path)) #f]
+      [else
+       (define n (make file (bytes->string/utf-8 (file-read file))))
+       ;; the time of a change is in whole seconds: one that was changed just now can change again and look the same
+       (if (> (- (current-seconds) (hash-ref facts 'modified)) 2) (hash-set! kept path (cons facts n)) (hash-remove! kept path))
+       n])))

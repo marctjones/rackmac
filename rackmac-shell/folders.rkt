@@ -10,11 +10,17 @@
 ;; it those of its rows.
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed document-unsaved document-set-ref setting signal signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/text.rkt" apply-edits edit)
          (only-in "../rally/rally/platform/files.rkt" file-change-kind stop-watch! watch-folder)
          "../rackmac-kernel/main.rkt"
-         (only-in "../rackmac-kernel/part/kernel.rkt" file-delete! file-facts file-trash! file-write! folder-file folder-rename!) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide add-notes-folder remove-notes-folder refresh-notes open-note new-note rename-note delete-note)
+         (only-in "../rackmac-kernel/part/kernel.rkt" file-delete! file-facts file-read file-trash! file-write! folder-file folder-rename!) (only-in "../rackmac-kernel/window.rkt" kernels-own)
+         "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
+(provide (contract-out
+          ;; proc: is given a grant to read each note, by the names of their files, on the window's thread, once the folders were listed.
+          [call-with-notes! (-> (-> (listof grant?) any) void?)]
+          [listed-notes (-> hash?)]                    ; path -> grant, as they were listed last; a signal's value
+          [any-notes-folder? (-> boolean?)])
+         add-notes-folder remove-notes-folder refresh-notes open-note new-note rename-note delete-note)
 
 ;; (list-notes folders answer): it calls answer with the rows, from any thread, once it has looked.
 (define slot-doc "Lists the notes in the folders that a person added.")
@@ -114,9 +120,22 @@
     ((service-ref 'folders (context-scope (make-context (signal-peek workspace-signal) #:source 'menu)))
      (map grant-of (signal-peek kept)) (kernels-own answered)))
   (void))
+(define waiting '())           ; for the first list
+(define listed? #f)
 (define (show! new)
   (set! notes (index-of new))
-  (signal-set! items new))
+  (signal-set! items new)
+  (set! listed? #t)
+  (define those (reverse waiting))
+  (set! waiting '())
+  (for ([proc (in-list those)]) (call-with-notes! proc)))
+(define (call-with-notes! proc)
+  (cond [listed? (proc (map (lambda (path) (hash-ref notes path)) (sort (hash-keys notes) string<? #:key string-foldcase)))]
+        [else (set! waiting (cons proc waiting))
+              (note-items #f)])
+  (void))
+(define (listed-notes) (signal-ref items) notes)
+(define (any-notes-folder?) (pair? (signal-peek kept)))
 
 ;; They are listed when the panel first shows, and again when another part provides the service, when something in them was added or deleted,
 ;; and, as not every disk says so, when a note that is not among them has been saved.
@@ -228,14 +247,57 @@
     (unless (equal? old new)
       ;; the door takes other capitals for the same name, where the disk does
       (unless (string=? (string-foldcase (name-of old)) (string-foldcase full)) (check-free new))
-      (try! "The note was not renamed"
-            (lambda ()
-              (define view (view-of-file old))
-              (call-with-writing old
-                (lambda (g way)
-                  (define-values (base _name _dir?) (split-path way))
-                  (folder-rename! g way (path->string (if (path? base) (build-path base full) (string->path full))))))
-              (when view (file-renamed! view new)))))))
+      (call-soon (lambda () (ask-about-links! old new))))))
+
+;; Links to the note would lead nowhere, also those in the note itself.
+(define (ask-about-links! old new)
+  (define (with-links notes left-out) (cons left-out (for/list ([n (in-list notes)] #:when (pair? (links-to old (note-text-links n)))) n)))
+  (define (ask answer)
+    (define-values (left-out linking) (values (car answer) (cdr answer)))
+    (define n (length linking))
+    (cond
+      [(zero? n) (rename! old new '())]
+      [else
+       (ask-choice #f (format "Change the links to \u201C~a\u201D too?" (name-of old))
+                   '("Change Links" "Leave Links" "Cancel")
+                   (lambda (answer) (case answer [(0) (rename! old new linking)] [(1) (rename! old new '())] [else (void)]))
+                   #:detail (format "~a to it. Links that are left lead nowhere once it is named \u201C~a\u201D.~a" (if (= n 1) "1 note links" (format "~a notes link" n)) (name-of new)
+                                    (case left-out [(0) ""] [(1) " 1 note could not be looked at."] [else (format " ~a notes could not be looked at." left-out)]))
+                   #:default 0)]))
+  (call-with-notes! (lambda (files) (with-note-texts! files with-links ask))))
+(define (links-to path links) (filter (lambda (l) (same-file? (note-link-path l) path)) links))
+
+(define (rename! old new linking)
+  (try! "The note was not renamed"
+        (lambda ()
+          (define view (view-of-file old))
+          (call-with-writing old
+            (lambda (g way)
+              (define-values (base _name _dir?) (split-path way))
+              (folder-rename! g way (path->string (if (path? base) (build-path base (name-of new)) (string->path (name-of new)))))))
+          (when view (file-renamed! view new))
+          (unless (null? linking)
+            (define changed (for/sum ([n (in-list linking)]) (if (change-links! (note-text-path n) old new) 1 0)))
+            (when (positive? changed)
+              (change-workspace! (message-change (make-message (format "The links in ~a were changed." (if (= changed 1) "1 note" (format "~a notes" changed)))))))))))
+
+;; The text is looked at again, since it may have changed while the person was asked. In a note that is open the change is a step of Undo, and is saved
+;; when the person saves it; any other is written at once. Whether it was done.
+(define (change-links! path old new)
+  (define its (if (same-file? path old) new path))
+  (define (edits text) (for/list ([l (in-list (sort (links-to old (links-in text its)) < #:key note-link-from))]) (renamed-link text l (name-of new))))
+  (with-handlers ([exn:fail? (lambda (e) (tell! (format "The links in \u201C~a\u201D were not changed: ~a" (name-of its) (exn-message e))) #f)])
+    (define shown (open-text its))
+    (cond
+      [shown (define view (view-of-file its))
+             (define outcome (run! view 'replace-text (edits shown)))
+             (unless (eq? outcome 'done) (error "it cannot be changed now"))]
+      [else (call-with-writing its
+              (lambda (g way)
+                (define file (folder-file g way))
+                (define text (bytes->string/utf-8 (file-read file)))
+                (file-write! file (string->bytes/utf-8 (apply-edits text (map (lambda (e) (apply edit e)) (edits text)))))))])
+    #t))
 
 (define trash-name (if (eq? (system-type) 'windows) "Recycle Bin" "Trash"))
 (define-command (delete-note [note note-file-type #:from-subject])
