@@ -283,23 +283,24 @@
   (check-exn #rx"no comment here" (lambda () (command-on! again "Regards" 'wordprocessor-resolve)))
   (close-all!))
 
+;; Runs thunk while a picker answers by itself.
+(define (with-answers id words thunk)
+  (define p
+    (load-approved!
+     (part-folder id '((provides (service picker)) (needs (view elements)))
+                  '(require rackmac/elements rackmac/shell) '(provide start)
+                  `(define (start grants)
+                     (provide-service! 'picker (lambda (request answer)
+                                                 (answer (if (equal? (pick-request-prompt request) "Number of rows") "2" ,words))
+                                                 (element-view "Asked" (lambda () (text "Asked")))))))))
+  (set-setting! 'services.picker id)
+  (thunk)
+  (reset-settings! '(services.picker))
+  (end-part! p))
+
 (test-case "a command that needs words asks for them, one after the other"
   (define view (opened "asked.docx" memo))
   (define-values (from to) (place view "closes"))
-  ;; Runs thunk while a picker answers by itself.
-  (define (with-answers id words thunk)
-    (define p
-      (load-approved!
-       (part-folder id '((provides (service picker)) (needs (view elements)))
-                    '(require rackmac/elements rackmac/shell) '(provide start)
-                    `(define (start grants)
-                       (provide-service! 'picker (lambda (request answer)
-                                                   (answer (if (equal? (pick-request-prompt request) "Number of rows") "2" ,words))
-                                                   (element-view "Asked" (lambda () (text "Asked")))))))))
-    (set-setting! 'services.picker id)
-    (thunk)
-    (reset-settings! '(services.picker))
-    (end-part! p))
   (with-answers 'answers-words "Is this so?"
     (lambda ()
       (choose! view from to)
@@ -1334,6 +1335,11 @@
   (save! view)
   (check-equal? (protection-edit (docx-protection (open-docx (file->bytes (file "tracked-only.docx"))))) "trackedChanges")
   ;; a copy without that: tracking is on, and can be turned off
+  (define at-first (open-views))
+  (command! view 0 0 'wordprocessor-prepare-to-send "The finished text, without changes and comments")
+  (define finished (newest-after at-first))
+  (until "to be told" (lambda () (regexp-match? #rx"wanted every change to be tracked, and this copy does not show them[.]" (last (messages)))))
+  (check-false (held? finished))
   (define before (open-views))
   (command! view 0 0 'wordprocessor-remove-restriction)
   (define copy (newest-after before))
@@ -1355,6 +1361,14 @@
   (command! view 0 0 'wordprocessor-remove-restriction-with "test")
   (define copy (newest-after before))
   (check-false (held? copy))
+  ;; from the menu, which asks for it. What was typed is nowhere to be read afterwards
+  (define with-copy (open-views))
+  (with-answers 'answers-password "test"
+    (lambda ()
+      (void (run! view 'wordprocessor-remove-restriction))
+      (check-false (held? (newest-after with-copy)))))
+  (check-false (ormap (lambda (m) (regexp-match? #rx"test|tset" m)) (messages)) (format "~a" (messages)))
+  (check-false (regexp-match? #rx"tset" (format "~a" (map report-message (recent-reports 20)))))
   (check-true (held? view))
   (check-equal? (file->bytes (file "with-password.docx")) its)
   (close-all!)

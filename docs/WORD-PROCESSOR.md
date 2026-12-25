@@ -131,7 +131,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Prepare to Send (#440) in the File menu asks what the copy has and opens a .docx copy without what only concerns the writers (`prepare-to-send!` in `file.rkt` of the part,
   `rackmac-docx/scrub.rkt`). A message, which the Activity Log keeps, says what went and what is still in it. The copy is saved like any new document.
 - Restrictions (#438): a document that its author restricted to reading, to comments or to forms, marked as final or recommended to be read, or that is signed, opens to be read, and a bar
-  above it says why. So does one that Word or LibreOffice has open, by the file that they keep beside it (`rackmac-shell/held.rkt`). Edit Anyway, in the bar and in the Edit menu, is for as
+  above it says why. So does any file that opens as text, a note too, and that
+  Word or LibreOffice has open, by the file that they keep beside it (`rackmac-shell/held.rkt`). Edit Anyway, in the bar and in the Edit menu, is for as
   long as the document is open and writes nothing; a signed one does not have it. What is in the file the reader says on all of the text, in `only-to-read`, as any kind of text may. Remove
   Restriction in the Review menu opens a copy without it, after its password if it has one (`rackmac-docx/password.rkt`), and says what that can mean where every change was to be tracked.
   Restricted to comments, a document takes none before Edit Anyway, where Word would take them.

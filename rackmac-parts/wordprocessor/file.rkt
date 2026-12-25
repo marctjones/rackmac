@@ -43,6 +43,9 @@
     (string-append (if (null? gone) "There was nothing to take out." (format "This copy is without ~a." (listed gone)))
                    (let ([lost (left-out-alone file)]) (if lost (format " It is also without ~a." lost) ""))
                    (if (null? left) "" (format " Still in it: ~a." (string-join left "; ")))
+                   (if (and (eq? (cdr (assoc which for-sending)) 'neither) (tracking-forced? (context-value ctx)))
+                       " The author wanted every change to be tracked, and this copy does not show them."
+                       "")
                    " Save it, and send that file."))
   (void (run-named-command 'open-copy ctx (copy-name ctx " to send.docx") (first made) #f (string->immutable-string words))))
 (define (listed all) (if (null? (rest all)) (first all) (format "~a; and ~a" (string-join (drop-right all 1) "; ") (last all))))
@@ -53,7 +56,7 @@
   (define file (its-file ctx))
   (case (restriction-of file)
     [(#f) (error "There is no restriction on this document that can be removed.")]
-    [(password) (void (run-named-command 'wordprocessor-remove-restriction-with ctx))]
+    [(password) (make-invocation 'wordprocessor-remove-restriction-with ctx)]      ; one that comes after this can ask the person
     [else (open-unrestricted! ctx file #f)]))
 (define (remove-restriction-with! ctx password)
   (define file (its-file ctx))

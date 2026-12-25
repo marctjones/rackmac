@@ -186,7 +186,9 @@ A kind of text file. Its documents are texts, so editing, undo and every command
 
 With @tt{decode} and @tt{encode}, which go together, the file is something else that is shown as a text. @tt{decode} gives the document, or a string that says why the
 file cannot be shown. @tt{encode} is given the document and the bytes that were read, or @tt{#f} when it is in no file yet. A document that was not changed is written as it was.
-With @tt{read-only?} the document can be looked at and not changed.}
+With @tt{read-only?} the document can be looked at and not changed.
+A document that @tt{decode} gives with the property @tt{only-to-read} on all of its text opens to be read, and a bar above it says why. The value is a list of a
+sentence and whether the person may change the document all the same.}
 
 
 @example|{
