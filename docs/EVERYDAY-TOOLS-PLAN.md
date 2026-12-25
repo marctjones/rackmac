@@ -9,7 +9,7 @@ either program. Where this page says that Rackmac lacks something, the code was 
 ## In short
 
 - **Rackmac already covers much of what an office worker would use Emacs for,** and goes past it in Word, Excel, PowerPoint, spelling and version history.
-- **The largest gaps are plain ones:** no Go to Line, no word count, no patterns in Find, no printing or export, no colours or line numbers for code, no comparing of two texts, no panel that shows all the files of a folder.
+- **The largest gaps are plain ones:** no Go to Line, no word count, no patterns in Find, no printing, no way for a note to leave as PDF or Word, no colours or line numbers for code, no comparing of two texts, no panel that shows all the files of a folder.
 - **Recommended: twelve pieces.** Six had an issue already, five have a new one, and the one for Git waits for Marc's answer. The first three are finishing Find and the small text commands, renaming many files at once, and code that reads well.
 - **Left out on purpose:** mail and news, chat, a web browser, a terminal, games, and everything that exists because Emacs began on a text terminal.
 - **Four choices are Marc's:** Git, a terminal, files on other computers, and patterns in Find. They are at the end.
@@ -76,7 +76,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Rackmac today:** tabs, splits by dragging a tab, side panels, and all of it restored at the start.
 
-**Wanted:** **Collapse Section**, which is planned (#963), and then **Focus on Section**, which shows one section and hides the rest. A second window for a second screen is wanted by office workers too, but Rackmac is built round one window, so it is a large change.
+**Wanted:** **Collapse Section**, which is planned (#963), and then **Focus on Section** from [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.md), which shows one section and hides the rest. A second window for a second screen is wanted by office workers too, but Rackmac is built round one window, so it is a large change.
 
 *Folding is in #963. Focus on Section is a view command on top of it, S. A second window is L to XL, and has no place in this plan yet: a line on #964.*
 
@@ -128,10 +128,10 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Wanted:** in two layers, as PRODUCT.md has it.
 
-- **Reading code, for everyone:** colours, line numbers, a fixed-width font, matching brackets, **Review (Read-Only)**, and **Add Note About This Line**. Racket, Python, JSON, YAML, shell, SQL, HTML and CSS are enough at first. The same colours serve blocks of code in notes (#963).
+- **Reading code, for everyone:** colours, line numbers, a fixed-width font, matching brackets, **Review (Read-Only)**, **Add Note About This Line**, and what PRODUCT.md gives everyone for running: **Run** for a Racket script, and **Run in Terminal** for a Python one. Racket, Python, JSON, YAML, shell, SQL, HTML and CSS are enough at first. The same colours serve blocks of code in notes (#963).
 - **Developer Tools, off by default:** completion (#681), documentation and definitions (#683), a console and errors that lead to the line (#684), tests (#685), tracing (#686). All of it is for Racket and for parts first.
 
-*Reading: a built-in part, L, in #904. Rally has the line numbers, and `rackmac/editor` passes them on. Developer Tools: the issues above. Language servers come after them, if at all, as an extension, XL, and need programs that keep running.*
+*Reading: a built-in part, L, in #904. Rally has the line numbers, and `rackmac/editor` passes them on. The colours are a part's `text-decorations`; what splits each language into words has to come with the part or be opened to parts, which is the larger half of the work. Run can begin with `program-run`, which shows the output when the script has ended; where Racket is on each computer is to be settled first. Developer Tools: the issues above. Language servers come after them, if at all, as an extension, XL, and need programs that keep running.*
 
 **Left out:** debuggers for C and other languages, projects as a thing to set up, and editing helps for languages nobody in the audience writes.
 
@@ -143,11 +143,11 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Wanted:** running a script and seeing what it says, yes. A terminal, no: macOS, Windows and Linux each have a good one, and a second one is a large thing to keep right.
 
-- **Run This Script** for Racket and Python files, with what it prints in a panel at the bottom as it comes, Stop, and errors that lead to the line.
+- **Run** for a Racket script is for everyone (group 8). Developer Tools adds what it prints in a panel at the bottom as it comes, Stop, and errors that lead to the line. A Python script runs in the system's terminal, as PRODUCT.md has it.
 - **Send Text Through a Program…** for what is selected, with the result shown before it replaces anything.
 - **Open in Terminal** for a folder.
 
-*Developer Tools. M once a part can keep a program running and read from it. Rally can start such a program already, so the work is in the kernel's doors. Part of #684, and Run in #904.*
+*Developer Tools. M once a part can keep a program running and read from it. Rally can start such a program already, so the work is in the kernel's doors. Part of #684.*
 
 ### 10. Mail, news and chat
 
@@ -190,6 +190,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 **Rackmac today:** nothing on `develop`. The old core had templates (#902). Names of notes are offered after `[[`.
 
 **Wanted:** very much. It is the feature of this list that saves an office worker the most typing, and Emacs does it in a way that few find.
+The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.md), section 2, is the same idea, and this takes it up again with a short name and Save as Passage added.
 
 - **A folder of passages,** each a small note: a clause, a signature, a reply. A team can share the folder through OneDrive.
 - **Insert Passage…** shows them with a preview. Blanks such as `{{client}}` are asked for in one small form, and `{{date}}` fills itself.
@@ -224,7 +225,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Emacs:** prints text as PostScript, plainly, and Org exports to HTML, PDF through LaTeX, and more.
 
-**Rackmac today:** neither prints nor exports from the new shell. Sheets can be saved as CSV.
+**Rackmac today:** the new shell does not print, and a note cannot leave as Word or PDF. Between file formats there are copies: an OpenDocument text or an old .doc opens as a .docx copy, and a table as an .xlsx one.
 
 **Wanted:** more than anything else on this page by an office worker. It is planned: Print (#777), and export of a note to Word and PDF (#902, #613).
 
@@ -302,7 +303,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 |---|---|---|---|---|---|
 | 1 | **Finish Find and the small text commands** | Whole words, patterns, List All, Go to Line, Word Count, five commands for lines | Built-in parts | M | #897 |
 | 2 | **All files in the panel, and Rename Several Files** | A folder's files at hand; fifty exhibits renamed in a minute | Shell, `folders` | L | #1017 |
-| 3 | **Code that reads well** | Colours, line numbers, Review, Compare Two Documents | Built-in part | L | #904 |
+| 3 | **Code that reads well** | Colours, line numbers, Review, Compare Two Documents, Run for Racket | Built-in part | L | #904 |
 | 4 | **Print and export** | A note leaves as paper, PDF or Word | Shell, parts | L | #777, #902, #613 |
 | 5 | **Passages** | Text used again, with blanks to fill in | Built-in part | M to L | #1018 |
 | 6 | **Go Back and Go Forward** | Nobody gets lost after a link | Shell | M | #1019 |
@@ -310,7 +311,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 | 8 | **Calendar, Today's Note, Count Days** | Days at a glance, a diary of ordinary notes | Built-in parts | M | #1020 |
 | 9 | **Work Out, and sums in the status line** | Small sums without a spreadsheet | Built-in part | S to M | #1007 |
 | 10 | **Programs that keep running, for parts** | What 11 needs, and consoles and language servers later | Kernel's doors | M | #1021 |
-| 11 | **Run a script and see what it says** | Scripts reviewed and run in one place | Developer Tools | M | #684, #904 |
+| 11 | **See what a script says while it runs** | Live output, Stop, errors that lead to the line | Developer Tools | M | #684 |
 | 12 | **Changes, for Git** | Commit a part without leaving Rackmac | Developer Tools | L | none until Marc says yes |
 
 ## What parts cannot do yet
@@ -349,7 +350,7 @@ Print and export would come first by value. It is larger and touches how every d
 | | Question | Recommended |
 |---|---|---|
 | 1 | **Git:** does Rackmac get a panel for it? | Yes, in Developer Tools, off by default, as the last of the twelve. Office workers have Version History and never see it |
-| 2 | **A terminal inside Rackmac?** | No. Run a script and see what it says, and Open in Terminal for the rest |
+| 2 | **A terminal inside Rackmac?** | No. Run for Racket scripts, and the system's own terminal for the rest |
 | 3 | **Files on other computers over SSH?** | Not now. Synced folders and network drives cover the office. An extension later, if you miss it |
 | 4 | **Patterns (regular expressions) in Find:** for everyone, or only when turned on? | Only when turned on, so that Find stays simple |
 
