@@ -55,7 +55,8 @@
   (define its (in-kind kind))
   (define accepts? (flat-contract-predicate (setting-spec-contract (entry-value (registry-lookup 'setting name)))))
   (findf (lambda (e) (and (equal? (entry-scope e) its) (accepts? (entry-value e)))) (registry-entries 'setting-value name)))
-(define (setting-of-kind? name kind) (and (own-entry name kind) #t))
+;; A kind can come with a value of its own, such as code, whose lines are not wrapped: that is not the person's.
+(define (setting-of-kind? name kind) (let ([e (own-entry name kind)]) (and e (eq? (owner-from (entry-owner e)) 'person))))
 ;; As a document of the kind has it that is in no folder with a value of its own.
 (define (value-for name kind w)
   (define e (and kind (for/or ([k (in-list (kind-ancestors kind (current-registry)))]) (own-entry name k))))

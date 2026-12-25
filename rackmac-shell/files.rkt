@@ -214,12 +214,15 @@
   #:key symbol? #:value (lambda (v) (and (pair? v) (pair? (cdr v)) (null? (cddr v)) (string? (car v)) (or (byte-regexp? (cadr v)) (byte-pregexp? (cadr v)))))
   #:doc "For a kind of document whose files have the ending of any text file: a pattern of their names and a regular expression for bytes, which finds what only they have in them. What cannot be read as that kind opens as text.")
 (define (could-be-in path) (filter (lambda (e) (names? (list (car (entry-value e))) path)) (registry-entries 'kind-by-words)))
-(define (kind-by-its-words path bytes)
-  (for/first ([e (in-list (could-be-in path))] #:when (regexp-match? (cadr (entry-value e)) bytes)) (kind-named (entry-key e))))
+;; named: the kind by the file's name, which is text, or the one that shows what is written in such a file
+(define (kind-by-its-words named path bytes)
+  (for/or ([e (in-list (could-be-in path))] #:when (regexp-match? (cadr (entry-value e)) bytes))
+    (define kind (kind-named (entry-key e)))
+    (and (or (eq? named text-kind) (eq? named (source-of kind))) kind)))
 
 (define (read-content view path) (content-of (kind-in view path) (read-file path) path #:as-text? (source-chosen? (current-workspace) view)))
 (define (content-of named bytes path #:as-text? [as-text? #f])
-  (define by-words (and (eq? named text-kind) (not as-text?) (kind-by-its-words path bytes)))
+  (define by-words (and (not as-text?) (kind-by-its-words named path bytes)))
   (or (and by-words
            (with-handlers ([exn:fail? (lambda (e) (tell! (string-append "\u201C~a\u201D is shown as text. " (regexp-replace* #rx"~" (exn-message e) "~~")) path) #f)]) (content-as by-words bytes path)))
       (content-as named bytes path)))

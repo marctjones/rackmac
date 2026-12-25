@@ -10,7 +10,7 @@
 (provide bigger-text smaller-text usual-text-size
          (contract-out
           [window-theme (-> system-look? theme?)]              ; for a window's #:follow-appearance
-          [struct text-look ([font any/c] [wrap? boolean?] [line-spacing (>=/c 1)])]
+          [struct text-look ([font any/c] [wrap? boolean?] [line-spacing (>=/c 1)] [line-numbers? boolean?])]
           [text-look-in (-> view-id? signal?)]                 ; of the text-look where the view is
           [zoom-text! (-> (and/c real? positive?) void?)]))
 
@@ -48,7 +48,10 @@
 (add-setting! 'editor.wrap boolean? #t "Whether a line that is too long for the window goes on below."
               (settings-item "Wrap long lines" "A line too long for the window goes on below." "Text" 23 'switch))
 
-(struct text-look (font wrap? line-spacing) #:transparent)
+(add-setting! 'editor.line-numbers boolean? #f "Whether each line of a text has its number beside it."
+              (settings-item "Line numbers" "Each line has its number beside it." "Text" 24 'switch))
+
+(struct text-look (font wrap? line-spacing line-numbers?) #:transparent)
 ;; A setting may be for one kind of document or one folder, so it is asked where the view is.
 (define (text-look-in view)
   (define changes (registry-signal))
@@ -57,7 +60,7 @@
               (define chain (scope-chain (signal-ref workspace-signal) (current-registry) view))
               (define (its name) (setting-ref name chain))
               (text-look (text-style #:size (/ (its 'editor.text-size) 100) #:family (and (its 'editor.fixed-width) 'code))
-                         (its 'editor.wrap) (its 'editor.line-spacing)))
+                         (its 'editor.wrap) (its 'editor.line-spacing) (its 'editor.line-numbers)))
             #:equal? equal?))
 
 ;; ---- its size ---------------------------------------------------------------------------------------
