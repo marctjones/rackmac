@@ -108,6 +108,10 @@ realigning is limited to the table being edited.
 - **Our own example files,** written for the purpose, with Emacs's parse of each stored beside it. The tests then run without Emacs.
 - **Large real files,** such as Org's manual, kept outside the repository and compared with Emacs on one computer.
 - **Positions, not rewritten text.** Emacs's parser gives where each piece starts and ends. Those numbers are what we compare.
+- **One stated version.** Each stored parse records the versions of Org and Emacs that made it. The spike aims at Org 9.8, whichever version Emacs brings.
+- **Org's own test files:** not in the repository, as proposed. They come under the GPL's terms as far as they are protected. The repository already holds
+  the CommonMark examples as test data under their own licence, so holding Org's the same way is possible, and is part of choice 2 below. The `.org` test
+  files of laundry are MIT and could serve, once it is checked where they came from.
 - **pandoc** as a second opinion. It normalises and gives no such positions, so it cannot replace Emacs.
 
 ## Opening a file runs nothing
@@ -131,13 +135,15 @@ This protects against a file. It does not make an approved program harmless: a b
 ## Can an outside extension do it
 
 Partly. A trial extension that used only the public API could register its own reading of a file, looks with a fold, and regions. Registering is all it
-showed: nothing was seen in a window. Its access included `(view elements)`, which [ELEMENTS.md](ELEMENTS.md) keeps for Rackmac's own parts and Marc's code.
+showed: nothing was seen in a window. Looks and folds need the access `(view elements)`. Until extensions run in a sandbox, [ELEMENTS.md](ELEMENTS.md)
+keeps that for Rackmac's own parts and Marc's code. So this works for an extension of Marc's now, and not yet for one from someone else.
 Making a mode, an argument type and a new kind of extension point was refused.
 
 **What is missing, by what it blocks:**
 
 For opening and editing:
 
+- Looks and folds wait for the sandbox ([#911](https://github.com/marctjones/rackmac/issues/911)) before an extension from someone else may have them.
 - An extension cannot add a mode or its own argument types.
 - Folding has no command, no state for each view, and Find does not open a fold ([#963](https://github.com/marctjones/rackmac/issues/963)).
 - Code inside a block has no colours by language (#963).
@@ -164,8 +170,8 @@ For structure:
 - There is no test helper for extensions ([#685](https://github.com/marctjones/rackmac/issues/685)).
 
 **What the Markdown side could share:** repeats and task states, words for dates and the date picker, the code-block permission, table formulas (the
-engine, since Org's formula syntax differs), reminders, calendar files and the views in Today. An extension can load none of these today. The
-spike copies nothing and changes none of those files. It notes what it would have used.
+engine, since Org's formula syntax differs), reminders, calendar files and the views in Today. None of the notes' own modules is on the list of
+libraries that an extension can load. The spike copies nothing and changes none of those files. It notes what it would have used.
 
 ## Licences
 
@@ -200,7 +206,7 @@ This is a working rule and not a strict clean room: a language model may have se
 
 **The alternative** is a separate extension under the GPL, which could port Org's code and use its tests. It would save work on the parser, though little on the
 interface. The FSF believes that a program and a plug-in form one combined program when they are linked dynamically, call each other and share data, which is how
-extensions work here. MIT is compatible with the GPL, so this is possible. Rackmac's own files would stay MIT, but the two shipped together would be under GPL terms.
+extensions work here. MIT is compatible with the GPL, so this is possible. On that view Rackmac's own files would stay MIT, and the two shipped together would be under GPL terms.
 
 ## The spike
 
@@ -261,7 +267,8 @@ Each stage is useful by itself.
 ## Choices that are Marc's
 
 1. **Does Rackmac get `.org` support at all?** Recommended: yes, as an extension, with PRODUCT.md changed to say that Rackmac's own notes are never `.org` files.
-2. **MIT from the public documents, or a separate GPL extension?** Recommended: MIT, with the rules above and a ruling on the list of named characters.
+2. **MIT from the public documents, or a separate GPL extension?** Recommended: MIT, with the rules above, a ruling on the list of named characters,
+   and Org's own test files left out of the repository.
 3. **May Emacs be installed on the Mac as the test reference?** It is not there now. Recommended: yes. Without it, question 1 has no sound answer.
 4. **May the spike run its tests?** `CLAUDE.md` allows tests only on Marc's word, and the spike is mostly tests. Recommended: yes, for the spike, without a window.
 5. **If the pure extension falls short, a library with a thin part, or a wider API?** Recommended: decide after question 4, with its list in hand.
