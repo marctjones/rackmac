@@ -695,6 +695,17 @@
     (check-true (regexp-match? #rx"Roe" (part-of "whole.docx" "word/header1.xml")))
     (close-all!)))
 
+(test-case "Accept All says when a change is left that cannot be answered"
+  (define (cell mark) (format "<w:tc><w:tcPr>~a</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>" mark))
+  (define view
+    (opened "cells.docx" (docx-bytes (string-append "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"100\"/><w:gridCol w:w=\"100\"/></w:tblGrid><w:tr>" (cell "") (cell "<w:cellMerge w:id=\"5\" w:author=\"Roe\" w:vMerge=\"cont\"/>")
+                                                    "</w:tr></w:tbl><w:p><w:ins w:id=\"6\" w:author=\"Roe\"><w:r><w:t>new</w:t></w:r></w:ins></w:p>"))))
+  (command! view 0 0 'wordprocessor-accept-all)
+  (until "to be told" (lambda () (ormap (lambda (m) (regexp-match? #rx"^Some tracked changes are left" m)) (messages))))
+  (save-and-check! view "cells.docx")
+  (check-equal? (length (regexp-match* #rx"Roe" (package-ref (docx-pkg (open-docx (file->bytes (file "cells.docx")))) "word/document.xml"))) 1)
+  (close-all!))
+
 (test-case "a link that gets another address keeps its look"
   (define view (opened "style.docx" (docx-bytes "<w:p><w:hyperlink w:anchor=\"there\"><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/><w:b/></w:rPr><w:t>Link</w:t></w:r></w:hyperlink></w:p>")))
   (command-on! view "Link" 'wordprocessor-link "https://example.org/new")
