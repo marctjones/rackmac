@@ -92,11 +92,16 @@
   (string-append* "#" (for/list ([v (in-list all)]) (let ([s (number->string (max 0 (min 255 (inexact->exact (round v)))) 16)]) (if (= (string-length s) 1) (string-append "0" s) s)))))
 (define (mixed over under part)
   (color-of-channels (for/list ([a (in-list (channels over))] [b (in-list (channels under))]) (+ (* a part) (* b (- 1 part))))))
-;; Lighter or darker by a part of the way, from -1 to 1. Excel moves the lightness of the hue; towards white or black is the same but for rounding.
+;; Lighter or darker by a part of the way, from -1 to 1: the colour's lightness moves, and its hue and saturation stay (ECMA-376 part 1, 18.8.19). A light yellow made
+;; darker is so an olive, and not the grey that is on its way to black.
 (define (tinted c tint)
-  (cond [(zero? tint) c]
-        [(positive? tint) (mixed "#ffffff" c (min 1 tint))]
-        [else (mixed "#000000" c (min 1 (- tint)))]))
+  (define rgb (channels c))
+  (define-values (low high) (values (apply min rgb) (apply max rgb)))
+  (define (room light) (- 255 (abs (- (* 2 light) 255))))      ; how far apart the channels can be at a lightness
+  (define light (/ (+ low high) 2))
+  (define its (if (positive? tint) (+ light (* (min 1 tint) (- 255 light))) (* light (+ 1 (max -1 tint)))))
+  (define part (if (= low high) 0 (/ (room its) (room light))))
+  (if (zero? tint) c (color-of-channels (for/list ([v (in-list rgb)]) (+ its (* part (- v light)))))))
 
 ;; In the order that a colour names them: light and dark, each before its pair, though the theme has the dark one first.
 (define (read-theme theme)

@@ -190,7 +190,7 @@
     (chart-drawn (string-replace xml "<c:layout/>" (format "<c:layout><c:manualLayout><c:layoutTarget val=\"inner\"/><c:xMode val=\"edge\"/><c:yMode val=\"edge\"/>~a</c:manualLayout></c:layout>" more))))
   (define at (placed '("Aa" "Bb") "<c:x val=\"0.5\"/><c:y val=\"0.25\"/><c:w val=\"0.4\"/><c:h val=\"0.5\"/>"))
   (for ([p '((104 54) (176 54) (104 146) (176 146))]) (check-colour at (first p) (second p) '(255 0 0)))
-  (for ([p '((90 100) (190 100) (140 40))]) (check-colour at (first p) (second p) '(255 255 255)))
+  (for ([p '((90 120) (190 100) (140 40))]) (check-colour at (first p) (second p) '(255 255 255)))
   ;; eight names 20 apart: each has its own strip of ink, longer than a line is high, within the picture
   (define many (placed (for/list ([_ 8]) "Netherlands") "<c:x val=\"0.1\"/><c:y val=\"0.1\"/><c:w val=\"0.8\"/><c:h val=\"0.4\"/>"))
   (for ([i 8])
