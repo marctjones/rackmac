@@ -4,13 +4,16 @@
 ;; program, no input. Where the system cannot hold it, it does not run. Which program runs it is decided here, and nothing in the note has a say in that.
 ;; Whoever calls this has asked the person first (code-approvals.rkt).
 (require racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
-         (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess worker-wait))
+         (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess)
+         "application.rkt")
 (provide
  (contract-out
   [code-languages (listof string?)]                 ; as a block is called
   [language-name (-> string? string?)]
   ;; Starts the text, and returns at once with what stops it. on-end: called on another thread, once, with what it printed and with why it ended early, or #f.
-  [run-code (-> (apply or/c code-languages) string? #:on-end (-> string? (or/c #f string?) any) (-> any))]
+  ;; private: folders that it must not see, beside the home folder and Rackmac's own. When the language cannot be given without one of them, nothing runs.
+  [run-code (->* ((apply or/c code-languages) string? #:on-end (-> string? (or/c #f string?) any)) (#:private (listof path?)) (-> any))]
+  [gives-away (-> (listof path?) (listof path?) (or/c #f path?))]     ; the first given folder that is or holds a private one, or #f
   [code-runner (-> procedure?)]                      ; run-code, or the stand-in of a test
   [run-code-with! (-> procedure? void?)]
   [clean-output (-> string? string?)]))              ; without what a text could hide or steer with, and not longer than a note bears
@@ -63,24 +66,31 @@
 
 ;; ---- running ----------------------------------------------------------------------------------------
 
-(define (run-code language text #:on-end on-end)
+(define (gives-away given private)
+  (define (parts p) (map (lambda (e) (if (path? e) (string-foldcase (path->string e)) e)) (explode-path (simplify-path (path->directory-path (path->complete-path p))))))
+  (define all (map parts (append private (map followed private))))
+  (findf (lambda (g) (for*/or ([mine (in-list (list (parts g) (parts (followed g))))] [p (in-list all)]) (and (<= (length mine) (length p)) (equal? mine (take p (length mine)))))) given))
+
+(define (run-code language text #:private [private '()] #:on-end on-end)
   (define stopped (make-semaphore 0))
   (void (thread (lambda ()
                   (define-values (printed why)
                     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a block of code did not run: ~a" (exn-message e)) (values "" "The code could not be started."))])
-                      (run! language text stopped)))
+                      (run! language text (list* (find-system-path 'home-dir) (data-folder) private) stopped)))
                   (on-end printed why))))
   (lambda () (semaphore-post stopped)))
 (define runner run-code)      ; no parameter: the window's callbacks would not see a test's
 (define (code-runner) runner)
 (define (run-code-with! proc) (set! runner proc))
 
-(define (run! language text stopped)
+(define (run! language text private stopped)
   (define problem (sandbox-problem))
   (define-values (exe arguments read) (if problem (values #f #f #f) (program-for language)))
   (cond
     [problem (values "" (string-append "Code cannot be run safely on this computer, so it was not run. " problem))]
     [(not exe) (values "" (format "~a was not found on this computer." (language-name language)))]
+    [(gives-away read private)
+     => (lambda (folder) (values "" (format "The code was not run. To run it, ~a would have to see the folder ~a, which has files of yours." (language-name language) folder)))]
     [else
      (define folder (make-temporary-directory "rackmac-code-~a"))
      (dynamic-wind
@@ -88,7 +98,9 @@
       (lambda ()
         (define file (build-path folder (if (string=? language "racket") "block.rkt" "block.py")))
         (call-with-output-file file #:permissions #o600 (lambda (out) (write-string (if (string=? language "racket") (as-module text) text) out)))
-        (define w (launch-sandboxed-worker exe (append arguments (list (path->string file))) #:read (append read (list file)) #:memory-limit most-megabytes))
+        ;; it ends with Rackmac, too
+        (define w (parameterize ([current-subprocess-custodian-mode 'kill])
+                    (launch-sandboxed-worker exe (append arguments (list (path->string file))) #:read (append read (list file)) #:memory-limit most-megabytes)))
         (dynamic-wind void (lambda () (wait-for w stopped folder)) (lambda () (worker-kill! w))))
       (lambda () (delete-directory/files folder #:must-exist? #f)))]))
 
@@ -123,7 +135,7 @@
 (define most-characters 20000)
 (define (clean-output s)
   (define plain
-    (regexp-replaces s '([#px"\e\\[[0-9;?]*[A-Za-z]" ""] [#rx"\r\n?" "\n"] [#px"(?![\n\t])\\p{Cc}" ""] [#px"[\u200E\u200F\u202A-\u202E\u2028\u2029\u2060-\u206F\uFEFF]" ""] [#px"\\s+$" ""])))
+    (regexp-replaces s '([#px"\e\\[[0-9;?]*[A-Za-z]" ""] [#rx"\r\n?" "\n"] [#px"(?![\n\t])\\p{Cc}" ""] [#px"\\p{Cf}|[\u2028\u2029]" ""] [#px"\\s+$" ""])))
   (define short (if (> (string-length plain) most-characters) (substring plain 0 most-characters) plain))
   (define lines (string-split short "\n" #:trim? #f))
   (define fewer (if (> (length lines) most-lines) (take lines most-lines) lines))

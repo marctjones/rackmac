@@ -2,13 +2,13 @@
 ;; Blocks of code in notes (rackmac #770): nothing runs but by the command and after a yes, the yes is for the exact text, and what is printed stays text. A stand-in runs the code, but
 ;; for the last case, which is the real one in the system's sandbox.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/editor.rkt" selection-cursor) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
+         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" selection-cursor) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          "../../rackmac-kernel/main.rkt" "../../rackmac-markdown/outline.rkt" "../code-approvals.rkt" "../code-runner.rkt" "../files.rkt" "../workspace.rkt")
 (define ran '())          ; (language code), the newest first
 (define prints "42\n")
 (define ends-early #f)
 (define held #f)          ; when not #f, the code runs on until this is called
-(define (stand-in language code #:on-end on-end)
+(define (stand-in language code #:private _private #:on-end on-end)
   (set! ran (cons (list language code) ran))
   (if held (begin (set! held (lambda () (on-end prints "Stopped."))) (lambda () (held))) (begin (on-end prints ends-early) void)))
 (define (written name text) (let ([p (build-path test-temp-dir name)]) (call-with-output-file p #:exists 'truncate (lambda (o) (write-string text o))) p))
@@ -22,10 +22,12 @@
 (define (caret-in! words) (define at (caar (regexp-match-positions (regexp-quote words) (text-in view)))) (update-view! view #:selection (selection-cursor at)) (turns))
 
 (test-case "opening, changing and saving a note runs nothing, and neither does a no"
+  (check-true (string-prefix? (path->string allowed-code-file) (path->string (find-system-path 'temp-dir))) "the test must not touch the real one")
   (with-stand-in
    (open! note)
    (type! view "x" 0)
    (check-equal? (run! view 'edit-text (list (list 0 1 ""))) 'done)
+   (document-save! (file-of view))
    (caret-in! "print")
    (answering "Don\u2019t Run" (run! view 'run-code-block)))
   (check-equal? ran '())
@@ -75,6 +77,16 @@
   (turns)
   (check-false (any-code-allowed?)))
 
+(test-case "a language whose folder holds something private is not given"
+  (define (p . s) (map string->path s))
+  (define private (p "/home/u" "/home/u/.local/share/rackmac" "/srv/notes"))
+  (for ([given (in-list '("/home/u/" "/home" "/" "/home/u/.local/" "/home/u/bin/.." "/srv" "/srv/notes"))])
+    (check-true (path? (gives-away (p "/opt/python" given) private)) given))
+  (for ([given (in-list '("/home/u/.pyenv/versions/3.13" "/opt/homebrew/Cellar" "/usr/lib/python3" "/srv/notes-old" "/home/u/.local/lib"))])
+    (check-false (gives-away (p given) private) given))
+  (define away (let ([done (make-channel)]) (run-code "racket" "(display 1)" #:private (list (collection-path "racket")) #:on-end (lambda (printed why) (channel-put done (list printed why)))) (sync/timeout 50 done)))
+  (check-equal? (first away) "")
+  (check-true (string-contains? (second away) "was not run")))
 (define secret (written "secret.txt" "the secret"))
 (define (really language code)
   (define done (make-channel))

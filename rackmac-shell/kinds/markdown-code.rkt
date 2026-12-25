@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/main.rkt" ask-choice call-soon signal signal-peek signal-ref signal-set!) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt")
-         "../code-approvals.rkt" "../code-runner.rkt" (only-in "../commands.rkt" read-only-document?) "../files.rkt" "../menus.rkt" "../workspace.rkt"
+         "../code-approvals.rkt" "../code-runner.rkt" (only-in "../commands.rkt" read-only-document?) "../files.rkt" (only-in "../folders.rkt" all-notes-folders) "../menus.rkt" "../workspace.rkt"
          (only-in "markdown-chart.rkt" closed-block-of?) "markdown-parse.rkt")
 (provide run-code-block stop-code-block forget-allowed-code)
 
@@ -64,7 +64,7 @@
     [(signal-peek running) (tell! "Other code is still running.")]
     [else
      (signal-set! running void)
-     (define stop ((code-runner) language code
+     (define stop ((code-runner) language code #:private (all-notes-folders)
                    #:on-end (lambda (printed why)
                               (call-soon (lambda ()
                                            (signal-set! running #f)
