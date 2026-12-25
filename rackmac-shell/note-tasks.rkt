@@ -11,7 +11,7 @@
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
          "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
+(provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
           ;; The edits that make the line of an item another one, no more than what is different.
@@ -107,6 +107,9 @@
 (struct note-task (file number line title)
   #:transparent
   #:methods gen:presentable [(define (present-title t) (note-task-title t)) (define (present-text t) (note-task-title t))])
+(define (task-in file item)       ; of a note that this grant reads, the task that an outline-item is; #f for what is no task
+  (define l (outline-item-item item))
+  (and (item-line-kind l (outline-item-workflow item)) (note-task file (outline-item-line item) (item-line->string l) (item-line-title-text l))))
 (define-presentation-type note-task
   #:contract (lambda (v) (and (note-task? v) (grant-live? (note-task-file v)))) #:noun "task" #:default 'open-the-task
   #:doc "A task in a note of the person's folders.")

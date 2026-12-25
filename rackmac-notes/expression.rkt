@@ -12,13 +12,13 @@
   [read-expression (->* (string?) ((-> string? exact-nonnegative-integer? (or/c #f (cons/c any/c exact-positive-integer?)))) any/c)]
   ;; The longest of the names that stands at the place as whole words, small letters and capitals being the same: the pair of it, and where it ends.
   [name-at (-> (listof (cons/c string? any/c)) string? exact-nonnegative-integer? (or/c #f (cons/c any/c exact-positive-integer?)))]
-  [day-number (-> string? exact-integer?)]                 ; of "2027-01-08", in the calendar of workbooks
-  [number-day (-> exact-nonnegative-integer? string?)]     ; the other way round
+  [iso->number (-> string? exact-integer?)]                 ; of "2027-01-08", in the calendar of workbooks
+  [number->iso (-> exact-nonnegative-integer? string?)]     ; the other way round
   ;; The tree with each call of a function that the engine does not have in the place of what `call` gives for its name and its trees.
   [with-functions (-> any/c (-> string? list? any/c) any/c)]))
 
-(define (day-number s) (let ([d (parse-date s)]) (date->day (first d) (second d) (third d) #f)))
-(define (number-day n)
+(define (iso->number s) (let ([d (parse-date s)]) (date->day (first d) (second d) (third d) #f)))
+(define (number->iso n)
   (define-values (y m d) (day->date n #f))
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
   (format "~a-~a-~a" y (two m) (two d)))
@@ -81,7 +81,7 @@
     (cond
       [day (unless (parse-date (car day)) (raise-user-error (format "~a is no day." (car day))))
            (set! at (+ at 10))
-           (day-number (car day))]
+           (iso->number (car day))]
       [(matched #px"^(\\d+(?:[.]\\d+)?|[.]\\d+)(?!\\w|[.,]\\d)")
        => (lambda (m)
             (define number (string->number (if (regexp-match? #rx"^[.]" (car m)) (string-append "0" (car m)) (car m)) 10))
