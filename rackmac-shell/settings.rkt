@@ -7,8 +7,8 @@
 ;;   (register! 'setting 'editor.wrap (make-setting-spec 'editor.wrap boolean? #t #:doc "Whether long lines wrap."))
 ;;   (register! 'settings-item 'editor.wrap (settings-item "Wrap long lines" #f "Text" 30 'switch))
 ;;
-;; What the window sets applies everywhere. A line for one kind of document or one folder is kept and obeyed, and the window
-;; does not show it.
+;; What the window sets applies everywhere, or to one kind of document. A line for one folder is kept and obeyed, and the window
+;; does not show it. A setting that makes no sense for one kind says so with #:scopes '(everywhere).
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" "entries.rkt"
@@ -17,10 +17,14 @@
  (struct-out settings-item)      ; entries.rkt has it, for parts
  (contract-out
   [load-settings! (-> void?)]                            ; as the last run left them; from then on they are kept
-  [setting-signal (-> symbol? signal?)]                  ; of the value that applies everywhere
+  ;; Of the value that applies everywhere, or in documents of a kind; the last one, when its part is gone.
+  [setting-signal (->* (symbol?) ((or/c #f symbol?)) signal?)]
+  [setting-of-kind? (-> symbol? symbol? boolean?)]       ; whether the person has set it for that kind itself
   [setting-now (-> symbol? any/c)]
-  [set-setting! (-> symbol? any/c void?)]
-  [reset-settings! (-> (listof symbol?) void?)]))        ; to what they are when nobody has set them
+  [set-setting! (->* (symbol? any/c) ((or/c #f symbol?)) void?)]
+  [reset-settings! (->* ((listof symbol?)) ((or/c #f symbol?)) void?)]      ; to what they are when nobody has set them, or not for that kind
+  [setting-in-view (-> symbol? workspace? (or/c #f view-id?) any/c)]
+  [set-setting-in-view! (-> symbol? any/c (or/c #f view-id?) void?)]))      ; for the view's kind when it has a value of its own, or else everywhere
 
 ;; A part has lines for its own settings. A button is given the window, which no part gets.
 (define (access _r e)
@@ -32,15 +36,36 @@
         [else `(replace (setting ,name))]))
 (define-registry-kind settings-item #:key symbol? #:value settings-item? #:access access #:doc "A line of the Settings window.")
 
-(define (setting-signal name)
+(define (setting-signal name [kind #f])
   (define changes (registry-signal))
+  (define last #f)       ; a box of the value: what shows a setting can be told that it is gone before it leaves the window
   (computed (lambda ()
               (signal-ref changes)
-              (setting-ref name (scope-chain (signal-ref workspace-signal) (current-registry) #f)))
+              (define w (signal-ref workspace-signal))
+              (when (or (not last) (registry-lookup 'setting name))
+                (set! last (box (value-for name kind w))))
+              (unbox last))
             #:equal? equal?))
 (define (setting-now name) (setting-ref name (scope-chain (current-workspace) (current-registry) #f)))
-(define (set-setting! name value) (call-service 'settings 'set name value #f))
-(define (reset-settings! names) (for ([name (in-list names)]) (call-service 'settings 'remove name #f)))
+(define (set-setting! name value [kind #f]) (call-service 'settings 'set name value (and kind (list 'kind kind))))
+(define (reset-settings! names [kind #f]) (for ([name (in-list names)]) (call-service 'settings 'remove name (and kind (list 'kind kind)))))
+
+;; The entry with what the person has set for documents of this kind, not counting the kinds it is one of.
+(define (own-entry name kind)
+  (define its (in-kind kind))
+  (define accepts? (flat-contract-predicate (setting-spec-contract (entry-value (registry-lookup 'setting name)))))
+  (findf (lambda (e) (and (equal? (entry-scope e) its) (accepts? (entry-value e)))) (registry-entries 'setting-value name)))
+(define (setting-of-kind? name kind) (and (own-entry name kind) #t))
+;; As a document of the kind has it that is in no folder with a value of its own.
+(define (value-for name kind w)
+  (define e (and kind (for/or ([k (in-list (kind-ancestors kind (current-registry)))]) (own-entry name k))))
+  (if e (entry-value e) (setting-ref name (scope-chain w (current-registry) #f))))
+
+(define (setting-in-view name w view) (setting-ref name (scope-chain w (current-registry) view)))
+(define (set-setting-in-view! name value view)
+  (define record (and view (view-record (current-workspace) view)))
+  (define kind (and record (findf (lambda (k) (setting-of-kind? name k)) (kind-ancestors (document-record-kind record) (current-registry)))))
+  (set-setting! name value kind))
 
 ;; ---- keeping them -----------------------------------------------------------------------------------
 
