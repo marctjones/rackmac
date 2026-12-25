@@ -45,7 +45,11 @@
   (check-untied name)
   (define c (cell-of name))
   (define grant (provider-cell-grant (offer-of o name)))
-  (when (and on-trial? (not (cell-on-trial? c))) (for-each cell-hold! (followers name)))
+  (when (and on-trial? (not (cell-on-trial? c)))
+    ;; Asked of all before one is held: what is held by a trial that did not begin would stay so.
+    (for ([follower (in-list (follower-names name))] #:when (provider-on-trial? follower))
+      (raise-refused "the ~a service is on trial: accept it or go back first" follower))
+    (for-each cell-hold! (followers name)))
   (cell-appoint! c grant #:on-trial? on-trial?)
   (resume! name))
 (define (appointed-provider name) (cell-provider (cell-of name)))

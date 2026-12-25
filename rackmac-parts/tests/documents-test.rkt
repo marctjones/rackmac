@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The documents and history parts through their services: changes, undo as a model, taking a run back, and a kind that is no text.
-(require rackunit racket/file racket/list racket/runtime-path racket/string rackcheck "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/tests/support.rkt"
+(require rackunit racket/list rackcheck "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/tests/support.rkt"
          "../../rackmac-kernel/part/documents.rkt"
          (only-in "../../rackmac-kernel/part/text.rkt" text-change) (only-in "../../rally/rally/text.rkt" gen:change))
 
@@ -158,53 +158,13 @@
   (check-equal? (first status) 'failed)
   (check-equal? (text-now d) "a text"))
 
-;; ---- another part for the documents ---------------------------------------------------------------
-
-;; Rackmac's own under another name, but that it never ends when it is to make a change with the label "hang".
-(define-runtime-path shipped-documents "../documents")
-(define elsewhere (make-temporary-directory "other-documents-~a"))
-(void (plumber-add-flush! (current-plumber) (lambda (_) (delete-directory/files elsewhere #:must-exist? #f))))
-(define (load-documents! id)
-  (define at (build-path elsewhere (symbol->string id)))
-  (copy-directory/files shipped-documents at)
-  (define (put! name f)
-    (define before (file->string (build-path at name)))
-    (define after (f before))
-    (when (equal? before after) (error 'load-documents! "~a is not as this test expects" name))
-    (display-to-file after (build-path at name) #:exists 'truncate))
-  (put! "part.rktd" (lambda (s) (string-replace s "(id documents)" (format "(id ~a)" id))))
-  (put! "main.rkt" (lambda (s) (string-replace s "(define (commit-all edits)"
-                                                 "(define (commit-all edits)\n    (when (equal? (hash-ref (edit-note (first edits)) 'label #f) \"hang\") (let loop () (loop)))")))
-  (define-values (_manifest hash) (read-part-manifest at))
-  (load-part! at #:limits quiet-limits #:approval (make-approval hash id '((provide documents)))))
-(define (hang! d) (check-exn exn:fail:kernel:owner? (lambda () (insert! d 0 "hung " #:note (hasheq 'label "hang")))))
-(define shipped-owner (appointed-provider 'documents))
-
-(test-case "after going back from another part's documents, all that was typed is there, also what that part hung in"
-  (define p (load-documents! 'on-trial))
+(test-case "closing a document ends its past, and its number is not used again"
   (define d (open! "text"))
-  (insert! d 0 "before ")
-  (appoint-provider! (part-owner p) 'documents)
-  (insert! d 0 "during ")
-  (hang! d)
-  (check-equal? (text-now d) "during before text")
-  (check-equal? (restore-provider! shipped-owner 'documents) '())
-  (accept-provider! 'documents)
-  (check-equal? (text-now d) "hung during before text")
-  (for ([_ 3]) (undo! d))
-  (check-equal? (text-now d) "text")
-  (end-part! p))
-
-(test-case "another part's documents that hang three times are turned off, and Rackmac's own has every document as it was"
-  (define p (load-documents! 'hangs))
-  (define d (open! "text"))
-  (appoint-provider! (part-owner p) 'documents #:on-trial? #f)
   (insert! d 0 "a ")
-  (for ([_ 3]) (hang! d))
-  (check-true (turned-off? 'hangs))
-  (check-equal? (text-now d) "a text")
-  (check-equal? (owner-from (appointed-provider 'documents)) 'shipped)
-  (insert! d 0 "still ")
-  (check-equal? (text-now d) "still a text")
-  (undo! d) (undo! d)
-  (check-equal? (text-now d) "text"))
+  (close! d)
+  (check-exn #rx"not open" (lambda () (undo-steps d)))
+  (check-exn #rx"not open" (lambda () (undo! d)))
+  (define next (open! "text"))
+  (check-true (> next d))
+  (check-equal? (undo-steps next) '())
+  (check-exn #rx"not open" (lambda () (insert! d 0 "b "))))

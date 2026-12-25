@@ -11,7 +11,9 @@
 
 ;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
 ;; starts with, made once.
-(struct compartment (owner namespace parameterization) #:authentic)
+(struct compartment (owner kept) #:authentic)   ; kept: both, as the kernel holds them (ambient.rkt)
+(define (compartment-namespace c) (car (kept-value (compartment-kept c))))
+(define (compartment-parameterization c) (cdr (kept-value (compartment-kept c))))
 
 ;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted (grant.rkt).
 (define (make-compartment id source namespace limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()])
@@ -20,8 +22,16 @@
   (define (enter thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject))
   (define o (owner id from source custodian limits (make-grants asked approved id custodian) enter (make-semaphore)))
   (define settings (call-in-kernel (lambda () (if (holds? o '(full)) (open-settings o namespace) (part-settings o namespace)))))
-  (define c (compartment o namespace (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))
+  (define c (compartment o (keep-for o (cons namespace (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))))
+  (watch-memory o)
   c)
+;; A part can reach its limit when nobody has called it, by what a thread of its own does or by what it keeps.
+(define (watch-memory o)
+  (define until-shut-down (make-custodian-box (owner-custodian o) #t))
+  (define (watch)
+    (sync until-shut-down)
+    (unless (sync/timeout 0 (semaphore-peek-evt (owner-ended o))) (at-memory-limit! o #f)))
+  (void (call-in-kernel (lambda () (thread watch)))))
 
 ;; What holds while an owner's code runs: made once, and put on whole. crew: what its threads are taken from, or #f. lists: the files that say where
 ;; installed libraries are.
@@ -30,7 +40,7 @@
 (define (call-with-settings s thunk)
   (parameterize ([current-settings s]
                  [current-owner (settings-owner s)]
-                 [current-namespace (settings-namespace s)]
+                 [current-namespace (kept-value (settings-namespace s))]
                  [current-code-inspector (settings-inspector s)]
                  [current-security-guard (settings-guard s)]
                  [current-environment-variables (settings-environment s)]
@@ -43,7 +53,7 @@
 
 (define (part-settings o namespace)
   (define (refuse what) (raise-refused "~a was not given access to ~a" (owner-id o) what))
-  (settings o (make-crew o) namespace
+  (settings o (make-crew o) (keep-for o namespace)
             (make-inspector (current-code-inspector))
             (make-security-guard (current-security-guard)
                                  (lambda (who path modes)
@@ -59,7 +69,7 @@
 ;; For a part with the grant (full): what Rackmac itself has. It is still a part, with an owner, a custodian and deadlines, but
 ;; nothing here keeps it from what is not on its list.
 (define (open-settings o namespace)
-  (settings o (make-crew o) namespace (current-code-inspector) (current-security-guard) (current-environment-variables)
+  (settings o (make-crew o) (keep-for o namespace) (current-code-inspector) (current-security-guard) (current-environment-variables)
             (current-input-port) (current-output-port) (current-error-port) (exit-handler) (current-library-collection-links)))
 (define kernel-settings
   (call-in-kernel
@@ -82,15 +92,16 @@
   (define o (compartment-owner c))
   (define (work)
     (call-with-values thunk (lambda results (apply values (for/list ([v (in-list results)]) (crossing v o))))))
-  (bounded c ms subject (compartment-parameterization c) work))
+  (bounded c ms subject (lambda () (compartment-parameterization c)) work))
 
 ;; Runs the kernel's own work for a part, such as compiling it, with the part's memory limit and a deadline, and
 ;; without its guard: a macro of the part's that never ends its expansion is the part's doing.
 (define (call-on-account c thunk #:deadline-ms ms #:subject [subject #f])
-  (bounded c ms subject (call-in-kernel current-parameterization) thunk))
+  (bounded c ms subject (lambda () (call-in-kernel current-parameterization)) thunk))
 
 ;; The thunk runs on a nested thread under a custodian for this call, so what it allocates is charged to the part, it ends
-;; with the thread that waits for it, and shutting that custodian down ends it whatever it does.
+;; with the thread that waits for it, and shutting that custodian down ends it whatever it does. parameterization: gives what the thunk runs with; only
+;; the nested thread has it, since the one that waits is charged to somebody else.
 (define (bounded c ms subject parameterization thunk)
   (define o (compartment-owner c))
   (when (owner-ended? o) (raise-refused "~a is not loaded" (owner-id o)))
@@ -112,9 +123,9 @@
        (parameterize ([current-visit (visit caller (current-thread) clock turn? root depth)])
          (carry thunk)))
      (with-handlers ([(lambda (e) (not (exn:break? e))) not-ended])
-       (call-with-parameterization
-        parameterization
-        (lambda () (parameterize ([current-custodian mine]) (call-in-nested-thread work mine))))))))
+       (call-in-nested-thread
+        (lambda () (call-with-parameterization (parameterization) (lambda () (parameterize ([current-custodian mine]) (work)))))
+        mine)))))
 
 ;; A value that is no exception is not printed: printing a value with much sharing in it can take for ever.
 (define (message-of e) (if (exn? e) (exn-message e) "it raised something that is not an exception"))
@@ -125,8 +136,8 @@
 ;; are not run as `bounded` runs a call: they run on the thread that calls them, with the part's settings put over the ones that
 ;; hold there, so that what Rally keeps in parameters, such as which signals a computed one has read, goes on. One that was late is
 ;; reported when it has returned, and one that holds the window for much longer is ended (stuck calls, below). After three in a minute
-;; that were late, or three that failed, the part is turned off. What it allocates is not charged to the part, and neither is the time of
-;; what it has Rally or another owner do.
+;; that were late, or three that failed, the part is turned off. What it keeps counts as the part's memory, and not what it uses on the way; the time
+;; of what it has Rally or another owner do is not its own either.
 
 (define view-request '(view elements))
 ;; What a view starts, such as a thread or a timer, belongs to the grant's custodian: it ends when the grant is taken back.
@@ -140,13 +151,14 @@
 
 ;; A procedure of a part's that runs in place. enter: what calling it does, which takes as many arguments as proc. Two for one
 ;; procedure are equal, so that giving an element the same one again is no change.
-(struct in-place (settings proc enter)
+(struct in-place (settings kept enter)
   #:property prop:procedure (struct-field-index enter)
   #:property prop:object-name (lambda (p) (object-name (in-place-proc p)))
   #:property prop:equal+hash
   (list (lambda (a b _) (and (eq? (in-place-settings a) (in-place-settings b)) (eq? (in-place-proc a) (in-place-proc b))))
         (lambda (a _) (eq-hash-code (in-place-proc a)))
         (lambda (a _) (eq-hash-code (in-place-settings a)))))
+(define (in-place-proc p) (kept-value (in-place-kept p)))
 
 ;; Whether calling it is refused from now on, since the part has ended or its grant was taken back.
 (define (in-place-ended? p) (not (view-grant (settings-owner (in-place-settings p)))))
@@ -155,13 +167,14 @@
 (define (make-in-place s proc as-it-is?)
   (define (give thunk)
     (call-with-values thunk (lambda results (apply values (for/list ([v (in-list results)]) (hand-over-as s v as-it-is?))))))
+  (define kept (keep-for (settings-owner s) proc))   ; what Rally holds is the window's (ambient.rkt)
   (define enter
     (make-keyword-procedure
-     (lambda (ks vs . args) (run-in-place s proc (lambda () (give (lambda () (keyword-apply proc ks vs args))))))
-     (lambda args (run-in-place s proc (lambda () (give (lambda () (apply proc args))))))))
+     (lambda (ks vs . args) (run-in-place s kept (lambda () (give (lambda () (keyword-apply (kept-value kept) ks vs args))))))
+     (lambda args (run-in-place s kept (lambda () (give (lambda () (apply (kept-value kept) args))))))))
   (define-values (required allowed) (procedure-keywords proc))
   (define mask (procedure-arity-mask proc))
-  (in-place s proc (if (null? allowed)
+  (in-place s kept (if (null? allowed)
                        (procedure-reduce-arity-mask enter mask)   ; allowed is #f when it takes any
                        (procedure-reduce-keyword-arity-mask enter mask required allowed))))
 
@@ -187,10 +200,10 @@
          (if (eq? x x*) h (hash-set h k x*)))]
       [else v])))
 
-(define (run-in-place s proc thunk)
+(define (run-in-place s kept thunk)
   (if (eq? (settings-owner s) (current-owner))
       (thunk)
-      (enter-in-place s (object-name proc) (limits-callback-ms (owner-limits (settings-owner s))) thunk)))
+      (enter-in-place s (object-name (kept-value kept)) (limits-callback-ms (owner-limits (settings-owner s))) thunk)))
 
 (define (enter-in-place s subject ms thunk)
   (define o (settings-owner s))
@@ -341,7 +354,7 @@
   (unless (and (procedure? thunk) (procedure-arity-includes? thunk 0)) (raise-argument-error 'start-work "(-> any)" thunk))
   (define mine (current-crew))
   (unless mine (raise-refused "start-work: only a part's own code may use it"))
-  (define parameterization (current-parameterization))
+  (define kept (keep-for (crew-owner mine) (cons (current-parameterization) thunk)))   ; for the kernel's thread that supervises
   (define caller (current-thread))
   (define stopped (run-stopped-evt))
   (define reply (make-channel))
@@ -350,7 +363,7 @@
   (define (supervise)
     (cond
       [(semaphore-try-wait? (crew-seats mine))
-       (define worker (start-worker mine parameterization thunk))
+       (define worker (start-worker mine kept))
        (answer (and worker (wrap-evt (thread-dead-evt worker) void)))
        (when worker
          (keep-to-share worker stopped)
@@ -362,16 +375,16 @@
       (raise-refused "~a may have ~a threads at a time" (owner-id (crew-owner mine)) most-threads)))
 
 ;; #f when the part was ended meanwhile.
-(define (start-worker mine parameterization thunk)
+(define (start-worker mine kept)
   (define o (crew-owner mine))
   (define (work)
     (with-handlers ([exn:fail:kernel:owner? void]   ; reported
                     [(lambda (e) (not (exn:break? e)))
                      (lambda (e) (report! (report 'error o 'start-work (message-of e) e)))])
-      (thunk)))
+      ((cdr (kept-value kept)))))
   (with-handlers ([exn:fail? (lambda (_) #f)])
     (call-with-parameterization
-     parameterization
+     (car (kept-value kept))
      (lambda ()
        (parameterize ([current-custodian (owner-custodian o)] [current-thread-group (crew-group mine)]) (thread work))))))
 

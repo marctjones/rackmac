@@ -60,6 +60,19 @@
         (when (< n 3) (for ([_ 2]) (run-from-window! view 'show-panel 'stuck-drawing) (turns))))
       (until "the part to be off" (lambda () (off? 'stuck-drawing))))))
 
+(test-case "one that comes back, but late, is only told of, and the third in a minute turns its part off"
+  (define before (length (ended)))
+  (with-panel 'late-button '(button "Wait" #:action (lambda () (sleep 0.6)))   ; of the 0.4 s that a call may take
+    (lambda (_)
+      (until "the button" (lambda () (pair? (find-all shell #:name "Wait"))))
+      (for ([n 3])
+        (check-false (off? 'late-button))
+        (click! (find shell #:name "Wait"))
+        (frame!)
+        (check-true (still-works?)))
+      (until "the part to be off" (lambda () (off? 'late-button)))
+      (check-equal? (length (ended)) before "it was not broken off"))))
+
 (test-case "what gives a value is ended too"
   (define before (length (ended)))
   (with-panel 'stuck-value '(text (computed (lambda () (forever) "never")))
