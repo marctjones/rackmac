@@ -44,6 +44,11 @@
   (define found (drawn file #:find (lambda (text) (regexp-match-positions* #rx"udg" text))))
   (check-true (for*/or ([x (in-range 105 200)] [y (in-range 260 298)]) (equal? (color-at found x y) '(255 224 102)))))
 
+(test-case "a line of 40,000 letters is drawn, wrapped or not (#1000)"
+  (for ([wrap '("square" "none")])
+    (define body (string-append "<a:bodyPr wrap=\"" wrap "\"/><a:p><a:r><a:rPr sz=\"2400\"/><a:t>" (make-string 40000 #\w) "</a:t></a:r></a:p>"))
+    (check-true (ink? (drawn (deck-file (list (sld (shape #:look (box 100 100 300 200) #:body body))))) 105 100 200 60) wrap)))
+
 (test-case "a picture without its left half"
   (define two (render-picture 100 50 (lambda (g) (fill-rect! g "#ff0000" 0 0 50 50) (fill-rect! g "#00ff00" 50 0 50 50))))
   (define file
