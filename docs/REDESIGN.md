@@ -743,7 +743,7 @@ parts from other people. Both start when Rally has it, whatever step is under wa
 
 ### Which Rally each step needs
 
-_Worked out on 2026-12-24 by reading Rally 0.11's code and manual, its `ROADMAP.md` and its issues; nothing was tried. Rackmac has been on 0.14 since that evening, which the column does not count. The numbers of the steps are those above;
+_Worked out on 2026-12-24 by reading Rally 0.11's code and manual, its `ROADMAP.md` and its issues; nothing was tried. Rackmac has been on 0.15 since that evening, which the column does not count. The numbers of the steps are those above;
 the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 
 | Step | On Rally 0.11 | What waits |
@@ -773,7 +773,7 @@ order changes, change this table. The order is Marc's of 2026-12-24, 14:58 New Y
 | 0.12 | Taken on 2026-12-24 (#978) | A formula edited in its cell (rally #481), decorations and plain edits in `rally/text` (rally #475), recovery copies without a window (rally #415), saves that survive a power cut (rally #442) | Little: five paths into `rally-text` went, and the workaround of #943 |
 | 0.13 | Taken on 2026-12-24 (#984) | Speed and memory (rally #431, #447, #448, #450) | Nothing known |
 | 0.14 | Taken on 2026-12-24 (#984) | Module paths that stay from then on (rally #455) | The one time they break: about 120 lines in 66 files. Mechanical |
-| 0.15 | With the next one taken | Nothing by itself: code moves inside Rally | Nothing known |
+| 0.15 | Taken on 2026-12-24 (#984) | Nothing by itself: code moves inside Rally | Nothing known |
 | 0.16 | Before other people's parts draw, or with 0.19 (#979) | Ending a stuck view, a view that belongs to its part (rally #411, #412), for #940 | `invoker/c`, `current-invoker` and `element-owner` change; little here. The work is #940 |
 | 0.17 | With 0.19 | Nothing the steps wait for. The tree for screen readers (rally #399), for #967 | Nothing known |
 | 0.18 | With 0.19 | Nothing the steps wait for. Tools for Claude Code (rally #441), if the Assistant has a place by then (#969) | About 20 names of live reload and the inspector move |
