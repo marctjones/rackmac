@@ -5,7 +5,7 @@
 (require "../../rally/rally-tests/temp.rkt"
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend make-test-files-backend)
          (only-in "../../rally/rally/platform/paths.rkt" current-paths-backend make-test-paths-backend)
-         (only-in "../../rally/rally/platform/spelling.rkt" current-spelling-backend make-test-spelling-backend))
+         (only-in "../../rally/rally/platform/spelling.rkt" current-spelling-backend make-spelling-backend make-test-spelling-backend check-spelling forget-word! learn-word!))
 (provide person test-temp-dir system known-words)
 
 (void (putenv "RALLY_HOST" "headless"))
@@ -21,4 +21,15 @@
 
 ;; The same for spelling: no test asks the system's checker, or teaches it a word, which would go into the person's own dictionary.
 (define known-words '("one" "two" "three" "the" "cat" "sat" "on" "mat" "and" "a" "is" "here"))
-(void (current-spelling-backend (make-test-spelling-backend known-words)))
+;; It has three dictionaries: en, which is the system's own too, en-GB and de. For another language it raises, as the system's does.
+(define dictionaries
+  (hash "en" (make-test-spelling-backend known-words)
+        "en-GB" (make-test-spelling-backend (cons "colour" known-words))
+        "de" (make-test-spelling-backend '("das" "haus" "ist" "hier"))))
+(define ((asking proc) what language)
+  (parameterize ([current-spelling-backend
+                  (hash-ref dictionaries (or language "en") (lambda () (raise (exn:fail:unsupported (format "no dictionary for ~a" language) (current-continuation-marks)))))])
+    (proc what)))
+(void (current-spelling-backend
+       (make-spelling-backend #:name 'test #:check (asking check-spelling) #:languages (lambda () (hash-keys dictionaries))
+                              #:learn! (asking learn-word!) #:forget! (asking forget-word!))))

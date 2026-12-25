@@ -16,6 +16,8 @@
 ;;   word-caps                        'all or 'small
 ;;   word-position                    'super or 'sub
 ;;   word-hidden word-moved           #t
+;;   word-language                    the language it is in, such as "en-GB", or 'none where spelling is not to be checked. Read and kept, and not one of letter-keys:
+;;                                    no command changes it, and what is typed gets that of the text beside it, in the file too
 ;;   word-field                       the field's instruction, on its result
 ;;   inserted deleted                 (list author time); on a paragraph's break, of the break itself; on a row's, of the row
 ;;   word-was                         (list author time changed): a tracked change of the formatting. changed: a list of (key . value) with what each of
@@ -150,7 +152,8 @@
          (cons 'word-highlight (or (hash-ref highlights (its 'highlight) #f) (hex (its 'shading))))
          (cons 'word-caps (cond [(its 'caps) 'all] [(its 'small-caps) 'small] [else #f]))
          (cons 'word-position (case (its 'vert-align) [("superscript") 'super] [("subscript") 'sub] [else #f]))
-         (cons 'word-hidden (its 'vanish))))
+         (cons 'word-hidden (its 'vanish))
+         (cons 'word-language (cond [(or (its 'no-proof) (member (its 'language) '("x-none" "zxx"))) 'none] [(member (its 'language) '(#f "")) #f] [else (its 'language)]))))
 
 (define (alignment jc)
   (case jc

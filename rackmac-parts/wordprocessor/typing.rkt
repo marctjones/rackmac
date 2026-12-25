@@ -155,7 +155,7 @@
       (hash-set h (third p) (fourth p))))
   (define level (hash-ref of-paragraph 'word-outline #f))
   (define of-letters
-    (let ([h (for/hash ([k (in-list letters)] #:when (hash-ref beside k #f)) (values k (hash-ref beside k)))]) (if level (hash-set h 'heading level) h)))
+    (let ([h (for/hash ([k (in-list (cons 'word-language letters))] #:when (hash-ref beside k #f)) (values k (hash-ref beside k)))]) (if level (hash-set h 'heading level) h)))
   ;; one that is a single piece in its file, as a caption is in a Docling document, gets another line and not a paragraph after it
   (define of-break
     (let ([said (for/hash ([(k v) (in-hash of-paragraph)] #:unless (or (memq k of-its-own) (pair? k))) (values k v))])

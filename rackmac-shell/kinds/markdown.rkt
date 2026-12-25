@@ -43,11 +43,11 @@
 ;; What spelling does not look at: code, where links go, tags, HTML, front matter and the marks themselves, and an address that stands as it is.
 (define not-prose '(code code-block link-dest wiki-link tag html front-matter markup))
 (register! 'prose 'markdown
-           (lambda (record)
-             (for/list ([r (in-list (md:style-runs (parsed (document-record-value record))))]
+           (lambda (record from to)
+             (for/list ([r (in-list (md:style-runs (parsed (document-record-value record)) #:start from #:end to))]
                         #:when (or (ormap (lambda (role) (memq role not-prose)) (md:run-roles r))
                                    (let ([node (md:run-node r)]) (and (md:link? node) (memq (md:link-kind node) '(literal autolink))))))
-               (cons (md:run-start r) (md:run-end r)))))
+               (list (md:run-start r) (md:run-end r) 'other))))
 
 ;; [[Note#Heading]] is the note of that name beside this one.
 (register! 'text-links 'markdown

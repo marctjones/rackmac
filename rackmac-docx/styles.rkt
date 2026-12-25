@@ -104,6 +104,8 @@
          (when (x-attr k 'w:themeColor) (hash-set! h 'theme-color (x-attr k 'w:themeColor)))]
         [(w:shd) (let ([f (shading k)]) (when f (hash-set! h 'shading f)))]
         [(w:sz) (hash-set! h 'size (int (x-attr k 'w:val)))]
+        [(w:lang) (when (x-attr k 'w:val) (hash-set! h 'language (x-attr k 'w:val)))]
+        [(w:noProof) (hash-set! h 'no-proof (on? k))]
         [(w:rFonts)
          (define name (or (x-attr k 'w:ascii) (x-attr k 'w:hAnsi)))
          (define theme (or (x-attr k 'w:asciiTheme) (x-attr k 'w:hAnsiTheme)))

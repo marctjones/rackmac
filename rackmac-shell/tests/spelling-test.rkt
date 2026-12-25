@@ -55,8 +55,8 @@
 
 (test-case "a program's file is not prose, though it opens as text, and one without an ending is"
   (define program (open-file! (put! "d.py" "dfe caat\n")))
-  (check-false (prose-in (record-of program)))
-  (check-equal? (prose-in (record-of (open-file! (put! "README" "the caat")))) "the caat"))
+  (check-equal? (misspellings-of (record-of program)) '())
+  (check-equal? (map misspelled-word (misspellings-of (record-of (open-file! (put! "README" "the caat"))))) '("caat")))
 
 (test-case "the setting takes the marks away and gives them back"
   (define view (open-file! (put! "e.txt" "the caat")))
