@@ -468,6 +468,25 @@ plan: a release of its own, with a security review, after 0.12.
 
 **Where.** A decision card in the project chat, 2026-12-24, 20:25 UTC: the owner chose "System look, theme later". Recorded here from the coordinator's report, not from a card in this thread.
 
+## 28. Rackmac is under the MIT licence (2026-12-25)
+
+**Decision.** The app is published under the MIT licence, as Rally and the packages in this repository are already. The others offered were Apache-2.0 or MIT, and GPL-3.0.
+
+**Reason.** None was given.
+
+**Where.** A decision card in the project chat, 2026-12-25, 05:38 UTC: the owner chose "MIT". What comes from others is in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) (#863).
+
+## 29. Versions of a document now, the Assistant after pages and PDF (2026-12-25)
+
+**Decision.** Rackmac keeps earlier versions of notes, `.docx` and `.odt` files, so that a person can see what changed and bring it back; this is built next (#847). The Assistant (#969) comes after
+pages and PDF, and its first step answers questions about the open document. Edits that the person approves come second.
+
+**Reason.** None was given. The cards said that versions need nothing from Rally, while pages and PDF wait for it, and that reading and writing documents well matters more to office workers than an assistant.
+
+**Not decided by it.** How long versions are kept and how a person deletes them.
+
+**Where.** Two decision cards in the project chat, 2026-12-25, 05:38 and 05:39 UTC: the owner chose "Yes, build it next" and "After pages and PDF".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
