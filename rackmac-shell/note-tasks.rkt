@@ -10,7 +10,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
@@ -119,13 +119,13 @@
             #:doc slot-doc)
  (register! 'setting 'services.today (make-setting-spec 'services.today symbol? 'default #:doc "Which provider the service today uses.")))
 
-(define (as-given n item now)
+(define (as-given n item now waits)
   (define l (outline-item-item item))
   (define (days name) (let ([day (item-line-field-value l name)]) (and day (date-diff now day))))
   (define due (item-line-field-value l 'due))
   (define warn (item-line-field-value l 'warn))
   (open-task (item-line-title-text l) (stem-of (note-text-path n)) (and due (day-in-words due now)) (days 'due) (and warn (duration-days warn)) (days 'start)
-             (item-line-field-value l 'priority) (item-line-kind l (outline-item-workflow item))))
+             (item-line-field-value l 'priority) (item-line-kind l (outline-item-workflow item)) (waits (note-text-path n) item)))
 
 ;; What was found last: (list day note-tasks open-tasks left-out), or #f before that.
 (define found (signal #f #:equal? eq?))
@@ -138,9 +138,10 @@
   (define now (today))
   (define (tasks-of notes left-out)
     (define all (for*/list ([n (in-list notes)] [t (in-list (note-text-tasks n))]) (cons n t)))
+    (define waits (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n)))))
     (list now
           (for/list ([p (in-list all)]) (let ([l (outline-item-item (cdr p))]) (note-task (note-text-file (car p)) (outline-item-line (cdr p)) (item-line->string l) (item-line-title-text l))))
-          (for/list ([p (in-list all)]) (as-given (car p) (cdr p) now))
+          (for/list ([p (in-list all)]) (as-given (car p) (cdr p) now waits))
           (length left-out)))
   (define (done answer)
     (signal-set! found answer)

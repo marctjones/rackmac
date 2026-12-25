@@ -1,9 +1,9 @@
 #lang rackmac/part
-;; The Table menu of a .docx document: a new table, and its rows and columns (table-changes.rkt).
+;; The Table menu of a .docx document: a new table, its rows and columns, and merged cells (table-changes.rkt).
 (require racket/list rackmac/documents rackmac/shell rackmac/text "format.rkt" "table-changes.rkt" "tracked.rkt" "typing.rkt")
 (provide add-table-commands!)
 
-;; new?: whether there is a command for a new table.
+;; new?: whether there are commands for a new table and for merging cells.
 (define (add-table-commands! here #:new? [new? #t])
   (register! 'menu 'wordprocessor-table (menu-title "T&able" 28) #:scope here)
   ;; tracked: what makes the change while changes are tracked, and takes who makes it and when too
@@ -25,7 +25,11 @@
   (add! 'wordprocessor-column-right "Insert Column &Right" "Puts an empty column right of this one." "Insert Column" (lambda (d s) (column-inserted d s #t)) (lambda (d s state) (column-inserted d s #t state)) 20 40)
   (add! 'wordprocessor-delete-row "Delete Ro&w" "Takes away the selected rows, with what is in them." "Delete Row" rows-deleted rows-struck 30 10)
   (add! 'wordprocessor-delete-column "Delete &Column" "Takes away the selected columns, with what is in them." "Delete Column" columns-deleted columns-struck 30 20)
-  (add! 'wordprocessor-delete-table "&Delete Table" "Takes away the table that the caret is in, with what is in it." "Delete Table" table-deleted table-struck 30 30))
+  (add! 'wordprocessor-delete-table "&Delete Table" "Takes away the table that the caret is in, with what is in it." "Delete Table" table-deleted table-struck 30 30)
+  (when new?
+    (define (not-tracked _document _selection _state) (error "Merging and splitting cells cannot be tracked. Turn off Track Changes to do it."))
+    (add! 'wordprocessor-merge-cells "&Merge Cells" "Makes one cell of the selected ones, with the words of all of them." "Merge Cells" cells-merged not-tracked 40 10)
+    (add! 'wordprocessor-split-cell "&Split Merged Cell" "Makes a merged cell several cells again. Its words stay in the first." "Split Merged Cell" cell-split not-tracked 40 20)))
 
 (define-values (most-columns most-rows) (values 63 500))      ; 63 is what Word can have
 (define (insert-table! ctx columns rows)

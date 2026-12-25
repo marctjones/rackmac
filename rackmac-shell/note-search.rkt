@@ -5,8 +5,8 @@
          (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-set-ids document-set-ref document-title signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/editor.rkt" rope->string selection-single)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
-         "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
-(provide search-notes search-open-tabs search-folder replace-in-all-notes replace-what-was-found find-lost-links open-note-place
+         (only-in "document-pane.rkt" searched-in show-place!) "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
+(provide search-notes search-open-tabs open-tab-place search-folder replace-in-all-notes replace-what-was-found find-lost-links open-note-place
          (contract-out
           ;; Where the words are in a text, as (cons from to) in order; '() unless all of them are in it, or in `also`. Capitals do not count.
           [places-of (->* (string? (listof string?)) (string?) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]))
@@ -39,6 +39,19 @@
                    (define there? (and (<= to (string-length text)) (let-values ([(a b) (line-round text from)]) (string=? (shown-line text a b from) line))))
                    (when there? (update-view! view #:selection (selection-single from to))))))))
 
+;; What a view of its own shows, such as a cell. place: what that view takes to go there (searched-places in document-pane.rkt).
+(struct tab-place (view line place)
+  #:methods gen:presentable [(define (present-text p) (tab-place-line p)) (define (present-title p) (tab-place-line p))])
+(define-presentation-type tab-place
+  #:contract tab-place? #:noun "place in an open file" #:default 'open-tab-place
+  #:doc "A cell or a slide of an open file, which was searched.")
+(define-command (open-tab-place [place tab-place-type #:from-subject])
+  #:title "Go to This Place" #:help "Shows the open file at this place." #:repeatable? #f
+  (let ([view (tab-place-view place)])
+    (define (there?) (view-record (signal-peek workspace-signal) view))
+    (unless (there?) (raise-user-error "This tab was closed."))
+    (call-soon (lambda () (when (there?) (show-view! view) (show-place! view (tab-place-place place)))))))
+
 (define (line-round text at)
   (define start (let loop ([i at]) (if (or (zero? i) (char=? (string-ref text (sub1 i)) #\newline)) i (loop (sub1 i)))))
   (define end (let loop ([i at]) (if (or (= i (string-length text)) (memv (string-ref text i) '(#\newline #\return))) i (loop (add1 i)))))
@@ -54,21 +67,26 @@
 (define (note-row n places) (text-row (note-text-file n) (note-text-file n) (path->string (note-text-path n)) (name-of (note-text-path n)) (note-text-text n) places))
 ;; value: what the row of the text itself stands for, or #f.
 (define (text-row where value key name text places)
-  (define lines
-    (let loop ([places places] [past -1] [found '()])
-      (cond [(null? places) (reverse found)]
-            [(<= (car (first places)) past) (loop (rest places) past found)]
-            [else (define-values (from to) (values (car (first places)) (cdr (first places))))
-                  (define-values (start end) (line-round text from))
-                  (loop (rest places) end (cons (note-place where (shown-line text start end from) from (min to end)) found))])))
-  (define shown (take lines (min most-lines (length lines))))
-  (define more (- (length lines) (length shown)))
+  (define lines (for/list ([l (in-list (lines-with text places))]) (note-place where (first l) (second l) (third l))))
+  (places-row value key name (for/list ([p (in-list (up-to most-lines lines))]) (panel-item (note-place-from p) (list (note-place-line p)) p '() #f)) (length lines)))
+;; Each line that has a place, as it shows, with the first place in it.
+(define (lines-with text places)
+  (let loop ([places places] [past -1] [found '()])
+    (cond [(null? places) (reverse found)]
+          [(<= (car (first places)) past) (loop (rest places) past found)]
+          [else (define-values (from to) (values (car (first places)) (cdr (first places))))
+                (define-values (start end) (line-round text from))
+                (loop (rest places) end (cons (list (shown-line text start end from) from (min to end)) found))])))
+(define (up-to n l) (take l (min n (length l))))
+;; shown: the rows of the first places, of so many.
+(define (places-row value key name shown count)
+  (define more (- count (length shown)))
   (panel-item key (list name) value
-              (append (for/list ([p (in-list shown)]) (panel-item (note-place-from p) (list (note-place-line p)) p '() #f))
+              (append shown
                       (if (positive? more) (list (said 'more (format "and ~a more" more))) '()))
               #t))
 (define (said key words) (panel-item key (list words) words '() #f))
-(define (type-of v) (cond [(grant? v) 'note-file] [(note-place? v) 'note-place] [(replacing? v) 'replacing] [else #f]))
+(define (type-of v) (cond [(grant? v) 'note-file] [(note-place? v) 'note-place] [(tab-place? v) 'tab-place] [(replacing? v) 'replacing] [else #f]))
 
 ;; ---- the search -----------------------------------------------------------------------------------------
 
@@ -145,21 +163,51 @@
         rows))
 
 (define-command (search-open-tabs [words string-type #:prompt "Search the open tabs for" #:default (lambda (_ctx) last-search)])
-  #:title "Search Open Ta&bs\u2026" #:help "Looks for words in every text and note that is open, saved or not. Words \"in quotes\" stay together."
+  #:title "Search Open Ta&bs\u2026" #:help "Looks for words in every file that is open, saved or not: notes, documents, tables and slides. Words \"in quotes\" stay together."
   (cond [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
         [else (call-soon (lambda () (set! last-search words) (search-tabs! (words-in words))))]))
 (define (search-tabs! words)
   (define this (start-looking!))
   (define w (signal-peek workspace-signal))
-  (define rows
-    (for*/list ([view (in-list (signal-peek (document-set-ids files)))]
-                [value (in-value (let ([r (view-record w view)]) (and r (document-record-value r))))] #:when (document? value)
-                [name (in-value (signal-peek (document-title (document-set-ref files view))))]
-                [text (in-value (rope->string (document-text value)))]
-                [places (in-value (places-of text words name))]
-                #:when (or (pair? places) (pair? (places-of name words))))
-      (text-row view #f view name text places)))
-  (show! this (rows-said rows #f "open text" "open texts" words)))
+  (define tabs
+    (for*/list ([view (in-list (signal-peek (document-set-ids files)))] [record (in-value (view-record w view))] #:when record)
+      (list view (signal-peek (document-title (document-set-ref files view))) record (searched-in w view))))
+  (void
+   (spawn-task #:name 'search-open-tabs
+     (lambda (_w)
+       (define rows (for/list ([t (in-list tabs)] #:when (= this asked)) (apply tab-row words t)))
+       (define unread (count (lambda (r) (eq? r 'unread)) rows))
+       (define all (append (rows-said (filter panel-item? rows) #f "open file" "open files" words)
+                           (if (zero? unread) '() (list (said 'left-out (format "~a not read yet, or cannot be read" (if (= unread 1) "1 open file was" (format "~a open files were" unread))))))))
+       (call-soon (lambda () (show! this all)))))))
+;; The row of an open file that has all the words, #f for one that does not, or 'unread. look-through: an entry of searched-places, or #f for a text.
+(define (tab-row words view name record look-through)
+  (define value (document-record-value record))
+  (cond
+    [look-through
+     (define-values (missing shown found) (values (filter (lambda (word) (null? (places-of name (list word)))) words) '() 0))
+     (define named? (null? missing))
+     (define (look! place its-name text)
+       (define its (for/list ([word (in-list words)]) (cons word (places-of text (list word)))))
+       (define lines (lines-with text (sort (append-map cdr its) < #:key car)))
+       (unless (null? lines)
+         (set! missing (filter (lambda (word) (null? (cdr (assoc word its)))) missing))
+         (for ([l (in-list lines)])
+           (when (< found most-lines)
+             (define line (string-append its-name ": " (first l)))
+             (set! shown (cons (panel-item found (list line) (tab-place view line place) '() #f) shown)))
+           (set! found (add1 found)))))
+     (define read?
+       (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: ~a was not searched: ~a" name (exn-message e)) #f)])
+         (look-through record look!)))
+     (cond [(or named? (and read? (null? missing) (positive? found))) (places-row #f view name (reverse shown) found)]
+           [read? #f]
+           [else 'unread])]
+    [(document? value)
+     (define text (rope->string (document-text value)))
+     (define places (places-of text words name))
+     (and (or (pair? places) (pair? (places-of name words))) (text-row view #f view name text places))]
+    [else #f]))
 
 (define-command (search-folder [words string-type #:prompt "Search a folder for" #:default (lambda (_ctx) last-search)])
   #:title "Search a Fo&lder\u2026" #:repeatable? #f

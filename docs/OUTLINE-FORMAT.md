@@ -470,15 +470,14 @@ offers both.
 ## 9. Fenced blocks
 
 - ```` ```view ```` holds a saved view's query (Phase 3; the query language gets its own section then).
-- ```` ```formula ```` under a table holds its formulas (Phase 5).
+- ```` ```formula ```` right under a table holds its formulas (section 13).
 - ```` ```racket ````, ```` ```python ```` are code blocks that run only after the person allows it,
   once per note (decision 9 and #770).
 
 ## 10. Not in version 1
 
 Named cuts from Org (decision 15): tangle, code-block sessions, encrypted sections and macros. Also not
-yet: ordinal weekdays in repeats, the view language's grammar (#759, Phase 3), table formula rules
-(Phase 5), export rendering of tasks in Word and PDF (#759).
+yet: ordinal weekdays in repeats, the view language's grammar (#759, Phase 3), export rendering of tasks in Word and PDF (#759).
 
 ## 11. Stability
 
@@ -498,3 +497,102 @@ visible migration command, as decision 13's.
 | `{key=value}` on a heading | pandoc reads attributes; others show the text |
 | `{key=value}` on a task | the text |
 | front matter | a metadata block (Obsidian, pandoc), a table (GitHub) |
+
+## 13. Formulas under a table
+
+Not part of the approved version 1: these rules are built and wait for Marc's word. They change how no
+existing file reads, since a `formula` block was only a block of code before.
+
+A fenced block that is called `formula`, right under a table, says what cells of that table come to. The
+table keeps the values as ordinary words, so every other program shows them.
+
+````formula-example 33
+| Work | Hours | Rate | Amount |
+| --- | --- | --- | --- |
+| June | 10 | 100 | |
+| July | 2.5 | 80 | |
+| Total | | | |
+
+```formula
+Amount = Hours * Rate
+Total row = sum of Hours, Amount
+```
+=>
+| Work | Hours | Rate | Amount |
+| --- | --- | --- | --- |
+| June | 10 | 100 | 1000 |
+| July | 2.5 | 80 | 200 |
+| Total | 12.5 | | 1200 |
+````
+
+Each line is one of these:
+
+| Line | Fills |
+| --- | --- |
+| `Column = expression` | that column, in each row that has no formula of its own |
+| `Label row = expression` | the row whose first cell says Label: each column but the first that has a number, or a formula, in another row |
+| `Label row = sum of A, B` | that row, in these columns only |
+| `Column[Label] = expression` | one cell |
+| `table: Name` | nothing: it names the table for the formulas of others in the note |
+
+- The rule for a cell goes before the one for its row, and that before the one for its column. Of two
+  alike the first counts.
+- `as` at the end says how numbers are written: `whole`, `money`, `percent`, `date`, or a number format as in
+  a workbook, such as `0.000`. Without it a number is written plainly, and one that is there already stays as typed.
+- `sum`, `average`, `count`, `min`, `max` and the like, alone in a row's formula, are of the cells above it.
+- A column's name means its cell in the same row. Inside a function that takes many values, such as `sum`, it means the
+  whole column without the rows that have formulas of their own. `Column[Label]` is one cell, `Column[A:B]` the
+  cells from A to B, and `Name.Column` a column of the table that is called Name.
+- In a row's formula, the label of another row means that row's cell in the same column.
+- Column names and labels are taken without marks such as bold, and small letters and capitals are the same.
+
+````formula-example 34
+| Item | May | June |
+| --- | --- | --- |
+| Income | 900 | 1000 |
+| Costs | 400 | 650 |
+| **Left** | | |
+
+```formula
+Left row = Income - Costs as money
+```
+=>
+| Item | May | June |
+| --- | --- | --- |
+| Income | 900 | 1000 |
+| Costs | 400 | 650 |
+| **Left** | 500.00 | 350.00 |
+````
+
+### Expressions
+
+- Numbers with a point, `50%`, `"text"`, days as `2027-02-01`, `today`, `tomorrow`, `yesterday`, `next Friday`,
+  `next week`, `3 days`, `2 weeks`.
+- `+ - * / ^`, `&` to join texts, `=`, `<>`, `<`, `<=`, `>`, `>=`, and in words `is`, `is not`, `before`, `after`,
+  `on or before`, `on or after`, `contains`, `and`, `or`, `not`.
+- The functions of a workbook, such as `if`, `round`, `sum`, `average` and `sumif`, with commas between what they are given,
+  and those that an extension registered by name. There is no other way to run anything from a formula.
+
+````formula-example 35
+| Step | Start | Days | End | Late |
+| --- | --- | --- | --- | --- |
+| Draft | 2027-01-30 | 3 | | |
+
+```formula
+End = Start + Days
+Late = if(End after 2027-02-01, "late", "")
+```
+=>
+| Step | Start | Days | End | Late |
+| --- | --- | --- | --- | --- |
+| Draft | 2027-01-30 | 3 | 2027-02-02 | late |
+````
+
+A formula that cannot be read, or that needs its own result, changes no cell, and the program says why. A
+result that is an error, as `1 / 0`, is written as a workbook writes it: `#DIV/0!`.
+
+### When they are worked out
+
+Opening a note changes nothing in it. The cells are worked out again when somebody has changed the note, or asks for
+it. That is no step of Undo: the cells follow what they come from. A value that is typed over a cell with a formula
+is replaced the next time.

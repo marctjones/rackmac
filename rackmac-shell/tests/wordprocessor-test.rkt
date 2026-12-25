@@ -1,13 +1,14 @@
 #lang racket/base
 ;; .docx documents as the person has them (rackmac-parts/wordprocessor): opened, typed in, formatted by the commands of the Format menu and saved. After
 ;; each save the file is read again by itself, and must say the same as the document on the screen.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
+(require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek) (only-in "../../rally/rally/test.rkt" current-file-choice)
          (only-in "../../rally/rally/editor.rkt" sel-range-from selection-main selection-single)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
          (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-protection protection-edit docx-story-picture docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list text-table-at text-table-cell-break text-table-cell-from text-table-cell-properties text-table-cell-ref
+                  text-table-column-count text-table-row-cells text-table-rows)
          (only-in "../docx.rkt" sections-in style-looks) (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../settings.rkt" "../version-store.rkt" "../versions.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
 
@@ -236,18 +237,186 @@
   (save-and-check! view "new-table.docx")
   (close-all!))
 
-(test-case "a merged cell is left as it is"
-  (define view
-    (opened "merged.docx" (docx-bytes (string-append (table-xml (list "<w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\"/><w:gridSpan w:val=\"2\"/></w:tcPr>" (p (r "Both")) "</w:tc>") (list (cell-xml "Milk") (cell-xml "Four"))) (p (r "Below"))))))
+;; The words that are inserted, or deleted, in order.
+(define (property-ranges view key) (for/list ([s (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third s) key)) (cons (first s) (second s))))
+(define (marked view key)
+  (for/list ([s (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third s) key)) (substring (text-in view) (first s) (second s))))
+
+;; ---- merged cells -----
+
+;; A letter for each cell: A goes over two columns, C over three rows and E over two of both. The fourth row has no cell in the first column.
+(define (merged-cell letter #:across [across 1] #:down [down #f] . more)
+  (string-append "<w:tc><w:tcPr><w:tcW w:w=\"" (number->string (* 1500 across)) "\" w:type=\"dxa\"/>"
+                 (if (> across 1) (format "<w:gridSpan w:val=\"~a\"/>" across) "")
+                 (case down [(begins) "<w:vMerge w:val=\"restart\"/>"] [(goes-on) "<w:vMerge/>"] [else ""])
+                 "</w:tcPr>" (if letter (p (r letter)) "<w:p/>") (string-append* more) "</w:tc>"))
+(define merged-rows
+  (list (list (merged-cell "A" #:across 2) (merged-cell "B") (merged-cell "C" #:down 'begins))
+        (list (merged-cell "D") (merged-cell "E" #:across 2 #:down 'begins "<w:p><w:bookmarkStart w:id=\"7\" w:name=\"here\"/>" (r "Ee" "<w:b/>") "<w:bookmarkEnd w:id=\"7\"/></w:p>") (merged-cell #f #:down 'goes-on))
+        (list (merged-cell "F") (merged-cell #f #:across 2 #:down 'goes-on) (merged-cell #f #:down 'goes-on))
+        (list "<w:trPr><w:gridBefore w:val=\"1\"/><w:wBefore w:w=\"1500\" w:type=\"dxa\"/></w:trPr>" (merged-cell "G") (merged-cell "H") (merged-cell "I"))
+        (list (merged-cell "J") (merged-cell "K") (merged-cell "L") (merged-cell "M"))))
+(define (merged-table [marks '()])      ; marks: (cons row what its w:trPr says) each
+  (docx-bytes
+   (string-append (p (r "Above"))
+                  "<w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid>" (string-append* (for/list ([_ 4]) "<w:gridCol w:w=\"1500\"/>")) "</w:tblGrid>"
+                  (string-append* (for/list ([cells (in-list merged-rows)] [i (in-naturals)])
+                                    (string-append "<w:tr>" (let ([m (assv i marks)]) (if m (string-append "<w:trPr>" (cdr m) "</w:trPr>") "")) (string-append* cells) "</w:tr>")))
+                  "</w:tbl>" (p (r "Below")))))
+(define down-table
+  (docx-bytes (string-append "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"1500\"/><w:gridCol w:w=\"1500\"/></w:tblGrid><w:tr>" (merged-cell "Down" #:down 'begins) (merged-cell "Two")
+                             "</w:tr><w:tr>" (merged-cell #f #:down 'goes-on) (merged-cell "Four") "</w:tr></w:tbl>" (p (r "Below")))))
+(define merged-grid '((A A B C) (D E E C) (F E E C) (- G H I) (J K L M)))
+(define (grid-in view) (grid-of (document-of view)))
+(define (choose-letter! view letter) (define at (letter-place (text-in view) letter)) (choose! view at at))
+(define (choose-letters! view a b) (choose! view (letter-place (text-in view) a) (letter-place (text-in view) b)))
+
+(test-case "every row and column can be put in and taken away in a table with merged cells"
+  (define original (merged-table))
+  (for* ([command (in-list line-commands)] [letter (in-list '(A B C D E F G H I J K L M))])
+    (with-check-info (['command command] ['letter letter])
+      (define view (opened "merged.docx" original))
+      (check-equal? (grid-in view) merged-grid)
+      (define before (text-in view))
+      (choose-letter! view letter)
+      (check-equal? (run! view command) 'done)
+      (check-equal? (grid-in view) (grid-after merged-grid command letter))
+      (save-and-check! view "merged.docx")
+      (check-equal? (run! view 'undo) 'done)
+      (check-equal? (text-in view) before)
+      (save! view)
+      (check-equal? (file->bytes (file "merged.docx")) original)
+      (close-all!))))
+
+(test-case "cells are merged and split"
+  (define original (merged-table))
+  (define (merged a b) (lambda (view) (choose-letters! view a b) (run! view 'wordprocessor-merge-cells)))
+  (define (split a) (lambda (view) (choose-letter! view a) (run! view 'wordprocessor-split-cell)))
+  (define (tried grid words . steps)
+    (define view (opened "merging.docx" original))
+    (for ([step (in-list steps)])
+      (check-equal? (step view) 'done)
+      (with-check-info (['text (text-in view)]) (save-and-check! view "merging.docx")))
+    (check-equal? (grid-in view) grid)
+    (check-true (string-contains? (text-in view) words) (text-in view))
+    (for ([_ steps]) (run! view 'undo))
+    (save! view)
+    (check-equal? (file->bytes (file "merging.docx")) original)
+    (close-all!))
+  (tried '((A A B C) (D E E C) (F E E C) (- G H I) (J J L M)) "J\nK\n\nL\n" (merged 'J 'K))
+  (tried '((A A B C) (D E E C) (F E E C) (- G H I) (J G L M)) "G\nK\nH\n" (merged 'G 'K))
+  (tried '((A A B C) (D D D C) (D D D C) (- G H I) (J K L M)) "D\nF\nE\nEe\n" (merged 'D 'F) (merged 'D 'E))
+  (tried '((A _ B C) (D E E C) (F E E C) (- G H I) (J K L M)) "A\n\nB\n" (split 'A))
+  (tried '((A A B C) (D E E _) (F E E _) (- G H I) (J K L M)) "C\n" (split 'C))
+  (tried '((A A B C) (D E _ C) (F _ _ C) (- G H I) (J K L M)) "E\nEe\n" (split 'E)))
+
+(test-case "what cannot be done with merged cells is said, and nothing is changed"
+  (define view (opened "refused.docx" (merged-table)))
   (define before (text-in view))
-  (choose! view 0 0)
-  (check-exn #rx"merged cells" (lambda () (run! view 'wordprocessor-column-right)))
-  (check-equal? (text-in view) before)
-  (command! view 0 0 'wordprocessor-row-below)
-  (save-and-check! view "merged.docx")
-  (command-on! view "Milk" 'wordprocessor-row-above)
-  (save-and-check! view "merged.docx")
+  (define (refused said choose command)
+    (choose)
+    (check-exn said (lambda () (run! view command)))
+    (check-equal? (text-in view) before))
+  (refused #rx"Select the cells first" (lambda () (choose-letter! view 'J)) 'wordprocessor-merge-cells)
+  (refused #rx"not a merged one" (lambda () (choose-letter! view 'J)) 'wordprocessor-split-cell)
+  (refused #rx"not in a table" (lambda () (choose! view 0 0)) 'wordprocessor-merge-cells)
+  (check-equal? (run! view 'wordprocessor-track-changes) 'done)
+  (define turn-off #rx"Turn off Track Changes")
+  (refused turn-off (lambda () (choose-letters! view 'J 'K)) 'wordprocessor-merge-cells)
+  (refused turn-off (lambda () (choose-letter! view 'A)) 'wordprocessor-split-cell)
+  (refused turn-off (lambda () (choose-letter! view 'B)) 'wordprocessor-delete-row)       ; C begins there and goes on
+  (refused turn-off (lambda () (choose-letter! view 'D)) 'wordprocessor-column-right)     ; A goes through
+  (refused turn-off (lambda () (choose-letter! view 'I)) 'wordprocessor-delete-column)
+  (close-all!)
+  ;; words that a merged cell covers in the file
+  (define hidden
+    (docx-bytes (string-append (table-xml (list (merged-cell "Top" #:down 'begins) (merged-cell "One")) (list (merged-cell "Secret" #:down 'goes-on) (merged-cell "Two"))) (p (r "Below")))))
+  (define other (opened "hidden.docx" hidden))
+  (for ([words '("Top" "One")] [command '(wordprocessor-split-cell wordprocessor-delete-row)])
+    (define-values (from _to) (place other words))
+    (choose! other from from)
+    (check-exn #rx"no program shows" (lambda () (run! other command))))
   (close-all!))
+
+(test-case "tracked rows through merged cells, answered one by one and all at once"
+  (define (answer-all view what) (check-equal? (run! view what) 'done))
+  (define (answer-one letter) (lambda (view what) (choose-letter! view letter) (check-equal? (run! view what) 'done)))
+  ;; make: puts the change in. grid: what is there then. accepted, rejected: and after each answer
+  (define (answered make grid accepted rejected at-change)
+    (for* ([all? '(#t #f)] [accept? '(#t #f)])
+      (define view (opened "tracked.docx" (merged-table)))
+      (choose! view 0 0)
+      (check-equal? (run! view 'wordprocessor-track-changes) 'done)
+      (make view)
+      (check-equal? (grid-in view) grid)
+      (save-and-check! view "tracked.docx")
+      (unless all? (at-change view))
+      (check-equal? (run! view (if all? (if accept? 'wordprocessor-accept-all 'wordprocessor-reject-all) (if accept? 'wordprocessor-accept 'wordprocessor-reject))) 'done)
+      (check-equal? (grid-in view) (if accept? accepted rejected) (format "~a ~a" all? accept?))
+      (check-equal? (append (marked view 'inserted) (marked view 'deleted)) '())
+      (save-and-check! view "tracked.docx")
+      (close-all!)))
+  (define with-row (grid-after merged-grid 'wordprocessor-row-below 'D))
+  (answered (lambda (view) (choose-letter! view 'D) (run! view 'wordprocessor-row-below)) with-row with-row merged-grid
+            (lambda (view) (define-values (from _to) (place view "F\n")) (choose! view (- from 2) (- from 2))))
+  (answered (lambda (view) (choose-letter! view 'F) (run! view 'wordprocessor-delete-row)) merged-grid (grid-after merged-grid 'wordprocessor-delete-row 'F) merged-grid
+            (lambda (view) (choose-letter! view 'F))))
+
+(define (with-grid-answered view answer grid)
+  (check-equal? (run! view answer) 'done)
+  (check-equal? (grid-in view) grid (symbol->string answer))
+  (check-equal? (append (marked view 'inserted) (marked view 'deleted) (marked view 'cell-inserted) (marked view 'cell-deleted)) '())
+  (save-and-check! view "answered.docx"))
+(define answers '(wordprocessor-accept-all wordprocessor-reject-all wordprocessor-accept wordprocessor-reject))
+
+(test-case "a merged cell's first row that goes in the file leaves the cell below it"
+  (define mark "<w:del w:id=\"9\" w:author=\"Ann\" w:date=\"2026-01-02T03:04:05Z\"/>")
+  (define (fresh) (opened "answered.docx" (merged-table (list (cons 0 mark)))))
+  (define accepted '((D E E _) (F E E _) (- G H I) (J K L M)))
+  (for ([answer (in-list answers)] [grid (in-list (list accepted merged-grid #f merged-grid))])
+    (define view (fresh))
+    (define before (text-in view))
+    (choose-letter! view 'B)
+    (cond [grid (with-grid-answered view answer grid)]
+          [else (check-exn #rx"cannot be changed here" (lambda () (run! view answer)))
+                (check-equal? (text-in view) before)])
+    (close-all!)))
+
+;; The new cell beside C must be a cell of one row, though C goes over three.
+(test-case "a tracked column beside a cell that is merged downwards is answered"
+  (for* ([command '(wordprocessor-column-right wordprocessor-delete-column)] [answer (in-list answers)])
+    (define view (opened "answered.docx" down-table))
+    (choose! view 0 0)
+    (check-equal? (run! view 'wordprocessor-track-changes) 'done)
+    (define-values (from _to) (place view (if (eq? command 'wordprocessor-column-right) "Down\n" "Two\n")))
+    (choose! view from from)
+    (check-equal? (run! view command) 'done)
+    (save-and-check! view "answered.docx")
+    (define new? (eq? command 'wordprocessor-column-right))
+    (define at (caar (property-ranges view (if new? 'cell-inserted 'cell-deleted))))
+    (choose! view at at)
+    (define accept? (memq answer '(wordprocessor-accept-all wordprocessor-accept)))
+    (with-grid-answered view answer (if (eq? new? (and accept? #t)) (if new? '((D _ T) (D _ F)) '((D T) (D F))) (if new? '((D T) (D F)) '((D) (D)))))
+    (close-all!)))
+
+(test-case "a tracked column beside merged cells is answered"
+  (define (rows mark)
+    (list (list (merged-cell "Both" #:across 2) mark) (list (merged-cell "One") (merged-cell "Two") mark)))
+  (define (marked-cell s) (string-append "<w:tc><w:tcPr><w:tcW w:w=\"1500\" w:type=\"dxa\"/><w:cellDel w:id=\"5\" w:author=\"Ann\" w:date=\"2026-01-02T03:04:05Z\"/></w:tcPr>" (p (r s)) "</w:tc>"))
+  (define bytes
+    (docx-bytes (string-append "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"1500\"/><w:gridCol w:w=\"1500\"/><w:gridCol w:w=\"1500\"/></w:tblGrid>"
+                               (string-append* (for/list ([cells (rows (marked-cell "Old"))]) (string-append "<w:tr>" (string-append* cells) "</w:tr>"))) "</w:tbl>" (p (r "Below")))))
+  (for* ([all? '(#t #f)] [accept? '(#t #f)])
+    (define view (opened "beside.docx" bytes))
+    (define-values (from _to) (place view "Old"))
+    (choose! view from from)
+    (check-equal? (run! view (if all? (if accept? 'wordprocessor-accept-all 'wordprocessor-reject-all) (if accept? 'wordprocessor-accept 'wordprocessor-reject))) 'done)
+    (check-equal? (string-contains? (text-in view) "Old") (not accept?))
+    (define t (text-table-at (document-of view) 0))
+    (check-equal? (text-table-column-count t) (if accept? 2 3))
+    (check-false (for*/or ([row (text-table-rows t)] [cell (text-table-row-cells row)]) (hash-ref (text-table-cell-properties cell) 'cell-deleted #f)))
+    (save-and-check! view "beside.docx")
+    (close-all!)))
 
 (test-case "comments put on, answered, changed, resolved and deleted"
   (define view (opened "comments.docx" memo))
@@ -314,9 +483,6 @@
       (until "the table" (lambda () (string-prefix? (text-in view) "\n\n\n\n\n\n\n\n\nTo all")))))
   (close-all!))
 
-;; The words that are inserted, or deleted, in order.
-(define (marked view key)
-  (for/list ([s (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third s) key)) (substring (text-in view) (first s) (second s))))
 (define (delete! view words) (define-values (from to) (place view words)) (choose! view from to) (check-equal? (run! view 'edit-text (list (list from to ""))) 'done))
 
 (test-case "typing and deleting while changes are tracked, and all of it accepted or rejected"
@@ -694,6 +860,27 @@
     (save-and-check! view "whole.docx")
     (check-true (regexp-match? #rx"Roe" (part-of "whole.docx" "word/header1.xml")))
     (close-all!)))
+
+(test-case "Accept All in a long document can be stopped, and the window goes on meanwhile"
+  (define one "<w:p><w:r><w:t xml:space=\"preserve\">Kept </w:t></w:r><w:ins w:id=\"2\" w:author=\"Roe\"><w:r><w:rPr><w:b/></w:rPr><w:t>new</w:t></w:r></w:ins></w:p>")
+  (define view (opened "long.docx" (docx-bytes (string-append* (for/list ([_ 3000]) one)))))
+  (define before (document-of view))
+  (define (start!) (run-command-evt 'wordprocessor-accept-all (make-context (current-workspace) #:view view)))
+  (choose! view 0 0)
+  (define stopped (start!))
+  (define steps (for/sum ([_ 10]) (turns 1) (sleep 0.01) (if (sync/timeout 0 stopped) 0 1)))
+  (check-equal? steps 10 "the window has its turns while it runs")
+  (stop!)
+  (until "it to end" (lambda () (sync/timeout 0 stopped)))
+  (turns)
+  (check-eq? (document-of view) before)
+  (check-false (unsaved? view))
+  (define done (start!))
+  (until "it to be done" (lambda () (sync/timeout 0 done)))
+  (check-equal? (marked view 'inserted) '())
+  (check-true (unsaved? view))
+  (save-and-check! view "long.docx")
+  (close-all!))
 
 (test-case "Accept All says when a change is left that cannot be answered"
   (define (cell mark) (format "<w:tc><w:tcPr>~a</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>" mark))

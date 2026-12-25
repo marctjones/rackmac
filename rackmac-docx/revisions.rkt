@@ -29,7 +29,7 @@
 ;;
 ;; Selection is by author, never by w:id: ids need not be unique across kinds (pandoc writes
 ;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
-(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt")
+(require racket/list racket/set racket/string "grid.rkt" "xml.rkt" "package.rkt" "model.rkt")
 (provide with-columns-answered resolve-revisions accept-all reject-all accept-by-author reject-by-author
          resolve-docx (struct-out revision) list-revisions
          unwrap-deleted range-markers)       ; for revision-changes.rkt
@@ -189,10 +189,29 @@
                              [else k]))]))]))
 
 (define (resolve-table t decide)
-  (struct-copy tbl t [kids (append* (for/list ([k (in-list (tbl-kids t))])
-                                      (cond [(row? k) (resolve-row k decide)]
-                                            [(x? k) (list (resolve-prop-change k decide '()))]
-                                            [else (list k)])))]))
+  (define kids (append* (for/list ([k (in-list (tbl-kids t))])
+                          (cond [(row? k) (resolve-row k decide)]
+                                [(x? k) (list (resolve-prop-change k decide '()))]
+                                [else (list k)]))))
+  (struct-copy tbl t [kids (if (= (length kids) (length (tbl-kids t))) kids (with-merges-begun kids))]))
+;; When the row is gone in which a merged cell began, the cell below that went on with it is where it begins.
+(define (with-merges-begun kids)
+  (define begun
+    (for*/seteq ([cells (in-list (place-rows (filter row? kids)))] [c (in-list cells)]
+                 #:when (and (eq? (placed-merge c) 'restart) (goes-on? (placed-cell c))))
+      (placed-cell c)))
+  (define (begin-merge e) (struct-copy x e [attrs (cons '(w:val . "restart") (filter (lambda (a) (not (eq? (car a) 'w:val))) (x-attrs e)))]))
+  (define (with-merge e change) (struct-copy x e [kids (for/list ([k (in-list (x-kids e))]) (if (and (x? k) (eq? (x-name k) 'w:vMerge)) (change k) k))]))
+  (define (of-cell c)
+    (struct-copy cell c [kids (for/list ([k (in-list (cell-kids c))]) (if (and (x? k) (eq? (x-name k) 'w:tcPr)) (with-merge k begin-merge) k))]))
+  (for/list ([r (in-list kids)])
+    (if (and (row? r) (for/or ([k (in-list (row-kids r))]) (set-member? begun k)))
+        (struct-copy row r [kids (for/list ([k (in-list (row-kids r))]) (if (set-member? begun k) (of-cell k) k))])
+        r)))
+(define (goes-on? c)
+  (define properties (element-in (cell-kids c) 'w:tcPr))
+  (define merge (and properties (x-kid properties 'w:vMerge)))
+  (and merge (not (equal? (x-attr merge 'w:val) "restart"))))
 
 ;; True for an inline that shows nothing: a position marker, or a run, revision or container
 ;; holding only empty text.
@@ -263,42 +282,45 @@
 (define (accept-all bs) (let-values ([(r n) (resolve-revisions (with-columns-answered bs #t) (all-but-cells 'accept))]) r))
 (define (reject-all bs) (let-values ([(r n) (resolve-revisions (with-columns-answered bs #f) (all-but-cells 'reject))]) r))
 
-;; Columns that are inserted or deleted in every row of a table are made final or taken back. Cells that are so by themselves, and those of a table with merged
-;; ones, are left, since what becomes of the other columns is not plain.
+;; Columns that are inserted or deleted in every row of a table are made final or taken back. Cells that are so by themselves, and those of a column that a
+;; merged cell goes through, are left, since what becomes of the other columns is not plain.
 (define (with-columns-answered bs accept?)
   (for/list ([b (in-list bs)]) (if (tbl? b) (table-with-columns-answered b accept?) b)))
 (define (table-with-columns-answered t accept?)
   (define rows (filter row? (tbl-kids t)))
-  (define (cells-of r) (filter cell? (row-kids r)))
-  (define (properties c) (for/first ([k (in-list (cell-kids c))] #:when (and (x? k) (eq? (x-name k) 'w:tcPr))) k))
-  (define (marked? c name) (let ([p (properties c)]) (and p (x-kid p name) #t)))
+  (define (marked? c name) (let ([p (element-in (cell-kids c) 'w:tcPr)]) (and p (x-kid p name) #t)))
   (define plain?
-    (and (pair? rows) (apply = (length (cells-of (first rows))) (map (lambda (r) (length (cells-of r))) rows))
-         (for*/and ([r (in-list rows)] [k (in-list (row-kids r))])
-           (cond [(cell? k) (not (or (marked? k 'w:gridSpan) (marked? k 'w:vMerge) (marked? k 'w:hMerge)))]
-                 [else (not (and (x? k) (eq? (x-name k) 'w:sdt)))]))))
+    (and (pair? rows) (not (ormap contents (tbl-kids t)))
+         (for*/and ([r (in-list rows)] [k (in-list (row-kids r))]) (if (cell? k) (not (marked? k 'w:hMerge)) (not (contents k))))))
+  (define placed-rows (if plain? (place-rows rows) '()))
+  (define count (table-columns (table-widths t) placed-rows))
   (define (columns-with name)
-    (if plain? (for/list ([i (in-range (length (cells-of (first rows))))] #:when (for/and ([r (in-list rows)]) (marked? (list-ref (cells-of r) i) name))) i) '()))
+    (for/list ([i (in-range (if plain? count 0))]
+               #:when (for/and ([cells (in-list placed-rows)] [n (in-naturals 1)])
+                        (define c (cell-at cells i))
+                        (and c (= (placed-span c) 1) (not (eq? (placed-merge c) 'continue)) (= (rows-covered c (list-tail placed-rows n)) 1) (marked? (placed-cell c) name))))
+      i))
   (define-values (inserted deleted) (values (columns-with 'w:cellIns) (columns-with 'w:cellDel)))
   (define-values (gone kept) (if accept? (values deleted inserted) (values inserted deleted)))
-  (define (left l) (for/list ([v (in-list l)] [i (in-naturals)] #:unless (memv i gone)) v))
   (define (without-mark c)
-    (define p (properties c))
+    (define p (element-in (cell-kids c) 'w:tcPr))
     (struct-copy cell c [kids (for/list ([k (in-list (cell-kids c))])
                                 (if (eq? k p) (struct-copy x p [kids (filter (lambda (o) (not (and (x? o) (memq (x-name o) '(w:cellIns w:cellDel))))) (x-kids p))]) k))]))
-  (define (of-row r)
-    (define cells (cells-of r))
-    (define-values (before from) (splitf-at (row-kids r) (lambda (k) (not (cell? k)))))
-    (struct-copy row r [kids (append before (left (for/list ([c (in-list cells)] [i (in-naturals)]) (if (memv i kept) (without-mark c) c))) (filter (lambda (k) (not (cell? k))) from))]))
+  (define (of-row r cells)
+    (define column-of (for/hasheq ([c (in-list cells)]) (values (placed-cell c) (placed-column c))))
+    (struct-copy row r [kids (for/list ([k (in-list (row-kids r))] #:unless (and (cell? k) (memv (hash-ref column-of k) gone)))
+                               (if (and (cell? k) (memv (hash-ref column-of k) kept)) (without-mark k) k))]))
   (cond
     [(and (null? gone) (null? kept)) t]
     [else
-     (define all-gone? (= (length gone) (length (cells-of (first rows)))))
+     (define all-gone? (= (length gone) count))
+     (define answered (for/hasheq ([r (in-list rows)] [cells (in-list placed-rows)]) (values r (of-row r cells))))
      (struct-copy tbl t
-                  [kids (append* (for/list ([k (in-list (tbl-kids t))])
-                                   (cond [(row? k) (if all-gone? '() (list (of-row k)))]
-                                         [(and (x? k) (eq? (x-name k) 'w:tblGrid)) (list (struct-copy x k [kids (left (x-elements k))]))]
-                                         [else (list k)])))])]))
+                  [kids (for/list ([k (in-list (tbl-kids t))] #:unless (and all-gone? (row? k)))
+                          (cond [(row? k) (hash-ref answered k)]
+                                [(and (x? k) (eq? (x-name k) 'w:tblGrid))
+                                 (struct-copy x k [kids (for/list ([v (in-list (x-elements k))] [i (in-naturals)] #:unless (memv i gone)) v)])]
+                                [else k]))])]))
 (define (accept-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'accept))]) r))
 (define (reject-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'reject))]) r))
 

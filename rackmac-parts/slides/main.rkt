@@ -16,6 +16,7 @@
   (register! 'derived 'pptx-slides (derived (lambda (value) (read-shown-slides (kind-value-data value))) 0) #:scope here #:doc "The slides of a .pptx file.")
   (register! 'document-view 'pptx (lambda (p) (slides-in-pane p 'pptx-slides)) #:scope here #:doc "Shows a .pptx file as slides.")
   (add-show-commands! here)
+  (add-search! here 'pptx 'pptx-slides)
   (add-changes!)
   (add-slides-to-read!))
 

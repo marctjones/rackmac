@@ -361,7 +361,7 @@
   (type! one "Heron zero\n")
   (define two (open-file! (put! "tab two.txt" "Nothing\n")))
   (run! two 'search-open-tabs "heron")
-  (until "the tab" (lambda () (found? "1 open text has heron" "Heron zero" "Heron one")))
+  (until "the tab" (lambda () (found? "1 open file has heron" "Heron zero" "Heron one")))
   (check-equal? (go-to! "Heron one") (cons one "Heron"))
   (define place (panel-item-value (first (panel-item-children (second (rows 'note-search))))))
   (close-all!)

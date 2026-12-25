@@ -4,7 +4,8 @@
 ;; A value is a number, a string, 'TRUE or 'FALSE, an error such as '|#N/A|, or #f for an empty cell. A zone is a range of cells, a matrix values in rows. An error that is
 ;; used is raised, as a fault. What this file does not know, or is not sure to do as Excel does, raises unknown, so that no wrong number shows.
 (require racket/contract/base racket/list racket/math racket/string "kinds.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "scan.rkt" "values.rkt")
-(provide (contract-out [result-of (-> any/c place? book? any/c)]                             ; a value, or '? for unknown
+(provide (contract-out [function-takes (-> string? (or/c #f 'one 'ranges))]                  ; what a function of this name, in capitals, is given: one value for each argument, or ranges; #f: there is none
+                       [result-of (-> any/c place? book? any/c)]                             ; a value, or '? for unknown
                        [range-of (-> any/c place? book? (or/c '? zone? list?))]))            ; the cells, or the values that are no cells'
 
 (struct matrix (rows columns values))      ; values: a vector, row after row
@@ -359,6 +360,7 @@
           (if (procedure-arity-includes? f (length its)) (apply f (map (lambda (v) (one v c)) its)) (give-up)))]
     [(hash-ref wide-ones name #f) => (lambda (f) (f (map (lambda (a) (work a (struct-copy context c [each? #f]))) all) c))]
     [else (give-up)]))
+(define (function-takes name) (cond [(hash-has-key? plain name) 'one] [(or (hash-has-key? lazy name) (hash-has-key? wide-ones name)) 'ranges] [else #f]))
 (define (checked name all)
   (define least (case name [("ROW" "COLUMN") 0] [("IFERROR" "IFNA" "SUBTOTAL" "IFS" "CHOOSE" "IF") (if (string=? name "IF") 1 2)] [("SWITCH") 3] [else 1]))
   (if (< (length all) least) (give-up) all))
