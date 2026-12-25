@@ -117,6 +117,11 @@ protected.
 file's answer. Where the file only warns, the value stays and the answer shows. As in Excel, emptying a cell and filling cells from others are always allowed, and a value that was there before is left alone. What a rule's formula comes to and
 Rackmac cannot work out is allowed. Rules cannot be made or changed here, and are kept.
 
+**20. Tables go in and out of Excel files** (`new-workbook.rkt` writes one from sheets of any reader; `typed-columns.rkt`). New Excel File is in the File menu. **Make an Excel File**, in the Table menu of a CSV file, opens a new one beside it. Each
+column is one kind as a whole, the one that a person gave it or what its cells are: one 007 keeps the column as text, dates are dates in the order that they are written in, and a number keeps its decimals and its currency. Dates that could have the
+day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens an Excel file
+with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
+
 ## 5. Limits for hostile files (#861)
 
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and

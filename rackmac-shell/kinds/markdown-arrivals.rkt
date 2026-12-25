@@ -1,0 +1,142 @@
+#lang racket/base
+;; What a note does with what is pasted or dropped into it (rackmac #963):
+;;
+;; - A picture is kept beside the note, in the folder `<note's name> assets`, and shows where it was put. One that is in the note's folder already
+;;   stays where it is.
+;; - Any other file becomes a link to it, and a note in the same folder one by its name, [[Other]].
+;; - A web address that is pasted over chosen words makes them a link.
+;;
+;; The file keeps ordinary Markdown with relative targets, so a folder of notes can be moved. Each is one step of Undo, which leaves the picture's file.
+(require racket/contract/base racket/file racket/list racket/path racket/string
+         (only-in "../../rally/rally/main.rkt" ask-choice call-soon choose-file document-path document-save! document-set-ref signal-peek)
+         (only-in "../../rally/rally/draw.rkt" picture? write-picture)
+         (only-in "../../rally/rally/editor.rkt" rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
+         "../arrivals.rkt" (only-in "../commands.rkt" edit-document! read-only-document? text-edits-type) "../elsewhere.rkt" "../file-names.rkt" "../files.rkt" "../links.rkt"
+         "../menus.rkt" "../workspace.rkt")
+(provide (contract-out
+          ;; What stands for a file in a note that is in the folder. picture?: whether it shows.
+          [markdown-for-file (-> path? path? boolean? string?)]))
+
+(define here (in-kind 'markdown))
+(define picture-name #px"(?i:[.](?:png|jpe?g|jpe|gif|bmp))$")
+
+(define (arrive! view form value from to version)
+  (case form
+    [(text) (link-over! view value from to version)]
+    [(files) (bring! view (map string->path value) from to version) #t]
+    [(picture) (bring! view (list value) from to version) #t]))
+(void (register! 'text-arrivals 'markdown arrive! #:scope here))
+
+;; The edits are of that version of the text; the documents service moves them past what was typed since.
+(define-command (insert-in-note [edits text-edits-type] [version number-type])
+  #:title "Insert" #:help "Puts a link or a picture in the note."
+  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) #t)) #:scope here
+  (let ([now (document-record-version (context-record ctx))] [view (context-view ctx)])
+    (edit-document! ctx edits #:base version #:label "Insert")
+    (when (= version now)
+      (define end (for/sum ([e (in-list edits)]) (+ (string-length (third e)) (- (first e) (second e)))))
+      (arrange! (lambda (w)
+                  (define its (view-of w view))
+                  (if its ((view-change view (with-view its #:selection (selection-cursor (+ (second (last edits)) end)))) w) w))))))
+(define (insert! view edits version) (void (run-from-window! view 'insert-in-note edits version)))
+
+;; ---- an address over chosen words -------------------------------------------------------------------
+
+(define (link-over! view pasted from to version)
+  (define address (string-trim pasted))
+  (define record (view-record (signal-peek workspace-signal) view))
+  (define words (if (< from to) (rope-ref-string (document-text (document-record-value record)) from to) ""))
+  (and (eq? (first (link-place address #f)) 'web)
+       (not (regexp-match? #px"^\\s*$|[][\r\n`]" words))
+       (not (eq? (first (link-place (string-trim words) #f)) 'web))      ; an address over another takes its place
+       (begin (insert! view (list (list from from "[") (list to to (format "](~a)" (in-parentheses address)))) version) #t)))
+;; An address may have parentheses, which would end the link.
+(define (in-parentheses address) (string-replace (string-replace address "(" "%28") ")" "%29"))
+
+;; ---- files and pictures -----------------------------------------------------------------------------
+
+;; things: paths, and pictures without a file.
+(define (bring! view things from to version)
+  (with-folder view
+    (lambda (note)
+      (void (thread (lambda ()
+                      (define made (elsewhere 'keep-files #:parallel? #f (lambda () (cons 'made (for/list ([t (in-list things)]) (markdown-for t note))))))
+                      (call-soon (lambda ()
+                                   (if (pair? made)
+                                       (insert! view (list (list from to (string-join (cdr made) "\n"))) version)
+                                       (tell! made))))))))))
+(define (tell! words) (change-workspace! (message-change (make-message words #:level 'warning))))
+
+;; Links start from the note's folder, so a note without one is saved first.
+(define (with-folder view go)
+  (define d (document-set-ref files view))
+  (define (go-if-saved) (let ([path (signal-peek (document-path d))]) (when path (go (if (path? path) path (string->path path))))))
+  (if (signal-peek (document-path d))
+      (go-if-saved)
+      (ask-choice #f "Save the note first?" (list "Save\u2026" "Cancel")
+                  (lambda (answer) (when (eqv? answer 0) (document-save! d go-if-saved)))
+                  #:detail "Pictures are kept in a folder beside the note, and links start from it." #:default 0)))
+
+;; On a thread of its own. A failure is told in the words it gives.
+(define (markdown-for thing note)
+  (define folder (path-only note))
+  (define-values (_base name _dir?) (split-path note))
+  (define assets (build-path folder (string-append (path->string (path-replace-extension name #"")) " assets")))
+  (define (kept write!)
+    (with-handlers ([exn:fail:filesystem? (lambda (e) (log-warning "rackmac: ~a" (exn-message e)) (raise-user-error "The picture could not be kept beside the note."))])
+      (make-directory* assets)
+      (write!)))
+  (cond
+    [(picture? thing)
+     (define bytes (write-picture thing 'png))
+     (markdown-for-file (kept (lambda ()
+                                (free-name assets "Picture 1.png" (lambda (path) (call-with-output-file path #:exists 'error (lambda (out) (void (write-bytes bytes out))))))))
+                        folder #t)]
+    [(and (file-exists? thing) (regexp-match? picture-name (path->string thing)))
+     (define inside? (let ([way (find-relative-path folder (simple-form-path thing))]) (and (relative-path? way) (not (eq? (first (explode-path way)) 'up)))))
+     (markdown-for-file (if inside?
+                            thing
+                            (kept (lambda () (free-name assets (or (good-name (path->string (file-name-from-path thing))) "Picture 1.png") (lambda (path) (copy-file thing path))))))
+                        folder #t)]
+    [else
+     (define made (markdown-for-file thing folder #f))
+     (define place (link-place (path->target thing folder) note))
+     (when (eq? (first place) 'refused) (raise-user-error (second place)))
+     made]))
+
+;; Makes a file of that name, or of the first one after it that is free: "Plan.png", "Plan 2.png". write!: makes it, and fails where there is one.
+(define (free-name folder name write!)
+  (define-values (stem number ending) (apply values (cdr (regexp-match #px"^(.*?)(?: ([0-9]{1,6}))?([.][^.]*)$" name))))
+  (let next ([n (if number (string->number number) 1)] [tried name])
+    (define path (build-path folder tried))
+    (cond [(with-handlers ([exn:fail:filesystem:exists? (lambda (_) #f)]) (write! path) #t) path]
+          [else (next (add1 n) (format "~a ~a~a" stem (add1 n) ending))])))
+
+(define (markdown-for-file path folder picture?)
+  (define name (path->string (or (file-name-from-path path) path)))
+  (define stem (path->string (path-replace-extension (string->path name) #"")))
+  (define target (path->target path folder))
+  (cond
+    [picture? (format "![~a](~a)" (escaped stem) target)]
+    [(and (equal? (path-only (simple-form-path path)) (path-only (simple-form-path (build-path folder "x")))) (regexp-match? #rx"(?i:[.]md)$" name) (not (regexp-match? #rx"[][#|]" stem)))
+     (format "[[~a]]" stem)]
+    [else (format "[~a](~a)" (escaped name) target)]))
+(define (escaped words) (regexp-replace* #px"[][\\\\`*_<]" words "\\\\&"))
+;; Relative, with what would end a link or mean something else in one written as a percent sign and a number.
+(define (path->target path folder)
+  (define way (path->string (find-relative-path (simple-form-path folder) (simple-form-path path))))
+  (regexp-replace* #px"[ %#?()<>\"\\\\]" (if (eq? (system-type) 'windows) (string-replace way "\\" "/") way)
+                   (lambda (c) (string-append "%" (string-upcase (number->string (char->integer (string-ref c 0)) 16))))))
+
+;; ---- the command, for whoever does not drag ----------------------------------------------------------
+
+(define-command (insert-file)
+  #:title "Insert Pictures or &Files\u2026" #:help "Shows pictures in the note, which are kept beside it, and links to other files." #:repeatable? #f
+  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) (not (read-only-document? (context-record ctx))))) #:scope here
+  (let* ([view (context-view ctx)] [selection (view-state-selection (view-of (context-workspace ctx) view))]
+         [at (selection-main (or selection (selection-cursor 0)))] [version (document-record-version (context-record ctx))])
+    (call-soon (lambda ()
+                 (choose-file #f 'open #:multiple? #t #:title "Insert Pictures or Files"
+                              (lambda (paths) (when (pair? paths) (bring! view (map (lambda (p) (if (path? p) p (string->path p))) paths) (sel-range-from at) (sel-range-to at) version))))))))
+(void (register! 'menu-item 'insert-file (menu-item 'insert-file 'format 50 20) #:scope here))

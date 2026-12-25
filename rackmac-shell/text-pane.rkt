@@ -11,7 +11,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)
-         "commands.rkt" "decorations.rkt" "entries.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "commands.rkt" "decorations.rkt" "entries.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -33,15 +33,19 @@
   (void (register! 'menu-item command (menu-item command 'edit 30 (* 10 order)))))
 
 (define (text-pane view #:attach attach #:link-at link-at #:follow follow)
-  (define given (pane-of view (lambda (element) (set-property! links 'text-element element) (attach element))))
+  (define given (pane-of view (lambda (element)
+                                (set-property! links 'text-element element)
+                                (set-property! arrivals 'text-element element)
+                                (attach element))))
   (define here
     (signal-view #:grow 1 (following (lambda (chain) (provider-of 'editor chain)) (lambda (w) (and (view-of w view) view)))
                  (lambda (_)
                    (keep-focus! here)
                    (editor-for given view))))
-  (define links (link-layer here #:grow 1 #:link-at link-at #:on-follow follow))
+  (define links (link-layer here #:grow 1 #:view view #:link-at link-at #:on-follow follow))
+  (define arrivals (arrival-layer links #:grow 1 #:view view))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
-  links)
+  arrivals)
 
 ;; When the focus is in the editor that goes, it goes to the one that comes.
 (define (keep-focus! here)

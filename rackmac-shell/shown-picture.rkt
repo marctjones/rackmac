@@ -9,6 +9,8 @@
   [struct shown-picture ([width exact-positive-integer?] [height exact-positive-integer?] [levels vector?]) #:omit-constructor]
   ;; It takes its time, and Rally does one at a time. exn:fail:user says why it cannot be shown.
   [read-shown (-> bytes? shown-picture?)]
+  ;; The same picture with other levels.
+  [shown-picture-with-levels (-> shown-picture? vector? shown-picture?)]
   ;; Its two halves: the pixels in a file, and what is drawn of them.
   [read-whole (-> bytes? picture?)]
   [shown-of (-> picture? shown-picture?)]
@@ -26,6 +28,7 @@
         (list->vector (reverse (cons p all)))
         (let ([w (max 1 (quotient (add1 wide) 2))] [h (max 1 (quotient (add1 high) 2))])
           (halve (render-picture w h (lambda (g) (draw-image-scaled! g p 0 0 w h))) w h (cons p all))))))
+(define (shown-picture-with-levels p levels) (shown-picture (shown-picture-width p) (shown-picture-height p) levels))
 (define (read-shown bytes) (shown-of (read-whole bytes)))
 (define (read-whole bytes)
   (define p

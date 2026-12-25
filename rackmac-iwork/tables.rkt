@@ -158,7 +158,7 @@
            #:frozen-rows (if (true-in? model 12) (min rows head-rows) 0) #:frozen-columns (if (true-in? model 13) (min columns head-columns) 0)
            #:merges (make-merges (if (> (length merges) max-merges) (take merges max-merges) merges))
            #:notes (append (if (true-in? info 16) '("This is a pivot table, shown with the values that it had.") '()) (reverse said) notes)))
-  (without-columns (without-rows s (hidden about-rows)) (hidden about-columns)))
+  (with-hidden s (hidden about-rows) (hidden about-columns)))
 
 ;; Sixteen bytes: 113 bits of digits, a power of ten, and the sign.
 (define (decimal bs i)

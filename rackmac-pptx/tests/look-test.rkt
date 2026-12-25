@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Bold and the like, sizes, colours, alignment and lists, in the words of a shape and of a table's cell. The files are made here.
 (require rackunit racket/list
-         "../main.rkt" "../edit.rkt" "../file.rkt" "../look.rkt" "../../rackmac-docx/office-file.rkt" "../../rackmac-docx/xml.rkt"
+         "../main.rkt" "../edit.rkt" "../file.rkt" "../look.rkt" (only-in "../change.rkt" relationships [type-of kind-of]) "../../rackmac-docx/office-file.rkt" "../../rackmac-docx/xml.rkt"
          "build.rkt" "deck.rkt")
 
 (define (text-box . paragraphs) (shape #:look (box 0 0 400 200) #:body (apply string-append "<a:bodyPr/>" paragraphs)))
@@ -114,3 +114,30 @@
   (check-exn #rx"changed since" (lambda () (looked p 'bold #:words "else")))
   (check-exn #rx"changed since" (lambda () (looked p 'bold '(0 . 99))))
   (check-exn #rx"changed since" (lambda () (looked p 'bold #:place '(9)))))
+
+;; ---- links ---------------------------------------------------------------------------------------------
+
+(define (linked q address [range #f] #:place [place '(3)] #:words [words words-there])
+  (define r (saved (with-slide-link q (slide-name 3) place words range address)))
+  (check-whole r (format "a link to ~a" address))
+  r)
+(define (addresses q) (for/list ([r (relationships (presentation-office q) (slide-name 3))] #:when (string=? (kind-of r) "hyperlink")) (cons (x-attr r 'Target) (x-attr r 'TargetMode))))
+(test-case "words are made a link, given another address, and are ordinary again; no address stays in the file"
+  (define q (linked p "https://example.org/a?b=1&c=2" '(4 . 7)))
+  (check-equal? (having q 'link) '((4 7 "https://example.org/a?b=1&c=2")))
+  (check-equal? (addresses q) '(("https://example.org/a?b=1&c=2" . "External")))
+  (check-equal? (having (linked p "mailto:a@example.org" '(1 . 1)) 'link) '((0 3 "mailto:a@example.org")) "the word that the caret is in")
+  (check-equal? (map third (having (linked p "https://all.example" #f) 'link)) '("https://all.example" "https://all.example"))
+  (define other (linked q "https://other.example" '(5 . 5)))
+  (check-equal? (having other 'link) '((4 7 "https://other.example")) "all of the link that the caret is in")
+  (check-equal? (addresses other) '(("https://other.example" . "External")))
+  (define bold (looked q 'bold '(4 . 5)))
+  (check-equal? (having (linked bold "https://b.example" '(7 . 7)) 'link) '((4 5 "https://b.example") (5 7 "https://b.example")) "also when its letters look different")
+  (define part (linked q #f '(4 . 5)))
+  (check-equal? (having part 'link) '((5 7 "https://example.org/a?b=1&c=2")))
+  (define none (linked q #f '(4 . 4)))
+  (check-equal? (having none 'link) '())
+  (check-equal? (addresses none) '())
+  (check-false (says? none "example.org/a"))
+  (check-exn #rx"changed since" (lambda () (linked p "https://a.example" #f #:words "Other")))
+  (check-exn #rx"Type the words" (lambda () (linked (deck-with (title "T") (text-box "<a:p/>")) "https://a.example" #f #:words ""))))

@@ -8,6 +8,10 @@
   ;; slide, shape or cell, the words there, which of them, what to do. With nothing between the two places it is the word there. With #f for both it is all
   ;; the words, whatever they are.
   [with-slide-look (-> presentation? string? (listof exact-nonnegative-integer?) (or/c #f string?) range/c look-change/c presentation?)]
+  ;; The same words made a link to an address, or no longer one with #f. Where nothing is selected and the caret is in a link, it is that link.
+  [with-slide-link (-> presentation? string? (listof exact-nonnegative-integer?) string? range/c (or/c #f string?) presentation?)]
+  ;; A txBody whose words say themselves how they look, and no longer have it from a layout or a master. For paste.rkt.
+  [body-with-own-looks (-> x? (listof paragraph-look?) x?)]
   [look-change/c flat-contract?]
   [text-sizes (listof real?)]))
 
@@ -41,6 +45,42 @@
                                                                     [(not body) e]
                                                                     [else (struct-copy x e [kids (swap (x-kids e) body (relook body))])])))))))
 
+;; ---- links ------------------------------------------------------------------------------------------
+
+(define (with-slide-link p slide place said range address)
+  (void (place-of p slide))
+  (define looks (or (presentation-looks p slide place) (raise-user-error moved-on)))
+  (define its (or (link-around looks range) (if range (chosen-letters said range) (cons 0 (string-length said)))))
+  (when (= (car its) (cdr its)) (raise-user-error "Type the words that are to be a link first."))
+  (define (relinked id)
+    (define (linked look _at)
+      (define kept (filter (lambda (k) (not ((kid-named? '("hlinkClick")) k))) (x-kids look)))
+      (define-values (before after) (splitf-at kept (lambda (k) (not ((kid-named? '("hlinkMouseOver" "rtl" "extLst")) k)))))
+      (cond [(string=? (local-name look) "endParaRPr") look]
+            [else (struct-copy x look [kids (append before (if id (list (x (sibling-name look "hlinkClick") (list (cons 'r:id id)) '())) '()) after)])]))
+    (slide-tree-changed slide (lambda (_root tree)
+                                (tree-with-element tree place
+                                                   (lambda (e)
+                                                     (define body (first-named e "txBody"))
+                                                     (and body (string=? (body-words body) said)
+                                                          (struct-copy x e [kids (swap (x-kids e) body (body-with-looks body (car its) (cdr its) #:letters linked))])))))))
+  (in-turn-within p slide
+                  (lambda (f)
+                    (cond
+                      [address
+                       (define layout (or (relationship-of-type f slide "slideLayout") (raise-user-error moved-on)))
+                       (define-values (relations id) (with-relationship f slide (string-append (type-base layout) "hyperlink") address #:outside? #t))
+                       (hash-set ((relinked id) f) (relations-name slide) relations)]
+                      [else ((relinked #f) f)]))))
+;; All of the link that the caret is in, or #f.
+(define (link-around looks range)
+  (define at (and range (= (car range) (cdr range)) (car range)))
+  (define links (if at (filter (lambda (s) (hash-ref (third s) 'link #f)) (append-map paragraph-look-stretches looks)) '()))
+  (define here (findf (lambda (s) (<= (first s) at (second s))) links))
+  (and here
+       (for/fold ([its (cons (first here) (second here))]) ([s (in-list (append links (reverse links)))] #:when (equal? (hash-ref (third s) 'link) (hash-ref (third here) 'link)))
+         (cond [(= (first s) (cdr its)) (cons (car its) (second s))] [(= (second s) (car its)) (cons (first s) (cdr its))] [else its]))))
+
 ;; ---- letters ----------------------------------------------------------------------------------------
 
 ;; -> (cons from to); nowhere in an empty shape, whose next letters it is about then.
@@ -62,10 +102,7 @@
   (define chosen
     (let ([its (for/list ([s (in-list stretches)] #:when (and (< (first s) to) (> (second s) from))) (third s))])
       (if (pair? its) its (for/list ([l (in-list looks)] #:when (<= from (paragraph-look-from l) to)) (paragraph-look-end l)))))
-  (define (marks-at at)
-    (or (for/first ([s (in-list stretches)] #:when (and (<= (first s) at) (< at (second s)))) (third s))
-        (for/first ([l (in-list looks)] #:when (<= (paragraph-look-from l) at (paragraph-look-to l))) (paragraph-look-end l))
-        (hasheq)))
+  (define (marks-at at) (marks-in looks stretches at))
   (define (toggled key) (not (andmap (lambda (m) (hash-ref m key #f)) chosen)))
   (define (yes key) (if (toggled key) "1" "0"))
   (define relook
@@ -78,6 +115,36 @@
       [(cons 'size n) (lambda (look _at) (sized look n))]
       [(cons 'color c) (lambda (look _at) (colored look (substring c 1)))]))
   (body-with-looks body from to #:letters relook))
+
+(define (marks-in looks stretches at)
+  (or (for/first ([s (in-list stretches)] #:when (and (<= (first s) at) (< at (second s)))) (third s))
+      (for/first ([l (in-list looks)] #:when (<= (paragraph-look-from l) at (paragraph-look-to l))) (paragraph-look-end l))
+      (hasheq)))
+
+(define (body-with-own-looks body looks)
+  (define stretches (append-map paragraph-look-stretches looks))
+  (define (own look at)
+    (define marks (marks-in looks stretches at))
+    (define (also look key yes) (if (or (x-attr look key) (not yes)) look (x-set-attr look key yes)))
+    (define marked (also (also (also look 'sz (let ([n (hash-ref marks 'size #f)]) (and n (x-attr (sized look n) 'sz)))) 'b (and (hash-ref marks 'bold #f) "1")) 'i (and (hash-ref marks 'italic #f) "1")))
+    (define color (hash-ref marks 'color #f))
+    (define in-color (if (and (string? color) (= (string-length color) 7) (not (ormap (kid-named? fills) (x-kids marked)))) (colored marked (substring color 1)) marked))
+    (define font (hash-ref marks 'font #f))
+    (cond
+      [(and font (not (first-named in-color "latin")))
+       (define-values (before after) (splitf-at (x-kids in-color) (lambda (k) (not ((kid-named? '("ea" "cs" "sym" "hlinkClick" "hlinkMouseOver" "rtl" "extLst")) k)))))
+       (struct-copy x in-color [kids (append before (list (x (sibling-name look "latin") (list (cons 'typeface font)) '())) after)])]
+      [else in-color]))
+  (define end (if (null? looks) 0 (paragraph-look-to (last looks))))
+  (define (own-paragraph said i)
+    (define now (list-ref looks i))
+    (define aligned (if (x-attr said 'algn) said (x-set-attr said 'algn (case (paragraph-look-align now) [(center) "ctr"] [(right) "r"] [(justify) "just"] [else "l"]))))
+    (cond [(ormap (kid-named? '("buNone" "buChar" "buAutoNum" "buBlip")) (x-kids said)) aligned]
+          [(paragraph-look-bullet now)
+           (define placed (x-set-attr (x-set-attr aligned 'marL (in-units (paragraph-look-margin now))) 'indent (in-units (paragraph-look-indent now))))
+           (listed placed now (paragraph-look-bullet now))]
+          [else (listed aligned now #f)]))
+  (body-with-looks (body-with-looks body 0 end #:letters own) 0 end #:paragraph own-paragraph))
 
 (define (sized look n) (x-set-attr look 'sz (number->string (inexact->exact (round (* 100 n))))))
 (define most-size 4000)

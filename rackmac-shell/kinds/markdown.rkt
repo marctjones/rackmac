@@ -7,8 +7,8 @@
 (require racket/string (only-in "../../rally/rally/editor.rkt" decoration-set?)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
-         "../derived.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
-         "../links.rkt" "../outline.rkt" (only-in "markdown-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
+         (only-in "../commands.rkt" read-only-document?) "../derived.rkt" "../entries.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
+         "../links.rkt" "../outline.rkt" (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind
@@ -45,6 +45,15 @@
              (define l (link-at (parsed (document-record-value record)) position))
              (and l (document-link (md:inline-start l) (md:inline-end l) (if (md:link? l) (md:link-dest l) (wiki-target l)) (inlines->text (list l)))))
            #:scope (in-kind 'markdown))
+
+;; The box of a task, which a click ticks. In Source it is three characters like others.
+(register! 'text-links 'markdown-boxes
+           (lambda (record position)
+             (define box (and (not (read-only-document? record)) (md:task-box-at (parsed (document-record-value record)) position)))
+             (and box (pressed-link (car box) (cdr box) "" "" 'mark-done (list (car box)))))
+           #:scope (in-kind 'markdown))
+(register! 'text-links 'markdown-boxes (lambda (_record _position) #f) #:scope (in-mode 'markdown-source #:kind 'markdown))
+
 (define (wiki-target l)
   (define (escaped s) (string-replace (string-replace s "%" "%25") "#" "%23"))
   (define-values (name heading) (values (string-trim (md:wiki-link-target l)) (md:wiki-link-heading l)))

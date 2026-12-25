@@ -87,6 +87,7 @@
     (hash "rPr" look "endParaRPr" look "defRPr" look "pPr" paragraph
           "p" '("pPr" "r" "endParaRPr") "r" '("rPr" "t") "br" '("rPr") "fld" '("rPr" "pPr" "t")
           "txBody" '("bodyPr" "lstStyle" "p") "tc" '("txBody" "tcPr" "extLst") "sp" '("nvSpPr" "spPr" "style" "txBody" "extLst") "pic" '("nvPicPr" "blipFill" "spPr" "style" "extLst")
+          "ln" `(,@fills "prstDash" "custDash" "round" "bevel" "miter" "headEnd" "tailEnd" "extLst") "tcPr" `("lnL" "lnR" "lnT" "lnB" "lnTlToBr" "lnBlToTr" "cell3D" ,@fills "headers" "extLst")
           "spPr" `("xfrm" "custGeom" "prstGeom" ,@fills "ln" "effectLst") "grpSpPr" `("xfrm" ,@fills "effectLst") "graphicFrame" '("nvGraphicFramePr" "xfrm" "graphic" "extLst")
           "xfrm" '("off" "ext" "chOff" "chExt") "blipFill" '("blip" "srcRect" "tile" "stretch"))))
 (define (check-element e where)
@@ -122,7 +123,7 @@
     (when (and (regexp-match? #rx"[.]xml$" name) (not (string=? name "docProps/app.xml")))
       (define ids (map (lambda (r) (x-attr r 'Id)) relations))
       (let walk ([e (tree q name)])
-        (for ([a (in-list (x-attrs e))] #:when (memq (car a) '(r:id r:embed))) (check-true (and (member (cdr a) ids) #t) (format "~a: ~a in ~a names nothing" what (cdr a) name)))
+        (for ([a (in-list (x-attrs e))] #:when (memq (car a) '(r:id r:embed)) #:unless (string=? (cdr a) "")) (check-true (and (member (cdr a) ids) #t) (format "~a: ~a in ~a names nothing" what (cdr a) name)))
         (check-element e (format "~a: ~a" what name))
         (for-each walk (x-elements e)))))
   (for ([name (in-list all)] #:when (regexp-match? #rx"_rels/" name) #:unless (string=? name "_rels/.rels"))

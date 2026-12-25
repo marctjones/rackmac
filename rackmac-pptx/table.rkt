@@ -44,7 +44,7 @@
                   (define-values (bottom right) (values (+ r high -1) (+ c wide -1)))
                   (define its-looks (looks-with l (styled-marks its p)))
                   (cell (next!)
-                        (hasheq 'column c 'place (place-of tc) 'words (body-words (first-named tc "txBody")) 'looks (body-looks (first-named tc "txBody") its-looks p)
+                        (hasheq 'column c 'place (place-of tc) 'words (body-words (first-named tc "txBody")) 'looks (body-looks (first-named tc "txBody") its-looks p links)
                                 'fill (or (fill-in own p) (for/or ([k (in-list (reverse its))]) (styled-fill (first-named (car k) "tcStyle") p)))
                                 'lines (for/vector ([side (in-list '(left top right bottom))] [name (in-list '("lnL" "lnT" "lnR" "lnB"))])
                                          (drawn (or (line-of (first-named own name) p)

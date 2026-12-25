@@ -8,6 +8,8 @@
  (contract-out
   [number-format? (-> any/c boolean?)]
   [parse-number-format (-> string? number-format?)]            ; one that makes no sense shows numbers as General does
+  [number-format-code (-> number-format? string?)]             ; as it is written
+  [built-in-number (-> string? (or/c #f exact-nonnegative-integer?))]      ; the id below 164 of a code that means the same everywhere, or #f
   [built-in-format (-> exact-nonnegative-integer? string?)]    ; the code of an id below 164
   [general-format number-format?]
   [date-and-time-format number-format?]
@@ -25,7 +27,7 @@
 
 ;; for: 'date 'fraction 'number 'general 'text. test: a procedure of a number, or #f.
 (struct section (for test color tokens) #:transparent)
-(struct number-format (sections text))      ; text: the section for a text, or #f
+(struct number-format (code sections text))      ; text: the section for a text, or #f
 
 ;; ---- reading a format -------------------------------------------------------------------------------
 
@@ -106,11 +108,12 @@
                  [else 'number])
            test color tokens))
 
-(define (parse-number-format code)
+(define (parse-number-format code) (if (string-ci=? code "General") general-format (parsed-format code)))
+(define (parsed-format code)
   (define sections (map parse-section (take-up-to 4 (split-sections code))))
   (define its-text (or (and (= (length sections) 4) (fourth sections)) (and (eq? (section-for (last sections)) 'text) (last sections))))
   (define for-numbers (if its-text (remq its-text sections) sections))
-  (number-format (if (null? for-numbers) (list (parse-section "General")) for-numbers) its-text))
+  (number-format (string->immutable-string code) (if (null? for-numbers) (list (parse-section "General")) for-numbers) its-text))
 (define (take-up-to n l) (if (> (length l) n) (take l n) l))
 ;; Of each section the first digits count, outside of what is quoted, in brackets or after a \\ or _ or *.
 (define most-decimals 15)
@@ -143,7 +146,7 @@
 (define (percent-format? f) (let ([s (first (number-format-sections f))]) (and (eq? (section-for s) 'number) (memq 'percent (section-tokens s)) #t)))
 (define (text-format? f) (and (number-format-text f) (equal? (number-format-sections f) (list (parse-section "General")))))
 
-(define general-format (parse-number-format "General"))
+(define general-format (parsed-format "General"))
 (define date-and-time-format (parse-number-format "yyyy-mm-dd hh:mm:ss"))
 
 ;; Those that a file names only by number. What is not listed is Asian or not defined.
@@ -155,6 +158,9 @@
            42 "_($* #,##0_);_($* (#,##0);_($* \"-\"_);_(@_)" 43 "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)"
            44 "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)" 45 "mm:ss" 46 "[h]:mm:ss" 47 "mm:ss.0" 48 "##0.0E+0" 49 "@"))
 (define (built-in-format id) (hash-ref built-ins id "General"))
+;; Those with a currency follow the computer's own, so a file that means dollars says so with a code.
+(define numbers-of-codes (for/hash ([(id code) (in-hash built-ins)] #:unless (regexp-match? #rx"[$]" code)) (values code id)))
+(define (built-in-number code) (hash-ref numbers-of-codes code #f))
 
 ;; ---- showing ----------------------------------------------------------------------------------------
 

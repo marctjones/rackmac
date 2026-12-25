@@ -20,6 +20,7 @@
          "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide open-link (struct-out document-link)
          (contract-out
+          [follow-click! (-> view-id? exact-nonnegative-integer? any)]       ; the link at this place was clicked
           [link-in-view (-> workspace? view-id? exact-nonnegative-integer? (or/c #f document-link?))]
           ;; Where a target leads, for a document in this file, or in none yet. Nothing on any disk is looked at.
           [link-place (->* (string? (or/c #f path?)) ((or/c 'windows 'unix 'macosx))
@@ -30,9 +31,10 @@
   #:key symbol? #:value (-> document-record? exact-nonnegative-integer? (or/c #f document-link?))
   #:doc "Finds the link at a place in a document.")
 
+;; Of entries with one name, the one in the nearest scope counts, so a mode can take a kind's away.
 (define (link-in-view w view position)
   (define record (view-record w view))
-  (for/or ([e (in-list (if record (resolve-every 'text-links (chain-at w view)) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link))))
+  (for/or ([e (in-list (if record (remove-duplicates (resolve-every 'text-links (chain-at w view)) eq? #:key entry-key) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link))))
 ;; A command that a link names is run as if the person had chosen it, so it can only be one of the part that found the link.
 (define (own-command? link e w view)
   (or (not (command-link? link))
@@ -187,11 +189,15 @@
   (define-values (w view) (values (context-workspace ctx) (context-view ctx)))
   (define selection (and view (view-of w view) (view-state-selection (view-of w view))))
   (define place (or position (and selection (sel-range-from (selection-main selection)))))
-  (and place (or (link-in-view w view place) (and (> place 0) (link-in-view w view (sub1 place))))))
+  (define (at p) (let ([link (link-in-view w view p)]) (and link (not (pressed-link? link)) link)))     ; a box opens nothing
+  (and place (or (at place) (and (> place 0) (at (sub1 place))))))
 (define-command (open-link [position number-type #:optional])
   #:title "&Open Link" #:help "Opens what the link at the caret leads to." #:repeatable? #f
   #:applies (lambda (ctx) (and (link-of ctx #f) #t))
   (let ([link (link-of ctx position)] [view (context-view ctx)])
     (unless link (raise-user-error "There is no link here."))
     (call-soon (lambda () (follow! view link)))))
+(define (follow-click! view position)
+  (define link (link-in-view (signal-peek workspace-signal) view position))
+  (if (pressed-link? link) (follow! view link) (run-from-window! view 'open-link position)))
 (void (register! 'menu-item 'context-open-link (menu-item 'open-link 'context 5 10)))

@@ -3,7 +3,7 @@
 ;;
 ;; open-book looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-contents does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro and no link.
-(require racket/contract/base racket/list racket/string file/zip
+(require racket/contract/base racket/list racket/string
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
  max-large plain-characters character-pixels
@@ -25,8 +25,7 @@
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
   [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
   [width->pixels (-> real? real?)]                                                             ; of a width in characters
-  [parse-place (-> string? (or/c #f pair?))]                                                   ; "BC23" -> (cons 22 54)
-  [empty-workbook-bytes (-> bytes?)]))
+  [parse-place (-> string? (or/c #f pair?))]))                                                   ; "BC23" -> (cons 22 54)
 
 (struct tab (name path kind shown?) #:transparent)
 (struct book-file (file path relations tabs date1904? names))
@@ -456,39 +455,3 @@
        [("b") (if (true? value) 'TRUE 'FALSE)]
        [("e") (string->symbol value)]
        [else (or (read-number (string-trim value)) (and (not (string=? value "")) (string->immutable-string value)))])]))
-
-;; ---- an empty workbook ------------------------------------------------------------------------------
-
-(define (empty-workbook-bytes)
-  (define main "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
-  (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
-  (define type "application/vnd.openxmlformats-officedocument.spreadsheetml")
-  (define (relations . all)
-    (format "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">~a</Relationships>"
-            (string-append* (for/list ([r (in-list all)] [i (in-naturals 1)]) (format "<Relationship Id=\"rId~a\" Type=\"~a/~a\" Target=\"~a\"/>" i office (car r) (cdr r))))))
-  (define out (open-output-bytes))
-  (zip->output
-   (for/list ([(name words)
-               (in-parallel
-                '("[Content_Types].xml" "_rels/.rels" "xl/workbook.xml" "xl/_rels/workbook.xml.rels" "xl/styles.xml" "xl/worksheets/sheet1.xml")
-                (list
-                 (format (string-append "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
-                                        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
-                                        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"~a.sheet.main+xml\"/>"
-                                        "<Override PartName=\"/xl/styles.xml\" ContentType=\"~a.styles+xml\"/>"
-                                        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"~a.worksheet+xml\"/></Types>")
-                         type type type)
-                 (relations '("officeDocument" . "xl/workbook.xml"))
-                 (format "<workbook xmlns=\"~a\" xmlns:r=\"~a\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>" main office)
-                 (relations '("worksheet" . "worksheets/sheet1.xml") '("styles" . "styles.xml"))
-                 (format (string-append "<styleSheet xmlns=\"~a\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>"
-                                        "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
-                                        "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
-                                        "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
-                                        "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs></styleSheet>")
-                         main)
-                 (format "<worksheet xmlns=\"~a\"><sheetData/></worksheet>" main)))])
-     (define content (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" words)))
-     (make-zip-entry 'file name content (bytes-length content) (hash) 6))
-   out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (get-output-bytes out))
