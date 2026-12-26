@@ -658,7 +658,7 @@ It is that recommendation, made exact. These points go beyond it or differ:
 ## 8. Where this design is weak
 
 1. **The compartment inside Racket is unproven.** It rests on a restricted language that has to be right, in a runtime that was not built as a security boundary.
-   The old core failed at exactly this. It needs the bypass tests of #851 to #856 and more before anyone relies on it.
+   The old core failed at exactly this. On 2026-12-26 the loader attack tests passed (82) and the documents and undo replacement tests passed (8, and two properties) (#1052). The process compartment is still refused at load.
 2. **Three costs were unmeasured** and now have first numbers (section 16): entering a part at each key is cheap; loading thirty shipped parts took 34 ms
    in the study, from kept compiled forms only (56 to 58 ms in a new process with the real loader, KERNEL.md §9.4); and compiled parts cannot be declared under a weaker inspector, so the kept forms
    must lie where no part can write. **A part's own thread that never rests** is under no deadline and slows every call (section 16).
