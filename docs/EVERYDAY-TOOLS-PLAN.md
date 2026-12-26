@@ -13,6 +13,7 @@ either program. Where this page says that Rackmac lacks something, the code was 
 - **Recommended: twelve pieces.** Eleven have an issue, and the one for Git gets it when its turn comes. The first three are finishing Find and the small text commands, renaming many files at once, and code that reads well.
 - **Left out on purpose:** mail and news, chat, a web browser, a terminal, games, and everything that exists because Emacs began on a text terminal.
 - **Marc's four choices** on Git, a terminal, files on other computers, and patterns in Find are at the end.
+- **Tools for writing parts** (#681, #683, #684, #685, #686) are on the schedule with the architecture, not only as Later (#1051). Developer Tools stays off by default.
 
 ## What "stock Emacs on a Mac" is
 

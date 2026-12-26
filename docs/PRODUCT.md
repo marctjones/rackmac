@@ -129,7 +129,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   walls; a program that needs files or the network runs in the system's terminal, after a question of its own. Developer Tools is an
   extension, off by default, that makes Rackmac the IDE for writing Rackmac extensions and Racket scripts (Racket-aware
   editing, Explain for everything, a console, reload, tests, tracing). An office worker working with Markdown and Word
-  documents never loads it or sees it, and it costs no start-up time when off. Plan:
+  documents never loads it or sees it, and it costs no start-up time when off. The schedule places that extension with the architecture work (#1051). Plan:
   [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
   and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (A PDF viewer is planned: FORMATS.md.)
