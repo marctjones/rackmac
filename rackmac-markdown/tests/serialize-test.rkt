@@ -41,8 +41,7 @@
                             (format "before: ~s\nafter:  ~s" (document-skeleton (fourth f)) (document-skeleton (fifth f)))))))))))
 
 (define spec (call-with-input-file spec-path read-json))
-(define gfm (filter (lambda (e) (not (equal? (hash-ref e 'extension) "tagfilter")))
-                    (call-with-input-file gfm-path read-json)))
+(define gfm (call-with-input-file gfm-path read-json))
 (define (examples es) (for/list ([e (in-list es)]) (cons (format "example ~a" (hash-ref e 'example)) (hash-ref e 'markdown))))
 
 (check-corpus "CommonMark 0.31.2 examples, no-extensions" (examples spec) no-extensions)

@@ -126,13 +126,13 @@
 
 ;; --- Extensions -----------------------------------------------------------------------------
 
-(struct extension-set (tables tasks strike autolink-literal wiki tags dates keywords front-matter)
+(struct extension-set (tables tasks strike autolink-literal wiki tags dates keywords front-matter tagfilter)
   #:transparent)
 
-(define no-extensions (extension-set #f #f #f #f #f #f #f #f #f))
-(define all-extensions (extension-set #t #t #t #t #t #t #t #t #t))
-;; GitHub Flavored Markdown's extensions only: tables, task lists, strikethrough, autolinks.
-(define gfm-extensions (extension-set #t #t #t #t #f #f #f #f #f))
+(define no-extensions (extension-set #f #f #f #f #f #f #f #f #f #f))
+(define all-extensions (extension-set #t #t #t #t #t #t #t #t #t #t))
+;; GitHub Flavored Markdown's extensions only: tables, task lists, strikethrough, autolinks, and the tag filter.
+(define gfm-extensions (extension-set #t #t #t #t #f #f #f #f #f #t))
 
 ;; The keyword lists of design §2.3, read when a document is parsed (`parse-document`) or when a
 ;; parser is made (`make-parser` snapshots them: a list changing under its memo would be unsound).
