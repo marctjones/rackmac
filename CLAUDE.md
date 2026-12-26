@@ -12,8 +12,8 @@ file what Rally gets wrong in Rally's repository. The old core is gone from this
 - How the code fits together and where a change belongs: `docs/guide/rackmac.scrbl`. Making a part: `docs/guide/parts.scrbl`.
 - What people see and press follows `docs/PRODUCT.md`, "The interface"; the other rules are in `docs/DEVELOPMENT.md`. The architecture in short:
   `docs/ARCHITECTURE.md`; the kernel: `docs/KERNEL.md`.
-- Finding your way: the LSP tool (racket-langserver) and `git grep`. For the kernel, the format libraries and Rally, also
-  `racket tools/module-map.rkt map --brief [PREFIX]`, `deps FILE`, `impact FILE` and `who-uses NAME`; it does not know the shell, the elements or the parts.
+- Finding your way: the LSP tool (racket-langserver) and `git grep`. Also
+  `racket tools/module-map.rkt map --brief [PREFIX]`, `deps FILE`, `impact FILE` and `who-uses NAME`, for the kernel, the format libraries, Rally, the shell, the elements and the parts.
 - Racket 9.3 is installed. Never build or install Racket.
 
 ## How work is done

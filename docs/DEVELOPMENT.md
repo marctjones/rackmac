@@ -63,8 +63,7 @@ which grep misses.
 
 - `tools/module-map.rkt` (reads the module list and layers from `tools/layers.rkt`; prints to standard
   output, or `--out FILE`; nothing is written to the checkout). Compile what you ask about first
-  (`raco make rackmac-shell/main.rkt`): a module whose compiled file is stale is compiled in memory on every run, which is slow. **It knows the kernel, the format libraries and Rally, and not yet
-  `rackmac-shell`, `rackmac-elements` and `rackmac-parts`** (`tools/layers.rkt` has the list): search those with `git grep`, or use the LSP tool, which cannot read a part.
+  (`raco make rackmac-shell/main.rkt`): a module whose compiled file is stale is compiled in memory on every run, which is slow. It knows the kernel, the format libraries, Rally, the elements, the parts and the shell (`tools/layers.rkt` has the list).
   - `racket tools/module-map.rkt map [PREFIX ...]`: one entry per module, with its layer, size, the first
     sentence of its header comment, what it provides, which checkout modules and libraries it requires,
     and who requires it. `map rackmac-kernel/` maps one directory. The whole map is large (about 300 KB);
