@@ -190,7 +190,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 |---|---|---|---|---|
 | Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
-| Search All Notes | ⇧⌘F | | Find a Command | ⇧⌘P |
+| Search All Notes / Quick Open | ⇧⌘F / ⇧⌘O | | Find a Command | ⇧⌘P |
 | Capture | ⇧⌘I | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
 | Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
 | Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
@@ -279,7 +279,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
 
-- **Library** (#898): folders at any depth, Recent, tags, search in every note (⇧⌘F) and Quick Open (⇧⌘O), Show Library ⌥⌘S. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
+- **Library** (#898): folders at any depth, Recent, tags and Show Library ⌥⌘S. Search in every note (⇧⌘F) and Quick Open (⇧⌘O) are there. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
