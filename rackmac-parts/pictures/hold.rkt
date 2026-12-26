@@ -1,29 +1,12 @@
-#lang racket/base
-;; What a person chooses in a drawing and takes hold of, in the element of pictures.rkt: the frames round it, the pointer and the keys. The element has the properties
-;; things, on-choose, on-put, on-words and on-delete. Lengths here are pixels of the window; a thing's box and ends are in the drawing's units, as rackmac-svg/edit.rkt has them.
+#lang rackmac/part
+;; What a person chooses in a drawing and takes hold of, in the picture: the frames round it, the pointer and the keys. The element has the properties
+;; things, on-choose, on-put, on-words and on-delete. Lengths here are pixels of the window; a thing's box and ends are in the drawing's units.
 ;;
 ;; In the element's data. chosen: places, in the order they were chosen in. moved: (list places froms tos), where a drag or the arrows put them, each a box or two ends, until the
 ;; file was read again. hold: while the mouse is down, a held or a band. guides: lines that show what a drag has come to, and onto: the place that a line's end would be attached to.
 ;; later: what forgets that the arrows are to be told.
-(require racket/contract/base racket/list racket/match
-         (only-in "../rally/rally/main.rkt" call-after)
-         (only-in "../rally/rally/draw.rkt" fill-rect! gfx? stroke-rect!)
-         (only-in "../rally/rally/element.rkt" element-data element? event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event? pointer-event-button pointer-event-clicks
-                  pointer-event? property run-callback!)
-         (only-in "../rackmac-slides/main.rkt" rect rect-h rect-w rect-x rect-y) "../rackmac-svg/edit.rkt" "slide-frame.rkt" "snap.rkt")
-;; Where the drawing is: left, top, and how many pixels a unit has.
-(define at/c (list/c real? real? (>/c 0)))
-(provide
- (contract-out
-  [things-chosen (-> element? (listof place/c))]
-  [things-choose! (-> element? (listof place/c) void?)]                 ; without telling
-  [things-choose-all! (-> element? void?)]
-  [things-told! (-> element? any)]                                      ; tells at once what the arrows did
-  [things-read! (-> element? void?)]                                   ; other things are there, of the file as it is now
-  [paint-chosen-things (-> gfx? element? at/c any)]
-  ;; Whether it was for a thing. pans?: whether a drag beside all things moves the drawing in its pane; else it chooses what it goes round, as it does with Shift.
-  [thing-event (-> element? any/c at/c any/c any/c)]
-  [thing-cursor (-> element? real? real? at/c (or/c #f symbol?))]))
+(require racket/list racket/match rackmac/elements rackmac/pictures)
+(provide things-chosen things-choose! things-choose-all! things-told! things-read! paint-chosen-things thing-event thing-cursor)
 
 (struct held (x y places grip froms moving? again?))      ; again?: with Shift, so that a click adds it or lets it go
 (struct band (x y to-x to-y before))                 ; before: the places that stay chosen
@@ -34,6 +17,7 @@
 (define (things-chosen el) (its el 'chosen '()))
 (define (things-choose! el places)
   (put! el 'chosen places)
+  (set-property! el 'chosen places)
   (put! el 'moved #f)
   (invalidate! el '(paint)))
 (define (choose! el places)
@@ -46,7 +30,7 @@
   ;; what the arrows do now goes on
   (unless (and moved (its el 'later)) (put! el 'moved #f))
   (define there (filter (lambda (p) (thing-box (things el) p)) (things-chosen el)))
-  (unless (equal? there (things-chosen el)) (put! el 'chosen there) (put! el 'moved #f))
+  (unless (equal? there (things-chosen el)) (put! el 'chosen there) (set-property! el 'chosen there) (put! el 'moved #f))
   (invalidate! el '(paint)))
 
 ;; Of each its box, or the ends of a line, as they show now; #f when one of them cannot be moved, or for none.

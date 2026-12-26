@@ -25,7 +25,8 @@
                   wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y
                   wheel-event? wheel-notch wheel-step
                   key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
-                  theme-control-rules theme-style-names theme-value)
+                  theme-control-rules theme-style-names theme-value
+                  define-element properties element-data run-callback! zoom-behavior takes/c)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
          "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
 
@@ -266,6 +267,12 @@
     (when (and (list? forms) (memq 'files forms)) (raise-arguments-error 'request-drag-data "a part is not given dropped files"))
     (its data forms proc))
   request-drag-data)
+
+;; ---- an element of a part's own -------------------------------------------------------------------
+
+;; Layout and paint are called as a canvas's are (rally #412). The names that reach the whole window stay out.
+(provide define-element properties element-data takes/c)
+(provide-handed run-callback! zoom-behavior)
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 
