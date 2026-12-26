@@ -99,7 +99,7 @@
                          0.6 (if pile? 1 0) 0 0
                          (and (not pie?) (axis-named (and scatter? (list-ref head along)))) (and (not pie?) up) #f #f))
             (if (and along (not scatter?)) (list->vector (column along)) (build-vector (length (rest grid)) (lambda (i) (number->string (add1 i)))))
-            'gap (and (or pie? (pair? (rest its))) 'right) #f #f 9 #f #f #f #f)]))
+            'gap (and (or pie? (pair? (rest its))) 'right) #f #f 9 #f #f #f #f #f)]))
 
 ;; ---- the element ------------------------------------------------------------------------------------
 
