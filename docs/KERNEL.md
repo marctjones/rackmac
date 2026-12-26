@@ -9,8 +9,8 @@ kernel and became shipped parts ([REDESIGN.md](REDESIGN.md) §3.12); §3 and §4
 `COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted; §12
 carries every condition of theirs that outlives the old core, and git history keeps them._
 
-The kernel is the seven concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
-binding. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
+The kernel is the eight concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
+binding. Documents, undo, the text kind, and settings are shipped parts. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
 final text; a name in them may change in stage 1, and the change is made here first.
 
 Neighbouring specifications, each written beside this one:
@@ -64,7 +64,7 @@ rackmac-kernel/
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
 `racket/treelist`, `racket/set`, `syntax/parse` (for its macros), `rackcheck` in tests, and the text package
 ([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, `rally-text` in Rally's
-repository). For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
+repository). The tree requires that package. REDESIGN.md §3.2 says the kernel requires nothing of Rally. Which sentence stands waits on Marc (#1048). For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
@@ -881,7 +881,7 @@ thread sees it half made, and a thread killed meanwhile leaves it so for good. A
 
 ### 9.4 Parts and compartments
 
-The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell is a part yet.
+The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.rkt` loads the shipped parts, Markdown among them. Several of those parts still call shell libraries, and the Markdown part's body is still `rackmac-shell/markdown-*.rkt`. The PDF part is in the tree and is not in that list.
 
 | Binding | Contract | Tier |
 |---|---|---|

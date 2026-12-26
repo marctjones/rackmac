@@ -112,7 +112,7 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | Package | Contents | May require |
 |---------|----------|-------------|
 | `rally/rally-text` (in Rally's repository) | text, changes, history, markers, decorations | `racket/base` libraries only |
-| `rackmac-kernel` | names, commands, grants, parts, Stop | the text package. No window |
+| `rackmac-kernel` | names, commands, grants, parts, Stop | the text package, as the tree is built. No window. REDESIGN.md §3.2 says the kernel requires nothing of Rally; whether that reading stays waits on Marc (#1048) |
 | `rackmac-elements` | what a part may draw with | the kernel, Rally |
 | `rackmac-parts` | the parts that come with Rackmac, in `#lang rackmac/part` | only what any part may |
 | `rackmac-shell` | the window, and everything in it that is not a part yet | all of the above |
@@ -171,7 +171,8 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `menus.rkt`, `keys.rkt`, `status.rkt`, `picker.rkt`, `asker.rkt`, `panels.rkt`, `outline.rkt` | The services for what is round the text. The parts give most of them |
 | `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, its look, and what is worked out from it beside the typing |
 | `note-links.rkt`, `note-texts.rkt`, `note-search.rkt`, `note-changes.rkt`, `note-rename.rkt`, `note-tasks.rkt`, `date-words.rkt`, `days.rkt`, `day-picker.rkt`, `view-asking.rkt`, `folder-texts.rkt` | What concerns all notes at once: their links and texts, Search and Replace, also in the open tabs and in any folder, changes to several notes and taking them back, Rename and Move; Today, whose rows the part of that name arranges, Capture and the log of tasks; days in words, and the calendar to pick one |
-| `kinds/` | The kinds of document of the shell's own: text and Markdown |
+| `kinds/` | The kinds of document the shell still registers: text and code. Markdown's kind, look, and commands are registered by `rackmac-parts/markdown`; the modules those registrations call are still `rackmac-shell/markdown-*.rkt` |
+| `pdf.rkt`, `pdf-program.rkt` | Reading a PDF. The PDF part is `rackmac-parts/pdf` and is not in the list `start.rkt` loads. No Excise program is in the tree |
 | `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command and Customize a Copy, What Does This Do? |
 | `derive-again.rkt` | How a part has a `derived` value worked out again |
 | `spelling.rkt` | The system's spelling checker for parts, and which text of which kinds is prose |
