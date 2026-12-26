@@ -131,7 +131,7 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 
 The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
 
-The shell is the window. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The values that parts and the window exchange are data: the picker's
+The shell is the window. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. A `rackmac/shell` door that asks for no grant is not the design. The values that parts and the window exchange are data: the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a .docx file's text and its properties, or a sentence that says why it cannot be shown, and
@@ -166,7 +166,7 @@ of an SVG drawing does not show, and `drawing-things` and what is beside it chan
 opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
-Markdown’s kind, look, and commands live in `rackmac-parts/markdown`. A copy of that part carries them. The part reads a note and draws its look through the grants it was given. The parse is `rackmac-markdown/`, which reads the note and gives values.
+Markdown’s kind, look, and commands belong in `rackmac-parts/markdown`. A copy of that part carries them. The part reads a note and draws its look through the grants it was given. The parse is `rackmac-markdown/`, which reads the note and gives values. On the tree as it is, those modules are still `rackmac-shell/markdown-*.rkt`, and the procedures they register run as the kernel.
 
 ### What a part adds to the window (#975)
 

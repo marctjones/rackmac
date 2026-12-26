@@ -1,6 +1,6 @@
 #lang info
 ;; Rackmac's kernel (docs/KERNEL.md, DECISIONS.md entry 15): the eight concepts of docs/ARCHITECTURE.md as code, with no GUI. It requires
-;; the text package and racket/base's libraries only; tests/layering-test.rkt holds that for every module. Whether the kernel keeps requiring the text package waits on Marc (#1048).
+;; the text package and racket/base's libraries only; tests/layering-test.rkt holds that for every module. The kernel holds the documents and reads them.
 (define collection "rackmac-kernel")
 (define deps '("base" "rally"))
 ;; rackcheck-lib: property tests only (owner approved rackcheck for tests, 2026-12-21).

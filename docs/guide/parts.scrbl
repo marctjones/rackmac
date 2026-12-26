@@ -192,7 +192,7 @@ new in the list.
 
 For something that takes longer to work out, such as colours for a long text, a part works out a @tt{derived} value when you pause, and
 @tt{text-decorations} show it. The part’s code runs as that part. Both see every document of the kind, so the part has to ask for
-@tt{(documents read)}. Rackmac's Markdown works this way (@tt{rackmac-parts/markdown}). A copy of that part carries its kind, look, and commands.
+@tt{(documents read)}. Markdown’s kind, look, and commands belong in @tt{rackmac-parts/markdown}, and a copy of that part carries them. On the tree as it is, the Markdown part still calls shell modules, and those procedures still run as the kernel.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "long"]{Work that takes a while}

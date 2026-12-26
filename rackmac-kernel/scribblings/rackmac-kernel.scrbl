@@ -1782,7 +1782,7 @@ has no grant for views of elements.
 ]}
 
 @defproc[(kernels-own [proc procedure?]) procedure?]{
-For what the program gives a part to call: a procedure that does the same, and runs as the kernel and not as the part that calls it.
+For what the program gives a part to call: a procedure that does the same, and runs as the kernel and not as the part that calls it. A feature’s kind, look, and commands run as the part that owns them. A procedure that runs as the kernel is not the design for that work.
 
 @examples[#:eval ev
 ((kernels-own add1) 1)

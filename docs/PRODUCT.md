@@ -42,7 +42,7 @@ A compromise is one of three kinds, and the pages that judge the goal name which
 
 - **Racket.** Immutable values, a module language, contracts, and a closed kernel that is changed by building Rackmac again. These follow from writing the editor in Racket rather than in a Lisp that redefines itself.
 - **Safety.** A grant for each power, a compartment, and asking before a new part runs. Emacs asks for none of these. They are kept because the design protects a person from a mistaken part, and later from code they do not vouch for.
-- **Unfinished.** A shipped feature whose body is still shell code, a door that runs a part's work as the kernel, Save that is not yet a command, and live change of one definition inside a part. These are not required by Racket. They are work still to do.
+- **Unfinished.** A shipped feature whose body is still shell code, a door that runs a part's work as the kernel, a `rackmac/shell` door that asks for no grant, and live change of one definition inside a part. These are not required by Racket. They are work still to do. Save is a command a part can wrap.
 
 "Rackmac is an improved Emacs used as a platform" below names the product. It does not say the finish line is reached.
 

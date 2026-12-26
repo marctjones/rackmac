@@ -366,6 +366,8 @@ follows this since 2026-12-24: `trusted-only` is gone, with the holes of #936 an
 
 ## 22. Adopt the design of REDESIGN.md: parts, grants and walls, with documents and undo outside the core (2026-12-24)
 
+_Amended by entry 38: the kernel holds the documents and reads them. The rest of this entry stands._
+
 **Decision.**
 
 1. **[REDESIGN.md](REDESIGN.md) is Rackmac's design.** One kind of part, each with a list of grants and a wall round it; shipped parts are loaded like any
@@ -577,7 +579,9 @@ folders and network drives, and saving over a connection that breaks can damage 
 
 ## 37. The architecture finish line (2026-12-26)
 
-**Decision.** The finish line of the architecture is an editor that is better than Emacs for design and for writing a part. The only compromises are those that idiomatic Racket requires, together with the safety the design already asks for: grants, a compartment, and a kernel that holds what a replaced part must not lose. A compromise that is neither Racket nor that safety is unfinished work, and the documents say so. This does not answer whether the kernel may read the documents cell (issue 1048) or the open grant questions (issue 1053). Those wait on Marc.
+_Amended by entry 38: the kernel holds the documents and reads them. Whether an edited span applies when it is left stays open._
+
+**Decision.** The finish line of the architecture is an editor that is better than Emacs for design and for writing a part. The only compromises are those that idiomatic Racket requires, together with the safety the design already asks for: grants, a compartment, and a kernel that holds what a replaced part must not lose. A compromise that is neither Racket nor that safety is unfinished work, and the documents say so. Entry 38 answers whether the kernel may read the documents cell: the kernel holds the documents and reads them. Whether an edited span applies when it is left stays open (issue 1053).
 
 **Reason.** The carried-over priority of 2026-12-20 is an architecture that is a better, more modern Emacs, leaning into Racket. Without a finish line, a grant, a closed kernel, and a shell library that runs as the kernel can all be called a compromise, and the goal cannot be judged.
 

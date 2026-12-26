@@ -3,10 +3,9 @@
 _**Adopted by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entry 22), as written on 2026-12-23 and revised on 2026-12-24. It was asked for as a rethink "from scratch", with no backward compatibility and no part of the current design protected. Section 11 says what of this has since been built. The other documents are brought into line as each step is built; until then, where they differ from this page, this page holds._
 
 _Revised on 2026-12-24 on Marc's word: **documents and undo are parts, outside the core** (section 3.12), and **what goes into the core for speed is
-decided by measuring while building** (section 3.6). The first version kept both in the kernel and rejected the other way; section 3.12 says what answers
-that objection, and what exactly still cannot leave._
+decided by measuring while building** (section 3.6). The first version kept both in the kernel and rejected the other way. On 2026-12-26 the design was written again: the kernel holds the documents and reads them._
 
-_Written again on 2026-12-26. The design is: the kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. Where a later paragraph on this page still says the kernel knows nothing of a document, that paragraph is the older design and no longer holds. Whether an edited span applies when it is left is still open._
+_Written again on 2026-12-26. The design is: the kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. Whether an edited span applies when it is left is still open._
 
 _Checked on 2026-12-23 against Rally's code, by reading: the release 0.9, 0.10 as merged into its `develop`, and the branch that has begun 0.11. Section 14
 has what was found. It corrected this page where a paragraph is marked "(corrected, section 14)". Section 15 lists the parts of Rally that Rackmac should not use, and the
@@ -782,7 +781,7 @@ Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), 
 | 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | **Answered by Marc in Rally's plan, 2026-12-24:** yes, one of its own, with a security review. Until then Rackmac takes no parts from strangers and reads no PDF ([FORMATS.md](FORMATS.md)) |
 
 **Answered on 2026-12-24.** Question 1 was answered then with documents and undo outside the core. On 2026-12-26 the design was written again: the kernel holds the documents. Question 3: yes, and until Rally has #411 and #412 only shipped
-parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Questions 2 and 5 wait for their step, and question 6 is answered in Rally's plan.
+parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Question 2 stands: own code starts without `full` ([DECISIONS.md](DECISIONS.md), entry 38). Question 5 stays open: whether an edited span applies when it is left. Question 6 is answered in Rally's plan.
 
 **Earlier questions still open, and the answer this page assumes.** None of them is decided by it.
 

@@ -4,7 +4,7 @@ _Status: signed by the owner on 2026-12-21 (issue #872, milestone Core 0). It sp
 [ARCHITECTURE.md](ARCHITECTURE.md) adopts ([DECISIONS.md](DECISIONS.md), entry 1). Stage 1 (milestone Core 1) built it
 as `rackmac-kernel/`, and this page was corrected where building it showed a gap; §15 lists those corrections with
 their reasons. Its manual, `rackmac-kernel/scribblings/`, has every public binding with a running example. Where this
-page and an older design note disagree, this page wins, except where a sentence on this page still says the kernel knows nothing of a document: that sentence is no longer the design. The kernel holds documents, names, and Stop. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
+page and an older design note disagree, this page wins. The kernel holds documents, names, and Stop. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
 `COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted; §12
 carries every condition of theirs that outlives the old core, and git history keeps them._
 
@@ -63,7 +63,7 @@ rackmac-kernel/
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
 `racket/treelist`, `racket/set`, `syntax/parse` (for its macros), `rackcheck` in tests, and the text package
 ([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, `rally-text` in Rally's
-repository). The tree requires that package. REDESIGN.md §3.2 says the kernel requires nothing of Rally. Which sentence stands waits on Marc (#1048). For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
+repository). The tree requires that package. The kernel holds the documents and reads them ([DECISIONS.md](DECISIONS.md), entry 38). It has no window, so it requires the text package and not the rest of Rally. For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
@@ -178,7 +178,7 @@ the scopes it may take) is a registry entry of kind `setting`.
 
 ### 3.7 The text kind
 
-The app registers it (`rackmac-shell/kinds/text.rkt`). Markdown notes are a part of their own (`rackmac-parts/markdown`). A part registers one of its own with
+The app registers it (`rackmac-shell/kinds/text.rkt`). Markdown notes belong in `rackmac-parts/markdown`: that part’s kind, look, and commands run as that part, and a copy of the part carries them. On the tree as it is, the Markdown part still calls shell modules, and those procedures still run as the kernel. A part registers one of its own with
 `(make-text-kind name #:doc doc #:parent parent #:files files #:examples strings)`, which is all data: its files are UTF-8, and none of the part's code reads or writes them. A text is `rally-text`'s document: a rope with its properties. Its changes, undo and
 decorations are that package's too, and parts have them as `rackmac/text` and `rackmac/undo`.
 
