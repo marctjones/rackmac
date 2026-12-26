@@ -575,6 +575,16 @@ folders and network drives, and saving over a connection that breaks can damage 
 
 **Where.** The owner, 2026-12-26: "prioritize getting rid of the frozen editor now."
 
+## 37. The architecture finish line (2026-12-26)
+
+**Decision.** The finish line of the architecture is an editor that is better than Emacs for design and for writing a part. The only compromises are those that idiomatic Racket requires, together with the safety the design already asks for: grants, a compartment, and a kernel that holds what a replaced part must not lose. A compromise that is neither Racket nor that safety is unfinished work, and the documents say so. This does not answer whether the kernel may read the documents cell (issue 1048) or the open grant questions (issue 1053). Those wait on Marc.
+
+**Reason.** The carried-over priority of 2026-12-20 is an architecture that is a better, more modern Emacs, leaning into Racket. Without a finish line, a grant, a closed kernel, and a shell library that runs as the kernel can all be called a compromise, and the goal cannot be judged.
+
+**Replaces or amends.** Nothing. It names the finish line of the priority carried over from 2026-12-20.
+
+**Where.** The owner's request of 2026-12-26 that the 13 changes toward that goal be done first.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

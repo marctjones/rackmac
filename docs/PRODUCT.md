@@ -34,6 +34,18 @@ the handoff to those colleagues painless in both directions.
 6. **Trust the tool:** nothing is lost on a crash, files changed elsewhere are noticed, everything is plain files
    that sync, back up and open anywhere.
 
+## The architecture finish line
+
+Architecture comes first ([DECISIONS.md](DECISIONS.md), entry 37). The finish line is an editor that is better than Emacs for design and for writing a part, with the only compromises those that Racket itself requires, and with the safety the design already asks for: a small kernel, and parts that stay replaceable.
+
+A compromise is one of three kinds, and the pages that judge the goal name which:
+
+- **Racket.** Immutable values, a module language, contracts, and a closed kernel that is changed by building Rackmac again. These follow from writing the editor in Racket rather than in a Lisp that redefines itself.
+- **Safety.** A grant for each power, a compartment, and asking before a new part runs. Emacs asks for none of these. They are kept because the design protects a person from a mistaken part, and later from code they do not vouch for.
+- **Unfinished.** A shipped feature whose body is still shell code, a door that runs a part's work as the kernel, Save that is not yet a command, and live change of one definition inside a part. These are not required by Racket. They are work still to do.
+
+"Rackmac is an improved Emacs used as a platform" below names the product. It does not say the finish line is reached.
+
 ## What comes first
 
 The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the steps are in [REDESIGN.md](REDESIGN.md) §11):

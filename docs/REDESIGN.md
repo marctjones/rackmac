@@ -50,6 +50,8 @@ FREEDOM-AND-TEXT, RICH-TEXT-DESIGN and RALLY-REVIEW. Read in part: TRUST (§2, �
 | A light word processor first and a fuller one with pages later, real tables in notes, quick typing at 200 pages with tables of 500 rows | One text model with properties and tables (Rally's), and no code of a part between a key and the screen that is not needed there |
 | No heavy framework; formats in Racket; no racket/gui | Rally draws. Rackmac holds documents, names, changes, parts and formats |
 
+The finish line ([DECISIONS.md](DECISIONS.md), entry 37) is a better Emacs for design and for writing a part. What follows from writing this in Racket is a compromise of Racket: immutable values, a module language, contracts, and a kernel that is read and changed by building Rackmac again. What follows from safety is a compromise of safety: a grant, a compartment, and one question before a new part runs. A shipped feature whose code is still the shell's, or a procedure that runs as the kernel, is unfinished work. It is not a compromise Racket requires.
+
 ## 3. The design
 
 ### 3.1 Eight concepts
@@ -650,6 +652,8 @@ It is that recommendation, made exact. These points go beyond it or differ:
   than it was, though: how a document is committed and how undo works are now parts.
 - **Advice needs no permission.** Here going round another part's command needs the `wrap` grant. For the person's own code that is one approval.
 - **Nothing ever asks.** Here a new part shows its list once.
+
+**Which of these are compromises, and which are unfinished.** A closed kernel, immutable values, and a module language are Racket. A grant, a compartment, and asking once are safety. Redefining any function in place, and a shipped feature a person can copy as the part's own code, are the design in §3.3 and §3.10. Where the tree still loads a part that only calls shell code, that is unfinished, and §7 does not count it as a compromise Racket requires. Whether the kernel may read a documents cell, and how much power a person's own code starts with, wait on Marc (§3.12, §12).
 
 ## 8. Where this design is weak
 
