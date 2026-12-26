@@ -10,13 +10,9 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
   by Marc, and not on Windows.
 - **Pre-release.** Versions are v0.x. Do not create, plan or mention a v1.0. When and where a package is published is Marc's to decide, so no document or issue plans it.
 
-## The old core is frozen (owner, 2026-12-21)
+## The old core is gone (owner, 2026-12-26)
 
-`rackmac/`, `main.rkt`, most of `tests/` and the tools for them are the old core. The new one took its place ([DECISIONS.md](DECISIONS.md), entries 1, 2 and 18).
-
-- Nothing new lands there, and there is no layer between its API and the new one. A feature is written anew as a part, or dropped.
-- It does not compile on `develop`. To run it, check out the last commit it runs on: `git worktree add ../rackmac-old old-core`, then `git submodule update --init` there.
-- It is deleted at the cut (#907). The format libraries, the kernel, the elements, the parts, the shell and `rally/` are not part of it.
+`rackmac/`, `main.rkt`, the old tests and the tools that required them were deleted at the cut (#907). The tag `old-core` still has that tree. The format libraries, the kernel, the elements, the parts, the shell and `rally/` stayed. `tests/` now holds the format-library checks and the Docling samples those checks and the Docling tests read.
 
 ## Code rules
 
@@ -51,14 +47,12 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 
 - **Always run them, without asking** (Marc, 2026-12-24): those of what a change touches, before it is merged. A change comes with its tests.
 - **Nothing opens on the person's screen**: no window, and no page, file or folder through the system. `rackmac-shell/tests/isolated.rkt` stands in for the system, and `start-shell!` in `support.rkt` stops a test whose commands would reach the real one.
-- One file: `raco test <file>`, never `racket <file>`, which prints a failure and still exits 0. The new core's tests are in each package's `tests/`; `tests/` at the top belongs to the old core, and
-  #906 says what becomes of it.
+- One file: `raco test <file>`, never `racket <file>`, which prints a failure and still exits 0. The new core's tests are in each package's `tests/`. `tests/` at the top holds the format-library checks.
 - **In a real window, on GitHub's machines only.** `rackmac-shell/tests/real-window/` starts Rackmac in a window of the system, presses keys and clicks as a
   person does, and takes pictures. Anywhere else each of its files says that it was skipped. When Marc asks for tests, push a tag: `try-macos-N`, `try-linux-N`,
   `try-windows-N`, or `try-all-N` for the three. What a person does is a scene in `scenes.rkt`, and `window-test.rkt` plays each in a run of its own. The
   pictures are in the run's files for a day; delete them there once you have them, since that space is shared.
-- **Never on the person's own settings.** A test that reads a setting or makes files requires `rackmac-shell/tests/isolated.rkt` first; in the
-  old core's tests it is `tests/isolated-home.rkt`, right after `no-front.rkt`.
+- **Never on the person's own settings.** A test that reads a setting or makes files requires `rackmac-shell/tests/isolated.rkt` first.
 - A test of something in a window uses Rally's host without a screen. Assert what is so, and not how it is drawn.
 
 ## Finding your way in the code
@@ -69,7 +63,7 @@ which grep misses.
 
 - `tools/module-map.rkt` (reads the module list and layers from `tools/layers.rkt`; prints to standard
   output, or `--out FILE`; nothing is written to the checkout). Compile what you ask about first
-  (`raco make rackmac-shell/main.rkt`): a module whose compiled file is stale is compiled in memory on every run, which is slow. **It knows the kernel, the format libraries, Rally and the old core, and not yet
+  (`raco make rackmac-shell/main.rkt`): a module whose compiled file is stale is compiled in memory on every run, which is slow. **It knows the kernel, the format libraries and Rally, and not yet
   `rackmac-shell`, `rackmac-elements` and `rackmac-parts`** (`tools/layers.rkt` has the list): search those with `git grep`, or use the LSP tool, which cannot read a part.
   - `racket tools/module-map.rkt map [PREFIX ...]`: one entry per module, with its layer, size, the first
     sentence of its header comment, what it provides, which checkout modules and libraries it requires,

@@ -63,22 +63,22 @@
 
 ;; The trees the lint reads, and the directories under them it skips.
 (define lib-roots '("rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-sheets" "rackmac-pptx" "rackmac-odf" "rackmac-rtf" "rackmac-compound" "rackmac-old-office" "rackmac-iwork" "rackmac-docling" "rackmac-mail" "rackmac-pdf" "rackmac-svg" "rackmac-code" "rackmac-lens" "rackmac-kernel" "rally"))
-(define app-roots '("rackmac"))
+(define app-roots '())
 (define skipped-dirs '("compiled" "tests" "bench"))
 
-;; Every module of the code base as a complete path, sorted: `rackmac/`, the libraries, and
-;; main.rkt. No tests, benchmarks, compiled files, or info.rkt (a `#lang info` file, not a module of the app).
+;; Every module of the code base as a complete path, sorted: the format libraries, the kernel and Rally.
+;; The shell, the parts and the elements are not in this list yet (#1034). No tests, benchmarks, compiled
+;; files, or info.rkt (a `#lang info` file, not a module of the app). A root that is not a directory is skipped.
 (define (source-files)
   (sort
-   (append
-    (for*/list ([d (in-list (append app-roots lib-roots))]
-                [p (in-directory (build-path repo-root d)
-                                 (lambda (dir) (not (member (path->string (file-name-from-path dir)) skipped-dirs))))]
-                #:when (and (file-exists? p)
-                            (regexp-match? #rx"[.]rkt$" (path->string p))
-                            (not (equal? (path->string (file-name-from-path p)) "info.rkt"))))
-      (simple-form-path p))
-    (list (simple-form-path (build-path repo-root "main.rkt"))))
+   (for*/list ([d (in-list (append app-roots lib-roots))]
+               #:when (directory-exists? (build-path repo-root d))
+               [p (in-directory (build-path repo-root d)
+                                (lambda (dir) (not (member (path->string (file-name-from-path dir)) skipped-dirs))))]
+               #:when (and (file-exists? p)
+                           (regexp-match? #rx"[.]rkt$" (path->string p))
+                           (not (equal? (path->string (file-name-from-path p)) "info.rkt"))))
+     (simple-form-path p))
    string<? #:key path->string))
 
 (define walker-namespace #f)

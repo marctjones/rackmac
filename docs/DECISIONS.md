@@ -565,6 +565,16 @@ folders and network drives, and saving over a connection that breaks can damage 
 
 **Where.** The owner's messages in the project chat, 2026-12-25: "1. yes, 2. yes, 3. yes, 4. yes, 5., yes" at 14:36 UTC, and "leave both out" at 14:37 on the terminal and SSH, which the first answer had left unclear.
 
+## 36. The cut happens now, before the Library (2026-12-26)
+
+**Decision.** The old core is deleted now. The cut does not wait for the Library. Entry 2 and entry 20 said it waited. An extension that is not on the new shell is deleted with the old core and keeps its issue (entry 3).
+
+**Reason.** The owner asked to get rid of the frozen editor now.
+
+**Replaces or amends.** The wait in entry 2, and the sentence in entry 20 that the old core stays until the Library.
+
+**Where.** The owner, 2026-12-26: "prioritize getting rid of the frozen editor now."
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

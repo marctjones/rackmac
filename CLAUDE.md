@@ -7,8 +7,7 @@ Rackmac is a text editor for office workers and programmers, written in Racket o
 says so. Compare speed with earlier results, never with limits.
 
 Work goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18);
-file what Rally gets wrong in Rally's repository. The old core, `rackmac/` and `main.rkt`, is frozen and
-does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is frozen").
+file what Rally gets wrong in Rally's repository. The old core is gone from this branch; the tag `old-core` still has it.
 
 - How the code fits together and where a change belongs: `docs/guide/rackmac.scrbl`. Making a part: `docs/guide/parts.scrbl`.
 - What people see and press follows `docs/PRODUCT.md`, "The interface"; the other rules are in `docs/DEVELOPMENT.md`. The architecture in short:
@@ -32,7 +31,6 @@ does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is froz
 - Speed measurements are allowed, and comparing them with earlier results, as long as they open no window.
 - When it compiles and its tests pass, merge into `develop` and push at once. Fix a failure at its root, or file it and say so.
 - A test run uses `nice raco test <file>`; `racket tests/<file>.rkt` exits 0 on failure.
-- In the old core's tests `tests/isolated-home.rkt` comes first instead, right after `no-front.rkt`.
 - Don't build or test while an Excise performance test is running.
 
 ## Never

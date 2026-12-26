@@ -1,5 +1,5 @@
 #lang racket/base
-;; Rackmac's new shell, the second entry point beside the old core (docs/ARCHITECTURE.md §8):
+;; Rackmac's shell (docs/ARCHITECTURE.md §8):
 ;;
 ;;   racket rackmac-shell/main.rkt [--safe] [file ...]
 ;;

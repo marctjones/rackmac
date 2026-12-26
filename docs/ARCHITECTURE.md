@@ -118,7 +118,7 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | `rackmac-shell` | the window, and everything in it that is not a part yet | all of the above |
 | `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-rtf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-pdf`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens`, `rackmac-code` | file formats and their models | no part of the editor |
 
-`rackmac/`, `main.rkt` and most of `tests/` are the old core ([DEVELOPMENT.md](DEVELOPMENT.md), "The old core is frozen").
+The old core is gone from this branch ([DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## 5. Rally
 

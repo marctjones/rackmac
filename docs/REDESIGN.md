@@ -732,7 +732,7 @@ Each step ends in something that can be judged, and each is measured as it is bu
 | 5 | **Text everywhere**, the rest: spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
 | 6 | **Changing it live**, the rest: patches, the list of live changes | The freedom Emacs has, for the person's own code |
 | 7 | **The common formats, to read:** CSV and Excel, pictures, PowerPoint (entry 26, [FORMATS.md](FORMATS.md)). PDF stands beside the steps, below | A colleague's file opens and looks right |
-| 8 | **The Library and the other ports**, then the old core is deleted | One core |
+| 8 | **The cut** (DECISIONS.md, entry 36): the old core is deleted now, before the Library. The Library and the other ports follow | One core |
 | 9 | **The common formats, to edit**, only what ordinary office work needs (FORMATS.md) | A colleague's file can be corrected and sent back |
 | 10 | **The fuller word processor**, in two parts. First entry 19's group for contracts and policies, which needs no pages: cross-references, comparing, restrictions, Prepare to Send. Then pages, with Rally's (rally #436): margins, headers, footers, page numbers, breaks, footnotes | Contracts and policies as they will print |
 | 11 | **The rarer formats, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's (FORMATS.md) | Few files are refused |
