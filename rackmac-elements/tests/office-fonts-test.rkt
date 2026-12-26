@@ -31,6 +31,7 @@
 (test-case "a name is found however it is written, and one that is not of Office's stays as it is"
   (check-equal? (office-font "times NEW roman") "Times New Roman")
   (check-equal? (office-font "Garamond") "Garamond")
+  (check-equal? (map office-font '("TimesNewRoman,Bold" "ArialMT" "Garamond,Italic" "" ", ")) '("Times New Roman" "Arial" "Garamond" "Arial" "Arial"))
   (check-equal? (families " calibri") '("Calibri" sans-serif)))
 
 (test-case "a part that styles a text with such a font has it"

@@ -15,7 +15,8 @@
   ;; middle as parts of the width and the height, (list 'picture relation-id crop how), 'none, 'group for that of the group round it, or #f when it says nothing.
   ;; how: a hash that may have 'opacity; 'into, the parts at the left, top, right and bottom that a picture leaves free or, below 0, goes beyond; 'tile, (list x y
   ;; across down align), for one that is repeated: moved by x and y in points, that many times its size, and where the first one is, such as "tl"; 'colors, the
-  ;; two between which its light and dark are; 'ground?, for one that a theme brings, whose name is one of the theme's relations.
+  ;; two between which its light and dark are; 'levels, (cons more times), what is added to its light and how far that is spread from the middle;
+  ;; 'clear, the colour that is seen through; 'ground?, for one that a theme brings, whose name is one of the theme's relations.
   [fill-in (-> (or/c #f x?) palette? any/c)]
   ;; A line: (vector width fill dash head tail), each #f when it is not said; width in points, head and tail whether it has an arrow there.
   [line-of (-> (or/c #f x?) palette? (or/c #f vector?))]
@@ -96,6 +97,7 @@
   (define (two v) (let ([s (number->string (inexact->exact (round (* 255 (held v)))) 16)]) (if (= (string-length s) 1) (string-append "0" s) s)))
   (define alpha (two (fourth all)))
   (string->immutable-string (string-append* "#" (if (string=? alpha "ff") "" alpha) (map two (take all 3)))))
+(define (held-within low high v) (max low (min high v)))
 (define (held v) (max 0.0 (min 1.0 v)))
 
 (define (to-linear v) (if (<= v 0.04045) (/ v 12.92) (expt (/ (+ v 0.055) 1.055) 2.4)))
@@ -197,12 +199,20 @@
          (+ (max -20.0 (min 0.99 (or (part-in into k) 0.0))) (max 0.0 (/ (- cut) long)))))
      (define faded (part-in (first-named blip "alphaModFix") 'amt))
      (define tones (let ([d (first-named blip "duotone")]) (and d (filter values (for/list ([c (in-list (x-elements d))]) (color-of c p))))))
+     (define light (first-named blip "lum"))
+     (define-values (bright contrast) (values (or (part-in light 'bright) 0.0) (or (part-in light 'contrast) 0.0)))
+     (define cleared
+       (let* ([change (first-named blip "clrChange")] [to (first-named (first-named change "clrTo") "srgbClr")])
+         (and to (let ([a (part-in (first-named to "alpha") 'val)]) (and a (zero? a))) (color-in (first-named change "clrFrom") p))))
      (define (times k) (let ([v (part-in tile k)]) (if (and v (> (abs v) 0.001)) (min 100.0 (abs v)) 1.0)))
      (define how
        (for/hasheq ([(k v) (in-hash (hasheq 'opacity (and faded (< faded 1) (held faded))
                                             'into (and (not (andmap zero? places)) places)
                                             'tile (and tile (list (or (emu tile 'tx) 0.0) (or (emu tile 'ty) 0.0) (times 'sx) (times 'sy) (x-attr tile 'algn "tl")))
-                                            'colors (and tones (= (length tones) 2) tones)))]
+                                            'colors (and tones (= (length tones) 2) tones)
+                                            'levels (and (not (and (zero? bright) (zero? contrast)))
+                                                         (cons (held-within -1.0 1.0 (/ bright 2)) (if (positive? contrast) (/ 1 (max 0.01 (- 1 contrast))) (max 0.0 (+ 1 contrast)))))
+                                            'clear cleared))]
                     #:when v)
          (values k v)))
      (and id (list 'picture id (and crop (for/list ([cut (in-list cuts)]) (max 0.0 cut))) how))]))
