@@ -3,7 +3,7 @@
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/path racket/runtime-path
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" offer-library!) (only-in "views.rkt") (only-in "markdown.rkt")
-         (only-in "picker.rkt") (only-in "files.rkt") (only-in "kinds/code.rkt") (only-in "session.rkt"))
+         (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
   ;; On the interface thread. Gives a question for each of the person's parts that is not approved.
@@ -23,7 +23,7 @@
 (define shipped-folder (simple-form-path shipped))
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
 (define needed '(documents history settings text))
-(define others '(picker files session keys menus panels outline folders editor markdown wordprocessor sheets pictures slides mail pages versions text-tools clipboard-history spelling today))
+(define others '(picker files session keys menus panels outline folders editor code markdown wordprocessor sheets pictures slides mail pages versions text-tools clipboard-history spelling today))
 
 (define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
   (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)

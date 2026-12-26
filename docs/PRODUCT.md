@@ -304,7 +304,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
 - **More of the usual menus:** Import, Print, Word Count, About.
-- **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
+- **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs. The kind left the shell on 2026-12-26 (#1056): it is the part `code`, which a person can copy.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.
   Each change is made at once, is one step of Undo, and can also be made with a command.

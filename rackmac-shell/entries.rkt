@@ -1,9 +1,9 @@
 #lang racket/base
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
-(require racket/contract/base (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
+(require racket/contract/base racket/path (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
          (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
-         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value) "derive-again.rkt" "time-words.rkt")
+         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "derive-again.rkt" "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, the documents that are open, every panel, or editing commands that Rally has.
@@ -27,6 +27,8 @@
  time-in-words
  document-record-kind document-record-value document-record-derived
  (contract-out
+  ;; The file's name, without its folder, or #f when the document is in no file. A part sees the name and not the path.
+  [document-name (-> document-record? (or/c #f string?))]
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]
   [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
                          [initial string?])]
@@ -300,3 +302,9 @@
 (struct panel-request (title columns activate-on empty rows source at chosen finding? open ticked tick!) #:transparent)
 ;; opens?: whether opening it does something; otherwise the view may show or hide the rows below it. box?: whether it has a box to tick.
 (struct panel-row (key cells children open? opens? box?) #:transparent)
+
+(define (document-name record)
+  (define source (document-record-source record))
+  (and source
+       (let-values ([(_folder name _dir?) (split-path source)])
+         (and (path? name) (path->string name)))))

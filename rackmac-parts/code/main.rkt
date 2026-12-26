@@ -1,44 +1,40 @@
-#lang racket/base
-;; Programs and data files as a kind of document (rackmac #904): text in a font whose characters are all as wide, with line numbers, whose long lines are not
-;; wrapped, and with colours by the language that the file's name, or a first line such as #!/bin/sh, says. Requiring this module registers it.
-(require racket/contract/base racket/list (only-in "../../rally/rally/editor.rkt" changes-map-pos decoration-from decoration-set decoration-set->list decoration? decorations-in decoration-spec editor-state-text line-decoration make-selection make-transaction sel-range sel-range-empty? sel-range-from sel-range-head sel-range-to
-                  selection-main selection-map selection-ranges styled-style text-view-state-selection transaction-changes view-context-document view-context-state decoration-set-add decoration-set-remove-starting decoration-set? style-range text-style)
-         "../../rackmac-code/brackets.rkt" "../../rackmac-code/indent.rkt" "../../rackmac-code/main.rkt" "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/text.rkt" (only-in "../typing-keys.rkt") "../derived.rkt" "../decorations.rkt"
-         (only-in "../files.rkt") (only-in "../look.rkt") "text.rkt")
-(provide (contract-out
-          [language-of (-> document-record? (or/c #f symbol?))]                     ; the one that a document's text is in, of code-languages
-          [colours-in (-> (or/c #f symbol?) string? (listof decoration?))]))      ; of a text in this language; none without one
+#lang rackmac/part
+;; Programs and data files (rackmac #904, #1056): text in a font whose characters are all as wide, with line numbers, whose long lines
+;; are not wrapped, and with colours by the language that the file's name, or a first line such as #!/bin/sh, says. A copy of this part
+;; carries the kind. rackmac/code only reads a string.
+(require racket/list rackmac/code rackmac/editor rackmac/shell rackmac/text)
+(provide start)
 
-;; A web page has the ending of one of the languages, and shows as a page (rackmac-parts/pages): its text is of this kind when that is asked for.
-(define files (append-map language-files (remq 'html code-languages)))
-(register! 'document-kind 'code
-           (make-document-kind 'code
-                               #:parent 'text
-                               #:value/c document?
-                               #:decode (document-kind-decode text-kind)
-                               #:encode (document-kind-encode text-kind)
-                               #:empty (document-kind-empty text-kind)
-                               #:files files
-                               #:examples (list (make-document (string->rope "")) (make-document (string->rope "def f(x):  # note\n    return 'é'\n")))
-                               #:doc "A program, or data that programs read: text with line numbers, and with colours by its language."))
+(define here (in-kind 'code))
 
-;; A script often has no ending, and says in its first line what runs it.
-(define says-what-runs-it #rx#"^#![^\r\n]*(?:python|racket|node|sh)[0-9.]*(?:[ \t][^\r\n]*)?[\r\n]")
-(register! 'kind-by-words 'code (list "*" says-what-runs-it))
+(define (start _grants)
+  ;; A web page has the ending of one of the languages, and shows as a page: its text is of this kind when that is asked for.
+  (define files (append-map language-files (remq 'html code-languages)))
+  (register! 'document-kind 'code
+             (make-text-kind 'code #:parent 'text #:files files
+                             #:examples '("" "def f(x):  # note\n    return 'é'\n")
+                             #:doc "A program, or data that programs read: text with line numbers, and with colours by its language."))
+  ;; A script often has no ending, and says in its first line what runs it.
+  (register! 'kind-by-words 'code (list "*" #rx#"^#![^\r\n]*(?:python|racket|node|sh)[0-9.]*(?:[ \t][^\r\n]*)?[\r\n]"))
+  (for ([setting (in-list '((editor.fixed-width . #t) (editor.wrap . #f) (editor.line-numbers . #t)))])
+    (register! 'setting-value (car setting) (cdr setting) #:scope here))
+  (register! 'derived 'code-colours (derived colours 60 #:of 'record) #:scope here #:doc "The colours of a program's text.")
+  (register! 'text-decorations 'code
+             (lambda (record) (let ([made (colours-of record)]) (if made (list made) '())))
+             #:scope here)
+  (register! 'selection-decorations 'code-line current-line #:scope here)
+  (register! 'selection-decorations 'code brackets #:scope here)
+  (for ([key (in-list (list (cons 'enter new-line) (cons 'tab tab-in) (cons '(shift tab) tab-out)))])
+    (register! 'typing-key (car key) (cdr key) #:scope here)))
+
 (define (language-by-first-line rope)
   (define line (rope-ref-string rope 0 (min 200 (rope-length rope))))
   (define said (regexp-match #px"^#![^\r\n]*?(python|racket|node|sh)[0-9.]*(?:[ \t][^\r\n]*)?(?:[\r\n]|$)" line))
-  (and said (case (second said) [("python") 'python] [("racket") 'racket] [("node") 'javascript] [else 'shell])))
+  (and said (case (cadr said) [("python") 'python] [("racket") 'racket] [("node") 'javascript] [else 'shell])))
 
 (define (language-of record)
-  (define file (document-record-source record))
-  (or (and (path? file) (let-values ([(_folder name _dir?) (split-path file)]) (language-of-name (path->string name))))
+  (or (let ([name (document-name record)]) (and name (language-of-name name)))
       (language-by-first-line (document-text (document-record-value record)))))
-
-;; ---- how it looks -----------------------------------------------------------------------------------
-
-(for ([setting (in-list '((editor.fixed-width . #t) (editor.wrap . #f) (editor.line-numbers . #t)))])
-  (register! 'setting-value (car setting) (cdr setting) #:scope (in-kind 'code)))
 
 ;; The theme's colours, so that each is seen on a light and on a dark ground. None makes a letter wider or higher: then a text need not be measured again
 ;; when it gets them.
@@ -47,7 +43,7 @@
 
 (define (colours-in language text)
   (if language
-      (for/list ([s (in-list (code-spans language text))]) (style-range (first s) (second s) (hash-ref styles (third s))))
+      (for/list ([s (in-list (code-spans language text))]) (style-range (car s) (cadr s) (hash-ref styles (caddr s))))
       '()))
 (define (colours record)
   (define now (colours-in (language-of record) (rope->string (document-text (document-record-value record)))))
@@ -60,16 +56,12 @@
     (let*-values ([(gone come) (without-same-start (decoration-set->list before) now)]
                   [(gone come) (without-same-start (reverse gone) (reverse come))])
       (values gone (reverse come))))
-  (define-values (left _taken)
-    (if (null? gone) (values before '()) (decoration-set-remove-starting before (decoration-from (last gone)) (add1 (decoration-from (first gone))))))
+  (define left
+    (if (null? gone) before (decoration-set-remove-starting before (decoration-from (car (reverse gone))) (add1 (decoration-from (car gone))))))
   (if (null? come) left (apply decoration-set-add left come)))
 (define (without-same-start a b)
-  (if (and (pair? a) (pair? b) (equal? (first a) (first b))) (without-same-start (rest a) (rest b)) (values a b)))
+  (if (and (pair? a) (pair? b) (equal? (car a) (car b))) (without-same-start (cdr a) (cdr b)) (values a b)))
 (define (colours-of record) (let ([made (hash-ref (document-record-derived record) 'code-colours #f)]) (and (decoration-set? made) made)))
-(void (register! 'derived 'code-colours (derived colours 60 #:of 'record) #:scope (in-kind 'code) #:doc "The colours of a program's text."))
-(void (register! 'text-decorations 'code
-                 (lambda (record) (let ([made (colours-of record)]) (if made (list made) '())))
-                 #:scope (in-kind 'code)))
 
 ;; ---- the line of the caret --------------------------------------------------------------------------
 
@@ -82,7 +74,6 @@
   (if (and range (sel-range-empty? range))
       (list (decoration-set (list (line-decoration (line-from rope (min (sel-range-head range) (rope-length rope))) #:style here-style))))
       '()))
-(void (register! 'selection-decorations 'code-line current-line #:scope (in-kind 'code)))
 
 ;; ---- Return and Tab ---------------------------------------------------------------------------------
 
@@ -126,8 +117,6 @@
   (define edits (filter values (for/list ([line (in-list lines)]) (let ([from (rope-line->offset rope line)]) (edit from (rope-line-string rope line))))))
   (define changes (transaction-changes (make-transaction d #:changes edits)))
   (make-transaction d #:changes changes #:selection (selection-map selection changes)))
-(for ([key (in-list (list (cons 'enter new-line) (cons 'tab tab-in) (cons '(shift tab) tab-out)))])
-  (void (register! 'typing-key (car key) (cdr key) #:scope (in-kind 'code))))
 
 ;; ---- the bracket at the caret -----------------------------------------------------------------------
 
@@ -155,4 +144,3 @@
            [(eq? partner 'wrong) (list (decoration-set (list (marked at 'error))))]
            [else (list (decoration-set (list (marked at 'match) (marked partner 'match))))])]
     [else '()]))
-(void (register! 'selection-decorations 'code brackets #:scope (in-kind 'code)))

@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/element.rkt" element-descendants property)
          (only-in "../../rally/rally/test.rkt" find press! [type! type-text!] headless-frame! headless-picture make-headless window-run-frame!)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to decoration-set? decoration-kind make-selection sel-range sel-range-head selection-cursor selection-main text-view text-view-document text-view-position-rect text-view?)
-         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt" selection-decorations-for) "../files.rkt" (only-in "../kinds/code.rkt" language-of) (only-in "../links.rkt" document-link follow-target!) "../line-note.rkt" "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt" selection-decorations-for) "../files.rkt" (only-in "../code-language.rkt" language-of) (only-in "../links.rkt" document-link follow-target!) "../line-note.rkt" "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 (start-shell!)
 (define shell (open-shell!))
 (define (opened name text) (or (open-file! (put! name text)) (error 'opened "~a was not opened: ~a" name (messages))))
