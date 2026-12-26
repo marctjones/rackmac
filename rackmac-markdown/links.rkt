@@ -4,7 +4,7 @@
 ;; (lang-markdown-engine.rkt) answers ⌘-click and hover with `link-target-at` over the engine's parse.
 ;; Moved here from rackmac/md-links.rkt (Markdown out of the core). Not re-exported by main.rkt:
 ;; require it by its path.
-(require racket/class racket/string racket/list racket/path net/uri-codec net/url
+(require racket/string racket/list racket/path net/uri-codec net/url
          "main.rkt")
 (provide link-at link-target-at resolve-link)
 
