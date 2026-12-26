@@ -7,13 +7,14 @@
 (define ink/c (or/c #f string?))         ; "#rrggbb" or "#aarrggbb"
 (define fill/c any/c)                    ; a colour, a gradient as fill-in gives it, 'none, or #f when the file says nothing
 (define place/c (or/c #f (list/c real? real? (>/c 0) (>/c 0))))
-(define values/c (vectorof (or/c #f real?) #:flat? #t))
+;; Of numbers and #f. What is in it is not looked at, since a chart is drawn by asking for these at each of its points: with 900 of them that took 300 ms.
+(define values/c vector?)
 (provide
  (contract-out
   ;; groups: one for each kind of marks in it, such as columns with a line over them; the first drawn first. categories: words along the axis.
-  ;; blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
+  ;; categories: strings. blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
   ;; edge: the line round all of it, as that of a series. wall: what is behind the plot.
-  [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories (vectorof string? #:flat? #t)] [blanks (or/c 'gap 'zero 'span)]
+  [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories vector?] [blanks (or/c 'gap 'zero 'span)]
                  [legend (or/c #f 'right 'left 'top 'bottom)] [ground fill/c] [ink ink/c] [size (>/c 0)]
                  [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)] [edge (or/c #f vector?)] [wall fill/c])]
   ;; How words are written that differ from the chart's others. size: in points.
@@ -30,7 +31,7 @@
   ;; xs: of scattered points, or #f. parts: point -> its own fill. line: (vector width fill dash _ _) in points, or #f. mark?: a dot at each point.
   ;; For bars, areas and slices, line is that round each, and #f where the file says nothing. apart: point -> how far its slice stands from the middle, in radii of the pie.
   ;; said: which words stand at a point, of 'value 'percent 'category 'series. format: of the values.
-  [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts (hash/c exact-nonnegative-integer? any/c)] [line (or/c #f vector?)]
+  [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts hash?] [line (or/c #f vector?)]
                   [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?] [said-look (or/c #f lettering?)]
                   [apart (hash/c exact-nonnegative-integer? (>=/c 0))] [said-how saying?] [marker marker?])]
   ;; What is drawn at each point where mark? is so: size: across, in points. edge: the line round it, as that of a series, or #f.
