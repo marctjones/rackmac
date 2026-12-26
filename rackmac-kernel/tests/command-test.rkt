@@ -77,6 +77,19 @@
   (check-equal? (invocation->step (run-invocation (last-run))) '(run rename (#:at document workspace (#:document (file "/tmp/newer.txt"))) "z.txt"))
   (check-exn #rx"expected a document here" (lambda () (step->invocation '(run rename (#:ref document (file "/no")) "a") ctx))))
 
+;; Else each version of each document stays in memory until a thousand commands more were run (#1027).
+(test-case "the log of runs does not hold what was in the documents, and a run in it can still be written down"
+  (define ref (open! "x"))
+  (define shown (present-root (current-workspace) ref))
+  (run-command 'rename (context-on ref) #:arguments (list shown "kept.txt"))
+  (define step (invocation->step (run-invocation (last-run))))
+  (run-command 'append-text (context-on ref) #:arguments '("a"))
+  (define older (second (recent-runs 2)))
+  (check-equal? (invocation->step (run-invocation older)) step)
+  (define ctx (invocation-context (run-invocation older)))
+  (check-false (document-record-value (workspace-document (context-workspace ctx) ref)))
+  (check-equal? (run-id (last-run)) (run-id (first (recent-runs 2)))))
+
 (test-case "something on screen that is gone stops the command"
   (define ref (open! "x"))
   (define other (open! "y"))
