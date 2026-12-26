@@ -1,5 +1,5 @@
 #lang racket/base
-;; A table of a note, shown as a table and edited in place (rackmac-shell/kinds/markdown-table.rkt), with the keys as a person presses them.
+;; A table of a note, shown as a table and edited in place (rackmac-shell/markdown-table.rkt), with the keys as a person presses them.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-text clip focus! set-clipboard! window-content window-root)
          "../../rally/rally/editor.rkt"
@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-focused root-pointer! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-change-edits text-change)
-         "../files.rkt" "../kinds/markdown-table.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../markdown-table.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))

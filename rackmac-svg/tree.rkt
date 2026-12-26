@@ -1,7 +1,7 @@
 #lang racket/base
 ;; An SVG file's bytes as a tree of elements. It is a stranger's file: nothing is fetched for its document type. The names that one declares for plain words,
 ;; as Illustrator does for its styles, are put in once, within a bound; none can stand for markup or for another name. xml.rkt has the bounds on size, number and nesting.
-(require racket/contract/base racket/list racket/string (only-in "../rackmac-docx/xml.rkt" bytes->xdoc x x? x-attrs x-kids x-name xdoc-root))
+(require racket/contract/base racket/list racket/match racket/string (only-in "../rackmac-docx/xml.rkt" bytes->xdoc x x? x-attrs x-kids x-name xdoc-root))
 (provide
  (contract-out
   [looks-like-svg? (-> bytes? boolean?)]           ; from its beginning
@@ -96,10 +96,14 @@
           [(regexp-match? #rx":" s) #f]
           [(string=? prefix "") s]
           [else (string-append "other:" s)]))       ; as of a web page inside
-  (let as-node ([e root])
+  ;; links: the prefixes that stand for XLink's names here. xlink itself does so also where a file forgets to say it.
+  (let as-node ([e root] [outer '("xlink" "xml")])
+    (define links
+      (for/fold ([links outer]) ([a (in-list (x-attrs e))] #:when (equal? (cdr a) "http://www.w3.org/1999/xlink"))
+        (match (symbol->string (car a)) [(regexp #rx"^xmlns:(.+)$" (list _ prefix)) (cons prefix links)] [_ links])))
     (node (own-name (x-name e))
           (for/hash ([a (in-list (x-attrs e))])
-            (define m (regexp-match #rx"^(?:xlink|xml|ns[0-9]*):(.*)$" (symbol->string (car a))))
-            (define plain (and m (string->symbol (second m))))
+            (define m (regexp-match #rx"^([^:]*):(.*)$" (symbol->string (car a))))
+            (define plain (and m (or (member (second m) links) (regexp-match? #rx"^ns[0-9]*$" (second m))) (string->symbol (third m))))
             (values (if (and plain (not (assq plain (x-attrs e)))) plain (car a)) (cdr a)))
-          (for/list ([k (in-list (x-kids e))] #:when (or (x? k) (string? k))) (if (x? k) (as-node k) k)))))
+          (for/list ([k (in-list (x-kids e))] #:when (or (x? k) (string? k))) (if (x? k) (as-node k links) k)))))

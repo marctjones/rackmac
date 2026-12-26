@@ -1,10 +1,11 @@
 #lang rackmac/part
 ;; .pptx files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
-(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "show.rkt" "to-read.rkt")
+(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "show.rkt" "to-read.rkt" "view.rkt")
 (provide start)
 
 (define here (in-kind 'pptx))
 (define (start _grants)
+  (use-slide-views! slide-view slide-view-prepare!)
   (register! 'document-kind 'pptx
              (make-document-kind 'pptx #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A .pptx presentation: slides."
                                  #:keeps-file? #t #:round-trip 'lossy

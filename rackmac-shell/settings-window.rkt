@@ -2,10 +2,10 @@
 ;; The Settings window: a line for each settings-item of the registry (settings.rkt), in its section, or those with the words that are typed. The
 ;; lines of a part come and go with it. What is chosen applies at once and there is nothing to confirm; a button takes one setting back.
 (require racket/contract/base racket/list racket/math racket/string
-         (only-in "../rally/rally/main.rkt" action action? button choice column computed element? has-the-words? number-field open-window row scroll-area signal
+         (only-in "../rally/rally/main.rkt" action action? button choice column computed element? focus! has-the-words? list-source list-view number-field open-window row scroll-area signal
                   signal-map signal-peek signal-ref signal-set! signal-view
-                  switch text text-field window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "look.rkt" "registry-changes.rkt" "settings.rkt" "stop.rkt")
+                  switch text text-field window-closed? window-content window-to-front! window?)
+         "../rackmac-kernel/main.rkt" "look.rkt" "registry-changes.rkt" "settings.rkt" "stop.rkt" "surface-text.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]      ; Settings…, given what opens the window it is in front of
                        [open-settings! (-> (-> window?) window?)]))
 
@@ -45,14 +45,28 @@
   (define (use-usual!)
     (define its (signal-peek kind))
     (reset-settings! (for/list ([e (in-list (items))] #:when (if its (for-one-kind? e) (not (button-item? (entry-value e))))) (entry-key e)) its))
+  (define (find!)
+    (define field (named-in (window-content shown) "Find a Setting"))
+    (when field (focus! field)))
+  (define lines
+    (signal-map (lambda (now) (list-source (cdr now) #:key entry-id #:label (lambda (e) (setting-line e (car now))))) found))
   (column #:align 'stretch
+          #:keys (hasheq (list (shortcut-mod) #\f) find!)
           (row #:padding 20 #:gap 8 #:align 'center
                (text-field words #:name "Find a Setting" #:placeholder "Find a setting" #:grow 1
                            #:on-change (lambda (typed) (signal-set! words typed)))
                (choice (map cdr kinds) #:name "Settings For" #:selection (signal-map (lambda (k) (index-where kinds (lambda (o) (eq? (car o) k)))) kind)
                        #:on-change (lambda (i) (signal-set! kind (car (list-ref kinds i))))))
+          (list-view #:source lines #:name "Shown Settings" #:selection 'many #:height 140 #:empty "No setting has these words.")
           (scroll-area #:grow 1 (signal-view found (lambda (now) (settings-found (cdr now) (car now)))))
           (row #:padding 20 (button "Use the Usual Settings" #:action use-usual!))))
+;; The text of one setting: its name, and its value when it has one.
+(define (setting-line e kind)
+  (define item (entry-value e))
+  (define label (settings-item-label item))
+  (if (button-item? item)
+      label
+      (format "~a: ~a" label (signal-peek (setting-signal (entry-key e) kind)))))
 (define (button-item? item) (and (pair? (settings-item-control item)) (eq? (car (settings-item-control item)) 'button)))
 (define (settings-found entries kind)
   (apply column #:padding 20 #:gap 24 #:align 'stretch

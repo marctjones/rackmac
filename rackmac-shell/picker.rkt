@@ -3,11 +3,11 @@
 ;; shows. The part is given titles and gives a view; what they stand for, and what is done with the one picked, it never sees. Which titles go with what
 ;; is typed is said here (matching.rkt), and so is what else can be done with the one that is highlighted: the commands that take what it stands for.
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" button call-soon column element? focus! menu popup signal signal-peek signal-set! signal-view)
-         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform root-focused root-height root-open-overlay! root-width theme-color)
+         (only-in "../rally/rally/main.rkt" button call-soon column element? focus! list-view-rows list-view? menu popup signal signal-peek signal-set! signal-view text-field-select-all! text-field-text text-field?)
+         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform property root-add-key-hook! root-focused root-height root-open-overlay! root-overlays root-remove-key-hook! root-width rows-index theme-color)
          (only-in "../rally/rally/draw.rkt" fill-rounded-rect! rect rect-bottom rect-x rect-y shadow stroke-rounded-rect!)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "matching.rkt" "menus.rkt" "views.rkt" "workspace.rkt")
+         "entries.rkt" "matching.rkt" "menus.rkt" "surface-text.rkt" "views.rkt" "workspace.rkt")
 
 (define answer/c (or/c #f candidate? string?))
 (provide
@@ -65,9 +65,11 @@
 
 ;; An answer that comes again, or late, is nothing.
 (define (end! p answer) (close! p (lambda () (perform (open-pick-finish p) answer))))
+(define drop-keys #f)
 (define (close! p finish)
   (when (eq? p (signal-peek shown))
     (signal-set! shown #f)
+    (when drop-keys (drop-keys) (set! drop-keys #f))
     ;; At the turn after the frame that closes it is laid out, the focus is where it was.
     (if (and layer (element-root-of layer)) (element-after-layout! layer (lambda () (call-soon finish))) (finish))))
 
@@ -85,6 +87,38 @@
   (define at (element-absolute-bounds layer))
   (define width (min widest (max 0 (- (root-width root) 24))))
   (define height (max 60 (min highest (- (root-height root) from-top 24))))
+  (define all? #f)          ; Select All chose every row that Find now shows
+  (define field-all? #f)    ; the field's own text is what Select All last chose
+  (define chosen-text "")
+  (define mod (shortcut-mod))
+  (define (field-now)
+    (define dialog (picker-dialog))
+    (and dialog (findf text-field? (cons dialog (element-descendants dialog)))))
+  (when drop-keys (drop-keys))
+  (define (hear type key mods)
+    (cond
+      [(not (and (eq? type 'key-down) (picker-dialog))) #f]
+      [(and (char? key) (null? mods)) (set! all? #f) (set! field-all? #f) #f]
+      [(and (equal? key #\f) (equal? mods (list mod))) (find-in-picker!) #t]
+      [(and (equal? key #\a) (equal? mods (list mod)))
+       (define field (field-now))
+       (cond
+         [(and field (text-field? (root-focused root)) (positive? (string-length (text-field-text field)))
+               (not (and field-all? (equal? chosen-text (text-field-text field)))))
+          (text-field-select-all! field)
+          (set! field-all? #t)
+          (set! chosen-text (text-field-text field))
+          (set! all? #f)]
+         [else (set! all? #t) (set! field-all? #f)])
+       #t]
+      [(and (equal? key #\c) (equal? mods (list mod)))
+       (cond [all? (copy-picker! p #t)]
+             [(and field-all? (field-now)) (copy-lines! (list (text-field-text (field-now))))]
+             [else (copy-picker! p #f)])
+       #t]
+      [else #f]))
+  (root-add-key-hook! root hear)
+  (set! drop-keys (lambda () (root-remove-key-hook! root hear)))
   (popup #:open? #t #:on-dismiss (lambda () (end! p #f))
          #:anchor (rect (- (/ (- (root-width root) width) 2) (rect-x at)) (- from-top (rect-y at)) width 0)
          (column #:role 'dialog #:name (open-pick-title p) #:width width #:height height #:padding 8
@@ -95,6 +129,29 @@
                  ((open-pick-make p))
                  ;; under it, since a popup gives the keyboard to the first that takes it
                  (and (open-pick-back p) (button "Back" #:align-self 'start #:action (lambda () (close! p (open-pick-back p))))))))
+;; The popup is not a child of the layer, so the rows and the field are found from the window's root.
+(define (picker-dialog)
+  (define root (and layer (element-root-of layer)))
+  (and root
+       (for/or ([over (in-list (root-overlays root))])
+         (findf (lambda (el) (eq? (property el 'role) 'dialog)) (cons over (element-descendants over))))))
+(define (find-in-picker!)
+  (define dialog (picker-dialog))
+  (define field (and dialog (findf element-focusable? (element-descendants dialog))))
+  (when field (focus! field)))
+(define (copy-picker! p all?)
+  (define dialog (picker-dialog))
+  (define el (and dialog (findf list-view? (element-descendants dialog))))
+  (cond
+    [el (copy-lines! (if all? (list-lines el) (highlighted-lines p el)))]
+    [else (void)]))
+(define (highlighted-lines _p el)
+  (define lines (list-lines el))
+  (define key (property el 'selected))
+  (define i (and key (rows-index (list-view-rows el) key)))
+  (cond [(and i (< i (length lines))) (list (list-ref lines i))]
+        [(pair? lines) (list (car lines))]
+        [else '()]))
 
 ;; What can be done with the highlighted row beside picking it. The picker stays, so that several can be done, one after another.
 (define (row-menu p)

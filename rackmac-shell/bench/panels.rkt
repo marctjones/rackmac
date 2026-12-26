@@ -13,7 +13,7 @@
          (only-in "../../rally/rally/test.rkt" current-file-choice current-host-loop headless-window-key! headless-window-type! run-host-step!)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" "../entries.rkt" "../files.rkt" "../panel.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt"
-         (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
+         (only-in "../host.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'panels "set RALLY_HOST=headless: this opens no window on the screen"))
 (void (current-host-loop 'stepped))
 

@@ -1,7 +1,7 @@
 # Rackmac's architecture
 
 _The architecture as it is, in short. It was adopted on 2026-12-21 ([DECISIONS.md](DECISIONS.md), entry 1) and changed on 2026-12-24, when
-[REDESIGN.md](REDESIGN.md) became Rackmac's design (entry 22): that page has the reasons and the order of building, and wins where the two differ._
+[REDESIGN.md](REDESIGN.md) became Rackmac's design (entry 22). On 2026-12-26 the design was written again: the kernel holds documents, names, and Stop; a part’s code runs as that part, with the grants it was given; a part reads a document and draws its look through those grants; the shell is the window; a feature’s kind, look, and commands live in the part that owns them; a copy of the part carries that code. Where this page and REDESIGN.md differ from that, this page holds._
 
 _The detail is in [KERNEL.md](KERNEL.md), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md), [SERVICES.md](SERVICES.md) and [ELEMENTS.md](ELEMENTS.md).
 To work on the code, begin with the guide, `docs/guide/rackmac.scrbl`._
@@ -22,7 +22,7 @@ Rackmac keeps the uniformity and the late binding and changes what they are made
 | # | Concept | What it is |
 |---|---------|------------|
 | 1 | Value | What Rackmac holds or shows: a note, a table, a setting, the window's arrangement. It never changes; there is a new one instead |
-| 2 | Change | The only way a document becomes another: a described step, made by the service `documents` and kept for Undo by `history`. Both are parts |
+| 2 | Change | The only way a document becomes another: a described step. The kernel holds the documents. Undo is kept for the person |
 | 3 | Name | Everything that can be replaced is an entry in one table, looked up when it is used, with an owner and a scope. This is the registry |
 | 4 | Part | A unit of code: a manifest, modules, and a life that the kernel can end |
 | 5 | Grant | One thing that a part may do, as a value it is handed. Without the value there is no access |
@@ -44,7 +44,7 @@ own, defined by parts.
 ### 2.2 Change
 
 A commit says what changed, in which document, by whom, in which run and why (a label for Undo). Applying a change is
-a pure function. The documents part makes the commits one at a time and keeps the latest, and everything that needs to know of a change hears those:
+a pure function. The kernel holds the documents. Commits are made one at a time, and everything that needs to know of a change hears those:
 undo and redo for every kind of document, Stop, autosave and recovery, listeners and filters. The kernel keeps the value while a part is replaced.
 
 ### 2.3 Presentation
@@ -53,9 +53,11 @@ A presentation is a view of a value plus the link back to it. Every value kind s
 checks that over every registered kind. A kind may add `text->value`, which makes its text presentation editable.
 Richer presentations (a grid, an outline, a form, a board) are added per kind.
 
+Text everywhere is a condition of the microkernel: a part can be replaced only while Find, Copy and Select All still read the text of every surface.
+
 Three things follow with no code per surface:
 
-- Find, Copy and Select All work on every surface, through the text presentation.
+- Find, Copy and Select All work on every surface, through the text presentation. That includes the picker, Settings, the Parts window, and several chosen rows.
 - Any visible value is a command argument: the commands declared for its type apply to it wherever it is shown.
 - The accessibility tree, the test handle and a recording all name the same value.
 
@@ -76,17 +78,20 @@ entries go. A wrap of an entry is itself an entry, so it is always visible.
 
 ### 2.6 Parts and grants
 
-Everything but the kernel, the elements and the window is a part, whether Rackmac brings it or a person writes it. A part runs in a compartment of its own, with a limit on memory
-and on time. It reaches a file, the network, another program, the documents or the window only through a grant that it asked for in its manifest and that the person allowed.
-A service, such as the picker or the documents, is a name with a contract that a part can take over.
+The kernel holds documents, names, and Stop. The shell is the window.
+
+Everything but the kernel, the elements and the window is a part, whether Rackmac brings it or a person writes it. A part’s code runs as that part, with the grants it was given. A part runs in a compartment of its own, with a limit on memory
+and on time. It reaches a file, the network, another program, the documents or the window through a grant that it asked for in its manifest and that the person allowed.
+A part reads a document and draws its look through those grants.
+A service, such as the picker, is a name with a contract that a part can take over.
+A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code.
 
 A compartment inside the process protects against mistakes and not against a program that means harm, and is described that way. For that, a process of its own in the
 system's sandbox comes later (DECISIONS.md, entry 21). The kernel's side is [KERNEL.md](KERNEL.md) §9 and the threats are in [TRUST.md](TRUST.md).
 
 ### 2.7 Time
 
-The kernel owns the command loop, Stop and the scheduler. Derived data (structure, spelling marks, an index, a word
-count) is computed from a snapshot off the typing path and shown if it still
+The kernel owns the command loop, Stop and the scheduler. The part that owns a feature computes its look, from a snapshot, off the typing path, and the look is shown if it still
 fits; it is no part of the document. How long a keystroke takes is compared with the results before (REDESIGN.md §3.6).
 
 ## 3. Data structures
@@ -112,13 +117,13 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | Package | Contents | May require |
 |---------|----------|-------------|
 | `rally/rally-text` (in Rally's repository) | text, changes, history, markers, decorations | `racket/base` libraries only |
-| `rackmac-kernel` | names, commands, grants, parts, Stop | the text package. No window |
+| `rackmac-kernel` | documents, names, commands, grants, parts, Stop | the text package, as the tree is built. No window |
 | `rackmac-elements` | what a part may draw with | the kernel, Rally |
 | `rackmac-parts` | the parts that come with Rackmac, in `#lang rackmac/part` | only what any part may |
 | `rackmac-shell` | the window, and everything in it that is not a part yet | all of the above |
-| `rackmac-markdown`, `-docx`, `-sheets`, `-pptx`, `-flow`, `-slides`, `-mdslides`, `-lens` | file formats and their models | no part of the editor |
+| `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-rtf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-pdf`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens`, `rackmac-code` | file formats and their models | no part of the editor |
 
-`rackmac/`, `main.rkt` and most of `tests/` are the old core ([DEVELOPMENT.md](DEVELOPMENT.md), "The old core is frozen").
+The old core is gone from this branch ([DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## 5. Rally
 
@@ -145,13 +150,14 @@ Rally keeps one process and one interface thread.
 ## 6. A part
 
 A folder with `part.rktd`, which is data and says what the part is and asks for, and modules in `#lang rackmac/part`. Its main module provides `start`, which is handed the grants and registers
-what the part offers: commands, keys, settings, kinds of text, or a service. The guide to making one is `docs/guide/parts.scrbl`.
+what the part offers: commands, keys, settings, kinds of text, or a service. The part’s kind, look, and commands are modules of that part, and a copy carries them. The part reads a document and draws its look through the grants it was given. Its code runs as that part. The guide to making one is `docs/guide/parts.scrbl`.
 
 ## 7. Rules
 
 | Rule | Held by |
 |------|---------|
-| The kernel has no window and knows nothing of documents, undo or settings | `rackmac-kernel/tests/layering-test.rkt` |
+| The kernel holds documents, names, and Stop, and has no window | `rackmac-kernel/tests/layering-test.rkt` |
+| A part’s code runs as that part. A feature’s kind, look, and commands live in the part that owns them | the part that owns the feature |
 | State is in few places | the same test, over the boxes that KERNEL.md §2 names |
 | Every public name of the kernel has a contract and an entry in its manual | `rackmac-kernel/tests/interface-test.rkt` |
 | Everything that can be replaced is an entry with an owner, and goes with its owner | the kernel's registry |
@@ -160,7 +166,7 @@ what the part offers: commands, keys, settings, kinds of text, or a service. The
 
 ## 8. Where it stands
 
-The state of the work is the GitHub milestones, one for each step of REDESIGN.md §11. The shell as it is now, file by file:
+The state of the work is the GitHub milestones, one for each step of REDESIGN.md §11. The design is: the kernel holds documents, names, and Stop; a part’s code runs as that part, with the grants it was given; a part reads a document and draws its look through those grants; the shell is the window; a feature’s kind, look, and commands live in the part that owns them; a copy of the part carries that code. The shell as it is now, file by file:
 
 | Module of `rackmac-shell` | What it does |
 |---|---|
@@ -169,9 +175,10 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `version-store.rkt`, `versions.rkt`, `version-commands.rkt` | Earlier versions of documents: the files they are in; when Save keeps one; the service `versions`, by which the part of that name shows them, and clearing |
 | `files.rkt`, `session.rkt`, `recovery.rkt`, `part-off.rkt`, `folders.rkt` | Open documents and saving, over Rally's document set; what was open last time; copies of unsaved work; what cannot be saved while its part is off; folders with notes |
 | `menus.rkt`, `keys.rkt`, `status.rkt`, `picker.rkt`, `asker.rkt`, `panels.rkt`, `outline.rkt` | The services for what is round the text. The parts give most of them |
-| `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, its look, and what is worked out from it beside the typing |
+| `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, and where a part’s look and what it worked out are shown. The part that owns the feature computes that look |
 | `note-links.rkt`, `note-texts.rkt`, `note-search.rkt`, `note-changes.rkt`, `note-rename.rkt`, `note-tasks.rkt`, `date-words.rkt`, `days.rkt`, `day-picker.rkt`, `view-asking.rkt`, `folder-texts.rkt` | What concerns all notes at once: their links and texts, Search and Replace, also in the open tabs and in any folder, changes to several notes and taking them back, Rename and Move; Today, whose rows the part of that name arranges, Capture and the log of tasks; days in words, and the calendar to pick one |
-| `kinds/` | The kinds of document of the shell's own: text and Markdown |
+| `kinds/` | The kind of document the shell still registers: text. Code left the shell on 2026-12-26 (#1056): `rackmac-parts/code` registers it, and a copy of that part carries it. Markdown’s kind, look, and commands belong in `rackmac-parts/markdown`, and a copy of that part carries them (#1045). |
+| `pdf.rkt`, `pdf-program.rkt` | Reading a PDF. The PDF part is `rackmac-parts/pdf` and is not in the list `start.rkt` loads. No Excise program is in the tree |
 | `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command and Customize a Copy, What Does This Do? |
 | `derive-again.rkt` | How a part has a `derived` value worked out again |
 | `spelling.rkt` | The system's spelling checker for parts, and which text of which kinds is prose |

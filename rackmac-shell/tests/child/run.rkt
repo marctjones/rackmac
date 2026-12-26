@@ -80,7 +80,7 @@
      (define (rows)
        (let titles ([items ((panel-content (panel-named 'folders)) (make-context (current-workspace) #:source 'menu))])
          (append* (for/list ([i (in-list items)]) (append (panel-item-cells i) (titles (panel-item-children i)))))))
-     (until "the notes" (lambda () (pair? (rows))))
+     (until "the notes" (lambda () (member "Folders" (rows))))
      (ready! (rows))]
     ;; starts in safe mode, or not, and says how the person's parts stand, and what was reported
     [("parts")

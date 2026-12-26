@@ -43,9 +43,12 @@
 
 ;; The names the module provides at phase 0 (values and syntax), sorted.
 (define (module-exports p)
-  (define-values (vars stxs) (module-compiled-exports (module-code p)))
-  (define (phase0 lst) (for*/list ([ph (in-list lst)] #:when (eqv? (car ph) 0) [e (in-list (cdr ph))]) (car e)))
-  (sort (remove-duplicates (append (phase0 vars) (phase0 stxs))) symbol<?))
+  (cond
+    [(part-module? p) (part-exports p)]
+    [else
+     (define-values (vars stxs) (module-compiled-exports (module-code p)))
+     (define (phase0 lst) (for*/list ([ph (in-list lst)] #:when (eqv? (car ph) 0) [e (in-list (cdr ph))]) (car e)))
+     (sort (remove-duplicates (append (phase0 vars) (phase0 stxs))) symbol<?)]))
 
 ;; ---------------------------------------------------------------------------------------------
 ;; The graph
@@ -225,9 +228,10 @@
 ;; every run (and its dependents' compiled files may be refused), which is what makes a run slow.
 (define (stale-modules)
   (for/list ([p (in-list (source-files))]
-             #:unless (let ([zo (get-compilation-bytecode-file p)])
-                        (and (file-exists? zo)
-                             (>= (file-or-directory-modify-seconds zo) (file-or-directory-modify-seconds p)))))
+             #:unless (or (part-module? p)
+                          (let ([zo (get-compilation-bytecode-file p)])
+                            (and (file-exists? zo)
+                                 (>= (file-or-directory-modify-seconds zo) (file-or-directory-modify-seconds p))))))
     (rel p)))
 
 (define (normalize-arg a)
@@ -258,7 +262,7 @@
     (unless (null? stale)
       (eprintf "module-map: ~a modules have no current compiled file; for speed run first: raco make ~a\n"
                (length stale)
-               (if (> (length stale) 3) "main.rkt (and see docs/DEVELOPMENT.md, Tests)" (string-join stale " ")))))
+               (if (> (length stale) 3) "rackmac-shell/main.rkt (and see docs/DEVELOPMENT.md, Tests)" (string-join stale " ")))))
   (define (run)
     (case cmd
       [("map" "deps")
