@@ -1,19 +1,20 @@
 #lang racket/base
 ;; `(require rackmac/sheets)` in a part with (view elements): CSV and .xlsx files as sheets, and what Copy and Find take of one. Nothing here reads or
-;; writes a file. The sheets part draws the grid.
+;; writes a file. The sheets part draws the grid, the charts and the pictures.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
-         (only-in "../rally/rally/main.rkt" call-soon canvas grid-range-bottom grid-range-left grid-range-right grid-range-top
-                  grid-view-active-cell grid-view-selected-range grid-view? while-attached!)
-         (only-in "../rally/rally/draw.rkt" draw-image-scaled! fill-rect! gfx-backing-scale)
-         (only-in "../rally/rally/element.rkt" draw-text! invalidate!)
+         (only-in "../rally/rally/main.rkt" call-soon grid-range-bottom grid-range-left grid-range-right grid-range-top
+                  grid-view-active-cell grid-view-selected-range grid-view?)
          (except-in "../rackmac-sheets/main.rkt" sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters)
+         (only-in "chart-paint.rkt" paint-chart!) "slide-pictures.rkt"
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
-         (only-in "../rackmac-kernel/value.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "slide-pictures.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/value.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "workspace.rkt")
 (define index/c exact-nonnegative-integer?)
 (define converted/c (or/c string? (list/c bytes? string?)))
 (provide
- bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-picture? workbook? workbook-names
+ bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-words workbook? workbook-names
+ chart? chart-words paint-chart!
+ slide-pictures? make-slide-pictures slide-picture! slide-pictures-wanted! slide-pictures-listen!
  (contract-out
   ;; Both take their time, on another processor: for a derived or start-work. A string says why it cannot be shown.
   [read-csv-sheet (-> rope? (or/c string? sheet?))]
@@ -107,36 +108,6 @@
                  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this .xlsx file. The one on the disk is as it was.")])
                    (workbook-bytes w)))))
 (define (empty-workbook) (open-workbook (empty-workbook-bytes)))
-
-;; On white where the chart does not say, as in Excel, in a dark window too.
-(define (chart-picture p #:height height)
-  (define c (placed-chart-chart p))
-  (define (draw g w h _look)
-    ;; what cannot be drawn is left out, and the rest of the window stays
-    (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not drawn: ~a" (exn-message e)))])
-      (when (chart? c) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff"))))
-  (if height
-      (canvas draw #:height (min height (placed-chart-height p)) #:name (chart-words c))
-      (canvas draw #:grow 1 #:name (chart-words c))))
-
-;; In its own shape and no larger than in the file, on white as in the word processor. Decoded once it shows, away from the window's thread.
-(define (sheet-picture p #:height most)
-  (define pictures (make-slide-pictures (hash 'it (placed-picture-picture p))))
-  (define-values (wide high) (values (placed-picture-width p) (placed-picture-height p)))
-  (define (draw g w h look)
-    (define k (min 1 (/ w wide) (/ h high)))
-    (define-values (its-w its-h) (values (* k wide) (* k high)))
-    (when (positive? k)
-      (define-values (picture done?) (slide-picture! pictures 'it (* its-w (gfx-backing-scale g))))
-      (cond [picture (fill-rect! g "#ffffff" 0 0 its-w its-h) (draw-image-scaled! g picture 0 0 its-w its-h)]
-            [done? (draw-text! g w h "This picture cannot be shown." look)])))
-  (define words (placed-picture-words p))
-  (define el (canvas draw #:height (min most high) #:name (if (string=? words "") "Picture" words)))
-  (while-attached! el
-    (lambda ()
-      (slide-pictures-wanted! pictures el '(it))
-      (slide-pictures-listen! pictures el (lambda () (invalidate! el '(paint))))))
-  el)
 
 ;; ---- charts and pictures ----------------------------------------------------------------------------
 
@@ -290,7 +261,3 @@
          sheet-most-rows sheet-most-columns visible-index cell-at cell-align cell-value cell-shown cell-column
          look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap? look-vertical
          no-merges merges-in merge-top merge-left merge-bottom merge-right text-to-edit line-row line-cells)
-
-;; (chart-picture placed-chart #:height h) -> the element that draws it, as wide as it is made; #:height #f for all the room there is.
-;; (sheet-picture placed-picture #:height h) -> the element that draws it, at most so high.
-(provide-handed chart-picture sheet-picture)

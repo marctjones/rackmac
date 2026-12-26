@@ -122,7 +122,7 @@ column is one kind as a whole, the one that a person gave it or what its cells a
 day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens a .xlsx file
 with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
 
-**21. Pictures lie beside the table, as charts do** (`pictures.rkt`, `sheet-picture` in `rackmac-shell/sheets.rkt`): Rally's grid can carry nothing over its cells. They take a quarter of the room, or share the charts' part, and Hide Pictures gives it back. A
+**21. Pictures lie beside the table, as charts do** (`pictures.rkt`, `sheet-picture` in `rackmac-parts/sheets/drawings.rkt`): Rally's grid can carry nothing over its cells. They take a quarter of the room, or share the charts' part, and Hide Pictures gives it back. A
 picture that is only linked to is not fetched. The files are kept with the workbook's bytes, since the sheets are made again after every change, and decoded once they show. A picture that is cropped in Excel is shown whole.
 
 **22. What a sort leaves in its place** (`rows-to-order` in `actions.rkt`, `check-headings-stay` in `workbook.rkt`). With one cell chosen, the rows are those of the Excel table that it is in, or those below the headings of the file's filter; otherwise the

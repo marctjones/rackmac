@@ -154,7 +154,7 @@ and `(new-docling)` an empty one. `docling-mark` finds what every such file has 
 
 `rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of a .xlsx file, and `sheet-selection` and `sheet-search` are for Copy and Find. The sheets part draws the grid ([SHEETS.md](SHEETS.md)).
 
-`rackmac/sheets` also has `sheet-drawings`, the charts and pictures that lie on a sheet, and `chart-picture` ([CHARTS.md](CHARTS.md)) and `sheet-picture`, the elements that draw one.
+`rackmac/sheets` also has `sheet-drawings`, the charts and pictures that lie on a sheet, `paint-chart!` to draw a chart ([CHARTS.md](CHARTS.md)), and what decodes a picture as it shows. The sheets part draws them.
 
 `rackmac/pictures` (`rackmac-shell/pictures.rkt`) is a seventh, with the same grant: `read-shown-picture` makes a picture of a file's bytes, or a sentence that says why it cannot, `shown-picture-missing` says what
 of an SVG drawing does not show, `drawing-things` and what is beside it change what is in one, and `picture-view` is the element that shows it and zooms ([PICTURES.md](PICTURES.md)).
