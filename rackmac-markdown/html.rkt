@@ -12,11 +12,14 @@
 
 ;; GFM's disallowed raw HTML (spec 0.29, "Disallowed Raw HTML"): the opening `<` of these tags
 ;; becomes `&lt;`, so a browser shows the tag instead of acting on it. The rest of the tag stays.
+;; Racket's pregexp has no `\t`, so the tab is the character itself.
+(define tab (string #\tab))
 (define disallowed-tag
-  (pregexp "(?i:<(?=/?[ \\t]*(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?:[ \\t/>]|$)))"))
+  (pregexp (string-append "(?i:<(?=/?[ " tab "]*(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?:[ " tab "/>]|$)))")))
 
 (define (filter-tags html)
-  (regexp-replace* disallowed-tag html "&lt;"))
+  ;; regexp-replace* reads `&` in a replacement as the match, so the replacement is a function.
+  (regexp-replace* disallowed-tag html (lambda (_) "&lt;")))
 
 ;; Writes unescaped stretches with one write-string each (per-character writes made a 12 MB
 ;; paragraph cost several hundred ms).
