@@ -567,6 +567,9 @@ Each is a rackunit suite that needs no window; the provider contracts are what m
 A new service is added the same way as these: a contract module, a default, a row in this catalogue, and an entry
 in `DECISIONS.md` when the owner approves it.
 
+Since 2026-12-26 there is also the service `assistant` (`rackmac-shell/assistant.rkt`, [ASSISTANT.md](ASSISTANT.md)). A part that may call it can read the conversation and ask the model with what is in the
+documents. What the assistant may do stays with the shell: no provider or caller of the service can raise its level or answer for the person.
+
 ## 12. Order of work
 
 Core 2 builds the service mechanism (`define-service` over the kernel's `service` kind, slots chosen by settings, the

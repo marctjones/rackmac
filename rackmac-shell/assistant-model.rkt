@@ -1,0 +1,90 @@
+#lang racket/base
+;; Which model the assistant asks, as the person chose it in Settings, and the key for it, which is in the system's own store of secrets and nowhere else: not in
+;; the settings, not in a file, not in the log, and no part is given it (docs/ASSISTANT.md).
+(require racket/contract/base racket/string net/url
+         (only-in "../rally/rally/main.rkt" button column open-window row text text-field signal signal-peek signal-set! signal-view window-close!)
+         (only-in "../rally/rally/platform/credentials.rkt" credential-ref credential-remove! credential-set!)
+         "../rackmac-kernel/main.rkt" "../rackmac-llm/main.rkt" "application.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt")
+(provide
+ (contract-out
+  [chosen-model (-> model?)]                      ; without its key; raises, in words for the person, when there is none that can be asked
+  [with-key (-> model? model?)]                   ; to ask it with
+  [where-it-goes (-> (or/c #f model?) string?)]   ; what is said to it goes there: a sentence that always shows
+  [same-model? (-> model? model? boolean?)]
+  [set-key! (-> string? (or/c #f string?) void?)]))  ; for an address; #f takes it away
+
+(define (declare! name contract default doc) (void (register! 'setting name (make-setting-spec name contract default #:doc doc #:scopes '(everywhere)))))
+(declare! 'assistant.service (or/c 'none 'anthropic 'openai) 'none "Which model the assistant asks: none, Claude, or one behind an address of yours.")
+(declare! 'assistant.claude-model string? "claude-opus-5-6" "Which Claude model the assistant asks.")
+(declare! 'assistant.address string? "http://localhost:11434/v1" "Where the assistant's other model is: the address of a program or a service that speaks OpenAI's chat completions.")
+(declare! 'assistant.model string? "" "The name of the assistant's other model, as the program or the service at the address calls it.")
+
+(define (address-now) (if (eq? (setting-now 'assistant.service) 'anthropic) anthropic-address (string-trim (setting-now 'assistant.address))))
+(define (chosen-model)
+  (define service (setting-now 'assistant.service))
+  (when (eq? service 'none) (raise-user-error "No model is chosen yet. Choose one in Settings, under Assistant."))
+  (define address (address-now))
+  (define problem (address-problem address))
+  (when problem (raise-user-error problem))
+  (define name (string-trim (setting-now (if (eq? service 'anthropic) 'assistant.claude-model 'assistant.model))))
+  (when (string=? name "") (raise-user-error "Give the name of the model in Settings, under Assistant."))
+  (model service address name #f))
+;; The store may ask the person or take a moment, so it is asked only when something is sent. A model on this computer goes on without a store.
+(define (with-key m)
+  (define key (if (address-on-this-computer? m) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (key-of (model-address m))) (key-of (model-address m))))
+  (when (and (eq? (model-service m) 'anthropic) (not key)) (raise-user-error "Claude needs a key of yours. Put it in with Settings, Assistant, Key."))
+  (struct-copy model m [key key]))
+(define (same-model? a b)
+  (and (eq? (model-service a) (model-service b)) (equal? (model-address a) (model-address b)) (equal? (model-name a) (model-name b))))
+
+(define (host-of address) (url-host (string->url address)))
+(define (where-it-goes m)
+  (cond [(not m) "No model is chosen, and nothing is sent anywhere."]
+        [(stays-here? m) (format "What you ask and what it reads goes to ~a, by the program at ~a on this computer." (model-name m) (model-address m))]
+        [(address-on-this-computer? m) (format "~a is a cloud model: what you ask and what it reads leaves this computer, through the program at ~a." (model-name m) (model-address m))]
+        [else (format "What you ask and what it reads leaves this computer and goes to ~a, for ~a." (host-of (model-address m)) (model-name m))]))
+(define (address-on-this-computer? m) (stays-here? (struct-copy model m [name "x"])))
+
+;; ---- the key --------------------------------------------------------------------------------------------
+
+;; One for each host, so that a key never goes to an address it was not given for.
+(define (account address) (string-append "assistant key for " (host-of address)))
+(define (store-problem e) (raise-user-error (format "The system's store of secrets could not be used: ~a" (exn-message e))))
+(define (key-of address) (with-handlers ([exn:fail? store-problem]) (credential-ref application-name (account address))))
+(define (set-key! address key)
+  (with-handlers ([exn:fail? store-problem])
+    (if key (credential-set! application-name (account address) key) (void (credential-remove! application-name (account address))))))
+
+;; What is typed is neither shown nor kept in a setting. A key is one word: anything else is a slip of the hand, and is not repeated in what is said of it.
+(define (ask-for-key! owner)
+  (define typed (signal ""))
+  (define problem (signal #f))
+  (define address (address-now))
+  (define (try! thunk) (with-handlers ([exn:fail:user? (lambda (e) (signal-set! problem (exn-message e)))]) (thunk) (window-close! window)))
+  (define (keep!)
+    (define key (string-trim (signal-peek typed)))
+    (if (regexp-match? #px"^[!-~]+$" key) (try! (lambda () (set-key! address key))) (signal-set! problem "That is no key. It is one word, without spaces.")))
+  (define its-problem (address-problem address))
+  (define window
+    (open-window
+     (if its-problem
+         (column #:padding 20 #:gap 12 (text its-problem #:wrap? #t) (button "Close" #:action (lambda () (window-close! window))))
+         (column #:padding 20 #:gap 12 #:align 'stretch
+                 (text (format "The key for ~a" (host-of address)) #:style-class 'heading)
+                 (text "It is kept in this system\u2019s own store of secrets, and is sent to that address only." #:wrap? #t)
+                 (text-field typed #:name "Key" #:obscured? #t #:on-change (lambda (s) (signal-set! typed s)))
+                 (signal-view problem (lambda (p) (text (or p "") #:wrap? #t)))
+                 (row #:gap 8 (button "Remove the Key" #:action (lambda () (try! (lambda () (set-key! address #f))))) (column #:grow 1)
+                      (button "Cancel" #:action (lambda () (window-close! window))) (button "Keep" #:action keep!))))
+     #:title "Key" #:width 460 #:height 260 #:menu-bar? #f #:follow-appearance window-theme #:owner owner))
+  (void))
+
+;; ---- in Settings -----------------------------------------------------------------------------------------
+
+(define (line! name label help order control) (void (register! 'settings-item name (settings-item label help "Assistant" order control))))
+(line! 'assistant.service "Model" "Nothing is sent anywhere before you choose one and press Send. Claude runs on Anthropic\u2019s computers. For a model on this computer, choose the address." 80
+       '(choice (none . "None") (anthropic . "Claude, by Anthropic") (openai . "At the address below")))
+(line! 'assistant.claude-model "Claude model" "Such as claude-opus-5-6. Anthropic keeps what is sent to that one for 30 days." 81 'text)
+(line! 'assistant.address "Address" "Of a program or a service that speaks OpenAI\u2019s chat completions. Ollama on this computer is at http://localhost:11434/v1." 82 'text)
+(line! 'assistant.model "Model at the address" "Its name, as that program or service calls it." 83 'text)
+(line! 'assistant.key "Key" "For the model chosen above. A model on this computer mostly needs none." 84 (list 'button "Key\u2026" ask-for-key!))

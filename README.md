@@ -45,6 +45,7 @@ Then open `../rackmac-guide/parts.html`. `rackmac.html` beside it is the guide t
 | `rackmac-kernel` | Names, commands, grants, loading parts, Stop |
 | `rally` | The toolkit, a repository of its own |
 | `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-rtf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-pdf`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens`, `rackmac-code` | File formats, for any Racket program |
+| `rackmac-llm` | Asks a language model, Claude or an open-weight one, for any Racket program ([docs/ASSISTANT.md](docs/ASSISTANT.md)) |
 | `docs` | The guides, the design and Marc's decisions |
 
 The old core is gone from this branch. It remains at the tag `old-core`.

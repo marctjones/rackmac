@@ -595,6 +595,17 @@ folders and network drives, and saving over a connection that breaks can damage 
 
 **Where.** Marc, 2026-12-26, as passed on: remove those rules and write the design again, in the sentences above. Do not treat a span answer as settled.
 
+## 39. The assistant is built into Rackmac, and begins with content alone (2026-12-26)
+
+**Decision.** Rackmac has AI sessions of its own. One begins limited to the documents that the person gives it. The person can begin one that may also change Rackmac's programming. It belongs to Rackmac, not to Rally.
+
+**Reason.** The owner asked for integration that can reach the whole programmable system, with permissions that decide whether a session is limited to content.
+
+**Replaces or amends.** The place of the assistant in the order of work, where it came later. What is built is in [ASSISTANT.md](ASSISTANT.md). The rest there is the builder's choice, not the owner's word: three levels, a new conversation
+for another level, and approval of every version of code. Whether the owner wants that approval once for each conversation instead was asked on 2026-12-26 and is open.
+
+**Where.** Marc, 2026-12-25: "Can you build in deeply integrated llm integration that can have access to the entire dynamic and program able system with permissions controls to determine if an ai session is limited by default to content or if it has access to adjust programming".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
