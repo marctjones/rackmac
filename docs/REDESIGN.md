@@ -386,7 +386,7 @@ part that hung the window. None of this has been tested.
 is a value beside it. This is as [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) has it, and a design from the goals does not find better: one position
 for every place, so typing, Find, undo, input methods and a person's own code work in a cell as anywhere.
 
-**Every surface.** One contract, which every kind of value and every panel meets:
+**Every surface.** Text everywhere is a condition of the microkernel. One contract, which every kind of value and every panel meets, and which the picker, Settings and the Parts window meet too:
 
 ```racket
 (provide
@@ -401,7 +401,7 @@ These sit on what [PRESENTATIONS.md](PRESENTATIONS.md) has. `present-spans` is m
 nothing new. `objects-at` gives the `address` values of §5.2 there. `span-edit` calls the part's `text->value` and hands the result to the value's home (§7.5).
 What is new is that the ranges are kept, and that one span can be applied by itself.
 
-- **Text is always there.** Find, Copy and Select All read `spans-text` on any surface. View as Text shows it as a text where the line at the caret is the row.
+- **Text is always there.** Find, Copy and Select All read `spans-text` on any surface, including the picker, Settings, the Parts window, and several chosen rows. View as Text shows it as a text where the line at the caret is the row.
 - **The object is always behind it.** `objects-at` gives the link, the cell, the row and the table at one place. A command takes the one it was declared for.
 - **Editing the text edits the object.** A span that can be edited parses what was typed when the person presses Enter or leaves it, as a cell of a spreadsheet
   does, and that is one change. An edit across many spans, such as Replace All over a list of files, is shown first and applied together. This departs from

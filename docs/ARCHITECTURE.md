@@ -53,9 +53,11 @@ A presentation is a view of a value plus the link back to it. Every value kind s
 checks that over every registered kind. A kind may add `text->value`, which makes its text presentation editable.
 Richer presentations (a grid, an outline, a form, a board) are added per kind.
 
+Text everywhere is a condition of the microkernel: a part can be replaced only while Find, Copy and Select All still read the text of every surface.
+
 Three things follow with no code per surface:
 
-- Find, Copy and Select All work on every surface, through the text presentation.
+- Find, Copy and Select All work on every surface, through the text presentation. That includes the picker, Settings, the Parts window, and several chosen rows.
 - Any visible value is a command argument: the commands declared for its type apply to it wherever it is shown.
 - The accessibility tree, the test handle and a recording all name the same value.
 
