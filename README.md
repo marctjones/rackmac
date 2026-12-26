@@ -1,5 +1,7 @@
 # Rackmac
 
+The product being built is on [`develop`](https://github.com/marctjones/rackmac/tree/develop). This branch, `main`, is the frozen editor.
+
 [![test](https://github.com/marctjones/rackmac/actions/workflows/test.yml/badge.svg)](https://github.com/marctjones/rackmac/actions/workflows/test.yml)
 
 A modern, programmable editor and platform for office-worker apps that you can program in Racket. macOS,
