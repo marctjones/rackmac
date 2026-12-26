@@ -208,6 +208,7 @@ move it past another. A part makes a text's with `text-change`; it cannot define
 | `(since document version)` | the commits after that version, oldest first; `#f` when the log no longer has them all | `(documents read)` |
 | `(hand document operations)` | a handle | `(documents change)` |
 | `(take-back run)` | nothing | the kernel asks this, for Stop |
+| `(change-kind document kind)` | nothing; the value stays, and is one of that kind from now on | the shell asks this, when a text's file gets another ending |
 
 `base` is the version the change was made for. `note` is plain data: a `'label` for the Undo menu, a `'purpose` (`'edit`, `'undo`, `'redo`, or `'background` for a
 change that is nobody's work and no step of undo), whether it is `'typing?`, which joins the typing just before it, and whether it is a `'new-step?` all the same, as the first typing after a save is. **A handle** stands for one document and names the operations it is good for. A

@@ -2,7 +2,7 @@
 ;; The table of open documents as a value, from each number to its record, and the steps that make the next one. Pure. What
 ;; kind of value a document is, only its changes know. 'next is the number of the next one opened: no number is used twice.
 (require racket/list rackmac/documents rackmac/text)
-(provide table-record table-open table-close table-commit table-take-back commits-since)
+(provide table-record table-open table-change-kind table-close table-commit table-take-back commits-since)
 
 (define (table-record table number)
   (or (hash-ref table number #f) (raise-arguments-error 'documents "the document is not open" "document" number)))
@@ -10,6 +10,10 @@
 (define (table-open table kind value)
   (define number (hash-ref table 'next 1))
   (values (hash-set* table number (record kind value 0 '() 0) 'next (add1 number)) number))
+
+(define (table-change-kind table number kind)
+  (define r (table-record table number))
+  (hash-set table number (record kind (record-value r) (record-version r) (record-log r) (record-logged r))))
 
 ;; from: who, run and time, as in a commit.
 (define (table-close table number from)

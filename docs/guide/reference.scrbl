@@ -434,7 +434,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
        (list @tt{files} @elem{@tt{open}: a grant for a file; gives its bytes. @tt{save}: the grant and the bytes; returns when the file has them} "60000")
-       (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand} and @tt{take-back}} "20")
+       (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand}, @tt{take-back} and @tt{change-kind}} "20")
        (list @tt{history} @elem{@tt{undo}, @tt{redo} and @tt{steps}} "20")
        (list @tt{settings} @elem{@tt{open}, @tt{text}, @tt{set}, @tt{remove}, @tt{lines}, @tt{problems}, @tt{hand} and @tt{resume}} "20"))]
 
@@ -467,7 +467,7 @@ An @deftech{entry} of a menu or the toolbar is the key of something that was off
        (list @tt{(versions name number id name)} @elem{nothing; the version has this name, or with @tt{#f} none} "the same"))]
 
 A document is named by its number or by a handle. A handle that opens the operation is enough, and no grant is needed: a command gets one as an argument of @tt{document-handle-type}, as the program above does.
-@tt{documents take-back}, and @tt{settings open}, @tt{hand} and @tt{resume}, need @tt{(full)}: they are for Rackmac itself.
+@tt{documents take-back} and @tt{change-kind}, and @tt{settings open}, @tt{hand} and @tt{resume}, need @tt{(full)}: they are for Rackmac itself.
 
 @bold{For a part that provides a service}
 

@@ -13,7 +13,8 @@
                       #:commit (lambda (edits) (commit-all edits))
                       #:commit-one (lambda (d base change note) (let ([made (commit-all (list (edit d base change note)))]) (and made (first made))))
                       #:hand (lambda (d operations) (hand (number-of d) operations))
-                      #:take-back (lambda (run) (take-back run))))
+                      #:take-back (lambda (run) (take-back run))
+                      #:change-kind (lambda (d kind) (change-kind (number-of d) kind))))
 
   ;; step: table -> (values table commits answer). A table of #f changes nothing.
   (define (change-table! step)
@@ -29,6 +30,9 @@
   (define (open kind value)
     (unless (symbol? kind) (raise-argument-error 'open "symbol?" kind))
     (change-table! (lambda (table) (let-values ([(next number) (table-open table kind value)]) (values next '() number)))))
+  (define (change-kind number kind)
+    (unless (symbol? kind) (raise-argument-error 'change-kind "symbol?" kind))
+    (change-table! (lambda (table) (values (table-change-kind table number kind) '() (void)))))
   (define (close number)
     (change-table! (lambda (table) (let-values ([(next closing) (table-close table number (call-origin))]) (values next (list closing) (void))))))
 
