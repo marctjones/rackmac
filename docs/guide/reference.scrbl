@@ -47,11 +47,11 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["undo"] "Histories, for a part that does undo" "nothing")
        (list @secref["data"] "Files that hold one list of plain data" "nothing")
        (list @secref["views"] "Views described as data, and the keys" "nothing")
-       (list @secref["shell"] "What the window's services give and take" "nothing")
+       (list @secref["shell"] "What the window's services give and take. The shell is the window; a part’s look and commands run as that part" "the grants the part was given")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
-and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, and @tt{rackmac/markdown}, which needs @tt{(documents read)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -803,7 +803,7 @@ Rally's are left out, and why.
 @section[#:tag "shell"]{rackmac/shell}
 @declare-exporting[rackmac-shell/entries]
 
-What a part adds to the window with, and what the services of the window are given and give.
+The shell is the window. These are the values a part and the window exchange. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants.
 
 @bold{For the window.} Things with the same @tt{group} stand together, and @tt{order} says which comes first.
 
@@ -967,7 +967,7 @@ Something for the status line, by the name it was registered with. What it says 
               @defproc[(derived-of [d derived?]) (or/c 'value 'record)]
               @defproc[(derived-when [d derived?]) (or/c #f symbol?)]
               @defproc[(derive-again! [name symbol?]) void?])]{
-Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @racket[document-record-derived], under the entry's name.
+Something the part that owns the feature works out from a document's value, once nothing has changed for @tt{pause} milliseconds. The part’s code runs as that part. The result is found in @racket[document-record-derived], under the entry's name.
 With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out. @racket[derive-again!] has what the entries of
 that name give worked out again in every document, for one that rests on something else too, such as a list of words that has a new one.}
 

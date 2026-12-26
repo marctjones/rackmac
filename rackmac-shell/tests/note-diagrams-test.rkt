@@ -1,5 +1,5 @@
 #lang racket/base
-;; Diagrams in a note (rackmac-shell/kinds/markdown-diagram.rkt, rackmac #749), and that the trees of old texts are let go (markdown-parse.rkt).
+;; Diagrams in a note (rackmac-shell/markdown-diagram.rkt, rackmac #749), and that the trees of old texts are let go (markdown-parse.rkt).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content)
          (only-in "../../rally/rally/editor.rkt" selection-cursor text-view?)
@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" make-document string->rope)
-         "../files.rkt" "../kinds/markdown-diagram.rkt" "../kinds/markdown-parse.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../markdown-diagram.rkt" "../markdown-parse.rkt" "../window.rkt" "../workspace.rkt")
 
 (test-case "the trees of texts that something still keeps, as Undo does, are let go but for the last few"
   (define texts (for/list ([i 12]) (make-document (string->rope (format "# Note ~a\n\nWords.\n" i)))))

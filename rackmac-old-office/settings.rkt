@@ -49,6 +49,21 @@
         [(#x4804) (cons 'inserted-by (u16 bs at))] [(#x6805) (cons 'inserted-at (u32 bs at))] [(#x4863) (cons 'deleted-by (u16 bs at))] [(#x6864) (cons 'deleted-at (u32 bs at))]
         [else #f]))))
 
+;; Lines beside a paragraph (Brc80 and Brc): (list kind width colour space), the width in eighths of a point, the space in points, the colour #f for the usual one;
+;; #f where there is none.
+(define (a-line type width colour space)
+  (and (not (memv type '(0 255)))
+       (list (case type [(2) "thick"] [(3) "double"] [(6) "dotted"] [(7 22) "dashed"] [(8) "dotDash"] [(9) "dotDotDash"] [(10) "triple"] [else "single"]) width colour (bitwise-and space 31))))
+(define (old-line bs at)
+  (a-line (bytes-ref bs (add1 at)) (bytes-ref bs at) (old-colour (bytes-ref bs (+ at 2))) (bytes-ref bs (+ at 3))))
+(define (new-line bs at)
+  (a-line (bytes-ref bs (+ at 5)) (bytes-ref bs (+ at 4)) (new-colour bs at) (bytes-ref bs (+ at 6))))
+(define (old-colour i) (and (<= 1 i 16) (vector-ref palette (sub1 i))))
+(define (new-colour bs at)
+  (and (not (= (bytes-ref bs (+ at 3)) 255)) (string-append (hex2 (bytes-ref bs at)) (hex2 (bytes-ref bs (+ at 1))) (hex2 (bytes-ref bs (+ at 2))))))
+;; What is behind a paragraph (Shd80 and Shd): a colour, or #f. Of a pattern only the full one is taken for its front colour.
+(define (old-ground n) (and (not (= n #xFFFF)) (old-colour (if (= 1 (bitwise-bit-field n 10 16)) (bitwise-bit-field n 0 5) (bitwise-bit-field n 5 10)))))
+(define (new-ground bs at) (new-colour bs (if (= 1 (u16 bs (+ at 8))) at (+ at 4))))
 (define (read-paragraph-settings bs [from 0] [to (if bs (bytes-length bs) 0)])
   (gathered bs from to
     (lambda (id at long)
@@ -58,6 +73,9 @@
         [(#x260A) (cons 'level (byte))] [(#x460B) (cons 'list (s16 bs at))]
         [(#x840F #x845E) (cons 'left (s16 bs at))] [(#x8411 #x8460) (cons 'first (s16 bs at))] [(#x840E #x845D) (cons 'right (s16 bs at))]
         [(#xA413) (cons 'before (u16 bs at))] [(#xA414) (cons 'after (u16 bs at))]
+        [(#x6424 #x6425 #x6426 #x6427) (cons (vector-ref '#(line-above line-left line-below line-right) (- id #x6424)) (old-line bs at))]
+        [(#xC64E #xC64F #xC650 #xC651) (cons (vector-ref '#(line-above line-left line-below line-right) (- id #xC64E)) (and (= (byte) 8) (new-line bs (add1 at))))]
+        [(#x442D) (cons 'ground (old-ground (u16 bs at)))] [(#xC64D) (cons 'ground (and (= (byte) 10) (new-ground bs (add1 at))))]
         [(#x6412) (cons 'line (cons (s16 bs at) (= 1 (u16 bs (+ at 2)))))]
         [(#x2416) (cons 'in-table (= 1 (byte)))] [(#x2417) (cons 'row-end (= 1 (byte)))] [(#x6649) (cons 'depth (u32 bs at))]
         [(#x244B) (cons 'inner-cell-end (= 1 (byte)))] [(#x244C) (cons 'inner-row-end (= 1 (byte)))]

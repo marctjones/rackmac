@@ -1,8 +1,8 @@
 #lang racket/base
-;; Formulas under a note's tables, kept up to date while it is edited (rackmac-shell/kinds/markdown-formulas.rkt).
+;; Formulas under a note's tables, kept up to date while it is edited (rackmac-shell/markdown-formulas.rkt).
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/string
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../kinds/markdown-formulas.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-formulas.rkt" "../window.rkt" "../workspace.rkt")
 
 (define (note a b) (string-append "| K | V | W |\n|---|---|---|\n| a | " a " | " b " |\n\n```formula\nW = V * 2\n```\n"))
 (start-shell!)

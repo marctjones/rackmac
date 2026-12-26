@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/editor.rkt" editor-state-text state-rich-text text-table-at text-table-cell-ref text-table-cell-to text-view-document text-view-select! text-view?)
          (only-in "../../rally/rally/test.rkt" current-host-loop root-text-input! run-host-step! window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
-         "../files.rkt" "../kinds/markdown-table.rkt" "../note-changes.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
+         "../files.rkt" "../markdown-table.rkt" "../note-changes.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'held "set RALLY_HOST=headless: this opens no window on the screen"))
 (void (current-host-loop 'stepped))
 

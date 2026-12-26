@@ -21,6 +21,9 @@
 (define shell (open-shell!))
 (define (opened name bytes) (or (open-file! (put! name bytes)) (error 'opened "~a was not opened: ~a ~a" name asked (messages))))
 (define (frame!) (turns) (window-run-frame! shell))
+(define (picture-view? e) (with-handlers ([exn:fail? (lambda (_) #f)]) (property e 'picture-zoom) #t))
+(define (picture-view-size e) (property e 'picture-zoom))
+(define (things-chosen e) (property e 'chosen))
 (define (picture-element)
   (for/last ([e (in-list (element-descendants (window-content shell)))]
              #:when (and (picture-view? e) (element-visible? e) (andmap element-visible? (element-ancestors e))))
@@ -122,7 +125,7 @@
   (press! shell 'right)
   (press! shell 'right)
   (check-equal? (bytes-now view) bs "told once the keys rest")
-  (things-told! el)
+  (until "the arrows to be told" (lambda () (turns) (regexp-match? #rx"<rect transform" (words-now view))))
   (check-regexp-match "<rect transform" (words-now view))
   (void (ready view))
   (press! shell 'delete)

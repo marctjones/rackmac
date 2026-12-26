@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts and pictures beside it, and the sheets' tabs below. Bars above it are for
 ;; finding, sorting and the filter. The pane stays as it is while cells change, so that the table keeps its place and the keyboard.
-(require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "find.rkt")
+(require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "drawings.rkt" "find.rkt" "grid.rkt")
 (provide table-view)
 
 ;; now: gives the sheets of a document's value, a list, or #f while they are still to be read. name: under which what was computed from the document is, such as
@@ -91,7 +91,9 @@
                                  #:on-add (and adds? (lambda (c text) (let ([r (sheet-rows (whole-now))]) (change! (typed (whole-now) (area r c r c) text) "New Row"))))
                                  #:on-move (lambda (first last before) (change! (columns-put (sheet-now) first last before) "Move Columns") #t)
                                  #:on-width (and (not adds?) (lambda (column width) (not (string? (change! (list 'widths (list (cons column width))) "Column Width")))))
-                                 #:column-menu column-menu)])
+                                 #:column-menu column-menu
+                                 #:on-copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen))))
+                                 #:on-cut cut!)])
           (hash-set! grids i grid)
           ((document-pane-attach! p) grid)
           (define before (hash-ref places (sheet-name s) #f))

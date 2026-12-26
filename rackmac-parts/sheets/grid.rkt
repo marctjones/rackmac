@@ -1,0 +1,129 @@
+#lang rackmac/part
+;; The grid that shows a sheet: every cell it draws, the looks, the merges, and the keys for Copy, Cut and Paste.
+(require rackmac/elements rackmac/editor rackmac/sheets)
+(provide sheet-grid sheet-grid-go! sheet-grid-cell)
+
+;; now: a signal of the sheet, so that the grid stays, with its place and the keyboard, when something in it changes. changes?: a signal, whether
+;; something can be changed. typed!, cleared! and moved! are given places that show, sized! a column and its width once it stays, and says whether
+;; that became a change; menu gives a column's actions. copied! and cut!: Copy and Cut, which know formulas and looks. Paste stays the window's, which
+;; gives the clipboard's text to the table.
+(define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:on-width [sized! #f] #:column-menu menu
+                    #:on-copy copied! #:on-cut cut!)
+  (define first-one (signal-peek now))
+  (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file: a box with each
+  (define (sized c w)
+    (define its (box w))
+    (define column (column-number (signal-peek now) c))
+    (define (last-one?) (eq? (hash-ref (signal-peek widths) column #f) its))
+    (define (forget!) (when (last-one?) (signal-update! widths (lambda (all) (hash-remove all column)))))
+    (signal-update! widths (lambda (all) (hash-set all column its)))
+    ;; while the edge is dragged there is one after the other. One that goes into the file is the sheet's own as soon as there is a sheet that has it
+    (when sized!
+      (call-after 300 (lambda ()
+                        (when (last-one?)
+                          (define before (signal-peek now))
+                          (cond [(not (and (signal-peek changes?) (sized! column w))) (forget!)]
+                                [(eq? (signal-peek now) before) (letrec ([stop (signal-observe! now (lambda (_) (stop) (forget!)))]) (void))]
+                                [else (forget!)]))))))
+  (define (area-of range) (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)))
+  (define (pressed e)
+    (and (shortcut? e) (not (grid-view-editing? grid))
+         (case (key-event-key e) [(#\c) (copied!) #t] [(#\x) (cut!) #t] [else #f])))
+  (define grid
+    (grid-view #:source (source-of now changes?) #:name name #:grow 1 #:empty "Nothing in it"
+               #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (signal-map columns-held now)
+               #:copy #f                 ; the table's, which knows formulas and looks
+               #:column-width (sheet-width first-one)
+               #:column-widths (computed (lambda ()
+                                           (define s (signal-ref now))
+                                           (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
+                                             (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its)))))
+               #:on-column-resize sized
+               #:row-height (signal-map (lambda (s)
+                                          (define-values (heights usual wrapped) (values (sheet-heights s) (sheet-height s) (rows-that-wrap s)))
+                                          (if (and (hash-empty? heights) (hash-empty? wrapped)) usual (lambda (r) (or (hash-ref heights r #f) (hash-ref wrapped r #f) usual))))
+                                        now)
+               #:on-key pressed
+               #:on-edit (lambda (e) (typed! (area-of (cell-edit-range e)) (cell-edit-text e)))
+               #:on-clear (lambda (range) (when (signal-peek changes?) (cleared! (area-of range))))
+               #:on-row-add (and added! (lambda (c text) (added! c text)))
+               #:on-column-move (lambda (first last before) (and (signal-peek changes?) (moved! first last before)))
+               #:column-menu menu
+               #:on-select (lambda (_selection) (on-select))))
+  ;; whether a cell can be changed is told to assistive technology, and is no part of the source's revision
+  (while-attached! grid
+    (lambda ()
+      (invalidate! grid '(accessibility))
+      (signal-observe! changes? (lambda (_) (invalidate! grid '(accessibility))))))
+  grid)
+;; How many of the first columns stay while the others scroll: those that the file has frozen, as long as they leave room for the others.
+(define most-held 600)       ; pixels
+(define (columns-held s)
+  (for/fold ([n 0] [wide 0] #:result n) ([c (in-range (sheet-frozen-columns s))])
+    (define now (+ wide (hash-ref (sheet-widths s) c (sheet-width s))))
+    #:break (> now most-held)
+    (values (add1 n) now)))
+(define (sheet-grid-go! grid row column)
+  (grid-view-select! grid (list 'cell row column))
+  (grid-view-scroll-to! grid row column))
+(define (sheet-grid-cell grid) (grid-view-active-cell grid))
+
+;; A sheet of Excel's goes on past its last cell; shown are at least so many.
+(define-values (least-rows least-columns more-rows) (values 100 26 50))
+(define (source-of now changes?)
+  (define styles (make-hash))         ; (cons look colour) -> its cell-style or #f
+  (define asked #f)                   ; the looks that were asked about last, and whether they are plain: the first bold cell can come at any time
+  (define (plain-now? s)
+    (unless (and asked (eq? (car asked) (sheet-looks s))) (set! asked (cons (sheet-looks s) (plain? s))))
+    (cdr asked))
+  (grid-source #:revision now
+               #:rows (lambda () (let ([s (signal-peek now)]) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
+               ;; an empty file has a column to type in
+               #:columns (lambda () (let ([s (signal-peek now)]) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
+               #:cell (lambda (r c) (cell-text (signal-peek now) r c))
+               #:cell-edit-text (lambda (r c) (text-to-edit (signal-peek now) r c))
+               #:column-label (lambda (c) (column-letters (column-number (signal-peek now) c)))
+               #:row-label (lambda (r) (number->string (add1 (row-number (signal-peek now) r))))
+               #:align (lambda (r c) (let ([s (signal-peek now)]) (cell-align s (cell-at s r c))))
+               #:editable? (lambda (_r _c) (signal-peek changes?))
+               #:cell-style (lambda (r c)
+                              (define s (signal-peek now))
+                              (cond
+                                [(plain-now? s) #f]
+                                [else
+                                 (define found (cell-at s r c))
+                                 (define l (look-at s r c found))
+                                 (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
+                                 (hash-ref! styles (cons l color) (lambda () (style-of l color)))]))
+               #:merges (lambda (range)
+                          (let ([s (signal-peek now)])
+                            (if (eq? (sheet-merges s) no-merges)
+                                '()
+                                (for/list ([m (in-list (merges-in (sheet-merges s) (grid-range-top range) (grid-range-left range) (grid-range-bottom range)
+                                                                  (grid-range-right range)))])
+                                  (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m))))))))
+
+;; The rows whose texts go on in more lines are as high as those are, unless the file has a height for them.
+(define (rows-that-wrap s)
+  (if (for/or ([l (in-vector (sheet-looks s))]) (look-wrap? l))
+      (for/fold ([wrapped (hasheqv)]) ([l (in-vector (sheet-lines s))])
+        (if (for/or ([c (in-vector (line-cells l))]) (and (cell-value c) (look-wrap? (look-at s (line-row l) (cell-column c) c))))
+            (hash-set wrapped (line-row l) 'content)
+            wrapped))
+      (hasheqv)))
+;; No cell has a look of its own, as in a CSV file.
+(define (plain? s) (not (for/or ([l (in-vector (sheet-looks s))]) (and (style-of l #f) #t))))
+
+;; #f for a look that is only a number format. A colour that the number asks for wins. On a fill without one the ink is black or white, since
+;; the window's own may be either.
+(define (style-of l number-color)
+  (define fill (look-fill l))
+  (define color (or number-color (look-color l) (and fill (if (light? fill) "#000000" "#ffffff"))))
+  (define size (and (look-size l) (max 1/4 (min 8 (look-size l)))))
+  (and (or color fill size (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom)))
+       (cell-style #:text (text-style #:color color #:weight (and (look-bold? l) 'bold) #:slant (and (look-italic? l) 'italic)
+                                      #:underline (and (look-underline? l) 'line) #:strike (and (look-strike? l) 'line) #:size size)
+                   #:fill fill #:wrap? (look-wrap? l) #:vertical-align (look-vertical l))))
+(define (light? color)
+  (define (channel i) (string->number (substring color i (+ i 2)) 16))
+  (> (+ (* 299 (channel 1)) (* 587 (channel 3)) (* 114 (channel 5))) 140000))

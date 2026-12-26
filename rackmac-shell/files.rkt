@@ -8,7 +8,7 @@
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
 (require racket/contract/base racket/file racket/list racket/path file/glob
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-save! document-set document-set-ids document-set-new!
                   document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit dock-find
                   dock-first-group dock-insert dock-node-at dock-panes dock-tabs-panes dock-tabs? dock-select-edit dock-selected? recovery-path recovery? signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal?)
@@ -455,6 +455,16 @@
 (define-presentation-type file-content
   #:contract bytes? #:noun "content of a file" #:parent #f #:examples (list #"a") #:doc "The bytes of a file.")
 ;; For a part that has a file inside another one. The kind of file decides what shows it, and one that Rackmac has nothing for is not opened by anything else.
+;; Save is a command, so a part can wrap it (#1049). The write itself stays Rally's document save, which asks the files service.
+(define-command (save)
+  #:title "&Save" #:help "Saves the document in front." #:repeatable? #f
+  #:applies (lambda (ctx) (and (context-view ctx) #t))
+  (define view (context-view ctx))
+  (define d (and view (document-set-ref files view)))
+  (unless d (raise-user-error "There is no document to save."))
+  ;; Rally's save sets the document's signals, which only the interface thread may do.
+  (ask-window! (lambda () (document-save! d))))
+
 (define-command (open-copy [name string-type] [content file-content-type] [to-read? boolean-type #:optional] [words string-type #:optional])
   #:title "Open a Copy" #:help "Shows a file that is inside another one." #:repeatable? #f
   (define its-name (or (good-name name) (raise-user-error "This file has no name that can be used.")))
