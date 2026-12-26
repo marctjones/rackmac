@@ -24,6 +24,7 @@
     ("rackmac-kernel"   ("base" "rally-text") ())
     ("rackmac-docx"     ("base") ())
     ("rackmac-code"     ("base" "syntax-color-lib") ())
+    ("rackmac-llm"      ("base") ())
     ("rackmac-compound" ("base") ())
     ("rackmac-old-office" ("base" "rackmac-compound" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx" "rackmac-svg") ())
     ("rackmac-docling"  ("base") ())
