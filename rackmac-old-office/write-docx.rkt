@@ -69,6 +69,16 @@
     (and (pair? its)
          (e 'w:tabs (for/list ([t (in-list its)])
                       (e 'w:tab #:at (append (list (cons 'w:val (second t))) (if (third t) (list (cons 'w:leader (third t))) '()) (list (cons 'w:pos (first t)))))))))
+  (define (lines-xml h)
+    (define its
+      (for*/list ([(key name) (in-parallel '(line-above line-left line-below line-right) '(w:top w:left w:bottom w:right))] #:when (hash-has-key? h key))
+        (define l (hash-ref h key))
+        (if l
+            (e name #:at (list (cons 'w:val (first l)) (cons 'w:sz (max 2 (min 96 (second l)))) (cons 'w:space (fourth l)) (cons 'w:color (or (third l) "auto"))))
+            (val name "nil"))))
+    (and (pair? its) (e 'w:pBdr its)))
+  (define (ground-xml h)
+    (and (hash-has-key? h 'ground) (e 'w:shd #:at (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (or (hash-ref h 'ground) "auto"))))))
   (define (paragraph-xml h #:style [i #f] #:mark [mark #f] #:outline [outline #f] #:section [section #f])
     (define (at key name) (let ([v (hash-ref h key #f)]) (and v (cons name v))))
     (define indents
@@ -81,7 +91,7 @@
     (define level (or outline (let ([o (hash-ref h 'outline #f)]) (and o (< o 9) o))))
     (define kids
       (filter values
-              (list (let ([id (style-id i)]) (and id (val 'w:pStyle id))) (and (hash-ref h 'new-page #f) (e 'w:pageBreakBefore)) (number-xml h) (tabs-xml h)
+              (list (let ([id (style-id i)]) (and id (val 'w:pStyle id))) (and (hash-ref h 'new-page #f) (e 'w:pageBreakBefore)) (number-xml h) (lines-xml h) (ground-xml h) (tabs-xml h)
                     (and (pair? space) (e 'w:spacing #:at space)) (and (pair? indents) (e 'w:ind #:at indents))
                     (and (hash-ref h 'align #f) (val 'w:jc (hash-ref h 'align))) (and level (val 'w:outlineLvl level)) mark section)))
     (and (pair? kids) (e 'w:pPr kids)))

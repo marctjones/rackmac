@@ -7,11 +7,12 @@
 (require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-normalize-spaces)
          (only-in "../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
-                  rope? rope-ref-string style-range styled-style styled? text-style)
+                  rope? rope-ref-string shown-as-content style-range styled-style styled? text-style)
          (only-in "../rackmac-kernel/main.rkt" document-record-derived document-record-value document-record?) (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
-         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text])
+         (only-in "../rackmac-markdown/entities.rkt" match-entity))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
                        [look-at (-> document-record? exact-nonnegative-integer? list?)]
@@ -29,6 +30,7 @@
 (define reference (text-style #:color 'accent))
 (define source (text-style #:family 'code #:size 1))
 (define code (text-style #:family 'code #:background 'window))
+(define list-indent 14)      ; pixels, for each list that a list is in, beside the blanks that are typed there
 
 ;; The box of a task, drawn, since the system shows the character of a ticked one as an emoji. The grey is seen on a light and on a
 ;; dark ground, as a picture has no theme. Made when a note first has one: there is nothing to draw with before the program runs.
@@ -61,8 +63,9 @@
   (define n (string-length text))
   (define made '())           ; styles, in any order
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
-  (define replaced '())       ; (list from to shown), which shows a mark as another text or a picture
-  (define fences '())         ; (cons from to) of the marks around a block of code, whose lines stay as its edges
+  (define replaced '())       ; (list from to shown style), which shows a mark as another text or a picture
+  (define around #f)          ; the style of the innermost words round an inline: what is shown for a mark has none by itself
+  (define kept '())           ; (cons from to) of marks that are hidden though their line then has nothing: those around a block of code, and under a heading
   (define pictures (make-hash))   ; the target of a picture -> how many of them there were
   (define views (filter table-shown? blocks))
   (define charts (filter chart-block? blocks))
@@ -71,10 +74,11 @@
     (for*/list ([b (in-list blocks)] [f (in-value (diagram-of text b))] #:when f) (cons b f)))
   (define shaded '())         ; the starts of the lines of blocks of code
   (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
+  (define depths (make-hasheqv))  ; the start of a line -> how many lists its own list is in
 
   (define (style! from to style) (when (< from to) (set! made (cons (style-range from to style) made))))
   (define (hide! from to) (when (< from to) (set! hidden (cons (cons from to) hidden))))
-  (define (replace! from to shown) (when (< from to) (set! replaced (cons (list from to shown) replaced))))
+  (define (replace! from to shown [style 'dim]) (when (< from to) (set! replaced (cons (list from to shown style) replaced))))
   (define (blank? i) (and (< -1 i n) (memv (string-ref text i) '(#\space #\tab)) #t))
   (define (break? i) (memv (string-ref text i) '(#\newline #\return)))
   (define (past-blanks i) (if (blank? i) (past-blanks (add1 i)) i))
@@ -82,6 +86,18 @@
   (define (line-start i) (if (or (zero? i) (break? (sub1 i))) i (line-start (sub1 i))))
   (define (line-end i) (if (or (= i n) (break? i)) i (line-end (add1 i))))
   (define (hang! mark text-start) (hash-update! hangs (line-start mark) (lambda (old) (max old text-start)) 0))
+
+  (define (each-line from to f)       ; is given the start of each line that has some of from..to
+    (let loop ([start (line-start from)])
+      (when (< start to)
+        (f start)
+        (define end (line-end start))
+        (when (< end n) (loop (add1 end))))))
+  (define (inlines! style children)
+    (define outer around)
+    (set! around style)
+    (for-each inline! children)
+    (set! around outer))
 
   ;; What is before the first child of an inline and after its last is its marks. One with nothing in it keeps them.
   (define (marks! x children)
@@ -95,7 +111,7 @@
     (define (within! style children)
       (style! from to style)
       (marks! x children)
-      (for-each inline! children))
+      (inlines! style children))
     (cond
       [(md:strong? x) (within! 'strong (md:strong-children x))]
       [(md:emph? x) (within! 'emphasis (md:emph-children x))]
@@ -123,13 +139,22 @@
     (replace! (md:inline-start x) (md:inline-end x)
               (inline-view (inputs picture-in-text-type #:key (list 'picture target before) #:target target #:words (md:inlines->text (md:image-children x))))))
   (define (escapes! tokens)
-    (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'escape)) (hide! (md:token-start t) (md:token-end t))))
+    (for ([t (in-list tokens)])
+      (define from (md:token-start t))
+      (define to (md:token-end t))
+      (case (md:token-role t)
+        [(escape) (hide! from to)]
+        [(hard-break-marker) (when (eqv? (string-ref text from) #\\) (hide! from to))]      ; the other kind is spaces, which nobody sees
+        [(entity) (let-values ([(meant _end) (match-entity text from to)])
+                    (when (and meant (for/and ([c (in-string meant)]) (or (char-graphic? c) (char-blank? c)))) (replace! from to meant around)))]
+        [else (void)])))
 
   (define (heading-mark! t first?)
     (define from (md:token-start t))
     (define to (md:token-end t))
     (if first? (hide! from (past-blanks to)) (hide! (before-blanks from) to)))
-  (define (item! item)
+  ;; depth: how many lists the item's own list is in
+  (define (item! item depth)
     (define tokens (md:block-tokens item))
     (define (its role) (findf (lambda (t) (eq? (md:token-role t) role)) tokens))
     (define bullet (its 'bullet))
@@ -145,27 +170,33 @@
         (max end to)))
     (hang! (md:block-start item) (past-blanks text-start))
     (when (memq (md:list-item-task item) '(done cancelled)) (style! text-start (md:block-end item) 'dim))
-    (for-each block! (md:list-item-children item)))
-  (define (block! b)
+    (when (> depth 0) (each-line (md:block-start item) (md:block-end item) (lambda (start) (hash-update! depths start (lambda (old) (max old depth)) 0))))
+    (for ([b (in-list (md:list-item-children item))]) (block! b (add1 depth))))
+  (define (block! b [depth 0])
     (define from (md:block-start b))
     (define to (md:block-end b))
     (define tokens (md:block-tokens b))
     (define (dim-tokens!) (for ([t (in-list tokens)]) (style! (md:token-start t) (md:token-end t) 'dim)))
     (cond
       [(md:heading? b)
-       (style! from to (vector-ref heading-styles (sub1 (md:heading-level b))))
+       (define style (vector-ref heading-styles (sub1 (md:heading-level b))))
+       (define underline (and (md:heading-setext? b) (findf (lambda (t) (eq? (md:token-role t) 'setext-underline)) tokens)))
+       (style! from (if underline (sub1 (line-start (md:token-start underline))) to) style)
+       ;; A dash or two under a line may be the start of a list, so they show.
        (if (md:heading-setext? b)
-           (dim-tokens!)
+           (if (and underline (>= (- (md:token-end underline) (md:token-start underline)) 3))
+               (set! kept (cons (cons (md:token-start underline) (md:token-end underline)) kept))
+               (dim-tokens!))
            (for ([t (in-list (filter (lambda (t) (eq? (md:token-role t) 'heading-marker)) tokens))] [i (in-naturals)])
              (heading-mark! t (zero? i))))
-       (for-each inline! (md:block-inlines b))]
+       (inlines! style (md:block-inlines b))]
       [(md:paragraph? b) (for-each inline! (md:block-inlines b))]
-      [(md:list-block? b) (for-each item! (md:list-block-children b))]
+      [(md:list-block? b) (for ([item (in-list (md:list-block-children b))]) (item! item depth))]
       [(md:block-quote? b)
        (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'quote-marker))
          (replace! (md:token-start t) (md:token-end t) "\u258f")
          (hang! (md:token-start t) (past-blanks (md:token-end t))))
-       (for-each block! (md:block-quote-children b))]
+       (for ([b (in-list (md:block-quote-children b))]) (block! b depth))]
       [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
       [(and (md:code-block? b) (memq b charts))
        (replace! from to (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
@@ -178,12 +209,8 @@
        (dim-tokens!)
        (unless (null? (md:code-block-lines b))       ; or its marks are all there is to see
          (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'fence))
-           (set! fences (cons (cons (md:token-start t) (md:token-end t)) fences))))
-       (let loop ([start (line-start from)])
-         (when (< start to)
-           (set! shaded (cons start shaded))
-           (define end (line-end start))
-           (when (< end n) (loop (add1 end)))))]
+           (set! kept (cons (cons (md:token-start t) (md:token-end t)) kept))))
+       (each-line from to (lambda (start) (set! shaded (cons start shaded))))]
       [(and (md:table? b) (memq b views))
        (define number (index-of views b eq?))
        (replace! from to (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look inlines-look)))]
@@ -207,10 +234,13 @@
   (define lines
     (for/list ([(start text-start) (in-hash hangs)])
       (line-decoration start #:wrap-prefix (as-wide (substring text start text-start)))))
+  ;; The blanks before the mark of a list in a list are narrow in a font for reading.
+  (define indents
+    (for/list ([(start depth) (in-hash depths)]) (line-decoration start #:indent-start (* list-indent depth))))
   (decoration-set
-   (append made hides lines
-           (for/list ([r (in-list replaced)]) (replace-range (first r) (second r) (third r) #:style 'dim))
-           (for/list ([f (in-list fences)]) (hide-range (car f) (cdr f)))
+   (append made hides lines indents
+           (for/list ([r (in-list replaced)]) (replace-range (first r) (second r) (third r) #:style (fourth r)))
+           (for/list ([f (in-list kept)]) (hide-range (car f) (cdr f)))
            (for/list ([start (in-list shaded)]) (line-decoration start #:style code)))))
 
 ;; The ranges in order, with those that touch as one: the caret passes them in one step.
@@ -274,5 +304,7 @@
 (define (words-in text from to marks)
   (define-values (pieces last)
     (for/fold ([pieces '()] [at from]) ([m (in-list marks)])
-      (values (cons (rope-ref-string text at (max at (decoration-from m))) pieces) (max at (min to (decoration-to m))))))
+      (define spec (decoration-spec m))
+      (define shown (and spec (shown-as-content spec)))      ; a sign that is written as its name
+      (values (list* (if (string? shown) shown "") (rope-ref-string text at (max at (decoration-from m))) pieces) (max at (min to (decoration-to m))))))
   (string-normalize-spaces (apply string-append (reverse (cons (rope-ref-string text last to) pieces)))))
