@@ -162,8 +162,9 @@ of an SVG drawing does not show, and `drawing-things` and what is beside it chan
 `rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a .pptx file, and `slide->picture` draws one. `slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens. The slides part draws a slide, large and small, and puts a box to type in over a shape. `slide-file-with-words`, `slide-file-with-moved`, `slide-file-with-copied` and `slide-file-without` give the file after a change, or say why not ([SLIDES.md](SLIDES.md)).
 
 `rackmac/pdf` (`rackmac-shell/pdf.rkt`) is a ninth, with the same grant: `read-shown-pdf` has the program that reads PDF files open one, or gives a sentence that says why not, `pdf-unlock!` tries a password,
-`shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings, and `pdf-view` is the element that shows the pages. It opens a link itself, by the person's click and by the rules of every
-other link, so a part cannot open one with it ([PDF.md](PDF.md)).
+`shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings. The PDF part draws the pages ([PDF.md](PDF.md)). `pdf-view` is that view, once the part has started. A link out of the file
+opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
+which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
 ### What a part adds to the window (#975)
 
