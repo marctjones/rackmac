@@ -92,6 +92,15 @@
                                           (num 1 0)))
                 (list (string (integer->char #x2022)) "?" "?")))
 
+(test-case "a bullet is the sign that its font has there"
+  (define (bullet font place)
+    (first (labels-of (np 0 "a")
+                      (numbering-xml (abstract 0 (format "<w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"~a\"/><w:rPr><w:rFonts w:ascii=\"~a\" w:hAnsi=\"~a\"/></w:rPr></w:lvl>" place font font))
+                                     (num 1 0)))))
+  (check-equal? (for/list ([its '(("Symbol" "\uF0B7") ("Symbol" "\uF0A8") ("Symbol" "-") ("Wingdings" "\uF0A7") ("Wingdings" "\uF0D8") ("Wingdings 2" "\uF0A3") ("Courier New" "o") ("Wingdings" "\uF024"))])
+                  (bullet (first its) (second its)))
+                '("\u2022" "\u2666" "\u2212" "\u25AA" "\u27A2" "\u25A1" "o" "\u2022")))
+
 (test-case "the corpus contract: pandoc's lists"
   (define d (open-docx (path->string (build-path corpus-dir "pandoc-contract.docx"))))
   (define h (docx-numbering-labels d))

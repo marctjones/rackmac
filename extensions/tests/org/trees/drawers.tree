@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 219 0 219 0 nil (section 0 219 0 219 0 nil (drawer 0 129 10 123 0 ("LOGBOOK") (plain-list 10 60 10 60 0 (unordered) (item 10 60 12 60 0 ("- " nil nil) (paragraph 12 60 12 60 0 nil (timestamp 37 59 nil nil 0 (inactive "[2026-01-02 Fri 09:00]"))))) (clock 60 123 nil nil 0 nil)) (drawer 129 174 136 166 0 ("open") (paragraph 136 166 136 166 0 nil)) (paragraph 174 199 174 199 0 nil) (drawer 199 213 nil nil 0 ("empty")) (paragraph 213 219 213 219 0 nil)))

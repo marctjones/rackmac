@@ -1,0 +1,5 @@
+%%(diary-anniversary 1 2 1990) A birthday
+ %%(indented)
+%%no
+text
+%%(below)

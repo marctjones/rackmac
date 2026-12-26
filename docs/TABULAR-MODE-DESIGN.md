@@ -1,5 +1,7 @@
 # Tables: one table model, a grid editor, and serializers for CSV, TSV, Markdown and Docling
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _Proposal for the owner, 2026-10-17. Track 4 of the reorganized work, design only: no app code changes with this
 document. It builds on DESIGN.md §1 "Shared foundations" (approved 2026-10-17, commit db866ab), and on Track 0 as
 built (commits 684262e and e67ec8f, now on `main`: the codec, `document<%>`, anchors, `decode-text`). Track 2
@@ -38,7 +40,7 @@ their effect, as `docx-view.rkt` does.
 
 **The refusals of §3.3**: a NUL byte opens as read-only text (Track 0's rule); a quote that never closes opens as editable
 text with the sentence of §3.3 in the tab's `file-note` and the message line; a `PK` zip named `.csv` opens read-only with
-"This file is an Excel workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. An empty file opens as editable text (a grid needs one row). Not done: the
+"This file is a .xlsx workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. An empty file opens as editable text (a grid needs one row). Not done: the
 Excel owner-file note, the Import button, View ▸ Show as Table (the unclosed-quote sentence therefore says to close and open the file again; the
 older `formats.rkt` sentence still says Show as Table).
 
@@ -298,7 +300,7 @@ have not answered (§2.7).
 ## 0. The short version
 
 People use Excel to bulk-edit CSV files and to keep tracking lists. Lawyers keep closing checklists, issues lists,
-exhibit lists, privilege logs, contact lists and signature-packet trackers ([DESIGN.md](../DESIGN.md)`:617`, `:619`,
+exhibit lists, privilege logs, contact lists and signature-packet trackers (DESIGN.md (git history)`:617`, `:619`,
 `:626`). Rackmac should open a `.csv` or `.tsv` file as a grid with the editing those lists need: sort and filter,
 find and replace in a column, fill down, typing into many cells at once, column operations, removing duplicates,
 simple column types, pasting a range from a spreadsheet, a plain-text view, and good performance on large files. It
@@ -367,7 +369,7 @@ What follows from that decision, as proposed:
 ### 1.2 Out of scope
 
 - **Formulas and calculation.** Nothing is evaluated: a cell that starts with `=` is text. The Rackorg idea of
-  evaluated table formulas ([DESIGN.md](../DESIGN.md)`:466`, `#+TBLFM:`) stays a separate, later idea and does not
+  evaluated table formulas (DESIGN.md (git history)`:466`, `#+TBLFM:`) stays a separate, later idea and does not
   enter this model.
 - **Charts, multiple sheets, cell formatting** (fonts, fills, borders, number formats), **pivot tables,
   conditional formatting, macros.** The model holds one table of text cells. Merged cells are held, because
@@ -383,7 +385,7 @@ What follows from that decision, as proposed:
   exports its OPC package reader, that is reused. `.numbers` is out: it is a proprietary format, so people export
   CSV from Numbers.
 - **Later delimited dialects:** Concordance and Relativity `.dat` load files (delimiter DC4 `\x14`, quote `þ`, `®`
-  for a line break in a field). They matter for litigation, which [DESIGN.md](../DESIGN.md)`:627` deprioritizes.
+  for a line break in a field). They matter for litigation, which DESIGN.md (git history)`:627` deprioritizes.
   A dialect is data in the delimited reader, so this is a small item (`tab-dat`).
 
 ### 1.3 Measured: today's open path on CSV files
@@ -671,7 +673,7 @@ New cells follow the file's quoting style. A line break inside a cell is written
 file already use, or else the table's majority ending.
 
 **Detection.** `#:sniff` (the first 4 KB, Track 0) is used only to refuse a bad case. A `.csv` that starts with
-`PK\x03\x04` is a workbook renamed, and it opens read-only with the reason "This file is an Excel workbook named
+`PK\x03\x04` is a workbook renamed, and it opens read-only with the reason "This file is a .xlsx workbook named
 .csv" and an Import button. Nothing else is opened as a table by content alone. A `.txt` of tab-separated columns
 opens as text, and View > Open as Table re-reads any text file with this reader.
 
@@ -695,7 +697,7 @@ What Docling stores, measured in Track 2's corpus (`tests/data/docling/` on `mai
 files have tables:
 
 - A PDF page (`2305.03393v1-pg9.json`) has a 6 × 8 table of 41 cells, 6 of them spanning.
-- A Word document (`tablecell.docx.json`) has a 3 × 3 table without spans.
+- A .docx document (`tablecell.docx.json`) has a 3 × 3 table without spans.
 
 | Docling (`tables[i]`) | Measured | In the model |
 |---|---|---|
@@ -831,7 +833,7 @@ Docling table snip's context menu gain **Edit Table in Grid** and **Copy Table t
 | ⌥⌘U | Show as Text | — |
 
 **⌘D is a decision** (decision 4, §10). DESIGN.md §5.3 lists ⌘D as "Select next occurrence"
-([DESIGN.md](../DESIGN.md)`:307`), which is a code-editor convention and isn't bound today. Excel for Mac binds ⌘D
+(DESIGN.md (git history)`:307`), which is a code-editor convention and isn't bound today. Excel for Mac binds ⌘D
 to Fill Down, and the table keymap is a mode keymap, so it can bind ⌘D without touching the global map. The same
 goes for ⌘R (Fill Right). Function keys are not used (DESIGN.md §5.3 rule 1).
 

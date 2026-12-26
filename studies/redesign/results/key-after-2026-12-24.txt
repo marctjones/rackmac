@@ -1,0 +1,110 @@
+2026-12-24, after the core's own documents, undo and text were removed, Marc's Mac, Racket 9.3, Rally 98e5b31. The earlier results, with the core's own beside the parts: key-2026-12-24.txt.
+Load average 8 to 12: another program was compiling. A first run on plain text, in which Rally alone took twice its usual time, was thrown away.
+
+Racket 9.3, 601000 characters (about 200 pages), 0 properties, 3000 keys. Milliseconds.
+--- round 1
+Rally's text alone
+  a key                      median 0.049  99% 0.165  slowest 0.957   slow ones 1, with a collection 1
+  a key at a random place    median 0.009  99% 0.045  slowest 0.629   slow ones 2, with a collection 2
+  one change, no command     median 0.007  99% 0.038  slowest 0.493   slow ones 0, with a collection 0
+  undo of one step           median 0.010  99% 0.084  slowest 0.157   slow ones 0, with a collection 0
+  pasting ten pages          median 0.265  99% 0.528  slowest 0.528   slow ones 0, with a collection 0
+  undo of such a paste       median 0.231  99% 1.124  slowest 1.124   slow ones 1, with a collection 1
+as parts
+  a key                      median 0.193  99% 0.535  slowest 1.526   slow ones 23, with a collection 16
+  a key at a random place    median 0.120  99% 0.463  slowest 2.756   slow ones 23, with a collection 21
+  one change, no command     median 0.047  99% 0.356  slowest 10.271   slow ones 18, with a collection 11
+  undo of one step           median 0.138  99% 4.136  slowest 7.125   slow ones 16, with a collection 2
+  pasting ten pages          median 3.927  99% 9.728  slowest 9.728   slow ones 0, with a collection 0
+  undo of such a paste       median 4.254  99% 7.423  slowest 7.423   slow ones 0, with a collection 0
+an empty part
+  a call that does nothing   median 0.011  99% 0.250  slowest 1.855   slow ones 14, with a collection 4
+--- round 2
+Rally's text alone
+  a key                      median 0.050  99% 0.111  slowest 0.244   slow ones 0, with a collection 0
+  a key at a random place    median 0.007  99% 0.024  slowest 0.240   slow ones 0, with a collection 0
+  one change, no command     median 0.007  99% 0.023  slowest 0.347   slow ones 0, with a collection 0
+  undo of one step           median 0.010  99% 0.028  slowest 0.068   slow ones 0, with a collection 0
+  pasting ten pages          median 0.201  99% 0.216  slowest 0.216   slow ones 0, with a collection 0
+  undo of such a paste       median 0.220  99% 1.066  slowest 1.066   slow ones 1, with a collection 1
+as parts
+  a key                      median 0.180  99% 0.458  slowest 1.617   slow ones 12, with a collection 12
+  a key at a random place    median 0.122  99% 0.440  slowest 2.654   slow ones 22, with a collection 22
+  one change, no command     median 0.047  99% 0.313  slowest 1.371   slow ones 10, with a collection 10
+  undo of one step           median 0.132  99% 0.522  slowest 4.799   slow ones 2, with a collection 2
+  pasting ten pages          median 0.331  99% 0.788  slowest 0.788   slow ones 0, with a collection 0
+  undo of such a paste       median 0.508  99% 0.702  slowest 0.702   slow ones 0, with a collection 0
+an empty part
+  a call that does nothing   median 0.008  99% 0.023  slowest 1.065   slow ones 2, with a collection 2
+--- round 3
+Rally's text alone
+  a key                      median 0.047  99% 0.100  slowest 0.259   slow ones 0, with a collection 0
+  a key at a random place    median 0.007  99% 0.023  slowest 0.442   slow ones 0, with a collection 0
+  one change, no command     median 0.007  99% 0.023  slowest 0.434   slow ones 0, with a collection 0
+  undo of one step           median 0.010  99% 0.029  slowest 0.752   slow ones 1, with a collection 1
+  pasting ten pages          median 0.200  99% 0.229  slowest 0.229   slow ones 0, with a collection 0
+  undo of such a paste       median 0.221  99% 0.345  slowest 0.345   slow ones 0, with a collection 0
+as parts
+  a key                      median 0.168  99% 0.443  slowest 1.435   slow ones 16, with a collection 15
+  a key at a random place    median 0.109  99% 0.400  slowest 2.616   slow ones 19, with a collection 19
+  one change, no command     median 0.044  99% 0.266  slowest 1.449   slow ones 6, with a collection 6
+  undo of one step           median 0.122  99% 0.534  slowest 3.652   slow ones 2, with a collection 2
+  pasting ten pages          median 0.301  99% 0.582  slowest 0.582   slow ones 0, with a collection 0
+  undo of such a paste       median 0.478  99% 0.998  slowest 0.998   slow ones 0, with a collection 0
+an empty part
+  a call that does nothing   median 0.008  99% 0.023  slowest 1.191   slow ones 3, with a collection 3
+reports: ((slow hear "took 2 ms") (slow hear "took 4 ms") (slow hear "took 4 ms") (slow hear "took 3 ms") (slow hear "took 3 ms"))
+
+Racket 9.3, 601000 characters (about 200 pages), 2000 properties, 3000 keys. Milliseconds.
+--- round 1
+Rally's text alone
+  a key                      median 0.047  99% 0.095  slowest 0.812   slow ones 1, with a collection 1
+  a key at a random place    median 0.009  99% 0.027  slowest 0.266   slow ones 0, with a collection 0
+  one change, no command     median 0.007  99% 0.024  slowest 0.277   slow ones 0, with a collection 0
+  undo of one step           median 0.012  99% 0.034  slowest 0.046   slow ones 0, with a collection 0
+  pasting ten pages          median 0.197  99% 0.906  slowest 0.906   slow ones 1, with a collection 1
+  undo of such a paste       median 0.218  99% 0.254  slowest 0.254   slow ones 0, with a collection 0
+as parts
+  a key                      median 0.169  99% 0.412  slowest 1.750   slow ones 12, with a collection 12
+  a key at a random place    median 0.101  99% 0.333  slowest 3.935   slow ones 21, with a collection 21
+  one change, no command     median 0.040  99% 0.236  slowest 5.740   slow ones 6, with a collection 6
+  undo of one step           median 0.109  99% 0.464  slowest 1.384   slow ones 1, with a collection 1
+  pasting ten pages          median 0.285  99% 0.480  slowest 0.480   slow ones 0, with a collection 0
+  undo of such a paste       median 0.442  99% 0.826  slowest 0.826   slow ones 0, with a collection 0
+an empty part
+  a call that does nothing   median 0.007  99% 0.022  slowest 1.244   slow ones 2, with a collection 2
+--- round 2
+Rally's text alone
+  a key                      median 0.050  99% 0.099  slowest 0.227   slow ones 0, with a collection 0
+  a key at a random place    median 0.009  99% 0.026  slowest 0.419   slow ones 0, with a collection 0
+  one change, no command     median 0.008  99% 0.024  slowest 0.325   slow ones 0, with a collection 0
+  undo of one step           median 0.013  99% 0.048  slowest 0.820   slow ones 1, with a collection 1
+  pasting ten pages          median 0.186  99% 0.297  slowest 0.297   slow ones 0, with a collection 0
+  undo of such a paste       median 0.215  99% 0.257  slowest 0.257   slow ones 0, with a collection 0
+as parts
+  a key                      median 0.168  99% 0.422  slowest 1.795   slow ones 12, with a collection 12
+  a key at a random place    median 0.101  99% 0.372  slowest 3.961   slow ones 22, with a collection 22
+  one change, no command     median 0.041  99% 0.243  slowest 5.748   slow ones 9, with a collection 9
+  undo of one step           median 0.112  99% 0.457  slowest 1.463   slow ones 1, with a collection 1
+  pasting ten pages          median 0.283  99% 0.546  slowest 0.546   slow ones 0, with a collection 0
+  undo of such a paste       median 0.462  99% 0.846  slowest 0.846   slow ones 0, with a collection 0
+an empty part
+  a call that does nothing   median 0.007  99% 0.023  slowest 1.013   slow ones 3, with a collection 3
+--- round 3
+Rally's text alone
+  a key                      median 0.049  99% 0.097  slowest 0.202   slow ones 0, with a collection 0
+  a key at a random place    median 0.009  99% 0.026  slowest 0.358   slow ones 0, with a collection 0
+  one change, no command     median 0.008  99% 0.025  slowest 0.267   slow ones 0, with a collection 0
+  undo of one step           median 0.012  99% 0.033  slowest 0.695   slow ones 1, with a collection 1
+  pasting ten pages          median 0.198  99% 0.241  slowest 0.241   slow ones 0, with a collection 0
+  undo of such a paste       median 0.218  99% 0.303  slowest 0.303   slow ones 0, with a collection 0
+as parts
+  a key                      median 0.169  99% 0.405  slowest 1.852   slow ones 12, with a collection 12
+  a key at a random place    median 0.101  99% 0.337  slowest 3.859   slow ones 22, with a collection 22
+  one change, no command     median 0.041  99% 0.244  slowest 5.827   slow ones 10, with a collection 10
+  undo of one step           median 0.110  99% 0.346  slowest 0.495   slow ones 0, with a collection 0
+  pasting ten pages          median 0.280  99% 0.637  slowest 0.637   slow ones 0, with a collection 0
+  undo of such a paste       median 0.459  99% 0.603  slowest 0.603   slow ones 0, with a collection 0
+an empty part
+  a call that does nothing   median 0.007  99% 0.022  slowest 1.398   slow ones 1, with a collection 1
+reports: ((slow hear "took 4 ms") (slow always "took 4 ms"))

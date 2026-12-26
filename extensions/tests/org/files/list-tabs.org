@@ -1,0 +1,3 @@
+-	tab after bullet
+	- inner by tab
+        - inner by eight spaces

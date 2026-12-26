@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Format libraries and shared models stand on their own (rackmac#727; design "Format libraries, shared
-;; models, one editor per model", layer 1 and 2). Each package beside rackmac/ may require only the
-;; packages its row below names: never gui-lib, never ffi/unsafe/objc, never anything of rackmac/, and
+;; models, one editor per model", layer 1 and 2). Each package may require only the
+;; packages its row below names: never gui-lib, never ffi/unsafe/objc, never the editor, and
 ;; draw-lib only where a row says so. A format library may also require the one model it maps to, once
 ;; its lens exists. The package's info.rkt must not declare more than its row allows either, so a
 ;; package installed alone (raco pkg install ./rackmac-flow) needs nothing it does not name.
@@ -23,6 +23,18 @@
     ;; the new core (docs/KERNEL.md §1); rackmac-kernel/tests/layering-test.rkt holds the order of its modules
     ("rackmac-kernel"   ("base" "rally-text") ())
     ("rackmac-docx"     ("base") ())
+    ("rackmac-code"     ("base" "syntax-color-lib") ())
+    ("rackmac-compound" ("base") ())
+    ("rackmac-old-office" ("base" "rackmac-compound" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx" "rackmac-svg") ())
+    ("rackmac-docling"  ("base") ())
+    ("rackmac-iwork"    ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx") ())
+    ("rackmac-mail"     ("base" "rackmac-compound") ())
+    ("rackmac-pdf"      ("base") ())
+    ("rackmac-svg"      ("base" "rackmac-docx") ())
+    ("rackmac-sheets"   ("base" "rackmac-docx" "rackmac-svg") ())
+    ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
+    ("rackmac-odf"      ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
+    ("rackmac-rtf"      ("base" "rackmac-docx" "rackmac-svg") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
     ("rackmac-markdown" ("base" "rally-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
     ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))
@@ -47,11 +59,11 @@
        [(for/or ([d (in-list collects-dirs)]) (string-prefix? (path->string (simple-form-path file)) (path->string d))) "base"]
        [else (format "an unknown package (~a)" file)])]))
 
-;; The package a checkout file belongs to: its top directory, but rally/rally-text/, the text model, is told apart
+;; The package a checkout file belongs to: its top directory, but rally/rally-text/, the text model, and rally/text, its public module, are told apart
 ;; from the rest of Rally: a library may use it and no more of Rally.
 (define (checkout-package rel)
   (define parts (string-split rel "/"))
-  (if (string-prefix? rel "rally/rally-text/") (cadr parts) (car parts)))
+  (if (or (string-prefix? rel "rally/rally-text/") (equal? rel "rally/rally/text.rkt")) "rally-text" (car parts)))
 
 ;; Why one require of the module `rel` (in package `pkg`) breaks the row, or #f.
 (define (require-problem pkg allowed exceptions rel r)
@@ -91,7 +103,7 @@
     (check-equal? (filter (lambda (d) (not (or (member d allowed) (member d extra)))) deps) '()
                   (format "~a declares a dependency its row does not allow" pkg))))
 
-(test-case "every library and model beside rackmac/ has a row"
+(test-case "every library and model has a row"
   ;; rally/ is a library root too, but the GUI toolkit (its own repository, with its own layering test), not a format
   (for ([lib (in-list lib-roots)] #:unless (equal? lib "rally"))
     (check-not-false (assoc lib packages) (format "~a has no row in this test" lib))))
@@ -99,8 +111,8 @@
 (test-case "the rule catches what it is for"
   (check-not-false (require-problem "rackmac-flow" (list "base") (list) "rackmac-flow/x.rkt" "racket/gui/base"))
   (check-regexp-match #rx"macOS bridge" (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt" "ffi/unsafe/objc"))
-  (check-regexp-match #rx"may not require rackmac$"
+  (check-regexp-match #rx"may not require rackmac-shell$"
                       (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt"
-                                       (simple-form-path (build-path repo-root "rackmac" "doc-style.rkt"))))
+                                       (simple-form-path (build-path repo-root "rackmac-shell" "main.rkt"))))
   (check-false (require-problem "rackmac-markdown" '("base") '(("pdf.rkt" "draw-lib" 734)) "rackmac-markdown/pdf.rkt" "racket/draw"))
   (check-false (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt" "racket/list")))

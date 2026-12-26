@@ -25,13 +25,14 @@
 ;;   mark resolves like a deleted or inserted one; and the move's range markers
 ;;   (w:moveFromRangeStart/End, w:moveToRangeStart/End) go once the move is resolved, an end found
 ;;   by its start's w:id since ends carry no author. Cell insertions and deletions are skipped and
-;;   counted.
+;;   counted, but for whole columns, which accept-all and reject-all answer.
 ;;
 ;; Selection is by author, never by w:id: ids need not be unique across kinds (pandoc writes
 ;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
-(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt")
-(provide resolve-revisions accept-all reject-all accept-by-author reject-by-author
-         resolve-docx (struct-out revision) list-revisions)
+(require racket/list racket/set racket/string "grid.rkt" "xml.rkt" "package.rkt" "model.rkt")
+(provide with-columns-answered resolve-revisions accept-all reject-all accept-by-author reject-by-author
+         resolve-docx (struct-out revision) list-revisions
+         unwrap-deleted range-markers)       ; for revision-changes.rkt
 
 (struct revision (kind author date text) #:transparent)
 
@@ -83,12 +84,24 @@
         (define inner (resolve-inlines (rev-kids i) decide))
         (define inserted? (memq (rev-kind i) '(ins moveTo)))
         (case (decide (rev-kind i) (rev-attrs i))
-          [(accept) (if inserted? inner '())]
-          [(reject) (if inserted? '() (map unwrap-deleted inner))]
+          [(accept) (if inserted? inner (marks-in inner))]
+          [(reject) (if inserted? (marks-in inner) (map unwrap-deleted inner))]
           [else (list (struct-copy rev i [kids inner]))])]
-       [(wrap? i) (list (struct-copy wrap i [kids (resolve-inlines (wrap-kids i) decide)]))]
+       ;; a link or a field whose words all went goes too, with its address; what only marks a place stays
+       [(wrap? i)
+        (define inner (resolve-inlines (wrap-kids i) decide))
+        (cond [(and (andmap marker-only? inner) (not (andmap marker-only? (wrap-kids i)))) (filter x? inner)]
+              [else (list (struct-copy wrap i [kids inner]))])]
        [(resolved-range-marker? i) '()]
        [else (list i)]))))
+
+;; What marks a place and is half of a pair, whose other half can stand elsewhere: it stays when the words round it go.
+(define (marks-in kids)
+  (append* (for/list ([i (in-list kids)])
+             (cond [(rev? i) (marks-in (rev-kids i))]
+                   [(wrap? i) (marks-in (wrap-kids i))]
+                   [(and (x? i) (memq (x-name i) '(w:bookmarkStart w:bookmarkEnd w:commentRangeStart w:commentRangeEnd w:permStart w:permEnd))) (list i)]
+                   [else '()]))))
 
 ;; The w:ids of move ranges whose move this resolution resolves (set by resolve-revisions).
 (define resolved-move-ranges (make-parameter (hash)))
@@ -176,10 +189,29 @@
                              [else k]))]))]))
 
 (define (resolve-table t decide)
-  (struct-copy tbl t [kids (append* (for/list ([k (in-list (tbl-kids t))])
-                                      (cond [(row? k) (resolve-row k decide)]
-                                            [(x? k) (list (resolve-prop-change k decide '()))]
-                                            [else (list k)])))]))
+  (define kids (append* (for/list ([k (in-list (tbl-kids t))])
+                          (cond [(row? k) (resolve-row k decide)]
+                                [(x? k) (list (resolve-prop-change k decide '()))]
+                                [else (list k)]))))
+  (struct-copy tbl t [kids (if (= (length kids) (length (tbl-kids t))) kids (with-merges-begun kids))]))
+;; When the row is gone in which a merged cell began, the cell below that went on with it is where it begins.
+(define (with-merges-begun kids)
+  (define begun
+    (for*/seteq ([cells (in-list (place-rows (filter row? kids)))] [c (in-list cells)]
+                 #:when (and (eq? (placed-merge c) 'restart) (goes-on? (placed-cell c))))
+      (placed-cell c)))
+  (define (begin-merge e) (struct-copy x e [attrs (cons '(w:val . "restart") (filter (lambda (a) (not (eq? (car a) 'w:val))) (x-attrs e)))]))
+  (define (with-merge e change) (struct-copy x e [kids (for/list ([k (in-list (x-kids e))]) (if (and (x? k) (eq? (x-name k) 'w:vMerge)) (change k) k))]))
+  (define (of-cell c)
+    (struct-copy cell c [kids (for/list ([k (in-list (cell-kids c))]) (if (and (x? k) (eq? (x-name k) 'w:tcPr)) (with-merge k begin-merge) k))]))
+  (for/list ([r (in-list kids)])
+    (if (and (row? r) (for/or ([k (in-list (row-kids r))]) (set-member? begun k)))
+        (struct-copy row r [kids (for/list ([k (in-list (row-kids r))]) (if (set-member? begun k) (of-cell k) k))])
+        r)))
+(define (goes-on? c)
+  (define properties (element-in (cell-kids c) 'w:tcPr))
+  (define merge (and properties (x-kid properties 'w:vMerge)))
+  (and merge (not (equal? (x-attr merge 'w:val) "restart"))))
 
 ;; True for an inline that shows nothing: a position marker, or a run, revision or container
 ;; holding only empty text.
@@ -247,37 +279,141 @@
 (define (by-author who d)
   (lambda (kind attrs) (and (not (eq? kind 'cell)) (equal? (attr attrs 'w:author) who) d)))
 
-(define (accept-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-cells 'accept))]) r))
-(define (reject-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-cells 'reject))]) r))
+(define (accept-all bs) (let-values ([(r n) (resolve-revisions (with-columns-answered bs #t) (all-but-cells 'accept))]) r))
+(define (reject-all bs) (let-values ([(r n) (resolve-revisions (with-columns-answered bs #f) (all-but-cells 'reject))]) r))
+
+;; Columns that are inserted or deleted in every row of a table are made final or taken back. Cells that are so by themselves, and those of a column that a
+;; merged cell goes through, are left, since what becomes of the other columns is not plain.
+(define (with-columns-answered bs accept?)
+  (for/list ([b (in-list bs)]) (if (tbl? b) (table-with-columns-answered b accept?) b)))
+(define (table-with-columns-answered t accept?)
+  (define rows (filter row? (tbl-kids t)))
+  (define (marked? c name) (let ([p (element-in (cell-kids c) 'w:tcPr)]) (and p (x-kid p name) #t)))
+  (define plain?
+    (and (pair? rows) (not (ormap contents (tbl-kids t)))
+         (for*/and ([r (in-list rows)] [k (in-list (row-kids r))]) (if (cell? k) (not (marked? k 'w:hMerge)) (not (contents k))))))
+  (define placed-rows (if plain? (place-rows rows) '()))
+  (define count (table-columns (table-widths t) placed-rows))
+  (define (columns-with name)
+    (for/list ([i (in-range (if plain? count 0))]
+               #:when (for/and ([cells (in-list placed-rows)] [n (in-naturals 1)])
+                        (define c (cell-at cells i))
+                        (and c (= (placed-span c) 1) (not (eq? (placed-merge c) 'continue)) (= (rows-covered c (list-tail placed-rows n)) 1) (marked? (placed-cell c) name))))
+      i))
+  (define-values (inserted deleted) (values (columns-with 'w:cellIns) (columns-with 'w:cellDel)))
+  (define-values (gone kept) (if accept? (values deleted inserted) (values inserted deleted)))
+  (define (without-mark c)
+    (define p (element-in (cell-kids c) 'w:tcPr))
+    (struct-copy cell c [kids (for/list ([k (in-list (cell-kids c))])
+                                (if (eq? k p) (struct-copy x p [kids (filter (lambda (o) (not (and (x? o) (memq (x-name o) '(w:cellIns w:cellDel))))) (x-kids p))]) k))]))
+  (define (of-row r cells)
+    (define column-of (for/hasheq ([c (in-list cells)]) (values (placed-cell c) (placed-column c))))
+    (struct-copy row r [kids (for/list ([k (in-list (row-kids r))] #:unless (and (cell? k) (memv (hash-ref column-of k) gone)))
+                               (if (and (cell? k) (memv (hash-ref column-of k) kept)) (without-mark k) k))]))
+  (cond
+    [(and (null? gone) (null? kept)) t]
+    [else
+     (define all-gone? (= (length gone) count))
+     (define answered (for/hasheq ([r (in-list rows)] [cells (in-list placed-rows)]) (values r (of-row r cells))))
+     (struct-copy tbl t
+                  [kids (for/list ([k (in-list (tbl-kids t))] #:unless (and all-gone? (row? k)))
+                          (cond [(row? k) (hash-ref answered k)]
+                                [(and (x? k) (eq? (x-name k) 'w:tblGrid))
+                                 (struct-copy x k [kids (for/list ([v (in-list (x-elements k))] [i (in-naturals)] #:unless (memv i gone)) v)])]
+                                [else k]))])]))
 (define (accept-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'accept))]) r))
 (define (reject-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'reject))]) r))
 
-;; The whole document: the body, and the paragraphs of footnotes, endnotes, comments, headers
-;; and footers. -> (values docx parts skipped), parts being (name . xdoc) to pass to
-;; docx->package #:parts.
-(define story-parts #rx"^word/(footnotes|endnotes|comments|header[0-9]*|footer[0-9]*)[.]xml$")
-(define story-containers '(w:footnote w:endnote w:comment))
+;; The whole document: the body, and every other place that holds paragraphs, by what it is and not by the name of its part: headers, footers, notes, comments,
+;; text boxes, which are deep in a drawing, and content controls. -> (values docx skipped)
+;; A content control that was itself put in or taken out has a pair of marks round its beginning and one round its end, whose ends name no author. Taking away
+;; the control leaves what is in it.
+(define control-marks
+  '((w:customXmlInsRangeStart . ins) (w:customXmlMoveToRangeStart . moveTo) (w:customXmlDelRangeStart . del) (w:customXmlMoveFromRangeStart . moveFrom)))
+(define control-mark-ends '(w:customXmlInsRangeEnd w:customXmlMoveToRangeEnd w:customXmlDelRangeEnd w:customXmlMoveFromRangeEnd))
+(define (with-controls-answered root decide)
+  (define answers (make-hash))   ; id -> whether the control goes
+  (let look ([e root])
+    (define kind (assq (x-name e) control-marks))
+    (when kind
+      (define answer (decide (cdr kind) (x-attrs e)))
+      (when answer (hash-set! answers (x-attr e 'w:id) (eq? (eq? answer 'accept) (and (memq (cdr kind) '(del moveFrom)) #t)))))
+    (for ([k (in-list (x-kids e))] #:when (x? k)) (look k)))
+  (define (answered? k) (and (x? k) (or (assq (x-name k) control-marks) (memq (x-name k) control-mark-ends)) (hash-has-key? answers (x-attr k 'w:id))))
+  (define (inside e)
+    (define-values (kids _goes?)
+      (for/fold ([out '()] [goes? #f] #:result (values (reverse out) goes?)) ([k (in-list (x-kids e))])
+        (cond [(answered? k) (values out (and (assq (x-name k) control-marks) (hash-ref answers (x-attr k 'w:id))))]
+              [(not (x? k)) (values (cons k out) goes?)]
+              [(and goes? (eq? (x-name k) 'w:sdt)) (values (append (reverse (let ([content (x-kid (inside k) 'w:sdtContent)]) (if content (x-kids content) '()))) out) #f)]
+              [else (values (cons (inside k) out) #f)])))
+    (if (and (= (length kids) (length (x-kids e))) (andmap eq? kids (x-kids e))) e (struct-copy x e [kids kids])))
+  (if (hash-empty? answers) root (inside root)))
 
+
+;; Changes in what the model keeps whole: the look of a cell, the number of a paragraph in a list, and formulas. A formula's structure that was itself put in or
+;; taken out says so in its m:ctrlPr, and is left where the structure would have to go. The same element when nothing in it changed.
+(define (with-kept-parts-answered e decide)
+  (define (pieces k)          ; what stands for a child of a formula's element
+    (define kind (and (x? k) (assq (x-name k) mark-kinds)))
+    (define answer (and kind (decide (string->symbol (substring (symbol->string (x-name k)) 2)) (x-attrs k))))
+    (define stays? (eq? (eq? answer 'accept) (and (memq (and (x? k) (x-name k)) '(w:ins w:moveTo)) #t)))
+    (cond [(not answer) (list k)]
+          [stays? (x-kids k)]
+          [(eq? (x-name e) 'm:ctrlPr) (list k)]
+          [else '()]))
+  (define its
+    (case (x-name e)
+      [(w:tcPr) (resolve-prop-change e decide '(w:cellIns w:cellDel w:cellMerge))]
+      [(w:pPr)
+       (define numbers (x-kid e 'w:numPr))
+       (define mark (and numbers (x-kid numbers 'w:ins)))
+       (define answer (and mark (decide 'ins (x-attrs mark))))
+       (define old (and numbers (x-kid numbers 'w:numberingChange)))      ; only tells what the number was
+       (define gone (append (if answer (list mark) '()) (if (and old (decide 'numberingChange (x-attrs old))) (list old) '())))
+       (cond [(eq? answer 'reject) (struct-copy x e [kids (remq numbers (x-kids e))])]
+             [(null? gone) e]
+             [else (struct-copy x e [kids (for/list ([k (in-list (x-kids e))]) (if (eq? k numbers) (struct-copy x k [kids (remq* gone (x-kids k))]) k))])])]
+      [else (if (and (regexp-match? #rx"^m:" (symbol->string (x-name e))) (ormap (lambda (k) (and (x? k) (assq (x-name k) mark-kinds))) (x-kids e)))
+                (struct-copy x e [kids (append-map pieces (x-kids e))])
+                e)]))
+  (define kids (for/list ([k (in-list (x-kids its))]) (if (x? k) (with-kept-parts-answered k decide) k)))
+  (if (andmap eq? kids (x-kids its)) its (struct-copy x its [kids kids])))
+
+(define story-containers '(w:hdr w:ftr w:footnote w:endnote w:comment w:txbxContent w:docPartBody))
 (define (resolve-docx d decide)
-  (define-values (body skipped) (resolve-revisions (docx-body d) decide))
-  (define total skipped)
-  (define (resolve-kids kids)
+  (define skipped 0)
+  (define (resolved kids)
     (define-values (r n) (resolve-revisions (x->blocks kids) decide))
-    (set! total (+ total n))
+    (set! skipped (+ skipped n))
     (blocks->x r))
-  (define parts
-    (for/list ([name (in-list (package-names (docx-pkg d)))] #:when (regexp-match? story-parts name))
-      (define xd (package-xdoc (docx-pkg d) name))
-      (define root (xdoc-root xd))
-      (define new-root
-        (if (memq (x-name root) '(w:hdr w:ftr))
-            (struct-copy x root [kids (resolve-kids (x-kids root))])
-            (struct-copy x root [kids (for/list ([k (in-list (x-kids root))])
-                                        (if (and (x? k) (memq (x-name k) story-containers))
-                                            (struct-copy x k [kids (resolve-kids (x-kids k))])
-                                            k))])))
-      (cons name (struct-copy xdoc xd [root new-root]))))
-  (values (docx-with-body d body) parts total))
+  ;; A content control has what stands where it does: paragraphs, or a part of one, or rows or cells of a table. Marks can stand before it.
+  (define (resolved-content kids)
+    (define (one-of . names) (findf (lambda (k) (and (x? k) (memq (x-name k) names))) kids))
+    (define first-one (or (one-of 'w:p 'w:tbl) (one-of 'w:tr) (one-of 'w:tc) (findf x? kids)))
+    (define (inside outer) (append-map x-kids (filter x? (resolved (list (outer kids))))))
+    (define (element name) (lambda (kids) (x name '() kids)))
+    (case (and first-one (x-name first-one))
+      [(w:p w:tbl w:sdt) (if (ormap (lambda (k) (and (x? k) (memq (x-name k) '(w:p w:tbl)))) kids) (resolved kids) (inside (element 'w:p)))]
+      [(w:tr) (inside (element 'w:tbl))]
+      [(w:tc) (append-map x-kids (inside (lambda (kids) (x 'w:tbl '() (list (x 'w:tr '() kids))))))]
+      [else (inside (element 'w:p))]))
+  ;; the same element when nothing in it changed
+  (define (with-stories e)
+    (define kids (map (lambda (k) (if (x? k) (with-stories k) k)) (x-kids e)))
+    (cond [(or (memq (x-name e) story-containers) (eq? (x-name e) 'w:sdtContent))
+           (let ([new (if (eq? (x-name e) 'w:sdtContent) (resolved-content kids) (resolved kids))]) (if (equal? new (x-kids e)) e (struct-copy x e [kids new])))]
+          [(andmap eq? kids (x-kids e)) e]
+          [else (struct-copy x e [kids kids])]))
+  (define p (docx->package d))
+  (define with-all
+    (for*/fold ([to p]) ([name (in-list (package-names p))] #:when (regexp-match? #rx"[.]xml$" name)
+                         [xd (in-value (with-handlers ([exn:fail:user? (lambda (_e) #f)]) (package-xdoc p name)))] #:when xd)   ; another program's may not be readable
+      (define root (with-stories (with-kept-parts-answered (with-controls-answered (xdoc-root xd) decide) decide)))
+      (if (eq? root (xdoc-root xd)) to (package-set to name (struct-copy xdoc xd [root root])))))
+  (define new (if (eq? with-all p) d (open-docx with-all)))
+  (define-values (body n) (resolve-revisions (docx-body new) decide))
+  (values (docx-with-body new body) (+ skipped n)))
 
 ;; ---- listing -------------------------------------------------------------------------------
 

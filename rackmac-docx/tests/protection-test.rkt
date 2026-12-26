@@ -68,6 +68,24 @@
   (check-regexp-match #rx"digitally signed" (car (protection-reasons (docx-protection d))))
   (check-exn #rx"digitally signed" (lambda () (remove-protection-parts d))))
 
+(test-case "what is only to be read, and whether it can be changed all the same"
+  (define (held xml #:extra [extra '()]) (protection-only-to-read (docx-protection (doc-with (settings xml) #:extra extra))))
+  (define (only edit) (format "<w:documentProtection w:edit=\"~a\" w:enforcement=\"1\"/>" edit))
+  (check-equal? (held (only "readOnly")) '("Its author restricted it to reading only." #t))
+  (check-equal? (held (only "comments")) '("Its author restricted it to comments only." #t))
+  (check-false (held tracked-only) "it is edited, with its changes tracked")
+  (check-false (held ""))
+  (check-equal? (held "<w:writeProtection w:recommended=\"1\"/>") '("Its author recommends opening it read-only." #t))
+  (check-false (second (held (only "readOnly") #:extra (list (cons "_xmlsignatures/sig1.xml" "<Signature/>"))))))
+
+(test-case "the password of a restriction or of a recommendation"
+  (define its "w:cryptAlgorithmSid=\"4\" w:cryptSpinCount=\"10000\" w:hash=\"QiDOcpia1YzSVJPiKPwWebl9p/0=\" w:salt=\"uq81pJRRGFIY5U+E9gt8tA==\"")
+  (for ([xml (list (format "<w:documentProtection w:edit=\"readOnly\" w:enforcement=\"1\" ~a/>" its) (format "<w:writeProtection w:recommended=\"1\" ~a/>" its))])
+    (define d (doc-with (settings xml)))
+    (check-true (protection-opened-by? d "test"))
+    (check-false (protection-opened-by? d "tests")))
+  (check-equal? (protection-opened-by? (doc-with (settings tracked-only)) "test") #f))
+
 (test-case "the override warning names what is at stake"
   (check-regexp-match #rx"will not see them" override-warning))
 

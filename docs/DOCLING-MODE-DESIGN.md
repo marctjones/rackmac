@@ -1,10 +1,12 @@
 # Docling mode: a native viewer and editor for DoclingDocument files
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _Track 2's design, 2026-10-17. It answers the owner's request for "a mode that can only read and write docling using
 only the features that docling supports, so a human could see exactly what a docling document is supposed to
 communicate": a native, WYSIWYG view of a `DoclingDocument` JSON file that can also edit it, with nothing added that
 Docling cannot express. It builds on the **Shared foundations** that the owner approved on 2026-10-17
-([DESIGN.md](../DESIGN.md) §1): one owner per document, the bytes-first codec, `document<%>`, one anchor, one
+(DESIGN.md (git history) §1): one owner per document, the bytes-first codec, `document<%>`, one anchor, one
 annotation panel, one strikethrough painter. It does not depend on the `.docx` editor (Track 1,
 [RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md), whose §6 explains why Docling is not a native format for
 redlining). This mode adds no Docling features and no redlining. Editing comments waits on the owner's decision about
@@ -677,7 +679,7 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
 _Written from ten real Docling files rendered in the current view, and the same files exported by docling-core's own
 HTML serializer. **Built on 2026-10-19** (§11.10; issues in §11.9). **The owner accepted all seven recommendations
 (R1 to R7, §11.8) on 2026-10-19**, including the shared style sheet and the Dark Mode rule (§11.7), which also affect
-Markdown notes and the `.docx` page. [DESIGN.md](../DESIGN.md) is the owner's and does not record them yet._
+Markdown notes and the `.docx` page. DESIGN.md (git history) is the owner's and does not record them yet._
 
 **The short version.** Most of the look is borrowed. Word's built-in styles and the notes view already agree on the
 heading scale, and docling-core's HTML export shows what Docling means by each label. A few decisions are specific to
@@ -695,7 +697,7 @@ pictures fills whole screens as body paragraphs (F2).
 
 **Inputs.** Ten Docling files (schema 1.10.0) from docling's ground truth (MIT), kept in `~/Documents/Docling
 samples/`: two arXiv papers (`2203.01017v2`, `2206.01062`), an Elsevier article (`elsevier-00`) and an IBM Redbook
-(`redp5110_sampled`), all from PDF; two Word files (`word_sample.docx`, `docx_rich_tables_01.docx`); a PLOS article
+(`redp5110_sampled`), all from PDF; two .docx files (`word_sample.docx`, `docx_rich_tables_01.docx`); a PLOS article
 (`pone.0234687.nxml`, JATS XML); a US patent application (`ipa20180000016`, USPTO XML); an SEC 10-Q
 (`grve_10q_htm.xml`, XBRL); and Wikipedia's "Duck" (`wiki_duck.html`). All ten round-trip byte for byte through
 `rackmac/docling/json.rkt`.

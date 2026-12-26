@@ -37,7 +37,10 @@
 
 (test-case "run items: tabs, breaks, symbols, hyphens"
   (define pa (car (docx-body (open-body (p "<w:r><w:t>a</w:t><w:tab/><w:t>b</w:t><w:br/><w:t>c</w:t><w:br w:type=\"page\"/><w:noBreakHyphen/><w:sym w:font=\"Symbol\" w:char=\"F0A7\"/></w:r>")))))
-  (check-equal? (para-text pa) (string-append "a\tb\nc\f" (string (integer->char #x2011)) (string (integer->char #xA7)))))
+  (check-equal? (para-text pa) (string-append "a\tb\nc\f" (string (integer->char #x2011)) "\u2663"))
+  (define (sign font char) (para-text (car (docx-body (open-body (p (format "<w:r><w:sym w:font=\"~a\" w:char=\"~a\"/></w:r>" font char)))))))
+  (check-equal? (list (sign "Wingdings 2" "F097") (sign "Wingdings" "F0E0") (sign "Wingdings" "00FC") (sign "Symbol" "F094") (sign "Other" "F041") (sign "Other" "20AC"))
+                (list "\u2022" "\u2192" "\u2713" "\u25A1" "A" "\u20AC")))
 
 (test-case "paragraph-mark revisions join paragraphs in the views that remove the mark"
   (define d (open-body (string-append
@@ -79,19 +82,20 @@
   (check-equal? (package-ref p2 "_rels/.rels") (package-ref pk "_rels/.rels"))
   (check-equal? (document-text (open-docx p2)) "new\n"))
 
-(test-case "another prefix, or the default namespace, is read as w: and written back as it was"
+(test-case "another prefix, or the default namespace, is read as w:, and written so once it is changed"
   (define ns "xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"")
   (define src (doc-xml "<ns0:p><ns0:r><ns0:t ns0:x=\"1\">hi</ns0:t></ns0:r></ns0:p>" #:root-attrs ns #:prefix "ns0"))
   (define d (open-docx (make-package src)))
   (check-equal? (document-text d) "hi\n")
-  (define back (package-xdoc (docx->package d #:force? #t) "word/document.xml"))
-  (check-false (canonical-difference (bytes->xdoc (string->bytes/utf-8 src)) back))
+  (define (written d) (canonical (xdoc-root (bytes->xdoc (package-ref (docx->package d #:force? #t) "word/document.xml")))))
+  (define (usual body) (canonical (xdoc-root (bytes->xdoc (string->bytes/utf-8 (doc-xml body #:root-attrs "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""))))))
+  (check-equal? (written d) (usual "<w:p><w:r><w:t w:x=\"1\">hi</w:t></w:r></w:p>"))
+  (check-equal? (package-ref (docx->package d) "word/document.xml") (string->bytes/utf-8 src))
   (define dflt (string-append "<?xml version=\"1.0\"?><document xmlns=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
                               "<body><p><r><t>plain</t></r></p></body></document>"))
   (define d2 (open-docx (make-package dflt)))
   (check-equal? (document-text d2) "plain\n")
-  (check-false (canonical-difference (bytes->xdoc (string->bytes/utf-8 dflt))
-                                     (package-xdoc (docx->package d2 #:force? #t) "word/document.xml"))))
+  (check-equal? (written d2) (usual "<w:p><w:r><w:t>plain</w:t></w:r></w:p>")))
 
 (test-case "Strict Office Open XML is refused with a plain message"
   (define strict (doc-xml (p (r "x")) #:root-attrs "xmlns:w=\"http://purl.oclc.org/ooxml/wordprocessingml/main\""))

@@ -18,21 +18,22 @@
 ;;   list-enter-edits       Enter in a list item: continue the list, or end it on an empty item
 ;;   indent-list-edits / outdent-list-edits   move list items one level in or out
 ;;   toggle-task-edits / set-task-edits       the [ ] [x] [-] marker of a task item
+;;   task-box-at                              the bullet and the marker of the task that a position is in
 ;;   front-matter-field / front-matter-field-edit   one top-level scalar of the `---` block, read and set, on TEXT
 (require racket/list racket/string "ast.rkt" "inlines.rkt"
-         (only-in "../rally/rally-text/edits.rkt" apply-edits map-position normalize-edits))
+         (only-in "../rally/rally/text.rkt" apply-edits map-position normalize-edits))
 (provide apply-edits map-position normalize-edits
          toggle-emphasis-edits set-heading-level-edits
          toggle-list-edits toggle-quote-edits
          list-enter-edits indent-list-edits outdent-list-edits
-         toggle-task-edits set-task-edits
-         front-matter-field front-matter-field-edit)
+         toggle-task-edits set-task-edits task-box-at
+         front-matter-field front-matter-field-edit front-matter-list-edit)
 
 ;; ============================================================================================
 ;; Edits
 ;; ============================================================================================
 
-;; `normalize-edits`, `apply-edits` and `map-position` are rally-text's (edits.rkt), re-exported.
+;; `normalize-edits`, `apply-edits` and `map-position` are rally/text's, re-exported.
 
 ;; ============================================================================================
 ;; Tree and text helpers
@@ -1091,18 +1092,30 @@
      (define p (item-content-pos text item))
      (normalize-edits text (list (edit p p (string-append (if (= p (token-end m)) " " "") "[" (state-char state) "] "))))]))
 
-;; Toggles the task marker of the list item at pos: open becomes done, done (`[x]` or `[X]`) and
+;; Toggles the task marker of the list item at pos: open and in progress become done, done (`[x]` or `[X]`) and
 ;; cancelled become open; an item without one becomes an open task.
 (define (toggle-task-edits doc pos)
   (define text (document-text doc))
   (define item (item-at doc pos))
   (define tp (and item (item-task-pos text item)))
-  (set-task-edits doc pos (if (and tp (eqv? (string-ref text (add1 tp)) #\space)) 'done 'open)))
+  (set-task-edits doc pos (if (and tp (memv (string-ref text (add1 tp)) '(#\space #\/))) 'done 'open)))
+
+;; (cons from to) of the bullet and the marker of the task whose box pos is in, or #f. It goes straight down to pos, so it
+;; can be asked at every move of a pointer.
+(define (task-box-at doc pos)
+  (let find ([b doc])
+    (define tokens (if (and (list-item? b) (list-item-task b)) (block-tokens b) '()))
+    (define (its role) (findf (lambda (t) (eq? (token-role t) role)) tokens))
+    (define marker (its 'task-marker))
+    (define from (and marker (token-start (or (its 'bullet) marker))))
+    (if (and marker (<= from pos) (< pos (token-end marker)))
+        (cons from (token-end marker))
+        (for/or ([k (in-list (block-kids b))]) (and (<= (block-start k) pos) (< pos (block-end k)) (find k))))))
 
 ;; ============================================================================================
 ;; Front matter: one field, read and written on text
 ;; ============================================================================================
-;; Moved here from rackmac/ext/matters.rkt (PLATFORM-DESIGN §9.2, M2). These work on a STRING, not a
+;; Moved here from rackmac/ext/matters.rkt. These work on a STRING, not a
 ;; parsed document: a Library scan reads the first 8 KB of a note that is not open, and a note
 ;; whose YAML has a line the tiny reader of blocks.rkt cannot take (it answers #f for the whole
 ;; block) still names its field. So they look only at the leading `---` block, line by line, and at
@@ -1157,9 +1170,13 @@
 ;; value), else adds the line before the closing fence, else makes a block at the start of the text.
 ;; Every other line is kept byte for byte. The text's line ending (CRLF if it has any) is kept.
 ;; Offsets are into `text`. Pure: apply it with `apply-edits`, or as one undoable replacement.
-(define (front-matter-field-edit text field value)
+(define (front-matter-field-edit text field value) (fm-entry-edit text field (list (string-append field ": " (fm-value value)))))
+;; The same for a list of values, each on a line of its own.
+(define (front-matter-list-edit text field values)
+  (fm-entry-edit text field (if (null? values) (list (string-append field ": []")) (cons (string-append field ":") (map (lambda (v) (string-append "  - " (fm-value v))) values)))))
+(define (fm-entry-edit text field new-lines)
   (define nl (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
-  (define new-line (string-append field ": " (fm-value value)))
+  (define new-line (string-join new-lines nl))
   (cond
     [(fm-block-lines text)
      (let loop ([pos 0] [ls (fm-lines text)] [i 0])

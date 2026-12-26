@@ -1,0 +1,35 @@
+2026-12-24, after the switch (see key-after-2026-12-24.txt).
+
+Racket 9.3, 601000 characters, 1000 keys in a trial.
+  all shipped parts loaded, compiled from source             148.410 ms
+--- round 1
+  1000 keys                                                  132.257 ms
+  documents ended, loaded again and given its value          34.244 ms
+  1000 keys on trial, each call kept                         132.853 ms
+  the same, and 1000 calls played again                      53.592 ms
+  undo, which the history that heard them again works out    0.389 ms
+--- round 2
+  1000 keys                                                  141.229 ms
+  documents ended, loaded again and given its value          34.575 ms
+  1000 keys on trial, each call kept                         131.316 ms
+  the same, and 1000 calls played again                      54.093 ms
+  undo, which the history that heard them again works out    0.281 ms
+--- round 3
+  1000 keys                                                  131.989 ms
+  documents ended, loaded again and given its value          35.061 ms
+  1000 keys on trial, each call kept                         132.394 ms
+  the same, and 1000 calls played again                      53.380 ms
+  undo, which the history that heard them again works out    0.259 ms
+reports: ((info documents "Rackmac's own part provides this service now"))
+
+Racket 9.3, 30 settings. Milliseconds.
+--- round 1
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0239
+  changing a setting     median 0.8792  99% 1.1731  slowest 1.3101
+--- round 2
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0190
+  changing a setting     median 0.9070  99% 1.2529  slowest 1.3450
+--- round 3
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0352
+  changing a setting     median 0.9260  99% 1.2629  slowest 1.3960
+reports: ()

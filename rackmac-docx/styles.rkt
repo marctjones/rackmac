@@ -24,7 +24,7 @@
 (require racket/list racket/string "xml.rkt" "model.rkt" "numbering.rkt")
 (provide (struct-out style) (struct-out styles) (struct-out formatting)
          parse-styles style-display-name paragraph-props run-props ppr->props rpr->props
-         docx-formatting paragraph-format run-format toggle-props (struct-out theme) parse-theme)
+         shading docx-formatting paragraph-format run-format toggle-props (struct-out theme) parse-theme)
 
 (struct style (id type name based-on default? ppr rpr) #:transparent)
 (struct styles (table default-ppr default-rpr default-para) #:transparent)
@@ -34,7 +34,7 @@
 ;; mapping: hash w:themeColor name ("text1", "background1", "accent1"...) -> scheme name.
 (struct theme (fonts colors mapping) #:transparent)
 
-(define toggle-props '(bold italic caps small-caps strike dstrike vanish))
+(define toggle-props '(bold italic bold-cs italic-cs caps small-caps strike dstrike vanish))
 
 (define (val e name) (let ([k (and e (x-kid e name))]) (and k (x-attr k 'w:val))))
 (define (int s) (and s (string->number s 10)))
@@ -57,7 +57,12 @@
          (for ([pr (in-list '((spacing-before . w:before) (spacing-after . w:after) (line . w:line)))])
            (define v (int (x-attr k (cdr pr))))
            (when v (hash-set! h (car pr) v)))
+         ;; automatic space, which goes before the number beside it. One that says only the number has no automatic space, whatever its style says
+         (for ([pr (in-list '((spacing-before-auto w:before w:beforeAutospacing) (spacing-after-auto w:after w:afterAutospacing)))])
+           (define auto (x-attr k (third pr)))
+           (when (or auto (x-attr k (second pr))) (hash-set! h (first pr) (and auto (not (member auto '("0" "false" "off")))))))
          (when (x-attr k 'w:lineRule) (hash-set! h 'line-rule (x-attr k 'w:lineRule)))]
+        [(w:contextualSpacing) (hash-set! h 'contextual-spacing (on? k))]
         [(w:keepNext) (hash-set! h 'keep-next (on? k))]
         [(w:keepLines) (hash-set! h 'keep-lines (on? k))]
         [(w:pageBreakBefore) (hash-set! h 'page-break-before (on? k))]
@@ -86,6 +91,10 @@
         [(w:rStyle) (hash-set! h 'style (x-attr k 'w:val))]
         [(w:b) (hash-set! h 'bold (on? k))]
         [(w:i) (hash-set! h 'italic (on? k))]
+        [(w:bCs) (hash-set! h 'bold-cs (on? k))]
+        [(w:iCs) (hash-set! h 'italic-cs (on? k))]
+        [(w:szCs) (hash-set! h 'size-cs (int (x-attr k 'w:val)))]
+        [(w:rtl w:cs) (hash-set! h (if (eq? (x-name k) 'w:rtl) 'rtl 'cs) (on? k))]
         [(w:caps) (hash-set! h 'caps (on? k))]
         [(w:smallCaps) (hash-set! h 'small-caps (on? k))]
         [(w:strike) (hash-set! h 'strike (on? k))]
@@ -99,9 +108,12 @@
          (when (x-attr k 'w:themeColor) (hash-set! h 'theme-color (x-attr k 'w:themeColor)))]
         [(w:shd) (let ([f (shading k)]) (when f (hash-set! h 'shading f)))]
         [(w:sz) (hash-set! h 'size (int (x-attr k 'w:val)))]
+        [(w:lang) (when (x-attr k 'w:val) (hash-set! h 'language (x-attr k 'w:val)))]
+        [(w:noProof) (hash-set! h 'no-proof (on? k))]
         [(w:rFonts)
          (define name (or (x-attr k 'w:ascii) (x-attr k 'w:hAnsi)))
          (define theme (or (x-attr k 'w:asciiTheme) (x-attr k 'w:hAnsiTheme)))
+         (when (x-attr k 'w:cs) (hash-set! h 'font-cs (x-attr k 'w:cs)))
          (cond [name (hash-set! h 'font name)] [theme (hash-set! h 'font (cons 'theme theme))])])))
   h)
 
@@ -156,12 +168,14 @@
 
 ;; ---- effective properties --------------------------------------------------------------------
 
-;; -> hasheq; numbering-ppr: (num-id ilvl) -> w:pPr element or #f.
-(define (paragraph-props sts ppr #:numbering-ppr [numbering-ppr (lambda (id lv) #f)])
+;; -> hasheq; numbering-ppr: (num-id ilvl) -> w:pPr element or #f. table-style: of the table the paragraph is in, which goes between
+;; the defaults and the paragraph's style, or #f.
+(define (paragraph-props sts ppr #:numbering-ppr [numbering-ppr (lambda (id lv) #f)] #:table-style [table-style #f])
   (define direct (ppr->props ppr))
   (define sid (hash-ref direct 'style (lambda () (styles-default-para sts))))
   (define styled (chain-props sts sid style-ppr ppr->props))
   (define h (ppr->props (styles-default-ppr sts)))
+  (override! h (chain-props sts table-style style-ppr ppr->props))
   (override! h styled)
   (define num-id (hash-ref direct 'num-id (lambda () (hash-ref styled 'num-id #f))))
   (define ilvl (hash-ref direct 'ilvl (lambda () (hash-ref styled 'ilvl 0))))
@@ -172,7 +186,7 @@
   h)
 
 ;; -> hasheq for a run with properties element `rpr` in a paragraph with properties `ppr`.
-(define (run-props sts ppr rpr)
+(define (run-props sts ppr rpr #:table-style [table-style #f])
   (define direct (rpr->props rpr))
   (define pdirect (ppr->props ppr))
   (define psid (hash-ref pdirect 'style (lambda () (styles-default-para sts))))
@@ -180,6 +194,7 @@
   (define csid (hash-ref direct 'style #f))
   (define char-style (chain-props sts csid style-rpr rpr->props))
   (define h (rpr->props (styles-default-rpr sts)))
+  (override! h (chain-props sts table-style style-rpr rpr->props))
   (for ([layer (in-list (list para-style char-style))])
     (for ([(k v) (in-hash layer)])
       (cond
@@ -189,6 +204,14 @@
   (override! h direct)
   (for ([k (in-list toggle-props)]) (unless (hash-has-key? h k) (hash-set! h k #f)))
   (when csid (hash-set! h 'style csid))
+  (with-complex-script h))
+;; Letters that run from the right, and others that Word calls complex, have a boldness, slant, size and font of their own.
+(define (with-complex-script h)
+  (when (or (hash-ref h 'rtl #f) (hash-ref h 'cs #f))
+    (hash-set! h 'bold (hash-ref h 'bold-cs))
+    (hash-set! h 'italic (hash-ref h 'italic-cs))
+    (hash-set! h 'size (hash-ref h 'size-cs #f))
+    (when (hash-ref h 'font-cs #f) (hash-set! h 'font (hash-ref h 'font-cs))))
   h)
 
 ;; ---- the theme -----------------------------------------------------------------------------
@@ -234,12 +257,12 @@
   (formatting (parse-styles (part-root d "styles")) (part-root d "numbering")
               (and th (parse-theme th (part-root d "settings")))))
 
-(define (paragraph-format f p)
-  (paragraph-props (formatting-styles f) (para-ppr p)
+(define (paragraph-format f p #:table-style [table-style #f])
+  (paragraph-props (formatting-styles f) (para-ppr p) #:table-style table-style
                    #:numbering-ppr (lambda (id lv) (level-ppr (formatting-numbering f) id lv))))
 
-(define (run-format f p r)
-  (define h (run-props (formatting-styles f) (para-ppr p) (run-rpr r)))
+(define (run-format f p r #:table-style [table-style #f])
+  (define h (run-props (formatting-styles f) (para-ppr p) (run-rpr r) #:table-style table-style))
   (define th (formatting-theme f))
   (define fnt (hash-ref h 'font #f))
   (when (and (pair? fnt) (eq? (car fnt) 'theme))

@@ -2,7 +2,7 @@
 ;; Hooks: named moments that are not commits (docs/KERNEL.md §4.6). A hook is declared with a contract for each argument;
 ;; a procedure is checked against the declaration when it is added, whichever of the two arrives first.
 (require (for-syntax racket/base syntax/parse) racket/contract/base
-         "ambient.rkt" "errors.rkt" "invoker.rkt" "register.rkt" "registry.rkt" "service.rkt")
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "register.rkt" "registry.rkt" "service.rkt")
 (provide (struct-out hook-spec) (struct-out hook-entry) define-hook add-hook! run-hook)
 
 ;; arguments: (listof (cons symbol contract)).
@@ -21,8 +21,10 @@
               (entry-value e))
   #:doc "A moment that extensions can add procedures to.")
 
+;; Who hears another's hook sees what goes on there, as one who goes round it does.
 (define-registry-kind hook-entry
   #:key symbol? #:value hook-entry? #:combine 'all
+  #:access (lambda (r e) (if (own-name? r 'hook (entry-key e) (entry-owner e)) 'anyone (name-request 'wrap 'hook (entry-key e))))
   #:prepare
   (lambda (r e)
     (define h (entry-value e))
@@ -57,7 +59,7 @@
   (void (register!* 'hook-entry name (hook-entry procedure declared-by) #:doc doc)))
 
 ;; Every procedure of the hook, in the order they were added, each as its owner. One that fails is reported and the rest
-;; run. Only who declared the hook, a service or the kernel may run it.
+;; run. Only who declared the hook or the kernel may run it.
 (define (run-hook name . arguments)
   (define r (current-registry))
   (define declared (newest-entry r 'hook name))

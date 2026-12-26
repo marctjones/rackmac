@@ -1,0 +1,17 @@
+* TODO Buy paint
+* DONE [#A] Paint the shed :home:weekend:
+* [#B] No state
+* [#12] A number
+* [#c] small letter
+* TODO
+* TODO [#C]
+* TODOlist is a word
+* COMMENT Hidden one
+* COMMENTED is a word
+* TODO [#A] COMMENT All of it :a_b:c@d:e#f:g%h:
+* Title with :colons: inside
+* :onlytag:
+* A :tag: at the end :last:  
+* Spaces   inside    title
+* todo in small letters
+* TODO    wide gap

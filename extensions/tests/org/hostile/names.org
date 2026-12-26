@@ -1,0 +1,5 @@
+* TODO $(touch @CANARY@) `touch @CANARY@`
+#+begin_src sh :results output
+echo ok
+#+end_src; touch @CANARY@
+#+end_src

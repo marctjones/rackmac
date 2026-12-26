@@ -5,10 +5,12 @@
 ;;   (list 'equal i j) | (list 'delete i) | (list 'insert j)
 ;; with i indexing the first sequence and j the second. Within each changed stretch, deletions
 ;; come before insertions, the order Word writes a replacement in.
+;;
+;; The time and memory grow with the square of what differs. most: how many deletions and insertions are looked for; #f when it takes more.
 (require racket/list)
 (provide diff)
 
-(define (diff a b #:key [key values])
+(define (diff a b #:key [key values] #:most [most #f])
   (define va (list->vector (map key a)))
   (define vb (list->vector (map key b)))
   (define n (vector-length va))
@@ -17,14 +19,15 @@
   (define suf (let loop ([k 0]) (if (and (< (+ pre k) n) (< (+ pre k) m)
                                          (equal? (vector-ref va (- n k 1)) (vector-ref vb (- m k 1))))
                                     (loop (add1 k)) k)))
-  (define middle (myers va vb pre (- n suf) pre (- m suf)))
-  (deletions-first
+  (define middle (myers va vb pre (- n suf) pre (- m suf) most))
+  (and middle
+   (deletions-first
    (append (for/list ([i (in-range pre)]) (list 'equal i i))
            middle
-           (for/list ([k (in-range suf)]) (list 'equal (+ (- n suf) k) (+ (- m suf) k))))))
+           (for/list ([k (in-range suf)]) (list 'equal (+ (- n suf) k) (+ (- m suf) k)))))))
 
-;; Myers on va[a0,a1) and vb[b0,b1); returns operations with absolute indices.
-(define (myers va vb a0 a1 b0 b1)
+;; Myers on va[a0,a1) and vb[b0,b1); returns operations with absolute indices, or #f past `most`.
+(define (myers va vb a0 a1 b0 b1 most)
   (define n (- a1 a0))
   (define m (- b1 b0))
   (cond
@@ -38,6 +41,7 @@
      (define trace '())
      (define final-d
        (let outer ([d 0])
+        (and (or (not most) (<= d most)) (begin
          (set! trace (cons (for/vector #:length (+ (* 2 d) 3) ([k (in-range (- (+ d 1)) (+ d 2))])
                              (vector-ref v (+ off k)))
                            trace))
@@ -55,9 +59,10 @@
                                   x)))
                   (vector-set! v (+ off k) x)
                   (if (and (>= x n) (>= (- x k) m)) d (inner (+ k 2)))]))
-             (outer (add1 d)))))
+             (outer (add1 d)))))))
      ;; Backtrack from (n, m) through the saved slices.
      (define (saved d k) (vector-ref (list-ref trace (- final-d d)) (+ k d 1)))
+     (and final-d
      (let back ([d final-d] [x n] [y m] [acc '()])
        (cond
          [(zero? d)
@@ -74,7 +79,7 @@
           (define snake (for/list ([t (in-range (- x sx))])
                           (list 'equal (+ a0 sx t) (+ b0 sy t))))
           (define move (if down? (list 'insert (+ b0 py)) (list 'delete (+ a0 px))))
-          (back (sub1 d) px py (append (list move) snake acc))]))]))
+          (back (sub1 d) px py (append (list move) snake acc))])))]))
 
 (define (deletions-first ops)
   (let loop ([ops ops] [acc '()])

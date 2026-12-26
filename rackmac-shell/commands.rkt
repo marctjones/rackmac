@@ -1,0 +1,117 @@
+#lang racket/base
+;; What every command that edits a text does it with, and the one that a text view sends as a person types. Undo and Redo are the
+;; history part's.
+(require racket/contract/base racket/list racket/string "workspace.rkt"
+         (only-in "../rally/rally/editor.rkt" selection? sel-range-empty? sel-range-from selection-cursor selection-main)
+         (only-in "../rally/rally/main.rkt" signal signal-peek signal-ref signal-set!)
+         "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
+         (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
+(provide edit-text replace-text text-edits-type
+         (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
+                       ;; before it is shown: nothing changes this document. why: what the person is told of it, and whether they may change it all the same.
+                       [only-to-read! (->* (document-number?) ((or/c #f why-to-read/c)) void?)]
+                       [why-to-read (-> document-number? (or/c #f why-to-read/c))]
+                       [why-to-read/c flat-contract?]
+                       [no-longer-only-to-read! (-> document-number? void?)]
+                       [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean? #:carets (or/c #f selection?)) void?)]))
+
+(define (read-only-document? record)
+  (define kind (registry-lookup 'document-kind (document-record-kind record)))
+  (or (hash-has-key? (signal-ref to-read) (document-record-ref record)) (and kind (document-kind-read-only? (entry-value kind)))))
+
+;; Such as an earlier version. Its view says so, and the filter refuses what a command would do to it all the same.
+(define to-read (signal (hasheqv)))      ; document's number -> (cons the entry of its filter, why)
+(define why-to-read/c (list/c string? boolean?))
+(define (only-to-read! number [why #f])
+  (define filter
+    (register! 'change-filter 'only-to-read (lambda (e _value) (and (eq? (hash-ref (edit-note e) 'purpose 'edit) 'background) (edit-change e)))
+               #:scope (in-document number)))
+  (void (signal-set! to-read (hash-set (signal-peek to-read) number (cons filter why)))))
+(define (no-longer-only-to-read! number)
+  (define its (hash-ref (signal-peek to-read) number #f))
+  (when its
+    (unregister! (car its))
+    (void (signal-set! to-read (hash-remove (signal-peek to-read) number)))))
+(define (why-to-read number) (let ([its (hash-ref (signal-ref to-read) number #f)]) (and its (cdr its))))
+
+;; Who the person is to others who get their documents: what stands at a comment or a tracked change that they make. Until they say it, the name that
+;; they log in with.
+(void (register! 'setting 'author.name
+                 (make-setting-spec 'author.name string? (string->immutable-string (or (getenv "USER") (getenv "USERNAME") "Author"))
+                                    #:doc "The name that stands at your comments and tracked changes." #:scopes '(everywhere))))
+(define (author ctx)
+  (define name (string-trim (context-setting ctx 'author.name)))
+  (if (string=? name "") "Author" (string->immutable-string name)))
+
+(define edits/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
+
+;; Makes the edits in the command's document. base: the version of the document they were made for; the documents service moves
+;; them past what was changed since. Typing in a document with nothing to save begins a step, so that Undo can stop at what was saved:
+;; a save is no commit, and the history knows only those. carets: where the view's go, when no view put them there itself.
+(define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f]
+                        #:carets [carets #f])
+  (define number (context-document ctx))
+  (define record (context-record ctx))
+  (when (read-only-document? record) (raise-user-error "This document can be read here, and not changed."))
+  (define then
+    (cond [(= base (document-record-version record)) (document-record-value record)]
+          [(call-service 'documents 'since number base) => (lambda (missed) (and (pair? missed) (commit-before (first missed))))]
+          [else #f]))
+;; a kind that tracks changes asks who made them
+  (define note (hasheq 'label label 'author (author ctx)))
+  (define version
+    (and then (call-service 'documents 'commit-one number base (text-change then edits)
+                            (if typing? (hash-set* note 'typing? #t 'new-step? (not (document-modified? record))) note))))
+  (cond
+    [version
+     (define view (context-view ctx))
+     (when (and carets view)
+       (arrange! (lambda (w) (let ([now (view-of w view)]) (if now ((view-change view (with-view now #:selection carets)) w) w)))))
+     (when (or typing? carets) (place-caret! ctx number base edits))]
+    [else
+     (raise-user-error (if (= base (document-record-version record))
+                           "That part of the document cannot be changed here."      ; a change-filter refused it
+                           (format "~a: the document has moved on" label)))]))
+
+;; What was typed may have become another change: words that are deleted while changes are tracked stay and are struck through. The view has put its
+;; caret where its own edit left it, or back where it was if the text is the same, so that Backspace would stay at one letter. It goes to the end of
+;; what was typed, before a break that was added to it, or to the side of what was to be deleted that the person was going to. After the view is done with the key, as arrange! has it.
+(define (place-caret! ctx number base edits)
+  (define view (context-view ctx))
+  (define missed (and view (call-service 'documents 'since number base)))
+  (define change (and (pair? missed) (null? (rest missed)) (commit-change (first missed))))
+  (define made (if (document-change? change) (document-change-edits change) #f))
+  (when (and made (pair? edits) (not (equal? made (map (lambda (e) (list (first e) (second e) (string->immutable-string (third e)))) edits))))
+    (define e (last edits))
+    (define its (view-of (context-workspace ctx) view))
+    (define selection (and its (view-state-selection its)))
+    (define forward?           ; Delete, with nothing selected
+      (and selection (let ([main (selection-main selection)]) (and (sel-range-empty? main) (= (sel-range-from main) (first e))))))
+    (define typed (filter (lambda (m) (not (string=? (third m) ""))) made))
+    (define (moved place)
+      (for/fold ([at place]) ([m (in-list made)] #:when (< (first m) place)) (+ at (string-length (third m)) (- (first m) (min place (second m))))))
+    (define place
+      (cond [(pair? typed) (let ([m (last typed)])
+                             (+ (moved (first m)) (string-length (if (string-prefix? (third m) (third e)) (third e) (third m)))))]
+            [(not (string=? (third e) "")) #f]
+            [else (moved (if forward? (second e) (first e)))]))
+    (when place
+      (arrange! (lambda (w) (let ([now (view-of w view)]) (if now ((view-change view (with-view now #:selection (selection-cursor place))) w) w)))))))
+
+;; Not a value a person picks, so it has no parent among the types of things that can be shown.
+(define-presentation-type text-edits
+  #:contract edits/c
+  #:noun "changes to a text" #:parent #f #:examples (list '((0 0 "a")))
+  #:doc "Replacements in a text: from, to and what goes there, all in the text as it was.")
+
+;; version: of the document the edits were made for.
+(define-command (edit-text [edits text-edits-type] [version number-type #:optional])
+  #:title "Type" #:help "Changes the text as it was typed, pasted or deleted."
+  #:applies (lambda (ctx) (text? (context-value ctx)))
+  (edit-document! ctx edits #:base (or version (document-record-version (context-record ctx))) #:label "Typing" #:typing? #t))
+
+;; The same for what is replaced by a search, however many places: one step of undo, which no typing joins.
+(define-command (replace-text [edits text-edits-type] [version number-type #:optional])
+  #:title "Replace" #:help "Puts other text in the places that were found."
+  #:applies (lambda (ctx) (text? (context-value ctx)))
+  (edit-document! ctx edits #:base (or version (document-record-version (context-record ctx))) #:label "Replace"))

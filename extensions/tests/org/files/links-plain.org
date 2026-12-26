@@ -1,0 +1,5 @@
+See https://example.com/a_b. And https://example.com/a(b)c, (https://example.com) http://x.y/z/
+mailto:a@example.com xhttps://no.com file:notes.org file:a b https: https:// doi:10.1/x-y
+<https://example.com/a b> <mailto:x@example.com> <nothing:x> <file:a
+b.org> https://example.com/?q=1&r=2#frag! *https://example.com*
+id:abc news:comp.x help:car end https://example.com/-

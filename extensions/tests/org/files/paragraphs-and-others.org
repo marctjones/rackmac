@@ -1,0 +1,18 @@
+text
+- list right below
+text
+| table |
+text
+#+begin_example
+x
+#+end_example
+text
+:drawer:
+x
+:end:
+text
+#+key: value
+text
+1. ordered
+text
+[fn:1] definition

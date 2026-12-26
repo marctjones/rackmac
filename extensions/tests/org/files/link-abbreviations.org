@@ -1,0 +1,3 @@
+#+LINK: bug https://example.com/bug?id=
+#+LINK: wiki https://example.com/%s/x
+[[bug:12]] [[wiki:Page][w]] [[bug]] bug:12

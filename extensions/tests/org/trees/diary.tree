@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 76 0 76 0 nil (section 0 76 0 76 0 nil (diary-sexp 0 42 nil nil 0 nil) (paragraph 42 66 42 66 0 nil) (diary-sexp 66 76 nil nil 0 nil)))

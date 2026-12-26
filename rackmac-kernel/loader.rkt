@@ -1,18 +1,57 @@
 #lang racket/base
-;; The loader: a manifest read as data, and a unit loaded inside its owner and limits (docs/KERNEL.md §9.3, docs/TRUST.md
-;; §5).
-(require racket/contract/base "private/ambient.rkt" "private/loader.rkt")
+;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
+;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
+(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt"
+         "private/question.rkt" "private/start.rkt")
 
 (provide
  (contract-out
-  [struct manifest
-    ([name string?] [id string?] [version string?] [api exact-positive-integer?] [main string?] [layer (or/c 'confined 'trusted)]
-     [requests (listof capability-request?)] [source (or/c #f string?)])
+  [load-part!
+   (->* (path-string?)
+        (#:from (or/c 'person 'installed 'shipped) #:approval (or/c #f approval?) #:limits limits? #:kept-in (or/c #f path-string?))
+        part?)]
+  [part? (-> any/c boolean?)]
+  [part-declaration (-> part? part-manifest?)]
+  [part-hash (-> part? string?)]
+  [part-owner (-> part? owner?)]
+  [part-started (-> part? any/c)]
+  [part-ended? (-> part? boolean?)]
+  [call-part (->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)]
+  [end-part! (-> part? void?)]
+  [struct part-manifest
+    ([id symbol?] [provides (listof list?)] [needs (listof request?)] [compartment (or/c 'language 'place 'process)] [main string?] [copy-of (or/c #f string?)])
     #:omit-constructor]
-  [capability-request? (-> any/c boolean?)]
-  [read-manifest (-> path-string? manifest?)]
-  [exn:fail:rackmac:manifest? (-> any/c boolean?)]
-  [exn:fail:rackmac:manifest-field (-> exn:fail:rackmac:manifest? symbol?)]
-  [load-unit!
-   (->* (path-string?) (#:layer (or/c 'service 'trusted 'confined) #:limits limits? #:id (or/c #f symbol?))
-        (values owner? (or/c 'loaded (list/c 'failed string?))))]))
+  [exn:fail:rackmac:part? (-> any/c boolean?)]
+  [exn:fail:rackmac:part-field (-> exn:fail:rackmac:part? symbol?)]
+  [make-approval (-> string? symbol? (listof known-request?) approval?)]
+  [approval? (-> any/c boolean?)]
+  [approval-hash (-> approval? string?)]
+  [approval-part (-> approval? symbol?)]
+  [approval-grants (-> approval? list?)]
+  [set-kernel-home!
+   (->* (#:file path-string? #:shipped path-string?)
+        (#:kept-in (or/c #f path-string?) #:never (listof path-string?) #:safe? boolean?)
+        void?)]
+  [safe-mode? (-> boolean?)]
+  [load-parts!
+   (->* ((listof path-string?)) (#:person (listof path-string?) #:installed (listof path-string?))
+        (values (listof part?) (listof question?)))]
+  [struct question ([part symbol?] [path path?] [hash string?] [requests (listof known-request?)] [before (listof known-request?)])
+    #:omit-constructor]
+  [load-part-again! (-> path-string? #:from (or/c 'person 'installed) #:approval approval? part?)]
+  [part-question (-> path-string? (or/c #f question?))]
+  [request-words (-> known-request? string?)]
+  [answer-question! (-> question? (listof known-request?) approval?)]
+  [approvals-now (-> (listof approval?))]
+  [withdraw-approval! (-> approval? void?)]
+  [turn-off-part! (-> symbol? list?)]
+  [turn-on-part! (-> symbol? void?)]
+  [part-off? (-> symbol? boolean?)]
+  [keep-provider! (-> symbol? void?)]
+  [forget-provider! (-> symbol? void?)]
+  [read-part-manifest (-> path-string? (values part-manifest? string?))]))
+
+;; What a part asks for, and the hash that an approval of it names, without running anything of it.
+(define (read-part-manifest path)
+  (define written (read-part-source (simplify-path (path->complete-path path))))
+  (values (part-source-manifest written) (part-source-hash written)))

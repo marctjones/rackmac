@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 75 0 75 0 nil (section 0 75 0 75 0 nil (plain-list 0 57 0 57 0 (ordered) (item 0 7 3 7 0 ("1. " nil nil) (paragraph 3 7 3 7 0 nil)) (item 7 40 10 40 0 ("2. " nil nil) (paragraph 10 40 10 40 0 nil)) (item 40 49 43 49 0 ("3) " nil nil) (paragraph 43 49 43 49 0 nil)) (item 49 57 53 57 0 ("10. " nil nil) (paragraph 53 57 53 57 0 nil))) (paragraph 57 68 57 68 0 nil) (plain-list 68 75 68 75 0 (ordered) (item 68 71 nil nil 1 ("2." nil nil)) (item 71 75 nil nil 1 ("3. " nil nil)))))

@@ -1,0 +1,15 @@
+#+name: table-one
+#+caption: A *caption*
+| a |
+
+#+caption[short]: long
+#+attr_html: :width 100
+[[file:a.png]]
+
+#+name: alone
+
+#+name: before-heading
+* Heading
+#+name: before comment
+# comment
+#+name: last

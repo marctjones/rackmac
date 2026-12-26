@@ -1,0 +1,154 @@
+#lang racket/base
+;; A text document in a pane: the service `editor`, whose provider is a part (rackmac-parts/editor), and what it is given of the view
+;; it shows. The document, its caret and its undo are in the workspace, and none of them in the pane. So when the part is ended,
+;; or another one is chosen, the pane is made again and nothing is lost.
+;;
+;; What a person types is an edit-text command. The view shows the document that the service has, whoever changed it, with what was typed and waits for its
+;; turn (typing.rkt).
+(require racket/contract/base
+         (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
+         (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
+         (only-in "../rally/rally/editor.rkt" line-number-source make-editor-state text-style)
+         "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length rope-line-count string->rope)
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+(provide (contract-out
+          ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
+          ;; follow: is given the place of one that was clicked with Mod.
+          [keep-focus! (-> element? void?)]     ; before what is in it is replaced
+          [text-pane (-> view-id? #:attach (-> element? any) #:link-at (-> exact-nonnegative-integer? (or/c #f document-link?))
+                         #:follow (-> exact-nonnegative-integer? any) element?)]))
+
+;; It sees the text and has it changed without asking the documents service, so it must hold what that would ask for.
+(register! 'service-slot 'editor
+           (make-service-slot 'editor (-> pane? element-view?) #f #:deadline 200
+                              #:provider-needs '((view elements) (documents read) (documents change))
+                              #:doc "Shows a text and has a person edit it.")
+           #:doc "Shows a text and has a person edit it.")
+(register! 'setting 'services.editor
+           (make-setting-spec 'services.editor symbol? 'default #:doc "Which provider the service editor uses."))
+
+;; The commands are the part's. Of an editor that has none of a name, its line is not shown.
+(for ([command (in-list '(find-in-text find-next find-previous))] [order (in-naturals 1)])
+  (void (register! 'menu-item command (menu-item command 'edit 30 (* 10 order)))))
+
+(define (text-pane view #:attach attach #:link-at link-at #:follow follow)
+  (define given (pane-of view (lambda (element)
+                                (set-property! links 'text-element element)
+                                (set-property! arrivals 'text-element element)
+                                (offer-completions! element view)
+                                (text-shown! view element)
+                                (attach element))))
+  (define here
+    (signal-view #:grow 1 (following (lambda (chain) (provider-of 'editor chain)) (lambda (w) (and (view-of w view) view)))
+                 (lambda (_)
+                   (keep-focus! here)
+                   (editor-for given view))))
+  (define links (link-layer here #:grow 1 #:view view #:link-at link-at #:on-follow follow))
+  (define arrivals (arrival-layer links #:grow 1 #:view view))
+  (signal-view-child here)   ; made now, so that the focus can go there before the first layout
+  arrivals)
+
+;; When the focus is in the editor that goes, it goes to the one that comes.
+(define (keep-focus! here)
+  (define root (element-root-of here))
+  (when (and root (memq (root-focused root) (element-descendants here)))
+    (element-after-layout! here (lambda ()
+                                  (define target (findf element-focusable? (element-descendants here)))
+                                  (when target (focus! target))))))
+
+;; A provider whose view cannot be made is passed over, and the next one asked.
+(define (editor-for given view)
+  (let ask ([more 2])
+    (define chain (chain-at (signal-peek workspace-signal) view))
+    (define made
+      (with-handlers ([exn:fail? values])
+        (call-view (element-view-build ((service-ref 'editor chain) given)))))
+    (cond
+      [(element? made) made]
+      [(zero? more) (text "The text could not be shown. The document is still open, and can be saved." #:wrap? #t)]
+      [else
+       (set-provider-aside! 'editor chain (if (exn? made) (exn-message made) "its view is not an element"))
+       (ask (sub1 more))])))
+
+(define numbers (list (line-number-source)))
+(define nothing (new-document-record 1 'text (make-document (string->rope "")) #f))
+
+(define (pane-of view attach)
+  ;; Closed, a view is out of the workspace before its element is out of the window.
+  (define record (signal-map (lambda (w) (or (view-record w view) nothing)) shown-signal #:equal? eq?))
+  (define value (signal-map document-record-value record #:equal? eq?))
+  (define modes (signal-map (lambda (w) (view-modes w view)) workspace-signal))
+  (define look (text-look-in view))
+  (define changes (registry-signal))
+  (define paper
+    (computed (lambda ()
+                (signal-ref changes)
+                (define w (signal-ref shown-signal))
+                (define r (view-record w view))
+                (and r (paper-in r w view)))
+              #:equal? equal?))
+  ;; On paper a text is in the lines of its document, and only its size is the person's.
+  (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (paper-text-size (text-look-larger l) (signal-ref letters))) (text-look-font l)))) #:equal? equal?))
+  (define spacing (computed (lambda () (let ([p (signal-ref paper)]) (if p (paper-look-line-spacing p) (text-look-line-spacing (signal-ref look)))))))
+  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (text-look-larger (signal-ref look)) (signal-ref letters))))) #:equal? eq?))
+  ;; Room for the numbers of the lines, as wide as the last of them; for three figures at least, so that a text that is begun does not move at its tenth line.
+  (define gutter
+    (computed (lambda ()
+                (if (text-look-line-numbers? (signal-ref look))
+                    (list (cons 'numbers (max 3 (string-length (number->string (rope-line-count (document-text (signal-ref value))))))))
+                    '()))
+              #:equal? equal?))
+  (define read-only? (computed (lambda () (read-only-document? (signal-ref record)))))
+  (define typing-keys
+    (computed (lambda ()
+                (signal-ref changes)
+                (signal-ref modes)
+                (define r (signal-ref record))
+                (if (and r (not (signal-ref read-only?))) (typing-keys-for (signal-peek shown-signal) view) '()))
+              #:equal? equal?))
+  (define keys
+    (signal-map (lambda (its) (for/hash ([k (in-list its)]) (values (car k) (handed (lambda (context) ((cdr k) (signal-peek record) context)))))) typing-keys))
+  (define element #f)
+  (define (page-moved!) (when element (note-page! view element (signal-peek paper))))
+  (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)
+  (define (state) (view-of (signal-peek shown-signal) view))
+  (define (record-length) (rope-length (document-text (signal-peek value))))
+  ;; What a recording needs is where the edit is beside the caret, as it was before.
+  (define (typed! edits)
+    (define before (state))
+    (send-edits! view 'edit-text edits (lambda () (note-typed! edits (and before (view-state-selection before))))))
+  (define looks
+    (computed (lambda ()
+                (signal-ref modes)
+                (decorations-for (signal-ref record) (signal-peek shown-signal) view))))
+  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown-signal))
+  (define selection-looks
+    (computed (lambda ()
+                (signal-ref modes)
+                (selection-decorations-for (signal-ref record) (signal-peek shown-signal) view (signal-ref selection)))))
+  (pane view
+        (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
+        (signal-map (lambda (w)
+                      (define v (view-of w view))
+                      (unless (inside? view) (set! its-own (and v (view-state-selection v))))
+                      its-own)
+                    shown-signal)
+        (computed (lambda () (append (if (text-look-line-numbers? (signal-ref look)) numbers '()) (signal-ref looks) (signal-ref selection-looks))))
+        font (signal-map text-look-wrap? look) spacing pages gutter keys read-only?
+        (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
+        (handed typed!)
+        (handed (lambda (edits) (send-edits! view 'replace-text edits)))
+        (handed (lambda (search text with done) (handed (find-apart! search text with done))))
+        (handed (lambda (words places) (run-from-window! view 'list-found words places)))
+        ;; While something in the text has the keyboard only a program, such as Find, selects here, and then that is what is selected.
+        (handed (lambda (selection)
+                  (page-moved!)
+                  (cond [(not (inside? view)) (let ([size (record-length)]) (after-typing! (lambda () (note-selected! selection size)))) (update-view! view #:selection selection)]
+                        [(not (equal? selection its-own)) (back-outside! view selection)])))
+        (handed (lambda (position) (update-view! view #:scroll position)))
+        (handed (lambda (_count) (page-moved!)))
+        (handed zoom-text!)
+        (handed (lambda (el) (set! element el) (attach el)))
+        (handed (lambda (name extend?) (after-typing! (lambda () (note-key! name extend?)))))))

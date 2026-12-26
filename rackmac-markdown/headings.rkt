@@ -40,7 +40,7 @@
     [(strike? x) (inlines->text (strike-children x))]
     [(link? x) (inlines->text (link-children x))]
     [(image? x) (inlines->text (image-children x))]
-    [(wiki-link? x) (or (wiki-link-alias x) (wiki-link-target x))]
+    [(wiki-link? x) (or (wiki-link-alias x) (if (string=? (wiki-link-target x) "") (wiki-link-heading x) (wiki-link-target x)))]
     [(tag? x) (string-append "#" (tag-name x))]
     ;; A date's span includes its keyword ("due 2026-09-30"), so both are its visible text.
     [(date-ref? x) (if (date-ref-keyword x) (string-append (date-ref-keyword x) " " (date-ref-date x)) (date-ref-date x))]

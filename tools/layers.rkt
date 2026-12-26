@@ -16,7 +16,7 @@
 ;;   text      rally/rally-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
 ;;   models    rackmac-flow/, rackmac-slides/: the shared document models (rackmac#726). Nothing of the app, no GUI, no draw;
 ;;             tests/format-layering-test.rkt holds each model's and format library's own package rule.
-;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
+;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-sheets/, rackmac-pptx/, rackmac-odf/, rackmac-rtf/, rackmac-compound/, rackmac-old-office/, rackmac-iwork/, rackmac-docling/, rackmac-mail/, rackmac-pdf/, rackmac-svg/, rackmac-code/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
 ;;             could use without Rackmac: the same GUI rule as `text`. A format library may use its model.
 ;;             rackmac-kernel/, the new core (docs/KERNEL.md), sits here too: it may use rally-text only, and
 ;;             the old core, rackmac/, may not use it (no adapter is written, docs/DEVELOPMENT.md).
@@ -38,6 +38,9 @@
 ;;   ext       rackmac/ext/: a built-in extension, one file (ext/<name>.rkt) or a folder (ext/<name>/main.rkt
 ;;             and its other modules). It may require any core module but the private ones (rule 1), its own
 ;;             folder's modules, and another extension's api.rkt (rule 4).
+;;   elements  rackmac-elements/: what a part may draw with. May use the kernel and Rally.
+;;   parts     rackmac-parts/: the parts that come with Rackmac. The loader compiles them; `raco make` does not.
+;;   window    rackmac-shell/: the window, and what is not a part yet. May use all of the above.
 ;;
 ;; A module's layer is decided by `layer-of` from its path relative to the checkout, by patterns with a
 ;; default, never by a list of every file, so a renamed or deleted module (wave 3's R and U) neither
@@ -45,7 +48,7 @@
 (require racket/list racket/path racket/string racket/file racket/runtime-path syntax/modcode)
 
 (provide repo-root relative-to-root submodule-rule
-         source-files module-requires
+         source-files module-requires part-module? part-exports
          (struct-out layer) layers layer-of rank-of
          pure-header? pure-labelled pure-support
          gui-library? checkout-file? public-module? private-module? private-modules extension-of
@@ -62,48 +65,94 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-lens" "rackmac-kernel" "rally"))
-(define app-roots '("rackmac"))
-(define skipped-dirs '("compiled" "tests" "bench"))
+(define lib-roots '("rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-sheets" "rackmac-pptx" "rackmac-odf" "rackmac-rtf" "rackmac-compound" "rackmac-old-office" "rackmac-iwork" "rackmac-docling" "rackmac-mail" "rackmac-pdf" "rackmac-svg" "rackmac-code" "rackmac-lens" "rackmac-kernel" "rally"))
+;; The window, the parts that come with it, and what a part may draw with (#1034).
+(define app-roots '("rackmac-elements" "rackmac-parts" "rackmac-shell"))
+(define skipped-dirs '("compiled" "tests" "bench" "rally-tests" "rally-demo" "docs" "native"))
 
-;; Every module of the code base as a complete path, sorted: `rackmac/`, the libraries, and
-;; main.rkt. No tests, benchmarks, compiled files, or info.rkt (a `#lang info` file, not a module of the app).
+;; Every module of the code base as a complete path, sorted: the format libraries, the kernel, Rally, the elements,
+;; the parts and the shell. No tests, benchmarks, compiled files, or info.rkt (a `#lang info` file, not a module of
+;; the app). A root that is not a directory is skipped.
 (define (source-files)
   (sort
-   (append
-    (for*/list ([d (in-list (append app-roots lib-roots))]
-                [p (in-directory (build-path repo-root d)
-                                 (lambda (dir) (not (member (path->string (file-name-from-path dir)) skipped-dirs))))]
-                #:when (and (file-exists? p)
-                            (regexp-match? #rx"[.]rkt$" (path->string p))
-                            (not (equal? (path->string (file-name-from-path p)) "info.rkt"))))
-      (simple-form-path p))
-    (list (simple-form-path (build-path repo-root "main.rkt"))))
+   (for*/list ([d (in-list (append app-roots lib-roots))]
+               #:when (directory-exists? (build-path repo-root d))
+               [p (in-directory (build-path repo-root d)
+                                (lambda (dir) (not (member (path->string (file-name-from-path dir)) skipped-dirs))))]
+               #:when (and (file-exists? p)
+                           (regexp-match? #rx"[.]rkt$" (path->string p))
+                           (not (equal? (path->string (file-name-from-path p)) "info.rkt"))))
+     (simple-form-path p))
    string<? #:key path->string))
 
 (define walker-namespace #f)
 
 (define cache (make-hash))   ; complete path -> list of requires
 
+;; A part is `#lang rackmac/part`. The loader compiles it; `raco make` cannot, because that language is not a collection.
+(define (part-module? p)
+  (and (file-exists? p)
+       (call-with-input-file p
+         (lambda (in)
+           (define line (read-line in 'any))
+           (and (string? line) (regexp-match? #rx"^#lang rackmac/part([ \t\r]*)$" line))))))
+
+(define (part-forms p)
+  (call-with-input-file p
+    (lambda (in)
+      (void (read-line in 'any))
+      (parameterize ([read-accept-reader #f] [read-accept-lang #f] [read-accept-compiled #f] [read-accept-graph #f]
+                     [read-accept-infix-dot #f] [read-case-sensitive #t] [current-readtable #f])
+        (for/list ([form (in-port read in)]) form)))))
+
+(define (require-specs spec)
+  (cond
+    [(or (string? spec) (symbol? spec) (path? spec)) (list spec)]
+    [(and (pair? spec) (memq (car spec) '(only-in except-in prefix-in rename-in combine-in for-syntax for-label for-template for-meta just-meta)))
+     (require-specs (cadr spec))]
+    [(and (pair? spec) (memq (car spec) '(file lib quote submod))) (list spec)]
+    [else '()]))
+
+(define (part-exports p)
+  (sort
+   (remove-duplicates
+    (append-map
+     (lambda (form)
+       (if (and (pair? form) (eq? (car form) 'provide))
+           (for/list ([s (in-list (cdr form))] #:when (symbol? s)) s)
+           '()))
+     (part-forms p)))
+   symbol<?))
+
 ;; What the module at `p` requires directly (all phases), without repeats, in the order the compiled
 ;; module lists them. Each item is either a complete path (a file of this checkout or any other file
 ;; the require names) or a string naming a library as its module path writes it, "racket/gui/base",
 ;; "racket/list", "#%kernel". Reads the compiled .zo when it is current; compiles in memory when it is not
-;; (`raco make` first, so that is quick). Instantiates nothing.
+;; (`raco make` first, so that is quick). Instantiates nothing. A part has no compiled file of raco's: its
+;; requires are read from the source.
 (define (module-requires p0)
   (define p (simple-form-path p0))
   (hash-ref! cache p
     (lambda ()
-      (unless walker-namespace (set! walker-namespace (make-base-namespace)))
-      (define code
-        (parameterize ([current-namespace walker-namespace]
-                       [read-accept-reader #t] [read-accept-lang #t])
-          (get-module-code p)))
       (define dir (let-values ([(d n x) (split-path p)]) d))
-      (remove-duplicates
-       (for*/list ([phase+mpis (in-list (module-compiled-imports code))]
-                   [mpi (in-list (cdr phase+mpis))])
-         (resolve-require (let-values ([(name base) (module-path-index-split mpi)]) name) dir))))))
+      (cond
+        [(part-module? p)
+         (remove-duplicates
+          (for*/list ([form (in-list (part-forms p))]
+                      #:when (and (pair? form) (eq? (car form) 'require))
+                      [spec (in-list (cdr form))]
+                      [name (in-list (require-specs spec))])
+            (resolve-require name dir)))]
+        [else
+         (unless walker-namespace (set! walker-namespace (make-base-namespace)))
+         (define code
+           (parameterize ([current-namespace walker-namespace]
+                          [read-accept-reader #t] [read-accept-lang #t])
+             (get-module-code p)))
+         (remove-duplicates
+          (for*/list ([phase+mpis (in-list (module-compiled-imports code))]
+                      [mpi (in-list (cdr phase+mpis))])
+            (resolve-require (let-values ([(name base) (module-path-index-split mpi)]) name) dir)))]))))
 
 ;; A module path as written (what `module-path-index-split` gives) to a complete path or a library name.
 (define (resolve-require name dir)
@@ -181,13 +230,16 @@
 (define layers
   (list (layer 'text     0 "rally/rally-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'models   1 "rackmac-flow/, rackmac-slides/: the shared document models; the same rule as text")
-        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-lens/, rackmac-kernel/ and their shims: same rule, may use text and models")
+        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-sheets/, rackmac-pptx/, rackmac-odf/, rackmac-rtf/, rackmac-compound/, rackmac-old-office/, rackmac-iwork/, rackmac-docling/, rackmac-mail/, rackmac-pdf/, rackmac-svg/, rackmac-code/, rackmac-lens/, rackmac-kernel/ and their shims: same rule, may use text and models")
         (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
         (layer 'engine   4 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
         (layer 'shell    5 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  6 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 7 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
-        (layer 'ext      8 "rackmac/ext/: any core module but the private list, its own folder, another extension's api.rkt")))
+        (layer 'ext      8 "rackmac/ext/: any core module but the private list, its own folder, another extension's api.rkt")
+        (layer 'elements 9 "rackmac-elements/: what a part may draw with; the kernel and Rally")
+        (layer 'parts    10 "rackmac-parts/: the parts that come with Rackmac")
+        (layer 'window   11 "rackmac-shell/: the window, and what is not a part yet")))
 
 (define (rank-of name)
   (layer-rank (findf (lambda (l) (eq? (layer-name l) name)) layers)))
@@ -220,19 +272,25 @@
 
 ;; The editor's faces and size (theme.rkt) and the icons the controls draw (ui/icons.rkt) sit in the engine
 ;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, rally/gfx.rkt and
-;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/,
-;; docs/TEXT-ENGINE-DESIGN.md §8) read the faces and the icons; a format's banner may use the controls
+;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/)
+;; read the faces and the icons; a format's banner may use the controls
 ;; (SEAMS, wave 5).
 (define engine-chrome '("rackmac/theme.rkt" "rackmac/ui/icons.rkt"))
+
+;; The text package, and rally/text, its public module, with what that requires.
+(define (rally-text? rel) (regexp-match? #rx"^rally/(rally-text/|text[.]rkt$|text-lib[.]rkt$)" rel))
 
 ;; The layer a module belongs to, by its path relative to the checkout (a string). The first rule that
 ;; matches decides; a module nothing matches is a feature.
 (define (layer-of rel)
   (cond
-    [(regexp-match? #rx"^rally/rally-text/" rel) 'text]   ; before rally/ below
+    [(rally-text? rel) 'text]   ; before rally/ below
     [(equal? rel "rackmac/text-lib.rkt") 'text]
     [(regexp-match? #rx"^rackmac-(flow|slides)/" rel) 'models]
-    [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|lens|kernel)/" rel) 'libs]
+    [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|sheets|pptx|odf|rtf|compound|old-office|iwork|docling|mail|pdf|svg|code|lens|kernel)/" rel) 'libs]
+    [(regexp-match? #rx"^rackmac-elements/" rel) 'elements]
+    [(regexp-match? #rx"^rackmac-parts/" rel) 'parts]
+    [(regexp-match? #rx"^rackmac-shell/" rel) 'window]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
     [(member rel '("rackmac/ui/tokens.rkt")) 'engine]
     [(member rel engine-chrome) 'engine]
@@ -294,7 +352,7 @@
        [(extension-api? to) #f]                                                    ; rule 4: another extension's api.rkt
        [else "an extension may require another extension only through its api.rkt"])]
     [(eq? lt 'ext) "nothing requires a built-in extension"]
-    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^(rackmac-kernel|rally/rally-text)/" to)))
+    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^rackmac-kernel/" to)) (not (rally-text? to)))
      "the kernel requires nothing but rally-text"]
     [(and (regexp-match? #rx"^rackmac-kernel/" to) (regexp-match? #rx"^rackmac/" from))
      "the old core does not use the new kernel: no adapter is written (docs/DEVELOPMENT.md)"]

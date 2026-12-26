@@ -1,9 +1,10 @@
 # Replaceable services
 
 _Status: signed by the owner on 2026-12-21 (#875). Its one open question was decided the same day (#875, milestone Core 0). This is the specification of layer 1 of
-[ARCHITECTURE.md](ARCHITECTURE.md) §2.6: the parts of the editor that ship with Rackmac and that a person can
-replace while it runs. Nothing here is built yet. Binding names are this document's; where a kernel binding is named,
-`KERNEL.md` is the authority and wins if the two disagree. Presentation types and `gen:presentable` are specified in
+[ARCHITECTURE.md](ARCHITECTURE.md) §2.6, the parts of the editor that ship with Rackmac and that a person can
+replace while it runs. Since 2026-12-24 a provider is a part ([REDESIGN.md](REDESIGN.md) §3.2, §3.12), and there is no package `rackmac-services`: the shell declares the
+services that need a window, in the module that has the service's name (`rackmac-shell/picker.rkt`), and the kernel declares documents, history, settings and the clock. Explain and recording are not built.
+Binding names are this document's; where a kernel binding is named, `KERNEL.md` is the authority and wins if the two disagree. Presentation types and `gen:presentable` are specified in
 `PRESENTATIONS.md`; layers, consent and capabilities in `TRUST.md`._
 
 ## 1. What a service is
@@ -229,21 +230,14 @@ cannot patch a function inside a compiled module; it can put a different module 
 
 ## 5. Who may provide a service
 
-_Decided by the owner, 2026-12-21: trusted code only (`DECISIONS.md`, entry 9)._
+_Decided by the owner, 2026-12-23: code that was given access to that service (`DECISIONS.md`, entry 21, in place of entry 9)._
 
 A provider sees everything its service sees: the keys provider sees every key typed, the picker every candidate (file
-names, note titles), the recovery provider every unsaved document. In-process confinement protects against
-accidents, not against hostile code, so a capability grant to replace a service would protect little. Hence:
+names, note titles), the recovery provider every unsaved document. So the access is given for one service at a time, and the prompt says what its
+provider sees. In-process confinement protects against accidents, not against hostile code, and the prompt does not promise more.
 
-| Layer | May register a provider | May contribute entries to a service |
-|-------|-------------------------|-------------------------------------|
-| 0 Kernel | no (it has no providers) | n/a |
-| 1 Services | the defaults | yes |
-| 2 Trusted extensions (built-ins, own code, approved by name and hash) | yes | yes |
-| 3 Confined extensions | no | yes, through capabilities: a matcher, a panel's view description, a status segment, menu items for its own commands |
-
-A confined extension that wants to be a service provider asks the person to trust it (layer 2). Entries from confined
-code run under the same invoker as everything else, with the capabilities that code holds and no others.
+A part names the service in its manifest, `(provides (service picker))`, and the person allows it or not ([KERNEL.md](KERNEL.md) §9). Rackmac's own provider for each service is a shipped part or the
+window's program, and is there when nothing else answers. Entries of a part run under the same invoker as everything else, with the grants of that part.
 
 ## 6. What the kernel keeps, whatever is in the slots
 
@@ -252,7 +246,13 @@ These hold with any provider in any slot, because the kernel implements them and
 1. **Stop is not a key binding.** The kernel reads the Stop key (Escape, and Cmd-. on macOS) before the keys service
    and stops the running command (KERNEL.md, the command loop). The keys service can bind Escape for other uses only
    when no command is running.
-2. **Typing never waits on a provider.** Hot operations (`#:hot`) run under the keystroke budget; a provider that
+   **As built (2026-12-24, `rackmac-shell/stop.rkt`):** the window hears Cmd-. (Ctrl+. elsewhere) and Escape before any element or binding. Cmd-. is taken; Escape stops
+   and goes on to what else it does. A binding for Cmd-. is ignored. Help > Stop the Running Command and the restart in safe mode are in a menu that no
+   service arranges. A command begun by a key, a menu or Find a Command holds the window for a quarter of a second at most, so that Stop can be reached.
+   Typing in a text waits about a frame (#932): what is not made by then is shown at once, made in its turn, and moved past what others changed meanwhile.
+   Typing in a table of a note, Rename Heading and Replace in All Notes do the same (#1007). **Not yet:** in a Word document, a sheet and the other kinds that a part shows
+   (`document-pane.rkt`) a key waits for a quarter of a second at most, but what it did is seen only when it is made. And only the main window hears Stop.
+2. **Typing never waits on a provider.** Hot operations (`#:hot`) have a deadline; a provider that
    misses it gets a strike and the default answers the keystroke.
 3. **The shipped Explain is always reachable.** The command "Explain (Rackmac's own)" uses the default Explain
    provider whatever is in the slot, so a replaced Explain cannot hide a replaced service. Explain's data (who
@@ -303,6 +303,13 @@ the workspace value) and the message area.
 
 ### 7.2 Picker
 
+**Built on 2026-12-24, smaller than this section:** the provider is a part that is given titles and a way to answer, and gives a view
+(`rackmac-shell/picker.rkt`). It never sees the values, or that they are commands. Find a Command and the asker use it, one value at a time.
+It asks the window which candidates go with what is typed, and tells it which one is highlighted (`picking`, in `entries.rkt`). A `matcher` is given what
+is typed and all the titles, and gives a number or `#f` for each: one call for a whole list, since each call into a part costs (`matching.rkt`). A right
+click on a row, or Shift-F10, Control-Return or the menu key, offers the commands that take what it stands for, and the picker stays.
+Annotators, late rows and stages are not there, nor picking several; and the rows of Find a Command have no menu, since no presentation type stands for a command.
+
 Choosing one or more values from many: the command palette, Quick Open, switching documents, choosing a Language,
 the cheat sheet, and every command argument that names a presented value (`KERNEL.md`, commands). It is the first
 service built (#841).
@@ -332,7 +339,7 @@ chooses among bindings.
 | **Entry kinds read** | `key-binding`: a key or key sequence, a command name and arguments, a scope. `key-preset`: a named set of bindings (Rackmac's, and later others), chosen by the setting `keys.preset`. |
 | **State** | the pending key sequence, the input mode (a symbol the provider defines; the default has one), `extra` |
 | **Operations** | `step` (state, key event, context to state and outcome: run a command with arguments, insert text, pending with a hint of what can follow, or unbound), `hint-view` (what to show while a sequence is pending) |
-| **Hot** | `step`. It runs on every keystroke, inside the 16 ms budget. |
+| **Hot** | `step`. It runs on every keystroke. |
 | **Not its job** | Stop (§6); input-method composition, which Rally's text view finishes before a key event is made; text insertion itself, which is a transaction from the kernel's text kind |
 | **Default** | chords, sequences and the shipped preset as today's `keymap.rkt`, `keymap/` and region keymaps (now scoped bindings) |
 | **Replacing it means** | modal editing, a different chord style, another platform's conventions. A preset is data (bindings); a provider is behaviour (how events become commands). |
@@ -340,6 +347,14 @@ chooses among bindings.
 
 "No Emacs compatibility preset ships" (carried-over decision of 2026-10-10) is unchanged: the service makes one
 possible as an extension; Rackmac does not ship it.
+
+**As built (2026-12-24, `rackmac-shell/keys.rkt`, `rackmac-parts/keys`).** The service has no `step`. It is a procedure of a state and the rows of keys that are
+bound where the person is, and gives **what every key does from there, as data**: a hash from a key to a `key-step`, which has the row to run, the next
+state and a hint for the status line. `'other` stands for all keys that type or move, so modes are possible. The window asks again when the state or
+the bindings change, and never at a key: no code of the part runs between a key and its command, and a slow part cannot make typing slow. What this
+gives up: a provider cannot decide by something that changes at each key, such as the time between two. A row of keys and a preset may name only
+commands that their owner may run, as a key binding (KERNEL.md §9.1). What the person gave to commands is the setting `keys.own`, a line for each command,
+and not entries of the person's: a line also says that a command has no key, and holds wherever the command does (`rackmac-shell/own-keys.rkt`, `shortcuts.rkt`). Without the part, the single keys work and rows of keys do not.
 
 ### 7.4 Menus
 
@@ -355,6 +370,13 @@ The menu bar and context menus, drawn from command declarations.
 | **Replacing it means** | a different arrangement of the same commands: fewer menus, a ribbon-like grouping, a menu built from usage |
 | **Absorbs** | part of #892; #836 (right-click menus) |
 
+**As built (2026-12-24, `rackmac-shell/menus.rkt`, `rackmac-parts/menus`).** The provider gets no registry and no context: it is told what there is, as `offered` values
+with a number each, and gives an arrangement of those numbers, lines and menus. The window makes Rally's actions from that. So a part that arranges the menus can
+neither run a command nor add one, and needs no grant for those it arranges; an arrangement with a number that was not offered is refused, and the plain one
+is shown. It is asked when what is offered changes. A `menu-item` names a command that its owner may run, or something of the window's own (the documents'
+entries, the panels, Cut and Copy). There is no `menu-group-scope` and no `#:menu` in a command declaration. After the arrangement the window adds
+the Help menu with the ways out (§6). Without the part, everything is there in its order, without lines.
+
 ### 7.5 Toolbar
 
 | | |
@@ -366,6 +388,10 @@ The menu bar and context menus, drawn from command declarations.
 | **Replacing it means** | a different bar: icons with labels, a ribbon, none |
 | **Absorbs** | `toolbar.rkt`, `toolbar/`, part of #892 and #836 |
 
+**As built (2026-12-24, `rackmac-parts/menus`, which provides both).** A procedure that arranges the buttons, as for menus. It has no `view`: a provider orders, groups
+and leaves out buttons, and cannot draw the bar another way. There is no `toolbar-group`, `#:document?` or `#:edits?`; a button's scope and its
+command's condition decide.
+
 ### 7.6 Status
 
 | | |
@@ -373,9 +399,14 @@ The menu bar and context menus, drawn from command declarations.
 | **Entry kinds read** | `status-segment`: a name, a function from context to text or `#f` (hidden now), a command to run on click, a hint, a priority, `#:after` |
 | **State** | the message area's current message and its history (read from the kernel's messages in the workspace value), `extra` |
 | **Operations** | `segments` (registry and context to the ordered segments that fit a width), `view` |
-| **Hot** | `segments`, and each segment's function: they run after a keystroke, under the budget. A slow segment gets a strike against its owner, not against the status provider. |
+| **Hot** | `segments`, and each segment's function: they run after a keystroke. A slow segment gets a strike against its owner, not against the status provider. |
 | **Default** | today's `status.rkt` ordering and dropping rules |
 | **Absorbs** | `status.rkt`, `rally-bars.rkt`'s status part, part of #892 and #836 |
+
+**As built (2026-12-24, `rackmac-parts/menus`; #955).** One procedure. It is given the names of the segments that say something now, in their order, and gives those to show. It is asked
+when there are other segments and not when one says something else, so not at each key. `message` has the room that is left and cannot be left out: the newest message
+stands there for 8 seconds, or 30 when it is a warning or an error, with a Details button that opens the Activity Log. There is no `view`, `extra`, hint or
+priority, and nothing is dropped in a narrow window but buttons, which go into a menu at the end; the message is cut first.
 
 ### 7.7 Panels
 
@@ -392,6 +423,36 @@ Side panels, the Library sidebar's sections, panel dialogs: views of presented v
 
 A confined extension's panel is always a view description (data), never a procedure: that is how it shows a surface
 without holding code that touches the window.
+
+**As built (2026-12-24, `rackmac-shell/panels.rkt`, `outline.rkt`, `folders.rkt`; `rackmac-parts/panels`, `outline`, `folders`).** Three services, each
+provided by a part that comes back when it is ended.
+
+- **`panels`**: `place` (a name, a place and the layout, to a layout) and `view` (a `panel-request` to a view). The provider is given the words of the rows
+  and never what they stand for, so it draws and no more. Find, Copy, Select All, the menu of a right click and the commands are the window's, in every
+  panel, whoever draws it. So a panel is always there as text, and each row is also the object behind it, which commands take.
+- **`outline`**: from (level . title) of each heading to rows. It is asked when one of those changes, and not at each key; the window knows where the
+  headings are and which one the caret is under.
+- **`folders`**: from grants to read the folders that the person added, to rows, which it gives from a thread of its own. Picking the folder in the
+  system's dialog is the approval. A row's value is a grant for that one file or folder, and ends when the folder is removed from the list.
+- **`today`** (`note-tasks.rkt`, `rackmac-parts/today`; #899): from the open tasks of all notes, as plain data with the days until each is due, to rows. The window reads the notes, changes
+  them and knows which row is which task, so its provider needs no grant.
+
+A `panel` has a type for its rows, or a procedure that gives one for each row; opening a row runs the type's default command, and a row whose type has none
+shows or hides what is below it. Not as above: which panels show is kept with the session but is not undoable; there is no place `dialog`; the panels of a
+side are tabs, not stacked sections; and the part `panels` draws with elements, with the grant `(view elements)`, not with a view as data. The kernel makes
+new grants for the folders at each start, from paths that the window keeps in Rally's settings. A folder is looked at when its panel first shows, when a file
+in it is opened or saved that is not listed, on Refresh Notes Folders, and when another program adds, renames or deletes something in it.
+
+New Note, Rename Note and Delete Note (#976) are commands of the window's, in the menu of a row. The part has no share in them and still has grants to read only. A
+part of the person's can take one's place with `(replace (command new-note))` and the like, and needs `(folder <path> read-write)` for the folders it writes in. Each run
+of Rackmac's own has a grant to write in the one added folder, which ends with the run. A name has to be good on macOS, Windows and Linux (`file-names.rkt`). A
+note that is open keeps its tab, its unsaved text and its Undo when it is renamed. Delete asks, and uses the system's trash; where that fails it asks again, and then deletes for good.
+
+Timed without a window (`rackmac-shell/bench/panels.rkt`, 300 headings, 1,000 notes): the outline adds 3 to 5 ms to a key, of which 1.8 ms is reading the
+headings from the note's look; the folder panel adds under 1.5 ms; a part that is ended is back in 10 to 25 ms.
+
+A part of the person's can have a panel, menu items, buttons, a part of the status line and lines in Settings too (#975): [ELEMENTS.md](ELEMENTS.md) §6 has what each
+needs. A panel shows rows or a view of the part's own. Which panel is where, and Show or Hide, work the same for both; Find and Copy are for rows.
 
 ### 7.8 Settings pages
 
@@ -459,7 +520,7 @@ Recording what the person does and playing it back: keyboard macros, done as dat
 ## 8. Performance
 
 A front function costs one lookup in the immutable registry, the scope resolver, the invoker and a contract check.
-Rules that keep that under the keystroke budget:
+Rules that keep that small:
 
 - **Hot operations have first-order contracts.** An operation marked `#:hot` may not take or return a higher-order
   contract that wraps a procedure on each call; `define-service` refuses one at compile time.
@@ -516,7 +577,7 @@ recording. Each service is done when its row of §9 passes headless and the walk
 
 | # | Question | State |
 |---|----------|-------|
-| 1 | Who may provide a service (§5) | decided 2026-12-21: trusted code only; confined code contributes entries |
+| 1 | Who may provide a service (§5) | decided 2026-12-23: code that was given access to that service (entry 21); before that, trusted code only |
 | 2 | The slot is a setting; registering a provider only offers it (§3.1) | this document's choice; the owner can overrule at signature |
 | 3 | Actions on a picker candidate are the commands for its presentation type, not a separate registry (§7.2) | this document's choice; follows from ARCHITECTURE.md §2.3 |
 | 4 | Stop, the shipped Explain, safe mode and atomic writes are kernel rules no provider can change (§6) | this document's choice |

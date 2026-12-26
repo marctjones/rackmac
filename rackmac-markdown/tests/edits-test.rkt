@@ -318,7 +318,20 @@
   (check-equal? (apply-edits "- a" (set-task-edits (parse "- a") 0 'done)) "- [x] a"))
 
 (test-case "toggle-task-edits (extensions off)" (task-cases))
-(test-case "toggle-task-edits (extensions on)" (parameterize ([current-exts all-extensions]) (task-cases)))
+(test-case "toggle-task-edits (extensions on)"
+  (parameterize ([current-exts all-extensions])
+    (task-cases)
+    (check-equal? (apply-edits "- [/] a" (toggle-task-edits (parse "- [/] a") 6)) "- [x] a" "what is in progress is done next")))
+
+(test-case "task-box-at: the bullet and the marker, at any depth, and nothing else"
+  (define (box text pos) (task-box-at (parse-document text #:extensions all-extensions) pos))
+  (check-equal? (for/list ([p 7]) (box "- [ ] a" p)) (append (make-list 5 '(0 . 5)) '(#f #f)))
+  (check-equal? (box "1. [x] a" 0) #f "the number shows beside the box")
+  (check-equal? (box "1. [x] a" 4) '(3 . 6))
+  (check-equal? (box "- [ ] a\n  - [x] b" 11) '(10 . 15))
+  (check-equal? (box "> - [ ] q" 3) '(2 . 7))
+  (check-equal? (box "- a" 0) #f)
+  (check-equal? (box "" 0) #f))
 
 ;; --- helpers ---
 

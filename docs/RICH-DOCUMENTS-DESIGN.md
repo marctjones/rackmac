@@ -1,12 +1,17 @@
 # Rich documents (.docx, .odt, .pages): design
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
+_[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) (2026-12-23) changes this page: the text, and not the file's model, is the open
+document, and tables with merged cells can be edited ([DECISIONS.md](DECISIONS.md), entries 19 and 20). Where the two disagree, that page wins._
+
 _Proposal for the owner, 2026-10-17; since the owner's reorganization of the work the same day, the design of
 Track 1, the `.docx` editor (status below). It answers two questions the owner asked: how Rackmac could edit Word,
 OpenDocument and Pages documents natively, covering the formatting lawyers use most plus redlining and comments; and
 whether IBM's Docling could be the native format for human and AI collaboration. Adopting it reverses three standing
 decisions, whose text stands until the owner records the decisions there (§0, §10): [PRODUCT.md](PRODUCT.md)`:83`
 ("Not a Word replacement. No page layout, styles galleries, tracked changes or comments"),
-[DESIGN.md](../DESIGN.md)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
+DESIGN.md (git history)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
 The old re-plan (line 344) (#225 "Word read, index, compare" in the icebox). Downstream it would change
 The old re-plan (line 98) (`import-docx` accepts tracked changes and drops comments) and the Assistant's rule that comments are
 never written into a file ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md)`:79-80` and `:131`), which exists only because
@@ -15,7 +20,7 @@ of PRODUCT.md:83. Owner decisions recorded here: build the `.docx` editor as Tra
 here are main's as of `db866ab`._
 
 **Status (2026-10-17).** This design follows the Shared foundations the owner approved on 2026-10-17
-([DESIGN.md](../DESIGN.md) §1, "Shared foundations", main at `db866ab`) and does not repeat them: one owner per
+(DESIGN.md (git history) §1, "Shared foundations", main at `db866ab`) and does not repeat them: one owner per
 document (for a `.docx`, the core model), the bytes-first codec for load, save, detection and recovery, the names
 `document<%>` and `text-projection<%>`, one anchor, one patch library, one annotation model and native panel, one
 `author-name` setting, shared painting and the read-only-with-a-reason state, and who owns which shared file. Where
@@ -107,11 +112,8 @@ document had `set-track-changes!`; what was missing was the person's control of 
    the edited text, reject the original, reject by author restores the other author's text), and the changed
    goldens: `toolbar-kinds-test.rkt` (the `.docx` bar), `docx-review-test.rkt` (the toolbar group and the submenu's
    labels), the README shortcut table.
-5. **Not built (still owned by `rd-protection-ui`, §8):** opening in track mode when the file's own
-   `w:trackRevisions` setting is on or its protection is "tracked changes only" (the core reads it,
-   `protection.rkt`; nothing turns the toggle on from it, and a protected document still opens as the banner says),
-   **Edit Anyway** for protected documents, and writing `w:trackRevisions` back on Save so Word opens the file with
-   Track Changes on. The Markup choices other than All Markup wait on #445. Deleting a field or an object with
+5. **Not built here:** what a restriction of the document asks for, which is in the new shell (WORD-PROCESSOR.md, Restrictions).
+   The Markup choices other than All Markup wait on #445. Deleting a field or an object with
    Track Changes on is refused with a sentence (§3.3 as built). Link edits are refused in track mode (#449, item 5).
 
 **Checks only the owner can make** (not done; the headless tests run the command, the menu and the model, not the
@@ -293,7 +295,7 @@ shown, never focused). Before and after images are in the session notes folder, 
    always shows.
 3. **Docling's Format group had eleven buttons**; Move Up, Move Down and Show Source Page are not formatting and
    stay in the Paragraph menu and the palette (DOCLING-MODE-DESIGN §11.10).
-4. **The Outline told a Word document to "start a line with #"**: a `.docx` now registers a headings provider
+4. **The Outline told a .docx document to "start a line with #"**: a `.docx` now registers a headings provider
    (Word's outline levels, as its Navigation pane lists them), choosing a heading selects it in the view, and a
    document with none says "No headings in this document."
 5. **The Comments panel truncated each comment** while "By" took the width: the first column now takes the rest.
@@ -546,7 +548,7 @@ default. The person can override them in one of two deliberate ways:
   taken as misleading them, so the action is recorded in the Activity log and a banner stays while it is in effect.
 
 Three related cases:
-- A password on a restriction is detected and reported; verifying it is later work.
+- A password on a restriction is checked before the restriction is removed (`rackmac-docx/password.rkt`). Edit Anyway does not ask for it.
 - Word's own "track changes on" setting is ordinary: it turns track mode on when the file opens, and it can be turned
   off without any override.
 - A digitally signed document is broken by any save, so its protection is never removed. A file encrypted with a
@@ -781,15 +783,13 @@ not-checked meanwhile.
 
 ### 3.5 Before sending
 
-`rackmac-docx/scrub.rkt` (built) makes the copy that leaves the firm, and each removal is chosen and reported:
-- **Tracked changes:** kept, accepted or rejected; kept is the default, because nothing changes the text unless asked.
-- **Comments:** removed, with their ranges, references and reply parts.
-- **Author names:** replaced with "Author" on whatever revisions and comments remain.
-- **Personal properties:** author, last-modified-by, company and manager cleared.
-- **Editing-session identifiers (rsids):** removed.
-- **Custom properties:** kept unless asked, because a firm's document-management ID lives there.
-
-Hidden text is reported, not removed: the person decides.
+`rackmac-docx/scrub.rkt` (built, #440) makes the copy that goes to somebody else, and File > Prepare to Send opens it. The document itself is never changed.
+- **Tracked changes and comments** are what the person chooses: the finished text without either, the tracked changes, or both. There is no choice made
+  beforehand, because accepting changes the text. Whoever wants the changes rejected does that first.
+- **What only concerns the writers always goes:** their names (what stays says "Author"), when changes and comments were made, the author, company and like properties, editing-session
+  identifiers (rsids), the path of the template, the source of a mail merge, a digital signature, and parts that nothing in the file uses.
+- **What stays and may matter is said, not removed:** hidden text, the title and subject, other programs' properties (a firm's document-management ID lives
+  there) and data, files inside the document, photos that say where they were taken, links to files on a computer.
 
 ## 4. The view
 
@@ -1169,7 +1169,7 @@ rows: only `rd-compare-ui` needs the view.
 | `rd-banner` | The content report as the view's banner, with Show Details (each item and where it is) and Open in Word; placeholders drawn with their labels | M | a document with each kind of unsupported content opens with the banner listing it; clicking an item selects its place | `rd-view-read` |
 | `rd-protection-ui` | Restrictions honoured (read-only with the reason; track mode forced for "tracked changes only"); Edit Anyway for the session; Remove Protection… with the override warning, an Activity log entry and a lasting banner; Word's track-changes setting opens in track mode | M | each restriction kind behaves as §0 says; the warning is shown before tracked-changes protection is removed; signed documents refuse | `rd-view-read`, `rd-surface` |
 | `rd-fields-ui` | Stale and broken cross-references in the banner; Update Cross-References (tracked in track mode); page fields and TOCs labelled as Word's | S | the corpus and test documents update as `fields-test` expects, through the command | `rd-banner` |
-| `rd-scrub-ui` | File > Prepare to Send…: the scrub's choices in a dialog, a copy written beside the original, the report shown | S | the dialog's choices map one to one to `scrub-package`'s; the original is never changed | `rd-open` |
+| `rd-scrub-ui` | File > Prepare to Send… (built, §3.5): a choice of what the copy has, the copy opened, and a message with what went and what is still in it | S | the original is never changed | `rd-open` |
 | `rd-stories-view` | Headers and footers in a pane per section, notes in a pane below, read-only; then their text editable | M | the stories project as `projection-test` expects; editing a header saves into its own part | `rd-view-read`, `rd-ops` for editing |
 | `rd-tabs-view` | Tab stops with leaders, borders and shading, merged cells drawn (NSTextTab, NSTextTableBlock spans) | M | goldens of a signature block, a pleading caption and a schedule with merged cells | `rd-view-read` |
 | `rd-page-estimate` | Page breaks drawn and an approximate page count; page-exact output through Word or its PDF | S | the estimate is labelled approximate; nothing claims Word's pagination | `rd-view-read` |

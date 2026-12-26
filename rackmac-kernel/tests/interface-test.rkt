@@ -11,12 +11,13 @@
 
 ;; name -> why it has no contract. The only reason taken is a measured cost on a hot path.
 (define bare-allowed
-  (hasheq 'text-value-length "read on every keystroke; a contract cost 11 to 25 % there (docs/KERNEL.md §12.5)"
-          'text-value-ref "the same"))
+  (hasheq))
 
 (define public-modules
   (for/list ([f (in-list (directory-list package-dir))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (member (path->string f) '("info.rkt" "main.rkt")))
     (path->string f)))
+;; Public, but not in main.rkt: only the program with the window requires it (docs/KERNEL.md §9.7).
+(define apart '("window.rkt"))
 (define main-file (simple-form-path (build-path package-dir "main.rkt")))
 
 ;; ---- the exports ----------------------------------------------------------------------------------
@@ -43,7 +44,6 @@
 
 (test-case "the way contracted exports are told apart still works"
   (check-equal? (hash-ref (hash-ref exports "value.rkt") 'workspace-ref) 'contracted)
-  (check-equal? (hash-ref (hash-ref exports "value.rkt") 'text-value-ref) 'bare)
   (check-equal? (hash-ref (hash-ref exports "command.rkt") 'define-command) 'syntax))
 
 (test-case "every exported value has a contract"
@@ -52,7 +52,7 @@
 
 (test-case "main.rkt exports what the public modules do"
   (check-equal? (list->seteq (hash-keys (exports-of "main.rkt")))
-                (for*/seteq ([names (in-hash-values exports)] [name (in-hash-keys names)]) name)))
+                (for*/seteq ([(file names) (in-hash exports)] #:unless (member file apart) [name (in-hash-keys names)]) name)))
 
 ;; ---- the manual -----------------------------------------------------------------------------------
 

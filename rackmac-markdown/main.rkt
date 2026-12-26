@@ -9,8 +9,8 @@
                     [offset->line+col offset->line+col/index]
                     [line+col->offset line+col->offset/index]))
 
-(provide (all-from-out "ast.rkt")
-         ;; rally-text's patch functions (edits.rkt there), contracted there, re-exported unchanged
+(provide (except-out (all-from-out "ast.rkt") delayed delayed? delayed-held set-delayed-held! later known known?)
+         ;; rally/text's patch functions, contracted there, re-exported unchanged
          apply-edits normalize-edits map-position
          leaf-block?
          parser? parse-memo? (struct-out change-report)
@@ -21,7 +21,7 @@
           [parser-parse! (-> parser? string? document?)]
           [parser-reparse! (-> parser? string? edit? (values document? change-report?))]
           [parser-document (-> parser? (or/c document? #f))]
-          ;; the pure reparse (TEXT-ENGINE-DESIGN §4.5, #551): from any old document made through
+          ;; the pure reparse (#551): from any old document made through
           ;; the memo, not only the last one; old-document #f gives a full report
           [make-parse-memo (->* () (#:extensions extension-set?) parse-memo?)]
           [parse-memo-extensions (-> parse-memo? extension-set?)]
@@ -59,9 +59,11 @@
           [outdent-list-edits (-> document? exact-nonnegative-integer? exact-nonnegative-integer? (listof edit?))]
           [toggle-task-edits (-> document? exact-nonnegative-integer? (listof edit?))]
           [set-task-edits (-> document? exact-nonnegative-integer? (or/c 'open 'in-progress 'done 'cancelled) (listof edit?))]
+          [task-box-at (-> document? exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
           ;; one front-matter field, read and set on TEXT (edits.rkt); the edit is into `text`
           [front-matter-field (-> string? string? (or/c string? #f))]
-          [front-matter-field-edit (-> string? string? string? edit?)]))
+          [front-matter-field-edit (-> string? string? string? edit?)]
+          [front-matter-list-edit (-> string? string? (listof string?) edit?)]))
 
 ;; The keyword lists are the `heading-keywords` and `date-keywords` parameters' values now.
 (define (parse-document text #:extensions [extensions no-extensions])

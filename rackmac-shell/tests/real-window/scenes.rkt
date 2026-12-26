@@ -1,0 +1,395 @@
+#lang racket/base
+;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
+;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
+(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-root)
+         (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
+         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
+                  root-caret-rect root-element root-focused root-height root-overlays root-width)
+         (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
+         "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
+         (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
+(provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
+
+(define pictures (string->path (or (getenv "RACKMAC_TEST_PICTURES") (error "RACKMAC_TEST_PICTURES names no folder"))))
+(define (look! name) (picture! (build-path pictures (string-append name ".png"))))
+
+;; Asks until ok? gives something, which it returns. The minute is for a machine that hangs, not a limit on speed.
+(define (until what ok?)
+  (define end (+ (current-inexact-monotonic-milliseconds) 60000))
+  (let loop ()
+    (cond [(call-now ok?)]
+          [(> (current-inexact-monotonic-milliseconds) end) (error 'until "waited in vain for ~a" what)]
+          [else (sleep 0.05) (loop)])))
+(define (check what ok) (unless ok (error 'scene "it is not so that ~a" what)))
+
+;; Rackmac says itself when a start is over: its mark goes two seconds after the window opened (launch.rkt). The first start of a person compiles the
+;; parts. The interface thread is not asked before, because the first who does starts it, and that is to be Rackmac.
+(define (started!)
+  (define mark (build-path (app-dirs-data (folders)) "starting"))
+  (define end (+ (current-inexact-monotonic-milliseconds) (* 5 60000)))
+  (define (wait what ok?)
+    (unless (ok?)
+      (when (> (current-inexact-monotonic-milliseconds) end) (error 'started! "waited in vain for ~a" what))
+      (sleep 0.05)
+      (wait what ok?)))
+  (wait "the start to begin" (lambda () (file-exists? mark)))
+  (wait "the start to be over" (lambda () (not (file-exists? mark)))))
+;; What went wrong. That something took a while says only how busy the machine was.
+(define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))
+                               #:unless (regexp-match? #px" failed at [^:]+: it was late$" (report-message r))) (report-message r)))
+
+(define scenes (make-hasheq))
+(define-syntax-rule (scene name body ...) (hash-set! scenes 'name (lambda () body ...)))
+
+(define (play! name)
+  (define status
+    (with-handlers ([void (lambda (e)
+                            (eprintf "~a: ~a\n" name (if (exn? e) (exn-message e) e))
+                            (with-handlers ([void (lambda (e) (eprintf "no picture: ~a\n" e))]) (look! (format "failed-~a" name)))
+                            1)])
+      (define its (hash-ref scenes name))
+      (started!)
+      (its)
+      (check "nothing was reported as failed" (or (null? (failures)) (error 'reports "~s" (failures))))
+      0))
+  (exit status))
+
+;; ---- what is in the window --------------------------------------------------------------------------
+
+(define mac? (eq? (system-type 'os) 'macosx))
+(define shell #f)                              ; the window, once a scene asks for it
+(define (the-shell!)
+  (unless shell
+    (set! shell (call-now open-shell!))
+    (front! shell)))
+
+;; The first thing in the window, or in a menu over it, of this role whose name fits; #f for none. The topmost comes first.
+(define (shown role name)
+  (define root (window-root shell))
+  (define (fits? n) (and (eq? (accessibility-node-role n) role) (let ([its (accessibility-node-name n)]) (and its (regexp-match? name its)))))
+  (define (look nodes) (for/or ([n (in-list nodes)]) (if (fits? n) n (look (accessibility-node-children n)))))
+  (for/or ([top (in-list (append (reverse (root-overlays root)) (list (root-element root))))]) (look (accessibility-nodes top))))
+;; Clicks in the middle of it, once it is there.
+(define (click-on! role name #:clicks [clicks 1])
+  (define at (until (format "~a ~a" role name) (lambda () (let ([n (shown role name)]) (and n (accessibility-node-bounds n))))))
+  (click! shell (+ (rect-x at) (/ (rect-w at) 2)) (+ (rect-y at) (/ (rect-h at) 2)) #:clicks clicks))
+
+(define (file-of view) (document-set-ref files view))
+(define (text-in view) (rope->string (document-text (document-record-value (view-record (current-workspace) view)))))
+(define (unsaved? view) (signal-peek (document-unsaved (file-of view))))
+(define (text-is! view expected)
+  (with-handlers ([exn:fail? (lambda (_) (error 'scene "the text is not ~s but ~s" expected (call-now (lambda () (text-in view)))))])
+    (until "the text" (lambda () (equal? (text-in view) expected)))))
+
+;; A file of the person's with this text, open and with the keyboard in it.
+(define (open-text! name text)
+  (define path (build-path person "documents" name))
+  (make-parent-directory* path)
+  (display-to-file text path #:exists 'truncate)
+  (the-shell!)
+  (define view (call-now (lambda () (open-file! path))))
+  (until "the text to have the keyboard" (lambda () (text-view? (root-focused (window-root shell)))))
+  (values path view))
+
+;; ---- what it looks like -----------------------------------------------------------------------------
+
+(define (formatted? w view) (and (hash-ref (document-record-derived (view-record w view)) 'markdown-look #f) #t))
+(scene show
+  (the-shell!)
+  (look! "start")
+  (for ([path (in-list (write-documents! (build-path person "documents")))])
+    (define name (path->string (file-name-from-path path)))
+    (printf "~a\n" name)
+    (define view (call-now (lambda () (open-file! path))))
+    (check (format "~a opened" name) view)
+    (define opened (current-inexact-monotonic-milliseconds))
+    (when (regexp-match? #rx"[.]md$" name)
+      (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
+      (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
+    (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
+    (look! (regexp-replace* #rx"[. ]" name "-"))
+    (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
+    (call-now (lambda () (document-set-close! files view)))))
+
+;; What another thread finished reaches the window, also after a pause, which is when a computation in the background is done
+;; (marctjones/rally#511). The workspace has it before the window hears of it, and the window shows only what it heard. Said beside it: how often a
+;; box-cas! fails here with nobody else at the box.
+(scene news
+  (define-values (_path view) (open-text! "News.md" "# A heading\n\nand **bold** words\n"))
+  (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
+  (sleep 2)
+  (define told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view))))
+  (look! "news")
+  (define times 60)
+  (define pause 0.4)
+  (define (lost-of start)
+    (for/sum ([i (in-range times)])
+      (define s (signal #f))
+      (sleep pause)
+      (start (lambda () (signal-post! s #t)))
+      (sleep 0.1)
+      (define waits? (and (sync/timeout 0 signals-posted-evt) #t))
+      (cond [(call-now (lambda () (signal-peek s))) 0]
+            [else (printf "post ~a was lost; it still waits to be looked at: ~a\n" i waits?) 1])))
+  (define plain (lost-of thread))
+  (define parallel (lost-of (lambda (thunk) (thread #:pool 'own thunk))))
+  (define b (box #f))
+  (define failed (for/sum ([_ (in-range times)]) (sleep pause) (begin0 (if (box-cas! b #f #t) 0 1) (set-box! b #f))))
+  (printf "the note's look was told: ~a; of ~a posts after a pause ~a of a plain thread and ~a of a parallel one were lost; of as many box-cas! ~a failed\n"
+          told? times plain parallel failed)
+  (check "the window was told how the note looks" told?)
+  (check "every post arrived" (zero? (+ plain parallel))))
+
+;; ---- the keyboard and the mouse ---------------------------------------------------------------------
+
+(define sentence "The garden opens at nine, and tea is served until four.")
+
+(scene edit
+  (define-values (path view) (open-text! "Typing.md" ""))
+  (type! sentence)
+  (text-is! view sentence)
+  (check "typed text is not saved yet" (call-now (lambda () (unsaved? view))))
+  (key! 'enter)
+  (type! "Caf\u00E9, na\u00EFve, \u20AC5")
+  (define both (string-append sentence "\nCaf\u00E9, na\u00EFve, \u20AC5"))
+  (text-is! view both)
+  (look! "typed")
+
+  (key! "s" #:mods '(command))
+  (until "the save" (lambda () (not (unsaved? view))))
+  (check "the file has the text" (equal? (file->string path) both))
+
+  ;; how much one Undo takes back is the history's affair; in the end nothing is left, and Redo brings it all
+  (let loop ([n 0])
+    (unless (equal? "" (call-now (lambda () (text-in view))))
+      (check "Undo takes back what was typed" (< n 100))
+      (key! "z" #:mods '(command))
+      (loop (add1 n))))
+  (let loop ([n 0])
+    (unless (equal? both (call-now (lambda () (text-in view))))
+      (check "Redo brings back what was typed" (< n 100))
+      (key! "z" #:mods '(command shift))
+      (loop (add1 n))))
+
+  (key! "a" #:mods '(command))
+  (key! "c" #:mods '(command))
+  (key! 'right)
+  (key! "v" #:mods '(command))
+  (text-is! view (string-append both both))
+  (key! "a" #:mods '(command))
+  (key! "x" #:mods '(command))
+  (text-is! view "")
+  (key! "v" #:mods '(command))
+  (text-is! view (string-append both both)))
+
+;; The menu bar is the system's on macOS, where nothing of it is in the window.
+(scene menus
+  (define-values (path view) (open-text! "Menus.md" "One"))
+  (key! 'end)
+  (type! " two")
+  (text-is! view "One two")
+  (unless mac?
+    (click-on! 'menu-item #rx"^Edit$")
+    (until "the menu" (lambda () (shown 'menu-item #rx"^Undo")))
+    (sleep 0.5)
+    (look! "menu")
+    (click-on! 'menu-item #rx"^Undo")
+    (until "Undo by the menu" (lambda () (not (equal? (text-in view) "One two")))))
+  (click-on! 'button #rx"^Save")
+  (until "Save by the toolbar" (lambda () (not (unsaved? view)))))
+
+;; The middle of the caret, in the window.
+(define (caret-at)
+  (define r (until "the caret" (lambda () (root-caret-rect (window-root shell)))))
+  (values (+ (rect-x r) (/ (rect-w r) 2)) (+ (rect-y r) (/ (rect-h r) 2))))
+;; What is typed goes where the click was, so the text shows what the click did.
+(scene mouse
+  (define-values (path view) (open-text! "Mouse.md" "red green blue"))
+  (key! 'home)
+  (for ([_ (in-range 6)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (x y) (caret-at))
+  (key! 'end)
+  (click! shell x y)
+  (type! "-")
+  (text-is! view "red gr-een blue")
+  (key! "z" #:mods '(command))
+  (text-is! view "red green blue")
+  (sleep 1)                                    ; so that these are no third click
+  (click! shell x y #:clicks 2)
+  (type! "white")
+  (text-is! view "red white blue")
+  (key! 'home)
+  (sleep 0.3)
+  (define-values (from _y) (caret-at))
+  (for ([_ (in-range 4)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (to _y2) (caret-at))
+  (drag! shell from y to y)
+  (type! "pink-")
+  (text-is! view "pink-white blue")
+
+  (define-values (_path other) (open-text! "Other.md" "Another"))
+  (define (in-front? v) (lambda () (eqv? v (active-view (current-workspace)))))
+  (click-on! 'tab #rx"^Mouse")
+  (until "the first tab to be in front" (in-front? view))
+  (click-on! 'tab #rx"^Other")
+  (until "the second tab to be in front" (in-front? other))
+
+  (define-values (_long long) (open-text! "Long.md" (apply string-append (for/list ([i (in-range 200)]) (format "Line ~a\n\n" i)))))
+  (define (top) (call-now (lambda () (let ([r (root-caret-rect (window-root shell))]) (and r (rect-y r))))))
+  (define before (top))
+  (wheel! shell x (+ y 100) 5)
+  (until "the wheel to scroll the text" (lambda () (let ([now (top)]) (or (not now) (< now before)))))
+  (look! "scrolled"))
+
+;; Find a Command by the keyboard, and then the question about unsaved text, whose first answer is Save.
+(scene finding
+  (define-values (path view) (open-text! "Finding.md" "Word"))
+  (key! "a" #:mods '(command))
+  (key! "p" #:mods '(command shift))
+  (sleep 0.5)
+  (type! "bold")
+  (sleep 0.5)
+  (look! "find-a-command")
+  (key! 'enter)
+  (text-is! view "**Word**")
+  (key! "w" #:mods '(command))
+  (sleep 1)
+  (look! "closing")
+  (key! 'enter)
+  (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
+  (check "the file has the text" (equal? (file->string path) "**Word**")))
+
+;; The system's own checker marks a word that it does not know, and has another for it. Not "teh", which macOS lets pass (rally #528).
+(scene spelling
+  (define-values (_path view) (open-text! "Spelling.md" "The gardn opens at nine, and the wrng gate is shut."))
+  (define (words) (map misspelled-word (misspellings-of (view-record (current-workspace) view))))
+  (until "the misspelled words" (lambda () (equal? '("gardn" "wrng") (words))))
+  (until "the window to know of them" (lambda () (let ([marks (hash-ref (document-record-derived (view-record (signal-peek workspace-signal) view)) 'spelling #f)]) (and marks #t))))
+  (sleep 1)
+  (look! "spelling")
+  (key! 'home)
+  (for ([_ (in-range 6)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (x y) (caret-at))
+  (click! shell x y #:button 'right)
+  (sleep 1)
+  (look! "spelling-menu")
+  (unless mac?                                 ; its menu is the system's
+    (click-on! 'menu-item #rx"^garden$")
+    (text-is! view "The garden opens at nine, and the wrng gate is shut.")))
+
+;; A folder of notes is chosen in the system's dialog, so this sets what the dialog would.
+(scene today
+  (define notes (build-path person "documents" "Notes"))
+  (make-directory* notes)
+  (define note (build-path notes "Lease.md"))
+  (display-to-file "- [ ] Call Bob\n- [ ] Sign the lease\n" note)
+  (the-shell!)
+  (call-now (lambda ()
+              (signal-set! (setting 'notes-folders '()) (list (path->string (simplify-path notes))))
+              (run! #f 'refresh-notes)
+              (run! #f 'show-panel 'today)))
+  (until "the tasks" (lambda () (shown 'tree-item #rx"^Sign the lease")))
+  (sleep 1)
+  (look! "today")
+  (click-on! 'checkbox #rx"Call Bob")
+  (until "the task to be done in its note" (lambda () (regexp-match? #rx"- \\[x\\] Call Bob done [-0-9]+\n- \\[ \\] Sign" (file->string note))))
+  (until "it to leave the panel" (lambda () (not (shown 'tree-item #rx"^Call Bob"))))
+  (click-on! 'tree-item #rx"^Sign the lease")
+  (until "its note to be open" (lambda () (let ([v (active-view (current-workspace))]) (and v (regexp-match? #rx"Sign the lease" (text-in v)))))))
+
+;; The Window menu has the open documents, and Control with Tab goes round them.
+(scene tabs
+  (define-values (_a one) (open-text! "One.md" "One"))
+  (define-values (_b two) (open-text! "Two.md" "Two"))
+  (define (in-front! v what) (until what (lambda () (eqv? v (active-view (current-workspace))))) (sleep 0.3))
+  (key! 'tab #:mods '(control))
+  (in-front! one "the next tab")
+  (key! 'tab #:mods '(control shift))
+  (in-front! two "the tab before")
+  (unless mac?
+    (click-on! 'menu-item #rx"^Window$")
+    (until "the menu" (lambda () (shown 'menu-item-checkbox #rx"^One")))
+    (sleep 0.5)
+    (look! "window-menu")
+    (click-on! 'menu-item-checkbox #rx"^One")
+    (in-front! one "the document that the menu names")))
+
+;; With Control held, or Command, a click on a link opens what it leads to.
+(scene link
+  (make-directory* (build-path person "documents"))
+  (display-to-file "The plan" (build-path person "documents" "Plan.md") #:exists 'truncate)
+  (define-values (_path _view) (open-text! "Linked.md" "[the plan](Plan.md) comes first"))
+  (key! 'home)
+  (for ([_ (in-range 3)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (x y) (caret-at))
+  (click! shell x y #:mods '(command))
+  (until "the note that the link names" (lambda () (let ([v (active-view (current-workspace))]) (and v (equal? (text-in v) "The plan"))))))
+
+;; From another program (peer.rkt), at the right of the window and half way down, where neither the other's window nor a taskbar is.
+(define-runtime-path peer.rkt "peer.rkt")
+(scene dropped
+  (define path (build-path person "documents" "Dropped.md"))
+  (make-parent-directory* path)
+  (display-to-file "It was dropped" path #:exists 'truncate)
+  (the-shell!)
+  (define-values (peer _out in _errors) (subprocess (current-output-port) #f (current-error-port) (find-exe) peer.rkt (path->string path)))
+  (sleep 5)                                    ; the other program says nothing when its window shows
+  (look! "drag")
+  (define-values (w h) (call-now (lambda () (values (root-width (window-root shell)) (root-height (window-root shell))))))
+  (carry! "Files to drag" shell (- w 80) (/ h 2))
+  (until "the file to be open" (lambda () (let ([v (active-view (current-workspace))]) (and v (equal? (text-in v) "It was dropped")))))
+  (close-output-port in)
+  (sync/timeout 10 peer)
+  (look! "dropped"))
+
+;; The next start has the tabs of the last, with the same one in front.
+(scene leave
+  (open-text! "First.md" "One")
+  (open-text! "Second.md" "Two")
+  (click-on! 'tab #rx"^First")
+  (sleep 1)
+  (call-now (lambda () (quit-application!)))
+  (sleep 60)
+  (error 'scene "it did not end"))
+(scene return
+  (the-shell!)
+  (check "both notes are open" (equal? '("One" "Two") (sort (call-now (lambda () (map text-in (signal-peek (document-set-ids files))))) string<?)))
+  (check "the same one is in front" (equal? "One" (call-now (lambda () (text-in (active-view (current-workspace))))))))
+
+;; ---- when it ends otherwise -------------------------------------------------------------------------
+
+(define worked-on "Plans for spring. Roses by the gate.")
+;; Leaves unsaved work with a copy of it, says so, and waits to be killed by the driver.
+(scene killed
+  (define-values (path view) (open-text! "Plans.md" "Plans for spring."))
+  (key! 'end)
+  (type! " Roses by the gate.")
+  (text-is! view worked-on)
+  (until "a copy of the unsaved work" (lambda () (signal-peek (document-kept (file-of view)))))
+  (display-to-file "" (build-path person "kill-me"))
+  (sleep 300)
+  (error 'scene "nobody killed it"))
+;; The next start, which asks about that work. Return is the answer Recover.
+(scene recovered
+  (the-shell!)
+  (sleep 1)
+  (look! "recover")
+  (key! 'enter)
+  (define view (until "the work to be back" (lambda () (for/or ([v (in-list (signal-peek (document-set-ids files)))]) (and (equal? (text-in v) worked-on) v)))))
+  (check "it is unsaved" (call-now (lambda () (unsaved? view))))
+  (check "the file is as it was" (equal? (file->string (call-now (lambda () (signal-peek (document-path (file-of view)))))) "Plans for spring."))
+  (look! "recovered"))
+
+;; Ends this run in favour of one in safe mode, which the driver looks at from outside: it is Rackmac as people start it.
+(scene restart
+  (the-shell!)
+  (cond [mac? (call-now (lambda () (run! #f 'restart-in-safe-mode)))]
+        [else (click-on! 'menu-item #rx"^Help$") (click-on! 'menu-item #rx"^Restart in Safe Mode")])
+  (sleep 60)
+  (error 'scene "it did not end"))

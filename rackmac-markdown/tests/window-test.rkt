@@ -1,5 +1,5 @@
 #lang racket/base
-;; The windowed reparse (parser.rkt's `window-parse`, TEXT-ENGINE-DESIGN §8 Phase 4, F1): on the
+;; The windowed reparse (parser.rkt's `window-parse`): on the
 ;; 300 KB benchmark note, where every edit has blocks on both sides of it, random edits must give
 ;; the whole parse's document (`equal?`: positions, inline trees, the refmap, the line index) and
 ;; a sound change report, as incremental-test.rkt checks on small texts; and an edit in the middle

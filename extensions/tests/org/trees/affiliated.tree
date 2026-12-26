@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 205 0 205 0 nil (section 0 149 0 149 0 nil (table 0 48 41 47 1 (org) (table-row 41 47 42 46 0 (standard) (table-cell 42 46 43 44 0 nil))) (paragraph 48 111 95 110 1 nil (link 95 109 nil nil 0 ("file" bracket))) (keyword 111 126 nil nil 1 ("NAME" "alone")) (keyword 126 149 nil nil 0 ("NAME" "before-heading"))) (headline 149 205 159 205 0 (1 nil nil nil nil) (section 159 205 159 205 0 nil (keyword 159 182 nil nil 0 ("NAME" "before comment")) (comment 182 192 nil nil 0 nil) (keyword 192 205 nil nil 0 ("NAME" "last")))))

@@ -1,0 +1,6 @@
+#+TODO: OPEN(o) WAIT(w@/!) | CLOSED(c) GONE
+* OPEN Call the plumber
+* WAIT For an answer
+* CLOSED Old thing
+* GONE
+* TODO is no state here

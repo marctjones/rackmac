@@ -33,7 +33,7 @@
 ;; symbol ('monday ... 'sunday, then `n` is 1). from-done?: count from the day it was completed, not from
 ;; its date. until: "YYYY-MM-DD" or #f.
 (struct repeat (n unit from-done? until) #:transparent)
-;; A duration: `n` units, unit 'minute 'hour 'day 'week (warn uses day and week).
+;; A duration: `n` units, unit 'minute 'hour 'day 'week (warn uses day and week, or minute and hour).
 (struct duration (parts) #:transparent) ; parts: (listof (cons n unit)), as written
 ;; A reference in `after`: kind 'id (`^draft`) or 'link (`[[Lease#Budget]]`), target as written.
 (struct task-ref (kind target) #:transparent)
@@ -69,6 +69,7 @@
  date/c field-name/c
  (contract-out
   [field-words (listof string?)]
+  [priorities (listof symbol?)]                                      ; the highest first
   [parse-item-line (->* (string?) (#:workflow workflow?) item-line?)]
   [item-line->string (-> item-line? string?)]
   [item-line-task? (-> item-line? boolean?)]
@@ -158,6 +159,7 @@
 
 ;; The bare field words, closed at version 1 (decision 1); English only (decision 17).
 (define field-words '("due" "start" "on" "at" "done" "created" "warn" "every" "estimate" "after"))
+(define priorities '(highest high medium low lowest))      ; in words (rackmac #915)
 (define weekday-names '("sunday" "monday" "tuesday" "wednesday" "thursday" "friday" "saturday"))
 
 ;; A word: (list start end text). `[[...]]` is one word with its spaces, so a link can follow `after` or
@@ -202,7 +204,7 @@
 (define (duration-minutes d)
   (for/sum ([p (in-list (duration-parts d))])
     (* (car p) (case (cdr p) [(minute) 1] [(hour) 60] [(day) 480] [(week) 2400]))))
-;; Warnings count calendar days.
+;; Warnings count calendar days; one of hours and minutes, which is for a reminder, has none.
 (define (duration-days d)
   (for/sum ([p (in-list (duration-parts d))])
     (* (car p) (case (cdr p) [(day) 1] [(week) 7] [else 0]))))
@@ -234,7 +236,8 @@
                    (make 'at v (add1 i)))))]
     [(equal? word "warn")
      (define v (w (add1 i)))
-     (define d (and v (parse-duration v '(day week))))
+     ;; days and weeks for Today, or hours and minutes for a reminder; not both
+     (define d (and v (or (parse-duration v '(day week)) (parse-duration v '(minute hour)))))
      (and d (make 'warn d (add1 i)))]
     [(equal? word "estimate")
      (define v (w (add1 i)))
@@ -249,7 +252,7 @@
     [(and word (regexp-match person-rx word))
      => (lambda (m) (make 'person (or (cadr m) (caddr m)) i))]
     [(and word (regexp-match tag-rx word)) => (lambda (m) (make 'tag (cadr m) i))]
-    [(and word (regexp-match #px"^!([1-5])$" word)) => (lambda (m) (make 'priority (string->number (cadr m)) i))]
+    [(and word (regexp-match #px"^!([a-z]+)$" word)) => (lambda (m) (define p (string->symbol (cadr m))) (and (memq p priorities) (make 'priority p i)))]
     [(and word (regexp-match id-rx word)) => (lambda (m) (make 'id (cadr m) i))]
     [else #f]))
 

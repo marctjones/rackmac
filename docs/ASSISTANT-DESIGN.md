@@ -1,5 +1,7 @@
 # Rackmac Assistant: LLM support that controls, reviews and edits, on the person's terms
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _Status: design proposal for the owner (2026-09-26), answering the direction "add LLM support to Rackmac that
 automates the control of Rackmac and can be used to automate or review or control or edit any content in Rackmac."
 It follows [PRODUCT.md](PRODUCT.md) (lawyers writing confidential notes; an office app), the old re-plan

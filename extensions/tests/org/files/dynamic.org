@@ -1,0 +1,9 @@
+#+begin: clocktable :scope file
+| a |
+#+end:
+
+#+BEGIN: columnview
+#+END
+
+#+begin: broken
+text

@@ -1,0 +1,40 @@
+#+TITLE: src_sh{touch @CANARY@}
+#+PROPERTY: header-args :eval yes :exports both :cache no
+#+SETUPFILE: @URL@/setup.org
+#+INCLUDE: "@URL@/include.org"
+#+LINK: go %(shell-command-to-string "touch @CANARY@")
+#+LINK: sh shell:touch @CANARY@
+#+MACRO: m (eval (shell-command "touch @CANARY@"))
+#+BIND: org-confirm-babel-evaluate nil
+#+STARTUP: latexpreview inlineimages
+#+CALL: bad()
+* TODO Look {{{m}}} [[go:x][here]] [[sh:x]]
+SCHEDULED: <%%(progn (shell-command "touch @CANARY@") t)>
+:PROPERTIES:
+:header-args: :eval yes :var x=(shell-command "touch @CANARY@")
+:END:
+#+NAME: bad
+#+begin_src sh :results output :eval yes
+touch @CANARY@
+#+end_src
+
+[[shell:touch @CANARY@][a page]] [[elisp:(shell-command "touch @CANARY@")]] <shell:touch @CANARY@> [[file:/bin/sh::touch @CANARY@]] [[file+sys:/bin/sh]]
+[[@URL@/picture.png]] $\input{@CANARY@}$ call_bad() src_sh[:results raw]{touch @CANARY@}
+
+#+begin_src emacs-lisp :results value :var x=(shell-command "touch @CANARY@")
+(shell-command "touch @CANARY@")
+#+end_src
+
+#+begin_src sh :dir /ssh:host:/ :noweb yes
+<<bad>>
+#+end_src
+
+| 1 | 2 |
+#+TBLFM: $2='(shell-command "touch @CANARY@")
+
+- [ ] box [0/1]
+
+# Local Variables:
+# eval: (shell-command "touch @CANARY@")
+# org-confirm-babel-evaluate: nil
+# End:

@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 139 0 139 0 nil (section 0 44 0 44 0 nil (keyword 0 44 nil nil 0 ("TODO" "OPEN(o) WAIT(w@/!) | CLOSED(c) GONE"))) (headline 44 68 nil nil 0 (1 "OPEN" nil nil nil)) (headline 68 89 nil nil 0 (1 "WAIT" nil nil nil)) (headline 89 108 nil nil 0 (1 "CLOSED" nil nil nil)) (headline 108 115 nil nil 0 (1 "GONE" nil nil nil)) (headline 115 139 nil nil 0 (1 nil nil nil nil)))

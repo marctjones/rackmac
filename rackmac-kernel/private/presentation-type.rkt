@@ -2,11 +2,11 @@
 ;; Presentation types (docs/PRESENTATIONS.md §4): named flat contracts that type a command's arguments, and the nine
 ;; the kernel needs itself. They are registry entries, so an extension adds one and unloading takes it away.
 (require (for-syntax racket/base racket/syntax syntax/parse) racket/contract/base racket/match racket/treelist
-         "context.rkt" "errors.rkt" "presentable.rkt" "presented.rkt" "register.rkt" "registry.rkt" "settings.rkt" "text.rkt" "value.rkt")
+         "context.rkt" "errors.rkt" "presentable.rkt" "presented.rkt" "register.rkt" "registry.rkt" "text.rkt" "value.rkt")
 (provide (struct-out presentation-type) make-presentation-type define-presentation-type
          presentation-type-accepts? presentation-type-ancestors
          document-reference document-dereference
-         value-type text-type text-range-type document-type number-type string-type boolean-type symbol-type)
+         value-type text-type text-range-type document-type number-type string-type boolean-type symbol-type one-of-type)
 
 ;; read: string -> value or #f. candidates: context -> a sequence of values, presented or plain. default: a command's name.
 ;; reference: (value workspace) -> plain data, and dereference: (data workspace) -> value or #f, for a recording
@@ -70,17 +70,17 @@
   (define w (context-workspace ctx))
   (for/list ([ref (in-treelist (workspace-order w))]) (present-root w ref)))
 
-;; A docref does not outlive the session, so a recording names a document by its file, or by its place among those open.
+;; A document's number does not outlive the session, so a recording names a document by its file, or by its place among those open.
 (define (document-reference record w)
   (define ref (document-record-ref record))
   (define source (document-record-source record))
-  (cond [(equal? ref settings-docref) '(settings)]
-        [source (list 'file (path->string source))]
-        [else (list 'open (treelist-index-of (workspace-order w) ref))]))
+  (define place (treelist-index-of (workspace-order w) ref))
+  (cond [source (list 'file (path->string source))]
+        [place (list 'open place)]
+        [else (raise-arguments-error 'document-reference "the document has no tab" "document" ref)]))
 (define (document-dereference datum w)
   (define (record-where ok?) (for/first ([r (in-hash-values (workspace-documents w))] #:when (ok? r)) r))
   (match datum
-    [(list 'settings) (workspace-document w settings-docref)]
     [(list 'file path) (record-where (lambda (r) (equal? (document-record-source r) (string->path path))))]
     [(list 'open n) (and (< n (treelist-length (workspace-order w))) (workspace-document w (treelist-ref (workspace-order w) n)))]
     [_ #f]))
@@ -92,13 +92,22 @@
 (define-builtin boolean-type boolean boolean? #:noun "yes or no" #:doc "Yes or no." #:examples '(#t #f)
   #:read (lambda (s) (cond [(member (string-downcase s) '("yes" "y" "on" "true")) #t] [else #f])))
 (define-builtin symbol-type symbol symbol? #:noun "name" #:read string->symbol #:doc "A name." #:examples '(a))
+;; Texts of which one is chosen. It is no entry: it goes with the argument that has it, and to others its values are strings. texts: a list, or a procedure
+;; that gives those there are when a person is asked, from the context. Then any string will do for who gives one, as a recording does.
+(define (one-of-type noun texts) (if (procedure? texts) (one-of-those-then noun texts) (one-of-these noun texts)))
+(define (one-of-those-then noun texts)
+  (make-presentation-type 'string string? #:noun noun #:parent 'text #:candidates (lambda (ctx) (map string->immutable-string (texts ctx)))))
+(define (one-of-these noun texts)
+  (define its (map string->immutable-string texts))
+  (make-presentation-type 'string (lambda (v) (and (member v its) #t)) #:noun noun #:parent 'text #:candidates (lambda (_ctx) its)
+                          #:read (lambda (s) (and (member s its) s)) #:examples its))
 (define-builtin document-type document document-record? #:noun "document" #:doc "An open document: its record."
-  #:examples (list (new-document-record settings-docref 'settings (settings-value '()) #f))
+  #:examples (list (new-document-record 1 'text "words" #f))
   #:candidates open-documents
   #:reference document-reference
   #:dereference document-dereference)
 (define-builtin text-range-type text-range text-range? #:noun "part of a text" #:doc "A range of a document's text."
-  #:examples (list (text-range settings-docref 0 0))
+  #:examples (list (text-range 1 0 0))
   #:reference (lambda (r w) (list (document-reference (workspace-document w (text-range-ref r)) w) (text-range-from r) (text-range-to r)))
   #:dereference (lambda (d w) (let ([record (document-dereference (car d) w)])
                                 (and record (text-range (document-record-ref record) (cadr d) (caddr d))))))

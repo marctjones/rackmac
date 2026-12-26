@@ -579,7 +579,10 @@
   (define b (if (docx? revised) revised (open-docx revised)))
   (define start (max-id (xdoc-root (docx-xdoc b))))
   (parameterize ([current-session (session author date (box start) (defined-num-ids b))])
-    (docx-with-body b (compare-blocks (accept-all (docx-body a)) (accept-all (docx-body b))))))
+    ;; what comes from the original can have prefixes that only its root declares
+    (define xd (docx-xdoc b))
+    (define with-both (struct-copy docx b [xdoc (struct-copy xdoc xd [root (with-root-declarations (xdoc-root xd) (xdoc-root (docx-xdoc a)))])]))
+    (docx-with-body with-both (compare-blocks (accept-all (docx-body a)) (accept-all (docx-body b))))))
 
 (define (compare-files original revised out #:author [author "Compare"])
   (save-docx! (compare-docx original revised #:author author) out #:force? #t))

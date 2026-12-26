@@ -1,0 +1,97 @@
+Typing while a command holds the kernel's loop (rackmac #932), 2026-12-25, on Marc's Mac, both on Rally 0.18, one after the other. Other programs ran beside them.
+  RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/typing.rkt
+"The window stands still" is how long the text view waits in a key. During the slow command, the first key waits for about a frame (16 ms) before it is shown
+without its answer, and the others do not wait. Before, the first key waited for the command to end.
+The times until the text is in the document are not comparable in that case: before, no second key could be pressed until the command had ended.
+
+BEFORE (1edcf81; the same program with `run!` and `edit-text`)
+Racket 9.3. Milliseconds. A text of 200 pages.
+nothing else runs
+  the window stands still          median 0.535  99% 1.337  slowest 4.922
+  until it is in the document      median 0.308  99% 0.889  slowest 1.511
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.770  99% 901.475  slowest 901.475
+  until it is in the document      median 0.489  99% 901.209  slowest 901.209
+nothing else runs
+  the window stands still          median 0.199  99% 0.727  slowest 1.733
+  until it is in the document      median 0.104  99% 0.429  slowest 1.619
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.447  99% 900.559  slowest 900.559
+  until it is in the document      median 0.292  99% 900.419  slowest 900.419
+nothing else runs
+  the window stands still          median 0.291  99% 1.102  slowest 1.604
+  until it is in the document      median 0.158  99% 0.575  slowest 1.478
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.384  99% 895.466  slowest 895.466
+  until it is in the document      median 0.245  99% 895.340  slowest 895.340
+
+AFTER
+Racket 9.3. Milliseconds. A text of 200 pages.
+nothing else runs
+  the window stands still          median 0.225  99% 0.658  slowest 2.327
+  until it is in the document      median 0.119  99% 0.479  slowest 0.987
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.091  99% 24.166  slowest 24.166
+  until it is in the document      median 643.733  99% 893.676  slowest 893.676
+nothing else runs
+  the window stands still          median 0.252  99% 1.163  slowest 2.692
+  until it is in the document      median 0.137  99% 0.611  slowest 1.242
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.196  99% 24.288  slowest 24.288
+  until it is in the document      median 635.963  99% 894.894  slowest 894.894
+nothing else runs
+  the window stands still          median 0.400  99% 1.128  slowest 1.847
+  until it is in the document      median 0.217  99% 0.819  slowest 1.429
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.184  99% 24.264  slowest 24.264
+  until it is in the document      median 619.601  99% 890.621  slowest 890.621
+
+rackmac-shell/bench/key.rkt, which times a command that is waited for, BEFORE
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.214  99% 0.668  slowest 1.612, number 29, collecting 1
+  a key at a random place  median 0.165  99% 0.515  slowest 1.363, number 1061, collecting 1
+  undo of one step         median 0.187  99% 0.732  slowest 0.741, number 191, collecting 1
+  a key                    median 0.171  99% 0.482  slowest 1.046, number 1425, collecting 0
+  a key at a random place  median 0.150  99% 0.493  slowest 1.279, number 1058, collecting 1
+  undo of one step         median 0.184  99% 0.691  slowest 0.700, number 96, collecting 0
+  a key                    median 0.175  99% 0.501  slowest 1.049, number 1403, collecting 1
+  a key at a random place  median 0.328  99% 0.990  slowest 2.679, number 1058, collecting 2
+  undo of one step         median 0.345  99% 1.122  slowest 1.505, number 24, collecting 1
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.221  99% 0.747  slowest 1.552, number 440, collecting 2
+  a key at a random place  median 0.180  99% 0.597  slowest 1.749, number 501, collecting 1
+  undo of one step         median 0.197  99% 0.746  slowest 0.766, number 93, collecting 0
+  a key                    median 0.201  99% 0.998  slowest 2.538, number 1346, collecting 2
+  a key at a random place  median 0.272  99% 0.986  slowest 2.720, number 502, collecting 2
+  undo of one step         median 0.283  99% 1.020  slowest 1.049, number 94, collecting 1
+  a key                    median 0.204  99% 0.672  slowest 1.403, number 1353, collecting 1
+  a key at a random place  median 0.187  99% 0.702  slowest 1.891, number 1005, collecting 1
+  undo of one step         median 0.214  99% 0.869  slowest 0.871, number 187, collecting 1
+  computed in the background: ()
+
+AFTER
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.230  99% 0.682  slowest 2.357, number 28, collecting 2
+  a key at a random place  median 0.200  99% 1.019  slowest 2.763, number 1047, collecting 2
+  undo of one step         median 0.461  99% 1.502  slowest 1.623, number 94, collecting 1
+  a key                    median 0.359  99% 1.055  slowest 2.105, number 30, collecting 1
+  a key at a random place  median 0.191  99% 0.655  slowest 1.600, number 522, collecting 1
+  undo of one step         median 0.229  99% 0.899  slowest 0.917, number 191, collecting 1
+  a key                    median 0.209  99% 0.674  slowest 1.344, number 929, collecting 1
+  a key at a random place  median 0.189  99% 0.687  slowest 1.549, number 1045, collecting 1
+  undo of one step         median 0.241  99% 0.972  slowest 1.056, number 191, collecting 1
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.449  99% 2.834  slowest 6.576, number 13, collecting 0
+  a key at a random place  median 0.326  99% 0.984  slowest 3.038, number 992, collecting 2
+  undo of one step         median 0.280  99% 1.074  slowest 1.162, number 186, collecting 0
+  a key                    median 0.255  99% 0.948  slowest 1.943, number 901, collecting 2
+  a key at a random place  median 0.229  99% 0.877  slowest 2.280, number 1491, collecting 2
+  undo of one step         median 0.285  99% 1.151  slowest 1.209, number 93, collecting 1
+  a key                    median 0.263  99% 0.969  slowest 1.886, number 897, collecting 2
+  a key at a random place  median 0.201  99% 0.680  slowest 1.857, number 994, collecting 1
+  undo of one step         median 0.252  99% 0.957  slowest 1.020, number 186, collecting 1
+  computed in the background: ()

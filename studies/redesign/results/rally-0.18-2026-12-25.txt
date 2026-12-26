@@ -1,0 +1,22 @@
+Rally 0.17 and 0.18 under Rackmac, by turns, two runs of each, without a window. The Mac was in use by other sessions too (load 4 to 10), so single
+slow keys say nothing. Milliseconds. 0.17 is Rackmac at 95222eb, 0.18 the change to it on c018994 (c0d86d0), so a little of Rackmac differs too.
+
+rackmac-shell/bench/key.rkt, the lowest and highest median of six rows (before: 0.17 to 0.20 in key-after-2026-12-24.txt and app-key-2026-12-24.txt)
+                                   0.17             0.18
+  text of 200 pages, a key         0.18 to 0.25     0.18 to 0.42
+  note of 100 KB, a key            0.23 to 0.27     0.22 to 0.50
+rackmac-shell/bench/editor.rkt, to the end of the frame, the lowest median
+  an empty text                    1.45             1.78
+  a text of 200 pages              2.50             2.61
+  a note of 100 KB                 2.78             2.81
+The high ones of 0.18 came in stretches and not in the other run. No difference was seen that is larger than that between two runs.
+
+A CSV table of 60 rows with one very long cell in each. With 0.17 (Rackmac 83ec2fb) no more than 5,000 letters of a cell were drawn, since more could end the
+program; with 0.18 (e51e142) all of it is laid out.
+                                   opened and drawn    Down        Page Down
+                                   0.17    0.18        0.17 0.18   0.17   0.18
+  5,000 letters, English            242     239          6    6      88     70
+  30,000 letters, English           248     744          5   13       6    375
+  5,000 letters, with accents       347     352          9    8     202    180
+  30,000 letters, with accents      401    2244          6   15     363   1780
+So a page full of such cells holds the window up for up to two seconds when it is first seen. Rally lays out all of a cell to show the little that fits.

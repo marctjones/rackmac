@@ -168,7 +168,7 @@ the *transaction* the home makes from the new value, not of `text->value`, and i
 A document kind implements `gen:document` (`KERNEL.md`) and `gen:presentable`. The kernel refuses to register a
 document kind that does not. The kernel's one built-in kind, text, presents its rope; its `text->value` is the
 identity on the new text with the old value's history and markers carried by the text package's diff. Markdown,
-code and plain text are that kind with a grammar, so they present their source. A Word document kind presents its
+code and plain text are that kind with a grammar, so they present their source. A .docx document kind presents its
 plain text and is not editable as text unless its library supplies a reader.
 
 ## 4. Presentation types
@@ -495,7 +495,7 @@ The accessibility tree, a test handle and a recording all name the same thing:
 | A type's parent is implied | On registration, every example of a kind whose main type has a parent passes the parent's contract |
 | Every surface is presentable | The surface test (#844): in the headless host, open every registered panel, picker stage, sidebar section and rich presentation with its kind's examples; every element whose role shows text or rows has semantics with `text`, every virtual row has `presents` and `text`; run Copy, Select All, Find and Open as Document and compare with `present-text`. A new surface without semantics fails it |
 | Arguments come from the screen | A test presents a value of type `T`, opens the picker for a command taking `T`, and finds it first; its context menu lists exactly the commands whose subject accepts it and whose condition holds |
-| Presentation stays off the typing path | The keystroke benchmark (16 ms gate) runs with an inline presentation and a rich view open; Rally reads `text` lazily, so no `present-text` runs per frame or keystroke (a counter in the test build) |
+| Presentation stays off the typing path | The keystroke benchmark, compared with the results before, runs with an inline presentation and a rich view open; Rally reads `text` lazily, so no `present-text` runs per frame or keystroke (a counter in the test build) |
 | Rally stays ignorant | Rally's layering test: no Rally module requires a Rackmac package; `presents` is `any/c` in Rally's contract |
 
 The kernel's half of these (the registry test, the lens laws, the type checks) runs with no window. The surface

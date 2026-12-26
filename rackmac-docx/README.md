@@ -6,7 +6,8 @@ dependency. The design is [docs/RICH-DOCUMENTS-DESIGN.md](../docs/RICH-DOCUMENTS
 What is built so far:
 
 - `package.rkt`: the zip package, its parts in their original order, relationships and content
-  types; written with `file/zip`'s `zip-entry`, so untouched parts keep their bytes.
+  types; written with `file/zip`'s `zip-entry`, so untouched parts keep their bytes. A file
+  that would unpack to too much, or that nests too deeply (`xml.rkt`), is refused (#861).
 - `xml.rkt`: XML parts as trees that keep prefixes, attribute order, text, comments and the
   declaration; `canonical=?`, the round-trip test's notion of equality (§2.3).
 - `model.rkt`: `word/document.xml` as paragraphs, runs, revision wrappers, tables and islands
@@ -24,6 +25,7 @@ What is built so far:
 - `projection.rkt`: what the read view shows, as data: each paragraph's text with deleted text,
   spans of formatting and revision status, numbering labels, comment anchors as
   `(block-id . offset)` pairs, and tracked changes grouped into the panel's suggestions.
+- `text.rkt`: the document as one text with properties, for the word processor (docs/WORD-PROCESSOR.md §3).
 
 - `objects.rkt`, `content.rkt`: nothing is hidden silently. Every kind of content Rackmac does not
   edit (pictures, charts, text boxes, OLE objects, equations, fields...) is a labelled placeholder
@@ -32,7 +34,9 @@ What is built so far:
   removing protection is an explicit, warned operation.
 - `fields.rkt`: every field checked (cross-references, SEQ, page fields, TOC); stale
   cross-references updated only when the update is unambiguous.
-- `scrub.rkt`: remove comments, author names, properties and rsids before sending.
+- `ranges.rkt`: a bookmark and an editable range cover what they did when cells go or are merged.
+- `grid.rkt`: which columns and rows each cell of a table covers.
+- `scrub.rkt`: a copy to send, without comments, tracked changes, names and what else only concerns the writers; it says what went and what is still in it.
 
 See what a document holds that Rackmac does not show as editable text, its restrictions and its
 fields:

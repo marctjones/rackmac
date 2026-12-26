@@ -4,12 +4,13 @@ _Status: signed by the owner on 2026-12-21 (issue #872, milestone Core 0). It sp
 [ARCHITECTURE.md](ARCHITECTURE.md) adopts ([DECISIONS.md](DECISIONS.md), entry 1). Stage 1 (milestone Core 1) built it
 as `rackmac-kernel/`, and this page was corrected where building it showed a gap; §15 lists those corrections with
 their reasons. Its manual, `rackmac-kernel/scribblings/`, has every public binding with a running example. Where this
-page and an older design note disagree, this page wins. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
+page and an older design note disagree, this page wins. On 2026-12-24 documents, undo, the text kind and settings left the
+kernel and became shipped parts ([REDESIGN.md](REDESIGN.md) §3.12); §3 and §4 are written anew for that. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
 `COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted; §12
 carries every condition of theirs that outlives the old core, and git history keeps them._
 
-The kernel is the seven concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
-binding. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
+The kernel is the eight concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
+binding. Documents, undo, the text kind, and settings are shipped parts. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
 final text; a name in them may change in stage 1, and the change is made here first.
 
 Neighbouring specifications, each written beside this one:
@@ -17,7 +18,7 @@ Neighbouring specifications, each written beside this one:
 | Specification | Owns | This page uses from it |
 |---|---|---|
 | `PRESENTATIONS.md` | `gen:presentable`, `present-text`, `text->value`, presentation types, `presented`, `address`, the context's `subject` | `presentation-type?`, `presentation-type-accepts?`, `subject?` |
-| `TRUST.md` and `SECURITY.md` | the four layers' policy, the manifest, consent and content pinning, the capability broker and the kinds of capability, `#lang rackmac/extension`, Run Selection, places for hostile code | the policy that `owner.rkt` enforces |
+| `TRUST.md` and `SECURITY.md` | the policy (its four layers are replaced by parts and grants, §9), the manifest, consent and content pinning, the capability broker and the kinds of capability, `#lang rackmac/extension`, Run Selection, places for hostile code | the policy that `owner.rkt` enforces |
 | `SERVICES.md` | the catalogue of replaceable services, one contract each | the three services the kernel calls (§7.6) |
 | `DATA-IDIOMS.md` | which Racket data structure for what | the conventions of §2 |
 
@@ -25,11 +26,11 @@ Neighbouring specifications, each written beside this one:
 
 Each binding has a **tier**:
 
-- **E**: the extension API. `rackmac/api` re-exports it, and a confined extension may use it.
+- **E**: the extension API. `rackmac/api` re-exports it, and a part may use what `private/part-doors.rkt` lists.
 - **S**: services and trusted code. Exported by the kernel's modules, not by `rackmac/api`.
 - **K**: kernel-private. In `rackmac-kernel/private/`, listed here only where its behaviour is part of the contract.
 
-Contracts are written as they go in `contract-out`. `docref?`, `owner?` and the other predicates are the kernel's own.
+Contracts are written as they go in `contract-out`. `document-number?`, `owner?` and the other predicates are the kernel's own.
 
 ## 1. The package
 
@@ -39,36 +40,36 @@ Contracts are written as they go in `contract-out`. `docref?`, `owner?` and the 
 rackmac-kernel/
   info.rkt
   main.rkt            ; re-exports the public modules
-  value.rkt           ; 1  Value: docref, gen:document, document kinds, documents, the workspace, the text kind
-  transaction.rkt     ; 2  Transaction, the pure half: gen:change, transactions, applying one, history
-  store.rkt           ; 2  Transaction, the running half: the store, commit!, the stream
+  value.rkt           ; 1  Value: document kinds, what is known of an open document, the workspace
   presentation.rkt    ; 3  Presentation: gen:presentable (PRESENTATIONS.md)
   presented.rkt       ; 3  presented, address, subject
   presentation-type.rkt ; 3  presentation types
   presentations.rkt   ; 3  richer presentations, as registry data
   command.rkt         ; 4  Command: define-command, arguments, context, invocation, recording steps
-  registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services
+  registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services and their kept values
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
-  owner.rkt           ; 6  Layers of trust: owners, unloading, limits, exceptions, capability?
-  loader.rkt          ; 6  the manifest, and loading a unit
+  owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
+  files.rkt           ; writing a file whole, for the program that has the person's documents (§7.6.2)
+  loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
+  window.rkt          ; for the program with the window, and not in main.rkt: libraries for parts, and a part's code on the window's thread (§9.7)
+  part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
-  time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
+  time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks
   private/            ; the implementation, with plain provides; the public modules put the contracts on
   scribblings/        ; one Scribble manual, a section per concept
   tests/              ; rackunit and rackcheck, headless
-  bench/              ; keystroke.rkt, the gate of §10.2
+  bench/              ; loading, crossing into a part, a cell; the time of a key is in rackmac-shell/bench/key.rkt (§10.2)
 ```
 
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
 `racket/treelist`, `racket/set`, `syntax/parse` (for its macros), `rackcheck` in tests, and the text package
 ([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, `rally-text` in Rally's
-repository). **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
+repository). The tree requires that package. REDESIGN.md §3.2 says the kernel requires nothing of Rally. Which sentence stands waits on Marc (#1048). For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
 modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
-presentable, value, transaction, registry, resolve, invoker, register, kinds, presentation type, store, hook, command,
-loop, task, loader. A new module takes a place in that list.
+from `presentable`, `value` and `registry` up to `loader` and `start`. Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -80,21 +81,20 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
    `struct-out` inside `contract-out` with field contracts; constructors are never bare.
 2. **Values are immutable.** Structs are immutable and `#:transparent` unless they hide a representation (then
    `#:authentic`, with `gen:equal+hash` where equality matters). **A struct whose fields say who did something, or what
-   someone may do, is opaque and `#:sealed`** (`origin`, `transaction`, `context`): `struct-info` on a transparent one,
-   or a subtype of an open one, hands any code a constructor. No mutable struct field and no `set!` outside the three
+   someone may do, is opaque and `#:sealed`** (`context`, a grant, a handle, a commit): `struct-info` on a transparent one,
+   or a subtype of an open one, hands any code a constructor. No mutable struct field and no `set!` outside the four
    boxes of rule 3.
-3. **The kernel holds exactly three pieces of mutable state:** the store's box (§4.4), the registry's box (§6.1)
-   and the invoker's log of strikes and recent reports (§9.2, §7.6). The recent commits and runs (§4.6, §10.1) are in
-   the store's value, so one update changes them with the workspace. Owners hold no mutable state: what an owner
-   registered is found in the registry by its owner field (§9.3). `tests/layering-test.rkt` reads the modules and fails
-   on any other `set!`, `box`, mutable hash or mutable struct field. (The loop's queue is the argument of a thread's
-   loop, §10.1.)
+3. **The kernel holds exactly four pieces of mutable state, and one box in each kept cell:** the registry's box (§6.1), the
+   log of runs (§10.1), the invoker's log of strikes and recent reports (§9.2, §7.6) and the calls on the window's thread that are watched (§9.7). A kept cell holds the value of a
+   service while its part is replaced (`private/cell.rkt`, [REDESIGN.md](REDESIGN.md) §3.12); the open documents are in one.
+   Owners hold no mutable state: what an owner registered is found in the registry by its owner field (§9.3).
+   `tests/layering-test.rkt` reads the modules and fails on any other `set!`, `box`, mutable hash or mutable struct field.
+   (The loop's queue is the argument of a thread's loop, §10.1.)
 4. **Ambient context is a parameter**: the owner, the run, the answers a test supplies. The parameters are private; what
    is public reads them (`current-owner`, `current-run-id`) or binds one for a call (`call-with-answers`). Never a
    module-level variable.
 5. **Errors** are raised with `raise-argument-error` and its relatives, or by contracts. The kernel defines
-   `exn:fail:kernel` and four subtypes: `exn:fail:kernel:stale` (a commit against a moved-on version),
-   `exn:fail:kernel:unknown` (no such entry), `exn:fail:kernel:refused` (a filter or the trust layer refused),
+   `exn:fail:kernel` and three subtypes: `exn:fail:kernel:unknown` (no such entry), `exn:fail:kernel:refused` (a filter refused, or a grant is missing),
    `exn:fail:kernel:owner` (an owner's code failed; it holds the owner and the cause).
    Cancel and Stop are not `exn:fail` (§7.3, §9.3).
 6. **Every public binding has a Scribble entry with a running `@examples` block**, and a test checks that each
@@ -104,396 +104,168 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
 
 ## 3. Value (`value.rkt`)
 
-### 3.1 Roots and docrefs
+The kernel holds no document. The service `documents` keeps the open ones, and its provider is a shipped part. What is here is what
+the kernel's other concepts need to speak of them: how a kind of document is described, what is known of an open one, and one
+value that says what is open and how it is arranged.
 
-A **root** is something a transaction can name: one open document, or the workspace.
+### 3.1 Names of documents
 
-```racket
-(struct docref (n) #:authentic
-  #:methods gen:equal+hash
-  [(define (equal-proc a b rec) (= (docref-n a) (docref-n b)))
-   (define (hash-proc a rec) (docref-n a))
-   (define (hash2-proc a rec) (docref-n a))]
-  #:property prop:custom-write
-  (lambda (d port mode) (fprintf port "#<docref:~a>" (docref-n d))))
-```
+An open document is named by a positive whole number (`document-number?`), which the service gives when it is opened and gives to no other
+while Rackmac runs. It does not survive a restart; recovery and recordings name a document by its source path (`SERVICES.md`,
+recovery). A **root** (`root?`) is what an address starts from: such a number, or `'workspace`.
 
-| Binding | Contract | Tier | Note |
-|---|---|---|---|
-| `docref?` | `(-> any/c boolean?)` | E | |
-| `root?` | `(-> any/c boolean?)` | E | `(or/c docref? 'workspace)` |
-| `settings-docref` | `docref?` | E | the person's settings document, always open (§3.6) |
+### 3.2 A document's value
 
-A docref is made only by the kernel, when a document opens (§3.5), and is never reused in one run. It does not survive
-a restart; recovery and recordings name a document by its source path (`SERVICES.md`, recovery).
-`workspace-next-docref` gives the docref the next opened document will have, so a list of transactions can open a
-document and change it.
-
-### 3.2 `gen:document`
-
-A document value is any immutable struct that implements `gen:document` and `gen:presentable`
-(`PRESENTATIONS.md`).
-
-```racket
-(define-generics document
-  (document-encode document)            ; -> bytes?
-  (document-summary document))          ; -> string?, one line, for lists and Explain
-```
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `gen:document` | the generic interface | E |
-| `document?` | `(-> any/c boolean?)` | E |
-| `document-encode` | `(-> document? bytes?)` | E |
-| `document-summary` | `(-> document? string?)` | E |
-
-Decoding has no value to dispatch on, so it belongs to the document kind (§3.3). `document-encode` is pure, and it
-is what the save service writes. A kind whose file is not bytes-in, bytes-out (none today) is a question for
-`SERVICES.md`'s save service, not a reason to add I/O here.
+It is any immutable value that can be shown as text (`gen:presentable`, `PRESENTATIONS.md`). It implements nothing else: its kind has the
+functions that read and write a file. So a kind can be made of a library's own values, as text is of `rally-text`'s documents.
 
 ### 3.3 Document kinds
 
-A document kind is a registry entry of the built-in kind `document-kind` (§6.4).
+A document kind is a registry entry of the built-in kind `document-kind` (§6.4). The manual has `make-document-kind`'s contract.
 
-```racket
-(struct document-kind
-  (name          ; symbol?, e.g. 'text, 'markdown, 'table
-   parent        ; (or/c #f symbol?): 'markdown's parent is 'text
-   value/c       ; flat-contract?: what a value of this kind is
-   decode        ; (bytes? #:source (or/c #f path?) -> value/c)
-   empty         ; (-> value/c): a new, empty document
-   files         ; (listof string?): glob patterns this kind opens, e.g. '("*.md" "*.markdown")
-   examples      ; (non-empty-listof value/c): for the one test over every kind
-   doc           ; string?: one paragraph for Explain
-   round-trip    ; (or/c 'exact 'lossy)
-   type          ; (or/c #f symbol?): the presentation type its values have; default 'document's
-   generator     ; #f, or a rackcheck generator the one test also uses
-   place-message) ; (or/c #f (-> value/c any/c)): the value as a place message (§10.4)
-  #:transparent)
-```
+| Field | What it is |
+|---|---|
+| `name`, `doc` | a symbol, and a paragraph for Explain |
+| `parent` | the kind this one is a case of, or `#f`: `markdown`'s is `text` |
+| `value/c` | a flat contract: what a value of this kind is |
+| `decode`, `encode` | from bytes, with the file's path when there is one, and to bytes. Pure: they do no reading or writing. `decode` may give a string instead: why the file cannot be shown; so may the `encode` of a kind with `keeps-file?`: why it cannot be written |
+| `keeps-file?` | whether a value does not say all that is in its file. Then the bytes and what they were read as stay in the document's record, as its `origin`; `encode` also gets the bytes; and a document that is as it was read is saved as those bytes |
+| `read-only?` | whether it can only be shown. The kernel then refuses every change but one with the purpose `background` |
+| `empty` | makes a new, empty document |
+| `files` | the names of its files, as patterns: `'("*.md" "*.markdown")` |
+| `examples` | values, for the check below and the one test over every kind |
+| `round-trip` | `'exact`, or `'lossy` for a kind that cannot give back the same file |
+| `methods` | for a kind that a part defines: its functions by name (§9.4) |
 
-| Binding | Contract | Tier |
+`make-document-kind` checks the empty value and each example: it satisfies `value/c`, it can be shown, and what is decoded from its
+bytes shows the same text and, unless the kind is lossy, encodes to the same bytes. Registering the kind is what makes it exist.
+`kind-ancestors` gives the kind and its parents, nearest first (`'(markdown text)`). The scope chain uses it (§8.2).
+
+### 3.4 What is known of an open document
+
+`document-record` puts together what the service has and what the window knows:
+
+| Field | Whose | What it is |
 |---|---|---|
-| `make-document-kind` | `(->* (symbol? #:value/c flat-contract? #:decode (->* (bytes?) (#:source (or/c #f path?)) any/c) #:empty (-> any/c) #:examples (non-empty-listof any/c) #:doc string?) (#:parent (or/c #f symbol?) #:files (listof string?) #:round-trip (or/c 'exact 'lossy) #:type (or/c #f symbol?) #:generator any/c #:place-message (or/c #f (-> any/c any/c))) document-kind?)` | E |
-| `document-kind?` and its accessors | through `struct-out` | E |
-| `kind-ancestors` | `(-> symbol? registry? (listof symbol?))` | E |
+| `ref`, `kind`, `value` | the service's | |
+| `version` | the service's | the number of changes it has had |
+| `source` | the window's | its file, or `#f` |
+| `content-version` | the window's | the version of the last change that was somebody's work and still stands: not one made in the background, nor one Stop took back |
+| `saved-version` | the window's | the content version that needs no saving; `#f` when the content is on no disk, as what is recovered after a crash is |
+| `modes` | the window's | the modes on in it, most recently turned on first (§8.3) |
+| `derived` | the window's | what was computed from it, by name (§10.4). It is no part of the document |
 
-`make-document-kind` checks that every example satisfies `value/c`, `document?` and `presentable?`, and that
-`(decode (document-encode e))` is `equal?` to `e` for each example. A kind whose round trip is lossy by design
-(a Word file read into a model) says so with `#:round-trip 'lossy`, and the check then compares
-`present-text` of both. Registering the kind (`register!`, §6.3) is what makes it exist; `make-document-kind` only
-builds the value.
-
-`kind-ancestors` gives the kind and its parents, nearest first (`'(markdown text)`). The scope chain uses it
-(§8.2).
-
-### 3.4 Documents
-
-A **document** is the record the workspace keeps for one open value.
-
-```racket
-(struct document-record
-  (ref           ; docref?
-   kind          ; symbol?: a registered document-kind's name
-   value         ; the kind's value/c
-   source        ; (or/c #f path?): where it was read from and is saved to
-   version       ; exact-nonnegative-integer?: +1 for every committed transaction on it
-   content-version ; exact-nonnegative-integer?: the version of the last change that was not neutral (§4.1)
-   saved-version ; (or/c #f exact-nonnegative-integer?): the content version on disk, #f if never saved
-   modes         ; (listof symbol?): the modes on in it, most recently turned on first (§8.3)
-   history)      ; history? (§4.7)
-  #:transparent)
-```
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `document-record?` and accessors | `struct-out` | E |
-| `document-modified?` | `(-> document-record? boolean?)` | E |
-
-Only `transaction.rkt` builds a record. An extension reads them; it changes one only by a transaction.
+`document-modified?` says whether the content version is not the saved one.
 
 ### 3.5 The workspace
 
-The workspace is one immutable value holding everything that is open.
+One immutable value: `documents` (number to record), `order` (those with a tab), `layout`, `focus`, `views` (view id to `view-state`), `messages` and
+`version`. A `view-state` names the document shown, how it is shown (`'text`, `'formatted`, ...), the selection, the scroll position and the modes on in
+that view.
 
-```racket
-(struct workspace
-  (documents     ; (immutable-hash/c docref? document-record?)
-   order         ; (treelist/c docref?): the order documents were opened, for lists
-   layout        ; any/c satisfying the layout contract that the shell registers (SERVICES.md)
-   focus         ; (or/c #f view-id?): the focused view
-   views         ; (immutable-hash/c view-id? view-state?)
-   messages      ; (treelist/c message?): bounded, newest last
-   version       ; exact-nonnegative-integer?
-   history       ; history?: the workspace's own (§4.7)
-   next)         ; exact-nonnegative-integer?: the next docref's number
-  #:transparent)
+**Whoever has the window makes it.** The program with the window registers a procedure as the kernel's kind `workspace-source`, and
+`current-workspace` asks it. With none, as in a test or a script, the workspace is the open documents with no views. The kernel reads the documents
+from the service's cell without a call into the part (`open-documents`), so making a context costs no crossing.
 
-(struct view-state
-  (ref           ; docref?: the document shown
-   presentation  ; symbol?: which presentation of the kind ('text, 'formatted, 'grid ...)
-   selection     ; any/c satisfying the presentation's selection contract (PRESENTATIONS.md)
-   scroll        ; any/c, the presentation's own
-   modes)        ; (listof symbol?): the modes on in this view
-  #:transparent)
-```
+**Selections live in views, not in documents.** Two panes on one note are two views with two carets on one value. The window moves them past each
+change it hears of (`rackmac-shell/workspace.rkt`).
 
-| Binding | Contract | Tier |
-|---|---|---|
-| `workspace?` and accessors | `struct-out` | E |
-| `view-state?` and accessors | `struct-out` | E |
-| `view-id?` | `(-> any/c boolean?)` | E |
-| `workspace-document` | `(-> workspace? docref? (or/c #f document-record?))` | E |
-| `workspace-ref` | `(-> workspace? root? any/c)` | E: the root's value, a document's value or the workspace itself |
-| `make-view-state` | `(->* (docref?) (#:presentation symbol? #:selection any/c #:scroll any/c #:modes (listof symbol?)) view-state?)` | E |
-| `make-message` | `(->* (string?) (#:level (or/c 'info 'warning 'error)) message?)` | E: its owner is the running one, never an argument |
-| `message?` and accessors | `struct-out` | E |
+**"Formatted or Source" is a view's presentation, not a document field.** It has one home, `view-state-presentation` (§12.5).
 
-**Selections live in views, not in documents.** Two panes on one note are two views with two carets on one value.
-A text change maps every view's selection on that document through the change (§4.4, step 5). This replaces the
-text package's selection inside its editor state for the kernel's purposes; the text package keeps its own
-selection for Rally's standalone fields (§3.7).
+### 3.6 Settings
 
-**"Formatted or Source" is a view's presentation, not a document field.** It has one home, `view-state-presentation`,
-which closes the two-copies problem TEXT-API found (§12.5).
-
-### 3.6 Settings are a document
-
-The person's settings file (`settings.rkt` in `#lang rackmac/settings`, parsed and never evaluated, as decided on
-2026-10-17) is a document of kind `settings`, opened at start and never closed. Its docref is `settings-docref`. It is
-in the workspace from the first moment (it is in `documents`, not in `order`), and cannot be closed. The kind is the
-kernel's own, since the kernel resolves settings (§8.4): `(settings-lines v)` gives its lines, each a `setting-line`
-with a name, a value, a scope and a line number, and `setting-change` and `setting-removal` make the changes. The
-kernel writes the kind as plain data, `(rackmac-settings 1 ...)`; the settings service reads and writes the person's
-`#lang` file (Core 2). A settings change is a transaction on it, so it has undo, recording, the stream and save like
-any edit. Setting definitions (name, contract, default, scope it may take) are registry entries of kind `setting`
-(§6.4). Resolution of a setting's value is §8.4.
+What the person has set is a text document of the service `settings`, whose provider is a shipped part: `(rackmac-settings 1 (name value [scope]) ...)`.
+It is edited, searched and undone as text. After each change the part tells the kernel the lines, and the kernel keeps them as entries of the person's
+(`setting-value`, §6.4), which are resolved like all others (§8.4). Each value has to satisfy its setting's contract. What a setting is (name, contract, default,
+the scopes it may take) is a registry entry of kind `setting`.
 
 ### 3.7 The text kind
 
-The kernel ships one document kind for people's documents, `text`. Every other kind, `markdown` included, is
-registered by an extension or service.
+The app registers it (`rackmac-shell/kinds/text.rkt`). Markdown notes are a part of their own (`rackmac-parts/markdown`). A part registers one of its own with
+`(make-text-kind name #:doc doc #:parent parent #:files files #:examples strings)`, which is all data: its files are UTF-8, and none of the part's code reads or writes them. A text is `rally-text`'s document: a rope with its properties. Its changes, undo and
+decorations are that package's too, and parts have them as `rackmac/text` and `rackmac/undo`.
+
+## 4. Changes: the services `documents` and `history`
+
+The kernel declares both (`private/document-services.rkt`): their operations, what a caller must have been given for each, and their cells. What a document, a change or
+a past is, only their providers know. The shipped ones are `rackmac-parts/documents` and `rackmac-parts/history`; [REDESIGN.md](REDESIGN.md) §3.12 has why they are
+parts and what happens when one is replaced or fails.
+
+### 4.1 A change
+
+A change is a value of the kind's that says what is different; `rally-text`'s `gen:change` has what documents asks of one: apply it, which also gives the change that takes it back, and
+move it past another. A part makes a text's with `text-change`; it cannot define a type with that interface, since such a value would run its code in whoever applies it.
+
+### 4.2 Asking for one
+
+| Operation of `documents` | Gives | A part needs |
+|---|---|---|
+| `(open kind value)` | the number | `(documents change)` |
+| `(close document)` | nothing | `(documents change)` |
+| `(read document)` | a snapshot: number, kind, version, value | `(documents read)` |
+| `(commit-one document base change note)` | the new version, or `#f` | `(documents change)` |
+| `(commit edits)` | the new versions, all made or `#f` and none | `(documents change)` |
+| `(since document version)` | the commits after that version, oldest first; `#f` when the log no longer has them all | `(documents read)` |
+| `(hand document operations)` | a handle | `(documents change)` |
+| `(take-back run)` | nothing | the kernel asks this, for Stop |
+
+`base` is the version the change was made for. `note` is plain data: a `'label` for the Undo menu, a `'purpose` (`'edit`, `'undo`, `'redo`, or `'background` for a
+change that is nobody's work and no step of undo), whether it is `'typing?`, which joins the typing just before it, and whether it is a `'new-step?` all the same, as the first typing after a save is. **A handle** stands for one document and names the operations it is good for. A
+command with an argument of the type `document-handle` gets one for the document it runs in, so a part needs no grant for that.
+
+The kernel's and the shell's own code calls `(call-service 'documents ...)`. `#f` means that the document has moved on in a way the change cannot follow, or that a
+filter refused it.
+
+### 4.3 Who made it
+
+A commit says the part that asked, the command's run and the time. The kernel tells the provider these at each call (`call-origin`); the caller cannot say them.
+
+### 4.4 What a commit does
+
+The provider works out the next table of documents and swaps it into the cell whole; when another swap came first it works it out again from what is there then. For each edit:
+
+1. The document must be open.
+2. If `base` is not the document's version, the change is moved past every commit since, from the log. If one cannot be passed, nothing is done and the answer is `#f`.
+3. The filters see it, and give the same change, another, or `#f` to refuse it.
+4. It is applied. The commit has the change, the one that takes it back, and the values before and after.
+5. After the swap the listeners are told of the commits that were swapped in, and of no other.
+
+Commits may be asked for on any thread. A swap that began before Stop's fence does not land (§10.3).
+
+### 4.5 One stream of each document's changes
+
+Every change of a document goes through these steps, so everything that reacts to change hears the same commits: undo, Stop, the window, recovery, listeners and
+filters. What only the window knows (tabs, carets, scroll positions, the file, messages) is no change of a document; it is the window's own, and is not undone by Undo or by Stop.
+
+### 4.6 Listeners, filters and hooks
 
 ```racket
-(struct text-value
-  (text          ; text?: the rope (text package)
-   properties    ; property-set?: text properties, mapped through changes
-   fields)       ; (immutable-hasheq/c symbol? any/c): derived fields by name (§10.4)
-  #:transparent
-  #:methods gen:document [...]
-  #:methods gen:presentable [...])
-
-(struct text-change
-  (edits         ; (listof (list/c natural? natural? string?)): from, to, inserted, in the old text
-   effects)      ; (listof effect?): typed messages (`set-field`, `remove-field`, the text package's own)
-  #:transparent
-  #:methods gen:change [...])
+;; kind 'change-filter:   (edit value) -> (or/c change? #f)   ; #f refuses
+;; kind 'change-listener: (commit) -> any                     ; after it
 ```
 
-| Binding | Contract | Tier |
-|---|---|---|
-| `text-kind` | `document-kind?` | E |
-| `text-value?` and accessors | `struct-out` | E |
-| `text-change` | `(->* ((listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))) (#:effects (listof effect?)) text-change?)` | E |
-| `text-value-string` | `(-> text-value? string?)` | E |
-| `text-value-length` | `(-> text-value? exact-nonnegative-integer?)` | E, bare (hot) |
-| `text-value-ref` | `(-> text-value? exact-nonnegative-integer? exact-nonnegative-integer? string?)` | E, bare (hot) |
-| `text-value-field` | `(-> text-value? symbol? any/c)` | E |
-
-The text package's rope, change sets, markers, properties and decorations are the implementation. Stage 1 splits
-the text package's `editor-state` into the document part (text, properties, fields) and the selection, which the
-kernel keeps in `view-state` (#879). The text package's own `history-extension` stays for standalone use; inside
-the kernel, history is the kernel's (§4.7) for every kind alike.
-
-## 4. Transaction (`transaction.rkt`)
-
-### 4.1 Changes
-
-A change is a described edit of one value.
-
-```racket
-(define-generics change
-  (change-apply change value)          ; -> (values new-value inverse-change)
-  (change-rebase change over)          ; -> (or/c #f change?): this change moved past `over`, or #f
-  (change-merge change later)          ; -> (or/c #f change?): one change doing both, for undo grouping
-  (change-neutral? change)             ; -> boolean?: it leaves what a save would write as it was
-  (change-map-selection change selection) ; -> a view's selection, moved through the change
-  #:fallbacks
-  [(define (change-rebase c over) #f)
-   (define (change-merge c later) #f)
-   (define (change-neutral? c) #f)
-   (define (change-map-selection c selection) selection)])
-```
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `gen:change`, `change?` | | E |
-| `change-apply` | `(-> change? any/c (values any/c change?))` | E |
-| `change-rebase` | `(-> change? change? (or/c #f change?))` | E |
-| `change-merge` | `(-> change? change? (or/c #f change?))` | E |
-| `change-neutral?` | `(-> change? boolean?)` | E: a derived field's, for one; it does not make a document modified |
-| `change-map-selection` | `(-> change? any/c any/c)` | E |
-| `change-sequence` | `(-> (listof change?) change?)` | E: several changes as one |
-
-`change-apply` returns the inverse with the new value, computed against the value it was applied to, so undo never
-needs the kind to invert after the fact. `change-rebase` lets a worker's result land after the person typed
-(§10.3); a kind that cannot rebase returns `#f` and the commit is refused as stale. `change-merge` lets typing
-group into one undo step.
-
-The kernel defines the workspace's own changes:
-
-| Change | Does |
-|---|---|
-| `(open-change kind value source)` | adds a document record with a fresh docref; inverse is `close-change` |
-| `(close-change ref)` | removes it and its views; inverse reopens the same record |
-| `(view-change id view-state)` | adds, replaces or (`#f`) removes a view |
-| `(focus-change id)` | moves focus |
-| `(layout-change layout)` | replaces the layout value |
-| `(message-change message)` | appends a message (not in undo) |
-| `(saved-change ref version)` | records that `version` is on disk (not in undo) |
-| `(source-change ref source)` | records where the document is read from and saved to |
-| `(mode-change ref-or-view-id mode on?)` | turns a mode on or off (§8.3) |
-
-### 4.2 Transactions
-
-```racket
-(struct transaction            ; built only with make-transaction
-  (root          ; root?: what changes
-   change        ; change?
-   base          ; exact-nonnegative-integer?: the root's version the change was computed against
-   label         ; (or/c #f string?): the Undo menu's words, e.g. "Typing", "Rename Heading"
-   undoable?     ; boolean?: #f for derived data, messages, saved marks
-   origin)       ; origin?
-  #:sealed)      ; and opaque, as origin is (§2 rule 2)
-
-(struct origin
-  (owner         ; owner?: whose code built it
-   event         ; (or/c #f 'person): a command run that a person's key, click or menu started
-   command       ; (or/c #f symbol?): the command it came from
-   run)          ; (or/c #f exact-nonnegative-integer?): the id of the command run it is part of
-  #:sealed)
-```
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `make-transaction` | `(->* (root? change? #:base exact-nonnegative-integer?) (#:label (or/c #f string?) #:undoable? boolean?) transaction?)` | E |
-| `transaction?` and accessors | `struct-out` | E |
-| `origin?` and accessors | `struct-out` | E |
-
-**The origin is never given by extension code.** The constructor fills it from the running owner and run (§7, §9),
-which only the kernel sets (§9.2). When a filter rewrites a transaction, the root, base and origin stay the first
-one's. TRUST.md relies on this: a person's own edits of `init.rkt` are told apart from an extension's by
-`origin-event`.
-
-### 4.3 Applying is pure
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `apply-transaction` | `(-> workspace? transaction? (values workspace? transaction?))` | S |
-
-`apply-transaction` gives the new workspace and the inverse transaction. It checks `base` against the root's version
-and raises `exn:fail:kernel:stale` on a mismatch. It touches no box; tests call it directly to compare values.
-
-### 4.4 The store and `commit!`
-
-The store is one box holding the current workspace. It is the only way the running editor's state changes.
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `current-workspace` | `(-> workspace?)` | E: a snapshot, free and lock-free |
-| `commit!` | `(-> (or/c transaction? (listof transaction?)) (or/c 'committed 'stale 'gone))` | E |
-| `store-evt` | `(-> exact-nonnegative-integer? evt?)` | S: ready when the workspace version passes the given one; its value is the workspace |
-
-`commit!`, in order:
-
-1. Each transaction's root still exists, else `'gone` (a worker's document was closed).
-2. Each `base` equals the root's version. If not, the kernel tries `change-rebase` over every change committed since
-   `base` (from the commit log); if any step gives `#f`, `'stale`.
-3. Filters run (§4.6). A filter may rewrite a transaction or refuse it. A refusal raises `exn:fail:kernel:refused`
-   in a command's run, and returns `'stale` to a task.
-4. `apply-transaction` for each, in order. A list commits all or nothing.
-5. Every view on a changed text document has its selection mapped through the change.
-6. The new workspace goes into the box with `box-cas!`. Commits happen only on the kernel loop's thread (§10.1), so
-   the box never holds anything but what was read; the compare-and-set is there so a violation fails loudly in a test,
-   not silently. `box-cas!` may also fail for no reason (on ARM), with the box unchanged: that is tried again, and is no
-   violation (#924).
-7. The commit is appended to the log, joined to its run's undo group (§4.7), and the listeners run (§4.6).
-
-**A confined owner's authority.** Its commits are refused unless every transaction is on the document its run was
-given, or is a `message-change` whose message is its own (TRUST.md).
-
-A worker never calls `commit!` directly: `task-commit!` sends the transaction to the loop (§10.3). Calling `commit!`
-from any thread but the loop's raises.
-
-### 4.5 One stream
-
-Every committed transaction, of every kind, on every root, goes through steps 1 to 7. So everything that reacts to
-change reads one stream: undo and redo, Stop's rollback, recording and playback, autosave and recovery, the shell's
-redraw, listeners and filters. There is no second path for "text-only" or "settings-only" changes.
-
-### 4.6 Listeners, filters and the log
-
-Both are registry entries (§6.4), so unloading their owner removes them, and both run through the one invoker
-(`call-as-owner`, §9.2) with a budget (§10.2).
-
-```racket
-;; kind 'commit-filter: (transaction workspace) -> (or/c transaction? #f)   ; #f refuses
-;; kind 'commit-listener: (commit) -> void?                                 ; side effects only here
-(struct commit (seq transaction inverse before after time) #:transparent)
-```
-
-A filter that raises, or gives something that is not a transaction, is reported and passed over: one broken extension
-must not make every document read-only.
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `commit?` and accessors | `struct-out` | E |
-| `recent-commits` | `(-> exact-nonnegative-integer? (listof commit?))` | S |
-
-- **Filters** are scoped (§8): a filter registered with `(in-kind 'markdown)` sees only transactions on Markdown
-  documents. They run in scope order, innermost first. A filter must be pure: it reads the transaction and the
-  workspace and returns a transaction. A filter registered by a confined owner may only refuse, never rewrite
-  (`TRUST.md`).
-- **Listeners** run after the box has the new value, in registration order, on the loop thread, each under its
-  owner. A listener that raises is reported (§7.6, reporter) and skipped; the others still run. A listener that
-  needs to change something commits a new transaction; it never mutates.
-- **The log** is a ring of the last N commits (setting `kernel.commit-log-size`, default 10,000), in the store's
-  value. It serves `change-rebase` (step 2) and services that started late. Recording keeps its own copy
-  (`SERVICES.md`).
+- Both are registry entries (§6.4), so unloading their owner removes them. Each runs as its owner with its limits, and can be for one document or one kind of them.
+- One that raises is reported and passed over: a broken part must not make every document read-only. A part's filter takes `(documents change)`, and a listener `(documents read)` (§9.1).
+- A listener that needs to change something asks for another commit. A filter may change nothing itself. Listeners answering each other may be 20 deep.
+- **The log** has at least the newest 10,000 commits of each document. It is what lets a change made for an earlier version land, and what a history that is behind reads.
 - **Typed hooks** (#884, `hook.rkt`) are two registry kinds: `hook`, a declaration (`hook-spec?`: a name and a
   contract for each argument), and `hook-entry`, a function added to one. `(define-hook file-changed [path path?]
   #:doc "...")` declares, `add-hook!` adds and `run-hook` calls each function under its owner. A function that cannot
   take the arguments is refused when it is added, and a hook is run only by the owner that declared it, a service, the
-  person or the kernel. A hook is for events that are not commits (the app started, a file changed on disk). A hook
+  person or the kernel. A hook is for events that are not changes of a document (the app started, a file changed on disk). A hook
   name that is not declared when an entry registers is refused, and an entry may register before the declaring
   extension loads only by naming the declaring owner (`#:declared-by`, #722).
 
-### 4.7 History, undo and groups
+### 4.7 Undo
 
-Each root has a history: a tree of undo steps, as the text package's is, with Redo along the newest branch.
+`history` keeps each document's past in its own cell and offers `undo`, `redo` and `steps` (the labels of what Undo would take back, newest first).
 
-```racket
-(struct history (...) #:authentic)   ; an immutable tree of steps; opaque outside the kernel
-```
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `history?` | | E |
-| `undo-transaction` | `(-> workspace? root? (or/c #f transaction?))` | E: `#f` when nothing to undo |
-| `redo-transaction` | `(-> workspace? root? (or/c #f transaction?))` | E |
-| `history-labels` | `(-> workspace? root? (values (listof string?) (listof string?)))` | E: undo and redo labels, newest first |
-
-- **One command run is one undo step per root it changed**, whatever number of transactions it committed. A run
-  that changes two documents leaves one step in each; Undo in either undoes that document's part.
-- **Typing groups** by `change-merge` when two consecutive runs are the same command, on the same root, from a
-  person, within the setting `kernel.typing-group-ms` (default 500).
-- Transactions with `undoable? #f` (derived data, messages, saved marks) are never steps, and undo rebases over them.
-- **Undo and Redo are commands** like any other: they commit the transaction `undo-transaction` gives, labelled
-  "Undo Typing". Undo works across both panes of a split (decided 2026-12-13), because history is the document's,
-  not the view's.
-- The workspace root has its own history: closing a tab, a layout change and a focus change are undoable there
-  ("Undo Close Tab"). Which history the Undo key reaches is the key service's choice; the default is the focused
-  view's document, then the workspace.
+- **One command's run is one step in each document it changed**, however many changes it made. A run that changes two documents leaves one step in each.
+- **Typing without a pause is one step**, while each change touches the one before and no more than 500 ms pass between them. Typing in two places is two steps.
+- A change of the purpose `'background` is no step, and undo moves past it.
+- **Undo is a commit like any other**, which says that it is one. The history works the undo out again and compares, so it depends on the commits alone and comes right by hearing them again.
+- **Undo and Redo are commands** of the history part. Undo works across both panes of a split (decided 2026-12-13), because the past is the document's, not the view's.
+- Closing a tab, the layout and the focus are the window's, and are not undone.
 
 ## 5. Presentation (`presentation.rkt`)
 
@@ -545,9 +317,7 @@ The registry is one immutable value in one box. Every extension point is an entr
 | `registry?`, `entry?` and accessors | `struct-out` | E |
 | `registry-evt` | `(-> exact-nonnegative-integer? evt?)` | S: ready when the generation passes the given one |
 
-**Registry changes are not transactions.** They are not undone by Undo; they are undone by unloading their owner.
-The registry is in its own box because a registration is code arriving, not a document changing. ARCHITECTURE.md
-§7's rule ("no `set!` outside the registry's box and the transaction log") names exactly these two.
+**Registry changes are not changes of a document.** They are not undone by Undo; they are undone by unloading their owner.
 
 ### 6.2 Kinds are entries
 
@@ -613,9 +383,9 @@ The kernel registers these kinds at start. Services and extensions add more.
 | `hook` | symbol | `hook-spec?` | resolve |
 | `hook-entry` | symbol (the hook's name) | an owned procedure | all |
 | `presentation`, `inline-presentation` | symbol | PRESENTATIONS.md §9 | all |
-| `commit-filter` | symbol | owned `(-> transaction? workspace? (or/c #f transaction?))` | all |
-| `commit-listener` | symbol | owned `(-> commit? void?)` | all |
-| `derived` | symbol | `derived-spec?` (§10.4) | all |
+| `change-filter` | symbol | owned `(-> edit? any/c (or/c #f change?))` (§4.6) | all |
+| `change-listener` | symbol | owned `(-> commit? any)` (§4.6) | all |
+| `workspace-source` | symbol | `(-> workspace?)` (§3.5): the kernel's only | resolve |
 | `service-slot` | symbol (the service's name) | `service-slot?`: its contract, its default provider, its deadline (SERVICES.md) | resolve |
 | `service` | symbol (the service's name) | `provider?`: a provider name and an implementation, checked against the slot's contract at `register!` | all |
 | `wrap` | `(cons/c symbol? any/c)` (the wrapped entry's kind and key) | owned `(-> procedure? procedure?)` | all |
@@ -647,9 +417,8 @@ removes exactly that wrap.
 (define-command (go-to-line [n line-number #:prompt "Line"])
   #:title "Go to Line"
   #:help "Moves the caret to the start of a line."
-  #:applies (lambda (ctx) (text-value? (context-value ctx)))
-  (define v (context-view ctx))
-  (list (select-line-transaction ctx v n)))
+  #:applies (lambda (ctx) (context-view ctx))
+  (put-caret! ctx (line-start ctx n)))   ; the window's business (§3.5)
 ```
 
 - The form registers an entry of kind `command` keyed by the name, owned by the module's owner, with the site of the
@@ -659,11 +428,10 @@ removes exactly that wrap.
   argument without a type is a syntax error (`syntax-parse`, naming the argument).
 - `#:title` and `#:help` are required. `#:repeatable? #f` keeps the command out of `last-run`; `#:scope` registers it
   in a scope.
-- The body returns a transaction, a list of transactions and follow-up invocations, or `(void)` for none. The kernel
-  commits them as part of the run (§9.4). A body may also call `commit!` itself, mid-run, when it must see its own
-  change before going on; those commits join the same run.
-- `define-command` also binds `name` to a plain procedure `(name ctx arg ...)` returning the transactions, which
-  runs no hooks, records nothing and commits nothing: the form for tests and for one command calling another
+- The body returns an invocation to run next, a list of them, or `(void)` for none. It changes documents by asking the service `documents` (§4.2), and sees
+  each change at once; all of them belong to the run.
+- `define-command` also binds `name` to a plain procedure `(name ctx arg ...)` which
+  runs no hooks and records no run: the form for tests and for one command calling another
   (§7.8).
 
 | Binding | Contract | Tier |
@@ -673,6 +441,7 @@ removes exactly that wrap.
 | `argument?` and accessors (`argument-name`, `-type`, `-prompt`, `-default`, `-optional?`) | `struct-out` | E |
 | `make-command`, `make-argument` | what the form expands to, for a command made from data | E |
 | `command-asks-for` | `(-> command? string?)` | E: "a line number, a heading" |
+| `access-to-run` | `(-> registry? (listof symbol?) owner? (or/c 'anyone request?))` | S: what a kind of entry that names commands takes, for `#:access` (§9.1): a binding, a menu item |
 | `commands-for` | `(-> context? (listof presented?) (listof command?))` | E: what a context menu lists (PRESENTATIONS.md §8.3) |
 
 ### 7.2 Arguments by presentation type
@@ -707,13 +476,15 @@ A run's arguments are complete before its body starts. The body never asks a per
    A caller that knows some later argument and not an earlier one gives `'#:subject` (take it from the subject) or
    `'#:none` (leave the optional one absent) in the earlier one's place; recorded steps use both.
 4. The asker answers asynchronously. While it asks, the loop goes on running other invocations (typing in another
-   view, a click). When the answers come, the invocation is queued with them, and the context captured at step 0 is
-   used (§7.4).
+   view, a click), and `run-command` gives `'asking` and does not wait, since the window's thread may be what waits
+   and the asker needs it. When the answers come, the invocation is queued with them, and the context captured at step 0 is
+   used (§7.4). Nobody waits for the command by then, so the asker may give `#:ended` with the answers: a procedure that is
+   told how it ended, `'done` or the like, or `(cons 'raise exception)`. Rackmac's own shows the person why it failed.
 5. **Cancel** (Escape, or an answer of `#f`) means nothing runs: no hook, no recording step, no recent entry, and no
-   transaction. Cancel is the value `cancelled`, never an `exn`.
+   change. Cancel is the value `cancelled`, never an `exn`.
 
 A command that needs a person's answer halfway (Quit asking about each unsaved document) returns, as its result, a
-follow-up invocation (§7.7) instead of asking. The kernel queues it after the run commits. So the loop never waits on
+follow-up invocation (§7.7) instead of asking. The kernel queues it after the run has ended. So the loop never waits on
 a person, and "typing never waits" holds for commands as it does for workers. The owner decided this on 2026-12-21
 (DECISIONS.md, entry 14).
 
@@ -731,12 +502,12 @@ left for Line". A test never opens anything.
 (struct context
   (workspace     ; workspace?: the snapshot when the invocation was made
    view          ; (or/c #f view-id?): the view it was made in
-   document      ; (or/c #f docref?): that view's document
+   document      ; (or/c #f document-number?): that view's document
    subject       ; subject? (PRESENTATIONS.md): what is under the pointer and selected
    scope         ; scope-chain? (§8.2): resolved once, for this invocation
    source        ; (or/c 'key 'menu 'palette 'toolbar 'context-menu 'script 'replay 'follow-up)
    extend?       ; boolean?: made with Shift held, so a motion extends the selection
-   capabilities  ; (listof capability?): what the command's owner was handed (TRUST.md)
+   caller        ; symbol?: 'person, 'kernel or the id of the part that asked
    run           ; (or/c #f exact-nonnegative-integer?): the run's id, once there is one
    addresses)    ; argument name -> the address its value was taken from; read by context-argument-address
   #:sealed)      ; and opaque (§2 rule 2)
@@ -747,12 +518,14 @@ left for Line". A test never opens anything.
 | `context?` and accessors | `struct-out` | E |
 | `context-value` | `(-> context? (or/c #f any/c))` | E: the document's value, or `#f` |
 | `context-record` | `(-> context? (or/c #f document-record?))` | E: the document's record, for its version |
+| `context-selection` | `(-> context? (or/c #f (list/c from to)))` | Parts only: what is chosen in the text the command was run in |
+| `context-focus` | `(-> context? any/c)` | Parts only: the value of what the person was at, such as a panel's row, or `#f` |
 | `context-setting` | `(-> context? symbol? any/c)` | E: §8.4, in this context's scope |
 | `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
 | `context-refresh` | `(-> context? context?)` | S: the same place in the current workspace |
 
-- **`source` cannot be claimed.** A context made by code that is neither the kernel nor a service gets `'script`,
-  whatever it asked for, since `origin-event` says "a person did this" on its strength (§4.2).
+- **`source` and `caller` cannot be claimed.** A context made by a part gets `'script` and the part's id,
+  whatever it asked for, since what a person did is told from what a part did by them.
 
 - **The context is captured when the invocation is made**, before asking, from the view the person acted in. A
   command the palette asks for gets the view from before the palette opened. There is no global "current document"
@@ -763,8 +536,8 @@ left for Line". A test never opens anything.
   context's document is still open; if not, the run is cancelled and the reporter says why ("Go to Line: the
   document was closed"). If it is open but has moved on, the body runs on the fresh workspace (the context's
   `workspace` is refreshed to the current one; `view` and `document` are kept).
-- `capabilities` are the only authority a confined command has (TRUST.md). A trusted one has them too, and may also
-  use internals.
+- **A part's command sees the one document of its context** unless it was given `(documents read)` (§9.2), whoever made the context.
+  `context-refresh` gives the whole workspace, so a part does not have it.
 
 ### 7.5 Applies
 
@@ -777,7 +550,7 @@ apply does nothing; the key does not pass to a lower layer (§12.3).
 
 | Service | Contract (sketch) | Called |
 |---|---|---|
-| `asker` | `(-> command? (listof argument?) context? (-> (or/c cancelled? list?) void?) void?)` | to fill missing arguments; answers by calling the given procedure, from any thread |
+| `asker` | `(-> command? (listof argument?) context? (->* ((or/c cancelled? list?)) (#:ended (or/c #f (-> any/c any))) any) any)` | to fill missing arguments; answers by calling the given procedure, from any thread |
 | `reporter` | `(-> report? void?)` | for errors, refusals, slow work, failed loads, Stop |
 | `clock` | `(-> real?)` (milliseconds) | for budgets and grouping; replaced in tests |
 
@@ -786,7 +559,7 @@ for a line number, and nothing here can ask: use call-with-answers". The kernel 
 the catalogue is `SERVICES.md`'s.
 
 ```racket
-(struct report (level owner subject message detail) #:transparent)
+(struct report (level owner subject message detail) #:transparent)   ; level info with the detail logged-info, logged-warning or logged-error: a line that the part wrote itself, which recent-reports leaves out
 ;; level: 'error 'refused 'slow 'stopped 'load-failed 'info; subject: a command, kind or entry name
 ```
 
@@ -798,26 +571,44 @@ against the slot's contract at `register!`.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); the slot's default when that provider is not registered |
-| `service-slot?`, `provider?` and accessors | `struct-out` | E |
+| `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); else the one of a shipped part or of the window's program; else the slot's default. The shipped part is loaded again when nothing is left |
+| `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
+| `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:provider-needs #:doc` | S: the kernel's |
+| `set-provider-aside!` | `(-> symbol? scope-chain? string? void?)` | S: for the program, when what a provider gave cannot be used, as a view that could not be made: the next one answers until the next start |
+| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `provider-on-trial?`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
-  deadline, the invoker records a **strike** against the provider and answers that call from the default provider.
-  After three strikes in a minute the slot uses the default for the rest of the session, and the reporter says so.
+  deadline, the invoker records a **strike** against the provider and answers that call from the next one: Rackmac's own, then the
+  default. After three strikes in a minute the next one answers for the rest of the session, and the reporter says so. Where nothing is
+  next, the failure goes to the caller and there is no strike.
+- A call is late by the time that it took itself, not by that of the collector, other threads or other programs; and one that waited, when it was away ten times as long. So a provider that only waits, as for a file or a lock, is reported later than one that computes: after 200 ms when its deadline is 20.
+- **A slot may have no default**: `picker` has none, since only a part draws it. So a picker that is turned off does not stay off:
+  the shipped one is brought back at the next call, or at once when it was the shipped one that the kernel turned off.
+- **A slot may say what its provider must hold** (`#:provider-needs`), when it hands the provider more than its own request says: `editor` hands it a document's text
+  and has it changed, so its provider needs `(documents read)` and `(documents change)`.
 - A provider is chosen per invocation, when the context is made: a swap takes effect between commands, never inside
   one.
+- **An operation says what calling it takes** (`operation`): a request, `'anyone`, or nothing for `(call (service <name>))`; and whether a call of it is
+  kept during a trial, which one that only reads is not.
+- **A refusal is an answer**, such as that there is no such document. It goes to the caller and is no strike.
+- **A service with a cell** ([REDESIGN.md](REDESIGN.md) §3.12) keeps its value in the kernel. The part gets the grant for the cell from
+  `provide-service!`, and it opens the cell from when the kernel appoints that provider until it appoints another. There is one provider and no default:
+  a failure goes to the caller. Appointing needs the part's `provide` grant, so the approval of its content.
+- **A handle** (`make-document-handle`) stands for one thing of a service's, such as one document, and names the operations it is good for. Whoever is handed it may
+  call those with it as the first argument, without the grant for the service, and learns nothing else from it. Only the provider can look inside.
 
-#### 7.6.2 The write primitive
+#### 7.6.2 The write primitive (`files.rkt`)
 
 Writing a file is the one piece of I/O the kernel owns, because recovery and save depend on it being right.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `write-file-atomically` | `(-> capability? path? bytes? (or/c 'written (list/c 'failed string?)))` | S |
+| `write-whole-file!` | `(-> path-string? bytes? void?)` | S: raises when it could not, and then the file is as it was |
+| `may-be-granted?` | `(-> path? boolean?)` | S: whether a part may be handed the file at all (§9.5, "never given") |
 
-It writes a temporary file beside the target, flushes it to disk, and renames it over the target (a real replace on
-Windows), and it needs a write capability for the path (TRUST.md). The save, autosave and recovery services request
-it; they never write directly (#865).
+It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
+not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,
+which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the rename is still Racket's, with no replace call (#865).
 
 ### 7.7 Invocations
 
@@ -839,19 +630,21 @@ make one.
 |---|---|---|
 | `make-invocation` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) invocation?)` | E: a follow-up (§7.3) |
 | `invoke` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) void?)` | E: queues it; returns at once |
-| `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped))` | S: runs it on the loop and waits until its last follow-up has ended; raises what the command raised; for scripts and tests |
+| `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped 'asking))` | S: runs it on the loop and waits until its last follow-up has ended, or gives `'asking` when the person is asked for an argument; raises what the command raised; for scripts and tests |
+| `run-command-evt` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) evt?)` | S: starts it, and the event is ready once, with what `run-command` gives or raises; for a thread that hears other things meanwhile |
 | `make-context` | `(->* (workspace?) (#:view (or/c #f view-id?) #:subject subject? #:source symbol?) context?)` | S: the shell makes contexts; tests too |
 
 ### 7.8 One command calling another
 
 A body calls another command's plain procedure, with all its arguments given:
-`(append (save ctx) (close-tab ctx))`. That runs the other body inside this run: no second run, no hooks, no
+`(save ctx)`. That runs the other body inside this run: no second run, no hooks, no
 recording step, one undo step per root. Wraps on the called command apply, because the plain procedure resolves the
 entry with its wraps at call time. A body may not cause asking; a missing argument in a nested call raises.
 
 ### 7.9 Recording steps
 
-A run is recorded (by the recording service, from the run log, §10.1) as a readable S-expression:
+A run is recorded (by `rackmac-shell/recording.rkt`, from the hook `after-command`, §10.1) as a readable S-expression. What the keys type, move and
+delete in a text is no run of a command that would mean the same elsewhere, so it is recorded as the commands of `rackmac-shell/at-caret.rkt` that do it where the caret is:
 
 | Step | When |
 |---|---|
@@ -870,6 +663,7 @@ An argument in a `(run ...)` step is one of:
 | `(#:ref type datum)` | what the type's `#:dereference` makes of the datum |
 | `(#:at type root key ...)` | what is at that address, found again (PRESENTATIONS.md §5.3) |
 | `(#:document datum)` | an open document, by its path or its place in the order |
+| `#:document` | a handle for the document of the context, at replay as at the first time |
 | `(#:list a ...)` | a `#:many` argument's values |
 
 Values in a step are those a recording can `write` and `read` back: strings, symbols, numbers, booleans other than
@@ -882,6 +676,7 @@ subject at replay, never stored. Old saved steps (`name`, `(extend-selection nam
 | `invocation->step` | `(-> invocation? step-datum?)` | S |
 | `step->invocation` | `(-> step-datum? context? invocation?)` | S |
 | `step-datum?` | `(-> any/c boolean?)` | E |
+| `call-invocation` | `(-> invocation? (listof invocation?))` | S: inside the run that is going on, with its arguments found as for one of its own; gives its follow-ups. So a recording that is played is one step of undo, and Stop takes all of it back |
 
 ## 8. Scope (`scope.rkt`)
 
@@ -898,7 +693,7 @@ An entry's scope says where it applies.
 |---|---|---|
 | `everywhere` | `scope?` | E: the default |
 | `in-region` | `(-> symbol? scope?)` | E |
-| `in-document` | `(-> docref? scope?)` | E |
+| `in-document` | `(-> document-number? scope?)` | E |
 | `in-mode` | `(-> symbol? scope?)` | E |
 | `in-kind` | `(-> symbol? scope?)` | E |
 | `in-folder` | `(-> path? scope?)` | E |
@@ -929,7 +724,7 @@ A context's scope chain is the list of scopes that hold at the place it was made
 ### 8.3 Modes
 
 A mode is a named bundle of entries with a scope: turning it on adds the mode to a view's or document's active
-modes (a workspace transaction), and its entries, registered with `(in-mode 'name)`, start to match. A mode is an
+modes, and its entries, registered with `(in-mode 'name)`, start to match. A mode is an
 entry of kind `mode`:
 
 ```racket
@@ -967,9 +762,8 @@ the limits an extension runs under and the services it talks to.
 ### 8.5 Keys
 
 A key binding is an entry of kind `key-binding`, keyed by a `key-chord` (`(key-chord "Mod+S")`, spelled as `Mod`
-for ⌘ or Ctrl). `resolve` gives the binding for one chord in a chain. Sequences, the Stop key, and how a person's
-shortcuts file becomes entries are the key service's (`SERVICES.md`). The person's shortcuts are entries owned by the
-person's owner, so they win at equal scope.
+for ⌘ or Ctrl). `resolve` gives the binding for one chord in a chain. Sequences and the Stop key are the shell's (`SERVICES.md`). What the person gave to a command is
+in the setting `keys.own`, which the shell puts over the entries wherever that command resolves (`rackmac-shell/own-keys.rkt`).
 
 | Binding | Contract | Tier |
 |---|---|---|
@@ -982,9 +776,9 @@ A region is a name for a range of text that has its own behaviour (keys, menu it
 either of two places:
 
 - a **region provider**, asked at the position: `(provider value position)` gives `(cons from to)` or `#f`. It must
-  read only the text value and its derived fields (structure), as a structure provider must be a pure reader. Markdown's
+  read only the document's record, with what was derived from it (structure), as a structure provider must be a pure reader. Markdown's
   `list-item` provider is "the innermost block is a list item, or a paragraph or heading directly in one";
-- a **decoration set** in a derived field whose style names the region (`#:region 'citation`). Its ranges move with
+- a **decoration set** in the record's `derived` whose style names the region (`#:region 'citation`). Its ranges move with
   edits like any decoration.
 
 A range holds the position when `from ≤ p ≤ to`, so Enter at the end of `- one` is in the item. The position is the
@@ -996,129 +790,241 @@ Clicks, hover and context-menu items on a region are presentation events: their 
 takes a click; every hover handler called, first cursor wins; every region's menu items, innermost first) is kept in
 §12.3 and specified in `PRESENTATIONS.md`.
 
-## 9. Layers of trust (`owner.rkt`)
+## 9. Parts and grants (`owner.rkt`)
 
-The policy is `TRUST.md`'s. This module is the mechanism every other module goes through.
+The design is [REDESIGN.md](REDESIGN.md) §3.3 to §3.5; it replaced the layers of trust (DECISIONS.md, entry 22). This is what is built (2026-12-24).
 
-### 9.1 Owners
+### 9.1 Owners and grants
 
 ```racket
 (struct owner
-  (id            ; symbol?: 'kernel, 'person, 'markdown, 'ext:matters ...
-   layer         ; (or/c 'kernel 'service 'trusted 'confined)
-   source        ; (or/c #f path? module-path?)
+  (id            ; symbol?: 'kernel, 'person, or the part's id from its manifest
+   from          ; (or/c 'kernel 'person 'installed 'shipped): orders entries at one scope, and gives no power
+   source        ; (or/c #f path?)
    custodian     ; custodian?
-   limits)       ; limits?: memory (bytes) and time budgets (§10.2)
+   limits        ; limits?: memory (bytes) and time budgets (§10.2)
+   grants        ; request -> grant
+   enter         ; the one way into a part's code; #f for the kernel and the person, who are held to no list
+   ended)        ; semaphore: posted when it is ended on purpose
   #:authentic)
-;; An owner is loaded while an entry of kind 'owner names it. Its registrations are the registry's entries whose
-;; owner field is it; undo actions that are not entries (a file it created, say) are entries of kind 'undo-action.
 ```
+
+A **request** is plain data, as a manifest writes it: `(documents read)`, `(provide picker)`, `(call (command save))`. A **grant** is the opaque value the
+kernel makes of a request that the manifest asks for *and* the approval of that very content names. The code asks one question, `(holds? owner request)`.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `owner?`, `owner-id`, `owner-layer`, `owner-source` | | E |
+| `owner?`, `owner-id`, `owner-from`, `owner-source`, `owner-requests` | | E |
 | `current-owner` | `(-> owner?)` | E: read-only; there is no exported parameter to set it |
-| `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: person 3 > trusted 2 > service 1 > built-in or kernel 0 |
-| `person-owner` | `owner?` | S |
-| `limits?`, `default-limits` | memory in bytes, and milliseconds for a callback, a command and a load | S |
-| `turned-off?` | `(-> symbol? boolean?)` | S: the reporter or the memory limit turned this owner off |
-| `make-owner` | `(-> symbol? (or/c 'service 'trusted 'confined) (or/c #f path? module-path?) limits? owner?)` | K: the loader only |
-| `capability?` | `(-> any/c boolean?)` | E: an opaque, `#:authentic` struct; only the broker (TRUST.md) makes one, and it is not a place message |
+| `holds?` | `(-> owner? request? boolean?)` | E |
+| `request?`, `grant?`, `grant-request`, `grant-live?` | | E: a grant's constructor is not exported |
+| `make-grant` | `(->* (request?) (#:for (or/c #f owner?)) grant?)` | S: for what the person picked, such as a file in a dialog, to pass to a command. It ends with that owner |
+| `revoke-grant!`, `take-back-grant!` | `(-> grant? void?)`, `(-> owner? request? boolean?)` | S: takes back one grant; the second the one that an owner was given |
+| `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: what the person set 3 > the person's parts 2 > installed ones 1 > shipped ones and the kernel 0 |
+| `turned-off?`, `turn-on!` | `(-> symbol? ...)` | S: the third missed deadline, or the memory limit, turned the part off; it is not loaded again before it is turned on |
 
-The kernel guarantees TRUST.md's properties:
+**What takes a grant.**
 
-1. **The loader sets the owner.** No public binding takes an owner from extension code, `current-owner` is exported
-   as a reader only, and a confined owner cannot make an owner.
-2. **Every procedure in the registry is owned**, and one invoker calls it.
-3. **A confined owner's code runs on its own thread** under its custodian, which has a memory limit; the caller waits
-   with a deadline; Stop or the deadline ends it with `kill-thread`, so disabling breaks cannot stop it. Trusted
-   owners run on the calling thread. What confined code calls that is not its own (an entry of a trusted owner) runs on
-   the thread that waits for it, as that owner, so confined limits never end trusted work half-way.
-4. **`capability?` cannot be forged**: its constructor is not exported, and it cannot cross a place channel.
-5. **Every transaction records its origin** (§4.2).
-6. **Unloading is the kernel's, a service's, or the owner's own act.** One extension cannot unload another.
+| To do this | A part needs |
+|---|---|
+| Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))`. Without it a key is left out and the person told, and the part goes on (#996); anything else is refused |
+| Go round another's entry, or hear another's hook (#937) | `(wrap (<kind> <name>))` |
+| Run another's command, name it in a key binding, a row of keys, a key preset, a menu item or a toolbar button, or read another's setting (#937) | `(call (<kind> <name>))`, unless the command is declared `#:open?` |
+| Give another's setting a value | `(replace (setting <name>))`; the kernel's and the choice of services never |
+| Offer a service | `(provide <service>)`, from `(provides (service <name>))` in the manifest |
+| Call a service | what the slot says for the operation; `(call (service <name>))` when it says nothing; or a handle (§7.6.1) |
+| See documents other than its command's (#919); listen to commits; provide regions or derived values | `(documents read)` |
+| Change such documents, or filter commits | `(documents change)` |
+
+A registry kind says what it takes with `#:access`: `'anyone`, `'kernel`, a request, or a procedure of the registry and the entry that gives one of these. The kinds
+`kind`, `owner` and `service-slot` are the kernel's alone. **Whoever has a name first has it.** When the kernel registers a name that a part had, the part's
+entry goes and the part is told.
 
 ### 9.2 The one invoker
 
-```racket
-(struct owned (owner proc) #:authentic
-  #:property prop:procedure
-  (lambda (self . args) (call-as-owner (owned-owner self) (lambda () (apply (owned-proc self) args)))))
-```
+Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and calling it enters its owner, whoever calls. There is one way in:
+`call-as-owner`, which for a part goes on to `call-in-compartment` (§9.4).
+
+1. **The caller is recorded by the kernel**, not told by the caller. A part reads its name with `current-caller` and asks `(caller-holds? request)`. It is true only
+   on the thread of the call: a thread that `start-work` made is in nobody's call.
+2. **What crosses is made safe to share** (`crossing`). From a part, as an argument or a result: a procedure becomes the part's own, owned; a string, a byte string or a vector that can
+   change is copied; a box or a hash that can change is refused, because a thread ended while it uses such a hash can lock it for good. A transparent struct is
+   taken apart and made again, which runs its guard, so this is done while the part's own code is what runs.
+3. **What goes in is cut down to what the part may see** (`narrow`, `private/narrow.rkt`). Without `(documents read)` a context, an invocation, a run or a workspace holds the one document of the
+   run and its views, and nothing of the others or their messages.
+4. **The caller's clock rests** while another owner's code runs. So nobody pays for another's slowness, and no deadline ends another's work half-way.
+   Collections of memory are left out of a part's time too, up to half of what passes: one of 132 ms was measured in a key, and a listener has 100.
+   So is the time in which other threads or programs had the processor: only what the call's own thread worked counts, so a busy computer ends no call.
+   A call that waits, as for a lock, works no time, and is ended when it has taken ten times as long as it may work, but no longer than 10 s, or its own limit when that is more:
+   a listener that waits for ever is ended after 1 s.
+5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
+   half-way; Stop does end it.
+6. A chain of parts calling each other may be 50 deep.
+7. **What the kernel holds of a part's, it holds in a box of the part's custodian** (`keep-for`, `private/ambient.rkt`): its procedures in the registry and in views, its
+   namespace, and what its threads were given. Racket charges what two custodians reach to the one above, except through such a box. Without it, all that a part keeps in
+   its variables was charged to the kernel, and to no limit: one that only collected grew to 2 GB (#947). A thread of the kernel's waits for each part's
+   custodian, so that a part that reaches its limit while nobody calls it is reported and turned off as well.
+
+### 9.3 Ending
+
+`unload-owner!` (and `end-part!`): the undo actions run, newest first; the entries go in one step, with others' entries of kinds the owner defined, whose owners are
+told; then its tasks end, and the custodian ends its threads and ports. All after the undo actions is done by a thread of the kernel's, so an owner is not left half
+unloaded when whoever asked is ended meanwhile. A second call does nothing. A part may end only itself. After loading a part and ending it,
+`(equal? (current-registry) before)` holds.
+
+**No parallel thread is ever under an owner's custodian** (#935). On Racket 9.3, shutting a custodian down under a running parallel thread can stop the whole
+program for good (rally #396), and a memory limit does that by itself. So a part's code, its tasks and its derived values run on ordinary threads, and the
+parallel threads of the kernel's and the shell's tasks belong to the kernel's custodian, which is never shut down; those are killed one by one.
+
+**Modules two threads share are loaded by one of them, before the other needs them** (#923). Racket does not guard a module's instantiation: a second
+thread sees it half made, and a thread killed meanwhile leaves it so for good. A program requires `rackmac-kernel` before it starts threads of its own.
+
+### 9.4 Parts and compartments
+
+The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.rkt` loads the shipped parts, Markdown among them. Several of those parts still call shell libraries, and the Markdown part's body is still `rackmac-shell/markdown-*.rkt`. The PDF part is in the tree and is not in that list.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `call-as-owner` | `(-> owner? (-> any) any)` | K |
-| `owned?` | `(-> any/c boolean?)` | E |
+| `load-part!` | `(->* (path-string?) (#:from (or/c 'person 'installed 'shipped) #:approval (or/c #f approval?) #:limits limits? #:kept-in (or/c #f path-string?)) part?)` | S: no part may call it. An approval of other content is refused, and so is a part that is turned off |
+| `read-part-manifest` | `(-> path-string? (values part-manifest? string?))` | S: what it asks for and its hash, for the prompt; runs nothing |
+| `make-approval` | `(-> string? symbol? (listof request?) approval?)` | S |
+| `part-started` | `(-> part? any/c)` | S: what the part's `start` returned |
+| `call-part` | `(->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)` | S: calls a procedure of the part's with another deadline than usual |
+| `part-declaration`, `part-hash`, `part-owner`, `part-ended?` | from `part?` | S: the hash is of the manifest and all modules, SHA-256 in lower-case hex, for the approvals |
+| `end-part!` | `(-> part? void?)` | S |
+| `call-in-compartment`, `call-on-account` | `private/compartment.rkt` | K: as the part, behind its guard; and the kernel's own work on the part's account |
 
-`call-as-owner` parameterizes `current-owner`, installs the owner's custodian as `current-custodian`, starts the
-budget clock (§10.2), and catches `exn:fail`, which it reports with the owner's name and re-raises as
-`exn:fail:kernel` to the caller (a listener's failure is skipped by its caller; a command's ends its run). It is the
-only place an owner's code is entered: command bodies, applies predicates, listeners, filters, hooks, wraps, region
-providers, derived computations, scheduled timers, and, through Rally's guarded invoker (rally #117), every UI
-callback an extension gave. Work an owner starts later (a thread, a timer) runs as that owner because it was started
-inside `call-as-owner`, so its registrations are recorded and its threads die with its custodian. That closes
-EXT-LOADER's two gaps (§12.4).
+- **`private/part.rkt`** reads a part as data, compiles it and keeps it. A part is a folder with `part.rktd`, or one module, which needs no
+  manifest. Its modules are the `.rkt` files in the folder itself, and one requires another by its file name.
+- **`private/compartment.rkt`** is what it runs in. A failure, a missed deadline and the memory limit are reported and counted: the third missed deadline, or the memory limit, turns the part off.
+- **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
+  that expands to itself never ends, and neither does reading a number of a hundred million digits.
+- **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket and the same
+  place on disk. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
+- **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
+  modules start.
+- **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
+  groups), and each may use a quarter of the processor's time, after which it is suspended for a while. So a door that a part may
+  call from such a thread must not hold a lock while it runs.
+- **`start` is given an immutable hash** from each request it was given to its grant. What it returns has crossed (§9.2), so a procedure among it runs as the part whoever calls it.
+- **What a part can name of the kernel** is `private/part-doors.rkt`: registering, services, handles, commands and contexts, kinds of document, its grants and cells. Each
+  runs on the part's own thread, which can be ended or suspended anywhere, so each changes shared state by one compare-and-set and holds no lock.
+- **A kind of document of a part's** (#918, `private/part-kind.rkt`): the part gives functions over its own plain data. The kernel's `kind-value` and `kind-change` stand round
+  that data, name the kind and hold no code. So each function runs as the part, under a command's time, and a part that is loaded again goes on with the values of before.
 
-### 9.3 Load and unload
+`bench/parts.rkt` measures it, by hand. Racket 9.3 on this Mac, 2026-12-24, before grants and with them:
 
-| Binding | Contract | Tier |
+| | Before, ms | With grants, ms |
 |---|---|---|
-| `load-owner!` | `(-> owner? (-> any) (or/c 'loaded (list/c 'failed string?)))` | K: runs the thunk (the module's instantiation) as the owner |
-| `unload-owner!` | `(-> owner? void?)` | S: idempotent |
-| `loaded-owners` | `(-> (listof owner?))` | S |
-| `owner-entries` | `(-> owner? (listof entry?))` | E: one's own; another owner's only from trusted code |
+| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | 65 to 67 | **56 to 57**, 21 or 22 of them one collection of memory |
+| The same in a process that has loaded them before | 29 to 30 | 33 to 34 |
+| The same from source, compiled and kept | 2,200 | 2,500 |
+| A call into a part, median and 99% | 0.005 and 0.014 | 0.007 and 0.021 |
+| The same beside one thread that never rests | 0.005 and 0.081 | 0.007 and 0.092 |
+| The same beside 17 such threads of five parts | 0.079 and 0.098 | 0.081 and 0.093 |
+| A deadline of 100 ms on an endless call, alone and beside those 17 threads | ended after 100.1 and 100.2 | ended after 100.1; since only its own work counts (§9.2), 137 to 140 alone on a busy Mac, and 260 to 282 beside them |
 
-Unload, in order:
+With a minor collection of 0.8 ms first, thirty parts took 33 to 35 ms in a new process before grants; this was not measured again.
 
-1. Every `undo-action` entry of the owner runs, newest first; an undo that raises is reported with the owner's name,
-   not swallowed, and the rest still run. Then every entry whose owner is it is removed from the registry in one
-   update.
-2. Entries of kinds the owner defined, whoever registered them, are removed, and their owners are told.
-3. `custodian-shutdown-all` on the owner's custodian: its threads stop, its ports close, its timers (kernel timers,
-   §10.3) stop.
-4. Its `owner` entry is removed, so it is no longer loaded; a second call does nothing.
+The collection is owed from loading the kernel: plain allocation in its place sets off the same one. Whoever loads the shipped parts at the start should ask for a
+minor collection first. It is not known whether the large one is then avoided or only comes later.
 
-**The check:** after loading an owner and unloading it, `(equal? (current-registry) before)` holds (ARCHITECTURE.md
-§7). One test per built-in extension.
+### 9.5 Doors to what is outside
 
-What the loader reads first (the manifest), in which order owners load (essential first, then priority, then name),
-what a failed built-in shows the person, folder extensions, and the rule that one extension never requires another
-are `TRUST.md`'s loader section, carrying EXT-LOADER's settled points (§12.4). The kernel guarantees that nothing of
-an extension runs before its owner and limits exist (#887).
+`private/doors.rkt`, for a part. Each takes the grant first, and whoever has the value may use it: a command that writes a file declares an argument of the type
+`file-to-write-type` and is handed the file. There is no door that takes a path.
 
-**Loading a unit** (`loader.rkt`).
-
-| Binding | Contract | Tier |
+| Door | Grant | |
 |---|---|---|
-| `read-manifest` | `(-> path-string? manifest?)` | S: `extension.rktd`, as data; raises `exn:fail:rackmac:manifest`, naming the field |
-| `load-unit!` | `(->* (path-string?) (#:layer (or/c 'service 'trusted 'confined) #:limits limits? #:id (or/c #f symbol?)) (values owner? (or/c 'loaded (list/c 'failed string?))))` | S: only the kernel and services may call it |
+| `(file-read g)`, `(file-facts g)` | `(file <path> read)` or `read-write` | Bytes; size and time of change, or `#f` when there is no file. A file larger than half the part's memory is refused |
+| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it, flushed and renamed (§7.6.2); keeps the permissions |
+| `(file-trash! g)`, `(file-delete! g)` | `(file <path> read-write)` | Moves the file to the system's trash; deletes it for good. Of a link, the link |
+| `(folder-rename! g from to)` | `(folder <path> read-write)` | Both are names in the folder. A name that is taken is refused |
+| `(folder-list g)`, `(folder-make! g)` | `(folder <path> ...)` | Names, each `'file` or `'folder`; makes the folder |
+| `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
+| `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
+| `(program-run g arguments #:input #:in #:within-ms)` | `(program <path>)` | Exit code, output, errors. No shell. Ended after 60 s unless told otherwise |
+| `(environment-read g)` | `(environment <name>)` | A string or `#f` |
+| `(clipboard-text g)` | `(clipboard-read)` | A string or `#f`. At most 5 s |
+| `(open-with-system g what)` | `(open-with-system)` | An http, https or mailto link, or a file's grant |
 
-- The unit is read, expanded, compiled and run as its owner, from source, in a module registry of its own with the
-  kernel's modules attached, so loading it twice gives a fresh instance and a reader or macro of its own runs under
-  its limits (#887). A load that fails or is stopped is unloaded whole.
-- **Modules two threads share are loaded by one of them, before the other needs them** (#923). Racket does not guard a
-  module's instantiation: a second thread sees it half made, and a thread killed meanwhile leaves it so for good. Units
-  are safe from each other, each with a module registry of its own. The kernel, which they share, is made whole by a
-  thread of the kernel's that nobody can stop, before a unit is attached to it. A unit requires what its tasks use
-  (§10.4); a program requires `rackmac-kernel` before it starts threads of its own.
-- While a confined unit loads it may read its own folder and Racket's own collections, and nothing else: it may not
-  write, open a connection, start a program or load native code. The kernel's public modules are attached, so it reads no
-  file of the kernel's. A link that leads
-  out of its folder is refused. Libraries that come as packages wait for TRUST.md §11's allow-list (Core 4).
+- **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
+  another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
+- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
+- **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
+- **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
+- **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `trash`, `flush-to-disk`.
+  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused, except that a file is then written without the flush.
+- **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
+  with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.
+
+### 9.6 Approvals, the start and safe mode
+
+| Binding | Contract | |
+|---|---|---|
+| `set-kernel-home!` | `#:file #:shipped #:kept-in #:never #:safe?` | S: once, before any part is loaded: the kernel's file, the folder of the shipped parts, that of the kept forms, what is never given, and safe mode |
+| `load-parts!` | `(->* ((listof path-string?)) (#:person ... #:installed ...) (values (listof part?) (listof question?)))` | S: the shipped parts in the order given, then the others that are approved. Gives a question for each that is not |
+| `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
+| `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
+| `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
+| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved |
+| `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |
+| `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start. Turning off a copy of a shipped part has the shipped one back first, and gives the changes that no longer fit |
+| `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
+| `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
+| `safe-mode?` | `(-> boolean?)` | S |
+
+- **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
+- **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
+- **An approval is for the next load.** A loaded part is not given more.
+- **Turned off is written** in the kernel's file, as `(off <id>)`, so it holds at the next start. A shipped part cannot be turned off, only replaced or copied.
+- **A part's name is its own.** Who owns something goes by the part's id, so a part of the person's may not take a shipped part's, nor that of a part loaded from another folder.
+- **A copy of a shipped part** has that part's id, and `(copy-of "<hash>")` in its manifest: the hash of the content it was copied from (#840). So the names, hooks and settings of the
+  shipped part are its own. That it may take the place is one request more, `(replace (part <id>))`, which the person approves like any other; without it the copy is not loaded.
+  The copy is loaded before the shipped part ends, and the other way round, so there is no moment without either, and when the copy does not load the shipped part goes on. Turning the copy off,
+  withdrawing its approval, or the kernel's ending it brings the shipped part back; the kind `shipped-part` has how. A copy that was on trial and not kept is not used at the next start.
+- **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
+- **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
+- **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
+- One part that fails is reported (`'load-failed`) and stops no other.
+
+### 9.7 A part and the window
+
+The kernel has no window. `window.rkt` is for the program that has one; [ELEMENTS.md](ELEMENTS.md) says what Rackmac does with it. No part may call any of it but through a library.
+
+`rackmac/shell` and `kernels-own` are a temporary door (#1046). `rackmac/shell` asks for no grant. `kernels-own` makes a procedure run as the kernel. The door ends when v0.7.0 of the schedule ends: each remaining `kernels-own` is named, and is either gone or justified as window state. A library a part requires may parse bytes. It does not run the window as the kernel.
+
+| Binding | Contract | |
+|---|---|---|
+| `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name. The names a part can write are in `part/language.rkt` |
+| `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
+| `call-window` | `(-> (-> any) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread |
+| `names-for-parts` | `(-> (hash/c symbol? (listof symbol?)))` | The names that a part can write and that are not Racket's, by library (What Does This Do?, #619) |
+| `call-view` | `(-> procedure? any)` | For the program: makes a part's view, with the time that loading has |
+
+- **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian
+  put over the ones that hold there. What the caller keeps in parameters of its own goes on.
+- **One that holds the window is ended.** The part's own code gets a break when it has held the window for 2 seconds, working or waiting, or for all the time that making a view has, and the call fails as one that raises. What it has the window do is never broken off.
+  One that worked longer than a callback may, or took ten times as long, is reported when it returns. The third within a minute that was late or was ended turns the part off, and so does the third that fails. A foreign call that does not return cannot be ended, and Stop does not reach these calls, since the window reads its key.
+  What such a call allocates is not charged to the part.
+  The time counts the part's own code: not what it has the window or another owner do, and not all of a collection of memory.
+- **All of it needs the grant `(view elements)`.** What a view starts is under that grant's custodian, and ends with it.
+- **A library** goes only to a part whose source names it and which holds what the library needs. Its identity is in the key of the part's kept form.
+- **A part with `(full)`** may be written in any `#lang` (`private/part.rkt`, "a part in ordinary Racket"). It has Racket's modules, Rackmac's own guard and environment, and
+  the kernel's names for parts as `'rackmac/kernel`. Deadlines, the memory limit and the grants for doors hold as before. It runs from the source that was approved and is not kept compiled.
 
 ## 10. Time (`time.rkt`)
 
 ### 10.1 The command loop
 
-The kernel runs one loop thread. Every invocation is queued to it, and every commit happens on it.
+The kernel runs one loop thread. Every invocation is queued to it, and commands run on it one after another.
 
 ```racket
 (struct run (id invocation owner started repeatable?) #:transparent)
 ```
 
-The loop runs from the moment the package is instantiated: loading an extension already commits (its settings, its
-messages), so there is no time when a commit has nowhere to go.
+The loop runs from the moment the package is instantiated.
 
 For each invocation, in order of arrival:
 
@@ -1128,37 +1034,36 @@ For each invocation, in order of arrival:
 3. Arguments are already filled (§7.3); if the invocation came complete, nothing is asked.
 4. Fire the `before-command` hook, as the kernel.
 5. Run the body (with its wraps) as the command's owner (§9.2), with `current-run` bound, under its budget.
-6. Commit the returned transactions (one all-or-nothing commit for the list), joined to any the body committed
-   mid-run. One undo step per root changed.
-7. Fire `after-command`, append the run to the run log, and queue a follow-up invocation if the body returned one.
+6. Fire `after-command`, append the run to the log of runs (`private/run-log.rkt`), and queue the follow-up invocations that the body returned.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `start-kernel!` | `(-> void?)` | S: everything is loaded: runs the hook `kernel-started` once and starts computing derived values; idempotent |
+| `start-kernel!` | `(-> void?)` | S: everything is loaded: runs the hook `kernel-started`, once |
 | `current-run-id` | `(-> (or/c #f exact-nonnegative-integer?))` | E |
 | `run?` and accessors | | E |
 | `recent-runs` | `(-> exact-nonnegative-integer? (listof run?))` | S: for recording and Repeat |
 | `last-run` | `(-> (or/c #f run?))` | S: the palette itself is never last; the command chosen in it is |
 
-The loop never waits on a person (§7.3) and never waits on a worker (§10.3). Rally's UI thread sends invocations and
-reads the store; it never commits. Racket threads in one place are preemptive, so a worker thread cannot freeze the
+The loop never waits on a person (§7.3) and never waits on a worker (§10.3). A command of the shell's that moves the caret waits for the interface thread, which answers
+also while it waits for a command itself (`ask-window!` in `rackmac-shell/workspace.rkt`). Rally's interface thread sends invocations and
+reads the workspace. Racket threads in one place are preemptive, so a worker thread cannot freeze the
 loop, but it does share the CPU; heavy work goes to a place (§10.3).
 
 ### 10.2 Budgets and limits
 
 | Budget | Default | On overrun |
 |---|---|---|
-| A command body (trusted) | 50 ms soft | reported as slow, naming the owner and command; the run finishes |
-| A confined callback (listener, filter, hook, provider) | TRUST.md's deadline (100 ms) | killed with `kill-thread`, reported |
-| A command body (confined) | 50 ms soft, 2 s hard | hard: killed as by Stop |
+| A command body (the shell's or the kernel's) | not timed | Stop ends it |
+| A part's callback (listener, filter, hook, provider) | 100 ms of its own work, from its limits; 1 s when it waits (§9.2) | its thread is ended, and it is reported |
+| What a part does as a service, such as an edit of a document | 2 s of its own work, from its limits; 10 s when it waits | as for a callback. It is a part of the command that asked, and grows with the document |
+| A part's command body | 50 ms soft, 2 s of its own work hard, 10 s when it waits | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
-| A confined owner's memory | TRUST.md's limit (256 MiB unless the manifest asks less) | custodian limit: the owner is unloaded and reported |
-| The kernel's share of a keystroke: invocation received to listeners done, one character typed in a 100 KB note | 1 ms at the 99th percentile on the reference Mac | the stage 1 gate fails |
+| A part's memory: what it keeps, and what a call or a thread of its own uses, looked at after each large collection | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
 
 The budgets are settings (`kernel.budget.*`), read through `setting-ref` at `everywhere`, so a person may change them
-and an extension may not (settings at `everywhere` with person rank win). The keystroke gate is a kernel benchmark run
-in every quick check; the whole 16 ms key-to-screen gate is the shell's benchmark (stage 2). A 5 MB file is
-best-effort and never fails a gate (owner, 2026-12-21).
+and an extension may not (settings at `everywhere` with person rank win). These limits hold a
+part. How long a keystroke takes has none: it is measured by hand (`rackmac-shell/bench/key.rkt` for the whole app, `rackmac-parts/bench/key.rkt` for the parts)
+and compared with the results before ([REDESIGN.md](REDESIGN.md) §3.6; DECISIONS.md, entry 24).
 
 ### 10.3 Stop
 
@@ -1169,81 +1074,64 @@ Stop is a person's act to get control back. It always works.
 | `stop!` | `(-> void?)` | S: the host's input path calls it before the key service sees the key, never through the queue |
 | `stopped`, `stopped?` | the value a stopped run returns | E |
 
-- **What it stops:** the running command, and every task that run started. Queued invocations are kept.
-- **How:** a trusted body runs on the loop thread, so Stop breaks the loop thread (`break-thread`); the loop's
+- **What it stops:** the running command, every task that run started, and every thread a part started in it with `start-work`. Queued invocations
+  are kept.
+- **How:** the shell's and the kernel's own code runs on the loop thread, so Stop breaks the loop thread (`break-thread`); the loop's
   per-run handler catches the break. If the run has not ended after 250 ms (breaks disabled), the kernel kills the
-  loop thread and starts a fresh one. That is safe because all state is in the store's immutable value and the
-  registry's: the old thread holds nothing that the new one needs. A confined body runs on its own thread and is
-  killed at once.
-- **Rollback:** transactions the run committed mid-run are taken back by committing their inverses, newest first
-  (label "Stop"), and each root gets back the history it had before the run, so neither Undo nor Redo knows of it. A
-  run whose body raises is rolled back the same way. Returned transactions were never committed. The document is never
-  left half-changed. The run is not recorded and leaves no undo step.
+  loop thread and starts a fresh one. That is safe because all state is in immutable values, the registry's
+  and those of the cells: the old thread holds nothing that the new one needs. A part's code runs on a thread of its own, which
+  is ended at once, since a part can catch a break. That is no failure of the part's: it gets no strike and stays loaded.
+- **Nothing lands late.** Code that the killed thread had called may run on for a moment. Before anything is taken back, each service's cell gets a fence
+  (`cell-fence!`), so that whoever read it before loses the swap.
+- The 250 ms are measured on the clock that setting the computer's time does not move.
+- **What the run changed in documents is taken back.** The loop asks `documents` to `take-back` the run, which commits the opposite of each of its changes, newest first. A run whose body
+  raises is taken back the same way. If the provider fails at this too, it is ended, and the shipped one takes the cell over and is asked again. The document is as it was, and counts as unmodified if it was. So is its
+  past: the history part keeps what it had before the run's first commit, and has it again once the document has the value of then, with what could be redone. The window does the same for the
+  carets in that document that the person has not moved since. When something else changed the document during the run, Undo passes over the step instead, since nothing of it is left. **Not put back:**
+  what the command did to tabs, panels and messages, which are the window's.
 - The reporter says what was stopped, and its owner.
 
-### 10.4 Tasks and derived values
+### 10.4 Tasks, and what is derived from a document
 
-Work that is not typing runs as a task: it reads a snapshot, computes on another thread or place, and commits only if
-the document has not moved on.
+Work that is not typing runs as a task: it reads a snapshot and computes on another thread or place. A change it asks for lands only if it can still be
+moved past what the person did meanwhile (§4.4).
 
 | Binding | Contract | Tier |
 |---|---|---|
 | `spawn-task` | `(->* ((-> workspace? any)) (#:name symbol?) task?)` | E |
-| `place-apply` | `(-> (or/c module-path? path?) symbol? place-message-allowed? any/c)` | E: runs a module's function in a place of the pool and waits; from a task. Refused to confined code, which has no limits in a place |
-| `task-commit!` | `(-> (or/c transaction? (listof transaction?)) (or/c 'committed 'stale 'gone))` | E: from a task; sent to the loop, waits for its answer |
+| `place-apply` | `(-> (or/c module-path? path?) symbol? place-message-allowed? any/c)` | E: runs a module's function in a place of the pool and waits; from a task. Refused to a part, which has no limits in a place |
 | `task-cancel!`, `task-done-evt`, `task?` | | E |
 | `schedule-after` | `(-> exact-nonnegative-integer? (-> any) task?)` | E: a timer owned by the caller |
-| `define-derived` | syntax over `register!` with kind `derived` | E |
 
-```racket
-(define-derived word-count
-  #:kind 'text
-  #:compute (lambda (v) (count-words (text-value-string v)))   ; runs off the loop, on a snapshot
-  #:field 'word-count                                          ; stored in text-value-fields
-  #:debounce 150)                                              ; ms after the last change
-```
-
-- **A task runs on a parallel thread** (Racket 9's `#:pool 'own`). With ordinary threads, which take turns, a busy
+- **A task of the kernel's or the shell's runs on a parallel thread** (Racket 9's `#:pool 'own`); a part's runs on an ordinary one (§9.3, #935). With ordinary threads, which take turns, a busy
   background computation put the keystroke's 99th percentile at 1.0 ms; on parallel ones it is 0.2 ms.
 - **A task loads no module.** What it uses is required by the extension's modules, so that it is there before any task
   runs; a `lazy-require` or `dynamic-require` in a task is reported by name (§9.3, #923). The report sees a module being
   loaded, not one that was declared and is only instantiated then. Work in a place is free of this: a place has modules
   of its own.
-- A derived value of a text kind lives in a field, so the kinds are `text` and its descendants. When its owner is
-  unloaded the field is removed from every document.
-
-- A task runs as its owner, under its custodian, so unloading the owner stops it, and Stop stops a run's tasks.
-- `task-commit!` checks `base` as `commit!` does; with a kind that rebases (text does), a word count computed before
-  three keystrokes still lands, mapped. Otherwise it is `'stale` and the scheduler runs the derived value again on
-  the new snapshot.
-- A derived value's commit is `undoable? #f` and is never a step.
-- `#:compute (list module-path 'function)` runs the computation in a place from a pool the kernel owns (one per core,
-  at most a setting); a place cannot be given a closure. The input is the value converted with the kind's
-  `place-message` form, which a kind supplies only if it wants place work. Markdown parsing, the Library index and
-  spelling share this pool (#616). The pool's places belong to the kernel's custodian, not their first caller's
-  (#866).
-- Synchronous derived fields, those that must be current on the same keystroke (the structure tree for the caret's
-  region), are the text kind's own fields, updated inside `change-apply`, and count against the keystroke gate.
+- A task runs as its owner. A thread of the kernel's watches it, and ends it when it is cancelled, when Stop ends its run and when its owner is unloaded.
+- **What is computed from a document** (its look, its outline, a word count) is not in the kernel. The shell computes it in tasks after a pause in the changes
+  (`rackmac-shell/derived.rkt`, the kind `derived`), and keeps it in the record's `derived`, where it moves with each change until the next arrives. It goes when
+  whoever registered it is unloaded. A part with `(documents read)` may register one (`derived` in `rackmac/shell`). It runs on an ordinary thread and not a
+  parallel one, which cannot be ended safely (#935), so a long one takes turns from the loop.
 
 ## 11. Invariants, each with its test
 
 | Invariant | Test |
 |---|---|
-| The kernel has no GUI and requires nothing of Rackmac or Rally | layering test over the package (#878) |
+| The kernel has no GUI and requires nothing of Rackmac, nor of Rally but its text package | layering test over the package (#878) |
 | Every export is contracted and has a running example | export test over each module (#878) |
-| Only three boxes are mutable | the expanded-code scan of §2.3 |
-| `apply-transaction` then its inverse gives an `equal?` workspace | rackcheck, over random changes of every registered kind |
-| Undo after any run returns each changed root to its value before the run | rackcheck over random command sequences |
-| `change-rebase` agrees with applying in the other order, for kinds that rebase | rackcheck, text kind |
+| Only the boxes of §2 rule 3 are mutable | the expanded-code scan of §2.3 |
+| A change taken back gives an `equal?` document | rackcheck, over random edits of a text (`rackmac-parts/tests/documents-test.rkt`) |
+| Undo after any run returns each changed document to its value before the run | the same file |
 | Load then unload leaves an `equal?` registry | one case per built-in, and random registrations |
 | Every kind presents as text | one test over the registry's document kinds' examples |
 | Resolution is independent of load order | rackcheck: shuffle registration order, same `resolve` answers |
 | A cancelled run changes nothing and records nothing | unit |
-| Stop rolls back a run that committed mid-run, even with breaks disabled | unit, with a body that loops in `parameterize-break #f` |
-| A stale task commit never lands; a rebased one lands mapped | unit |
-| A confined body over its hard budget is killed | unit |
-| The kernel's keystroke share is within budget | benchmark, every quick check |
-| Confined code cannot obtain an owner, a capability or `commit!` authority it was not handed | the bypass tests of #851 to #856, rewritten against the kernel (TRUST.md) |
+| Stop takes back what a run changed, even with breaks disabled | unit, with a body that loops in `parameterize-break #f` |
+| A change made for an earlier version lands moved, or not at all | unit |
+| A part's body over its hard budget is ended | unit |
+| A part cannot get an owner, a grant, a name or a document that it was not given | one case for each row of §9.1, in `tests/loader-test.rkt`; the attacks of #851 to #856 are still to be written against parts |
 
 ## 12. Conditions carried from the five design notes
 
@@ -1280,7 +1168,7 @@ lands. A condition not listed here was about the old core's internals and goes w
 | The context dies with the command; a thread made in a command does not keep a stale tab | dissolved: there is no current-document reader; a task closes over its context's values |
 | A tab closed during a command: the command never sees a closed tab | §7.4: the check when answers arrive; during a body, nothing else runs on the loop |
 | `call-with-current-buffer` runs a command against a tab that is not focused | `make-context` with a `#:view` (§7.7) |
-| Stepping out costs nothing at idle (< 1 µs per event) | dissolved: no dispatcher wrapper; the keystroke gate (§10.2) covers the path |
+| Stepping out costs nothing at idle (< 1 µs per event) | dissolved: no dispatcher wrapper; the time of a key (§10.2) covers the path |
 
 ### 12.3 REGION-KEYMAP-DESIGN
 
@@ -1308,7 +1196,7 @@ lands. A condition not listed here was about the old core's internals and goes w
 | Each owner has a custodian; unload undoes registrations newest first, reports a failing undo, shuts the custodian, is idempotent | §9.3 |
 | Timers stop on unload | §9.3 step 3; extension timers are `schedule-after` (§10.4), owned |
 | Work an extension does later (from a command or hook) is attributed to it, and its registrations are recorded | §9.2: every entry is owned, and `call-as-owner` is the only door |
-| A namespace per extension is too slow at launch (5-6 ms each); built-ins share one | TRUST.md's loader; the launch budget (50 ms for the built-ins, 2026-12-19) stays |
+| A namespace per extension is too slow at launch (5-6 ms each); built-ins share one | TRUST.md's loader |
 | A failing built-in is recorded, the person is told, and nothing stops the launch | §9.3 `load-owner!` returns `'failed`; the reporter; the shell shows it (SERVICES.md) |
 | A launch hook runs once, after the built-ins and the person's files load, before any document opens | the hook `kernel-started` (§4.6) |
 | Who may unload: not another extension | §9.1, property 6 (now enforced, no longer "theatre", because the owner is unforgeable) |
@@ -1318,7 +1206,7 @@ lands. A condition not listed here was about the old core's internals and goes w
 | Condition | Here |
 |---|---|
 | The text model is public API through one door, with contracts; constructors never bare | §3.7, §2 rule 1 |
-| Hot readers may be bare, each named with its measured reason (contracts cost +11 to +25 % there) | §2 rule 1; `text-value-length`, `text-value-ref` |
+| Hot readers may be bare, each named with its measured reason (contracts cost +11 to +25 % there) | dissolved: the text model is `rally-text`'s, and no reader of the kernel's is bare |
 | Formatted or Source has one home, not two copies kept equal by hand | §3.5: `view-state-presentation` |
 | A split pane keeps its own presentation | §3.5: each view has its own |
 
@@ -1351,7 +1239,8 @@ The presentation half (§5) is built with #879 and #883, against PRESENTATIONS.m
 ## 15. What building it changed (Core 1, 2026-12-21)
 
 The sections above are corrected; this is the list, with the reasons. No decision of §13 changed. The manual's
-contracts are the exact ones.
+contracts are the exact ones. The rows on transactions, the commit log, changes and derived values are history: that code left the kernel on
+2026-12-24 (§3, §4).
 
 | Was | Is | Why |
 |---|---|---|
@@ -1370,9 +1259,8 @@ contracts are the exact ones.
 | `#:place? #t` | `#:compute (list module 'function)`, `place-apply` (§10.4) | a closure cannot be sent to a place |
 | tasks on ordinary threads | on parallel threads (§10.4) | measured: 1.0 ms against 0.2 ms at the 99th percentile |
 
-**Not built in Core 1:** `write-file-atomically` (§7.6.2, #865), and the services themselves (Core 2). The kernel calls
+**Not built in Core 1:** `write-file-atomically` (built since as `file-write!`, §9.5), and the services themselves (Core 2). The kernel calls
 the asker, the reporter and the clock through their slots, and with none registered it asks nobody, keeps the reports
 (`recent-reports`) and uses the system's clock.
 
-**Known gaps, for TRUST.md's stage (Core 4):** the methods of a confined extension's own structs are not entered through
-the invoker, so they run as their caller and without limits (#918); confined code can read every open document (#919).
+**The gaps that stage 1 left**, #918 (a part's own methods ran as their caller) and #919 (it could read every open document), are closed by §9.

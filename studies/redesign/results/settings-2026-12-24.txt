@@ -1,0 +1,26 @@
+2026-12-24, Rally 0.10 (98e5b31), Marc's Mac, Racket 9.3.
+
+Racket 9.3, 30 settings. Milliseconds.
+--- round 1
+inside the core
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0300
+  changing a setting     median 0.0381  99% 0.1421  slowest 0.4399
+as a part
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0188
+  changing a setting     median 0.8889  99% 1.2280  slowest 1.3279
+--- round 2
+inside the core
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0190
+  changing a setting     median 0.0381  99% 0.1118  slowest 0.4290
+as a part
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0232
+  changing a setting     median 0.8950  99% 1.2361  slowest 1.3660
+--- round 3
+inside the core
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0171
+  changing a setting     median 0.0378  99% 0.0972  slowest 0.4460
+as a part
+  reading a setting      median 0.0010  99% 0.0012  slowest 0.0190
+  changing a setting     median 0.9060  99% 1.2480  slowest 1.3770
+the text at the end: "(rackmac-settings 1)\n"
+reports: ()

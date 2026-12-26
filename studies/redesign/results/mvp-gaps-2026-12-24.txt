@@ -1,0 +1,17 @@
+2026-12-24, 21:51 to 21:59 UTC, Marc's Mac, Racket 9.3, Rally 0.11, nothing else running (load 5 falling to 2). No window. Milliseconds.
+before: develop 02e168c. now: develop 7654618, with a person's own panels and menu items (#975), notes made and renamed (#976), links (#977),
+Undo to the saved text (#941, #989), and the Word, Excel and slides work merged meanwhile.
+
+rackmac-shell/bench/editor.rkt, a key to the end of its frame, medians, three rows a run; before 2 runs, now 4: lowest to highest
+                                      before              now
+  an empty text                       1.30 to 1.58        1.33 to 1.67
+  a text of 200 pages                 2.13 to 2.32        2.20 to 2.40
+  a note of 100 KB                    2.71 to 3.03        2.84 to 3.11
+  Now takes about 0.05 to 0.1 ms more, 2 to 5%, in every row. Where it goes was not looked into.
+
+rackmac-shell/bench/key.rkt, the app's own time with no pane; before 2 runs, now 4: medians, lowest to highest
+  200 pages, a key                    0.31 to 0.39        0.29 to 0.36
+  200 pages, undo of one step         0.26 to 0.31        0.26 to 0.32
+  the note, a key                     0.30 to 0.40        0.31 to 0.39
+  the note, undo of one step          0.22 to 0.31        0.27 to 0.34
+  No clear difference; Undo may take about 0.01 ms more. In this script the parts that need the shell's services do not load.

@@ -27,6 +27,7 @@
    [char? (define (present-text c) (string c))]
    [path? (define (present-text p) (path->string p))]
    [text? (define (present-text t) t)]
+   [document? (define (present-text d) (document-text d))]   ; a text with its properties
    [list? (define (present-parts l) (list->treelist l))]
    [vector? (define (present-parts v) (vector->treelist v))]
    [treelist? (define (present-parts t) t)]

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Editing operations with an undo log (docs/RICH-DOCUMENTS-DESIGN.md §2.1, rd-ops). The view sends
-;; operations and the core applies them; the core's model is the document's one owner (DESIGN.md §1,
-;; item 1), so undo lives here and the view's text storage is only derived from it.
+;; operations and the core applies them; the core's model is the document's one owner,
+;; so undo lives here and the view's text storage is only derived from it.
 ;;
 ;; An `edit-state` is immutable: the document (`docx`), an anchor version counter, and two stacks of
 ;; earlier documents. Every operation is `state args -> (values state changes)`: the new state, and the
@@ -9,7 +9,7 @@
 ;; Undo is a snapshot: each operation pushes the previous docx (parts and body, so a comment added to
 ;; word/comments.xml is undone too), which costs a pointer because the model shares structure. An
 ;; operation that changes nothing returns the same state, bumps no version and logs nothing. Undo and
-;; redo bump the version too: anchors made before them are stale (DESIGN.md §1, item 4).
+;; redo bump the version too: anchors made before them are stale.
 ;;
 ;; Places are `(para-id . offset)` locators and ranges `(start-locator . end-locator)`, in the text the
 ;; view shows (projection.rkt: All Markup, a tab, break or object one character, field codes hidden,
@@ -261,12 +261,15 @@
        (let ([kids (filter (lambda (k) (not (and (x? k) (eq? (x-name k) 'w:rPrChange)))) (x-kids rpr))])
          (if (null? kids) #f (struct-copy x rpr [kids kids])))))
 
+;; The nearest run that new letters can look like. One with the mark of a note or a comment is not: its style is the mark's own, small and raised.
+(define marks '(w:footnoteReference w:endnoteReference w:commentReference w:footnoteRef w:endnoteRef w:annotationRef))
+(define (mark-run? r) (for/or ([it (in-list (run-items r))]) (and (x? it) (memq (x-name it) marks) #t)))
 (define (deep-last-run kids)
   (for/or ([k (in-list (reverse kids))])
-    (cond [(run? k) k] [(rev? k) (deep-last-run (rev-kids k))] [(wrap? k) (deep-last-run (wrap-kids k))] [else #f])))
+    (cond [(run? k) (and (not (mark-run? k)) k)] [(rev? k) (deep-last-run (rev-kids k))] [(wrap? k) (deep-last-run (wrap-kids k))] [else #f])))
 (define (deep-first-run kids)
   (for/or ([k (in-list kids)])
-    (cond [(run? k) k] [(rev? k) (deep-first-run (rev-kids k))] [(wrap? k) (deep-first-run (wrap-kids k))] [else #f])))
+    (cond [(run? k) (and (not (mark-run? k)) k)] [(rev? k) (deep-first-run (rev-kids k))] [(wrap? k) (deep-first-run (wrap-kids k))] [else #f])))
 
 ;; ---- cutting ----------------------------------------------------------------------------------
 
@@ -337,6 +340,14 @@
     (not (and (x? it) (memq (x-name it) '(w:fldChar w:instrText w:delInstrText))))))
 
 (define (insert-into-kids kids o items)
+  (define us (measure-kids kids '()))
+  (define-values (kind at inner) (locate us o))
+  (define inside (and (eq? kind 'inside) (unit-v (list-ref us at))))
+  (if (and (wrap? inside) (null? (unit-before (list-ref us at))))
+      ;; in the words of a link, which stays one
+      (append (take kids at) (list (struct-copy wrap inside [kids (insert-into-kids (wrap-kids inside) inner items)])) (drop kids (add1 at)))
+      (insert-between-kids kids o items)))
+(define (insert-between-kids kids o items)
   (define-values (L R split?) (cut-kids kids '() o))
   (cond
     [(and split? (pair? L) (run? (last L)) (pair? R) (run? (car R)))
@@ -344,7 +355,7 @@
      (append (drop-right L 1)
              (list (struct-copy run l [items (merge-text-items (append (run-items l) items (run-items (car R))))]))
              (cdr R))]
-    [(and (pair? L) (run? (last L)) (extendable? (last L)))
+    [(and (pair? L) (run? (last L)) (extendable? (last L)) (not (mark-run? (last L))))
      (define l (last L))
      (append (drop-right L 1) (list (struct-copy run l [items (merge-text-items (append (run-items l) items))])) R)]
     [else
@@ -674,25 +685,32 @@
      (unless done? (refuse "the range crosses a table boundary"))
      (commit-docx st (with-body d new-body))]))
 
+;; What another paragraph takes over from these properties: all but the section break, the change record and the mark's revision.
+(define (copied-ppr ppr)
+  (and ppr
+       (let* ([kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(w:sectPr w:pPrChange))))) (x-kids ppr))]
+              [kids (for/list ([k (in-list kids)])
+                      (if (and (x? k) (eq? (x-name k) 'w:rPr))
+                          (struct-copy x k [kids (filter (lambda (m) (not (and (x? m) (memq (x-name m) '(w:ins w:del w:moveFrom w:moveTo))))) (x-kids k))])
+                          k))])
+         (struct-copy x ppr [kids kids]))))
+
+;; A paragraph as two at this offset. The second keeps the id and the first gets the new one, when keep is 'second; else the other way round.
+(define (split-para p off new-id new-pid #:keep [keep 'first])
+  (define-values (L R split?) (cut-kids (para-kids p) '() off))
+  (define ppr (para-ppr p))
+  (define ppr1 (copied-ppr ppr))
+  (define new-attrs (let ([base (filter (lambda (a) (not (memq (car a) '(w14:paraId w14:textId)))) (para-attrs p))])
+                      (if new-pid (cons (cons 'w14:paraId new-pid) base) base)))
+  (if (eq? keep 'first)
+      (values (struct-copy para p [ppr ppr1] [kids L]) (para new-id new-attrs ppr R))
+      (values (para new-id new-attrs ppr1 L) (struct-copy para p [kids R]))))
+
 (define (plain-split-paragraph st loc)
   (define d (edit-state-docx st))
   (define-values (i p off) (resolve-loc d loc))
-  (define-values (L R split?) (cut-kids (para-kids p) '() off))
   (define-values (new-id new-pid) (fresh-paragraph-id d (used-paragraph-ids d)))
-  (define ppr (para-ppr p))
-  ;; The first half's properties: a copy without the section break, the change record and the mark's revision.
-  (define ppr1
-    (and ppr
-         (let* ([kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(w:sectPr w:pPrChange))))) (x-kids ppr))]
-                [kids (for/list ([k (in-list kids)])
-                        (if (and (x? k) (eq? (x-name k) 'w:rPr))
-                            (struct-copy x k [kids (filter (lambda (m) (not (and (x? m) (memq (x-name m) '(w:ins w:del w:moveFrom w:moveTo))))) (x-kids k))])
-                            k))])
-           (struct-copy x ppr [kids kids]))))
-  (define attrs2 (let ([base (filter (lambda (a) (not (memq (car a) '(w14:paraId w14:textId)))) (para-attrs p))])
-                   (if new-pid (cons (cons 'w14:paraId new-pid) base) base)))
-  (define p1 (struct-copy para p [ppr ppr1] [kids L]))
-  (define p2 (para new-id attrs2 ppr R))
+  (define-values (p1 p2) (split-para p off new-id new-pid))
   (define done? #f)
   (define new-body
     (edit-lists (lambda (bs)
@@ -1027,13 +1045,14 @@
 (define (undo st) (plain-undo st))
 (define (redo st) (plain-redo st))
 
-;; For track.rkt, which builds track mode's handlers out of the same pieces.
+;; For track.rkt, which builds track mode's handlers out of the same pieces, and for write.rkt.
 (module+ internals
   (provide refuse loc? resolve-loc range-pieces replace-paragraphs edit-lists with-body commit-docx
-           measure-kids locate unit-v unit-w unit-before unit-after outside? field-extents
+           split-para copied-ppr covered-fields fresh-paragraph-id
+           measure-kids inline-width locate unit-v unit-w unit-before unit-after outside? field-extents
            insert-into-kids cut-kids cut-items items-stack-after delete-in-kids
            deep-last-run deep-first-run strip-rpr-change merge-text-items text->items mk-t
-           next-id! now-string ppr-order ordered-insert set-rpr-property map-runs-in-kids extendable?
+           next-id! now-string ppr-order ordered-insert set-rpr-property set-ppr-property map-runs-in-kids extendable?
            plain-insert-text plain-delete-range plain-split-paragraph plain-join-paragraphs
            plain-add-comment plain-resolve plain-set-paragraph-property plain-set-list-level
            run-op initials-of w14-ns mc-ns new-xdoc ensure-w14 comment-element used-paragraph-ids fresh-hex-id!))

@@ -52,6 +52,14 @@
   (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<w:comments " wml-namespaces ">"
                  "<w:comment w:id=\"1\" w:author=\"Old\" w:date=\"2026-01-01T00:00:00Z\" w:initials=\"O\"><w:p><w:r><w:t>earlier note</w:t></w:r></w:p></w:comment></w:comments>"))
 
+(test-case "reply to a comment whose range begins and ends between paragraphs, as Word writes it for a whole one"
+  (define comments (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces "><w:comment w:id=\"3\" w:author=\"Pat Lee\"><w:p><w:r><w:t>Why?</w:t></w:r></w:p></w:comment></w:comments>"))
+  (define st (st-of (string-append "<w:commentRangeStart w:id=\"3\"/>" (p "A1" (r "One")) "<w:commentRangeEnd w:id=\"3\"/>" (p "B2" "<w:r><w:commentReference w:id=\"3\"/></w:r>" (r "Two")))
+                    #:parts (list (cons "word/comments.xml" comments))))
+  (define b (body-str (op1 reply-to-comment st "3" "So." #:author "Sam Wu" #:date "2026-10-19T09:00:00Z")))
+  (for ([mark '("RangeStart" "RangeEnd" "Reference")])
+    (check-equal? (length (remove-duplicates (regexp-match* (pregexp (string-append "<w:comment" mark " w:id=\"([0-9]+)\"")) b #:match-select cadr))) 2 mark)))
+
 (test-case "reply to a comment with no paragraph id (another writer's): it gets one so the thread can be named"
   (define st (st-of (p "A1" "<w:commentRangeStart w:id=\"1\"/>" (r "abc") "<w:commentRangeEnd w:id=\"1\"/><w:r><w:commentReference w:id=\"1\"/></w:r>")
                     #:parts (list (cons "word/comments.xml" old-comments))))

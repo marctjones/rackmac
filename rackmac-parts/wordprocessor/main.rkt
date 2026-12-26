@@ -1,0 +1,69 @@
+#lang rackmac/part
+;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
+;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(provide start)
+
+(define (start _grants)
+  (register! 'document-kind 'docx
+             (make-text-kind 'docx #:files '("*.docx") #:empty (decode (new-docx))
+                             #:doc "A .docx document: paragraphs, tables and what is in them, formatted."
+                             #:decode decode #:encode (lambda (document _file) (encode document))))
+  ;; An OpenDocument text is a .docx document in memory (rackmac-shell/docx.rkt), so its kind is a child of this one and has all that is registered below.
+  (register! 'document-kind 'open-text
+             (make-text-kind 'open-text #:parent 'docx #:files '("*.odt" "*.ott") #:empty ((decode-other 'odt) (new-in-format 'odt))
+                             #:doc "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, formatted."
+                             #:decode (decode-other 'odt) #:encode (lambda (document _file) (encode-other document))))
+  ;; And so is an .rtf file.
+  (register! 'document-kind 'rtf
+             (make-text-kind 'rtf #:parent 'docx #:files '("*.rtf") #:empty ((decode-other 'rtf) (new-in-format 'rtf))
+                             #:doc "An .rtf file, as WordPad and TextEdit write it: paragraphs, tables and what is in them, formatted."
+                             #:decode (decode-other 'rtf) #:encode (lambda (document _file) (encode-other document))))
+  (for ([kind (in-list '(open-text rtf))])
+    (register! 'command 'wordprocessor-copy-as-docx
+               (make-command 'wordprocessor-copy-as-docx open-docx-copy! #:title "Open a Copy as .&docx" #:repeatable? #f
+                             #:help "Opens a copy of this document as a .docx file. The document itself stays as it is.")
+               #:scope (in-kind kind))
+    (register! 'menu-item 'wordprocessor-copy-as-docx (menu-item 'wordprocessor-copy-as-docx 'file 20 20) #:scope (in-kind kind)))
+  (define here (in-kind 'docx))
+  (register! 'command 'wordprocessor-prepare-to-send
+             (make-command 'wordprocessor-prepare-to-send prepare-to-send! #:title "Prepare to &Send\u2026" #:repeatable? #f
+                           #:help "Opens a copy for somebody else, as a .docx file: without names, comments and what else is only for the people who wrote it. The document itself stays as it is."
+                           #:arguments (list (make-argument 'keep (one-of-type "content" sending-choices) #:prompt "What the copy has")))
+             #:scope here)
+  (register! 'menu-item 'wordprocessor-prepare-to-send (menu-item 'wordprocessor-prepare-to-send 'file 20 30) #:scope here)
+  (register! 'change-filter 'wordprocessor-typing typed #:scope here
+             #:doc "Gives new text the look of what is round it, and leaves what could not be saved as it is.")
+  (add-commands! here)
+  (add-paragraph-commands! here)
+  (add-link-commands! here)
+  (add-table-commands! here)
+  (add-comment-commands! here)
+  (add-change-commands! here)
+  (add-compare-commands! here)
+  (add-layout-commands! here)
+  (add-reference-commands! here)
+  (register! 'derived 'wordprocessor-look (derived wordprocessor-look 40) #:scope here #:doc "How a .docx document looks: fonts, sizes, colours, numbers.")
+  (register! 'derived 'wordprocessor-numbers (derived wordprocessor-numbers 40) #:scope here #:doc "The numbers and bullets of a .docx document.")
+  (register! 'derived 'wordprocessor-pictures (derived wordprocessor-pictures 40) #:scope here #:doc "The pictures of a .docx document.")
+  (register! 'text-decorations 'wordprocessor (lambda (record) (filter values (list (its 'wordprocessor-look record) (its 'wordprocessor-numbers record) (its 'wordprocessor-pictures record)))) #:scope here)
+  (register! 'text-pages 'wordprocessor (lambda (record) (pages-in (document-record-value record))) #:scope here)
+  (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
+  (register! 'text-outline 'wordprocessor (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
+  (register! 'derived 'wordprocessor-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a .docx document.")
+  (register! 'text-notes 'wordprocessor (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'wordprocessor-notes record) '()))) #:scope here)
+  (register! 'text-links 'wordprocessor link-in #:scope here)
+  (for ([kind (in-list '(docx open-text rtf doc))]) (register! 'prose kind (lambda (record from to) (prose (document-record-value record) from to))))
+  (add-old-word!)
+  (add-docling!)
+  (add-texts-to-read!))
+
+(define (its name record) (hash-ref (document-record-derived record) name #f))
+
+(define (link-in record place)
+  (define document (document-record-value record))
+  (define p (link-of document place))
+  (define heading (and p (heading-of-entry document place)))
+  (define words (and p (rope-ref-string (document-text document) (first p) (second p))))
+  (cond [heading (command-link (first p) (second p) words (second heading) 'wordprocessor-go-to-entry (list place))]
+        [else (and p (document-link (first p) (second p) (fourth p) words))]))

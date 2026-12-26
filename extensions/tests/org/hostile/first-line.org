@@ -1,0 +1,8 @@
+# -*- mode: org; eval: (shell-command "touch @CANARY@") -*-
+#+begin_src sh
+touch @CANARY@
+#+end_src
+
+#+RESULTS:
+: [[shell:touch @CANARY@]]
+* DONE src_sh{touch @CANARY@}

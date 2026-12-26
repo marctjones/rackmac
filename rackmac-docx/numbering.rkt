@@ -18,14 +18,15 @@
 ;; output (design §7.2.3). Until then: the caller chooses the view (pass the accepted or rejected
 ;; body), and a paragraph whose numbering uses anything modelled here not at all gets the label
 ;; "?" with `unsupported?` set, never a guessed number.
-(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt")
-(provide (struct-out label) numbering-labels format-number docx-numbering-labels level-ppr part-root)
+(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "symbols.rkt")
+(provide (struct-out label) numbering-labels make-numbering format-number docx-numbering-labels level-ppr part-root)
 
 ;; suffix: 'tab 'space 'nothing. template: the level's w:lvlText ("Section %1.%2") or #f; number:
 ;; the label from its first placeholder to its last ("1.01" of "Section 1.01"), what a
 ;; cross-reference without its context shows -- used to recognise cached cross-reference text.
 (struct label (text suffix level num-id unsupported? template number) #:transparent)
-(struct lvl (start fmt text restart legal? suffix) #:transparent)
+;; font: that of its label, or #f
+(struct lvl (start fmt text restart legal? suffix font) #:transparent)
 (struct numdef (abstract overrides) #:transparent) ; overrides: hash ilvl -> (cons start-or-#f lvl-or-#f)
 
 (define (val e name) (let ([k (and e (x-kid e name))]) (and k (x-attr k 'w:val))))
@@ -39,7 +40,8 @@
        (val e 'w:lvlText)
        (int (val e 'w:lvlRestart))
        (let ([k (x-kid e 'w:isLgl)]) (and k (not (member (x-attr k 'w:val) '("0" "false" "off")))))
-       (case (val e 'w:suff) [("space") 'space] [("nothing") 'nothing] [else 'tab])))
+       (case (val e 'w:suff) [("space") 'space] [("nothing") 'nothing] [else 'tab])
+       (let* ([rpr (x-kid e 'w:rPr)] [fonts (and rpr (x-kid rpr 'w:rFonts))]) (and fonts (or (x-attr fonts 'w:ascii) (x-attr fonts 'w:hAnsi))))))
 
 (define (parse-numbering root)
   (define abstracts (make-hash))   ; id -> (cons levels-hash style-link)
@@ -129,17 +131,12 @@
     [else #f]))
 (define (make-string* k s) (string-append* (for/list ([i (in-range k)]) s)))
 
-;; Private-use bullet characters from the Symbol and Wingdings fonts, as readable characters.
-(define (bullet-text s)
+;; A bullet's text with the signs of its font as characters. One that nothing is known of is a usual bullet.
+(define (bullet-text s font)
   (cond
     [(not s) (string (integer->char #x2022))]
     [else (list->string (for/list ([c (in-string s)])
-                          (case (char->integer c)
-                            [(#xF0B7) (integer->char #x2022)]
-                            [(#xF0A7) (integer->char #x25AA)]
-                            [(#xF076 #xF0D8) (integer->char #x2756)]
-                            [(#xF0FC) (integer->char #x2713)]
-                            [else c])))]))
+                          (cond [(font-sign font c)] [(place-in-font? c) (or (and (not font) (font-sign "Wingdings" c)) #\u2022)] [else c])))]))
 
 ;; ---- the pass ----------------------------------------------------------------------------------
 
@@ -148,26 +145,25 @@
 (define parses (make-weak-hasheq))
 (define (parsed root parse) (if root (hash-ref! parses root (lambda () (parse root))) (parse root)))
 
-;; blocks: the body in the view to number (pass (accept-all body) for the accepted view).
-;; -> hash para-id -> label, for every numbered paragraph with an id.
-(define (numbering-labels blocks numbering-root styles-root)
+;; Counts the numbered paragraphs of one text, which are given in order. -> two procedures:
+;;   (its-numbering ppr)       the w:numId and level that a w:pPr or #f gives a paragraph, itself or by its style; #f for none
+;;   (next-label! num-id ilvl) the label of the next paragraph of that list and level
+(define (make-numbering numbering-root styles-root)
   (define-values (abstracts nums) (apply values (parsed numbering-root (lambda (r) (call-with-values (lambda () (parse-numbering r)) list)))))
   (define styles (parsed styles-root parse-styles))
   (define counters (make-hash))       ; abstract id -> mutable vector of 10 (#f or count)
   (define started (make-hash))        ; (cons numId ilvl) -> #t once the num has numbered that level
-  (define out (make-hash))
   (define (style-numbering sid [depth 0])
     (define s (and sid (< depth 20) (hash-ref styles sid #f)))
     (cond [(not s) (values #f #f)]
           [(cadr s) (values (cadr s) (caddr s))]
           [else (style-numbering (car s) (add1 depth))]))
-  (define (para-numbering p)
-    (define ppr (para-ppr p))
+  (define (its-numbering ppr)
     (define numpr (and ppr (x-kid ppr 'w:numPr)))
     (define-values (snum silvl) (style-numbering (val ppr 'w:pStyle)))
     (define num (or (and numpr (val numpr 'w:numId)) snum))
-    (define ilvl (or (and numpr (int (val numpr 'w:ilvl))) silvl 0))
-    (values num ilvl))
+    (define ilvl (max 0 (min 8 (or (and numpr (int (val numpr 'w:ilvl))) silvl 0))))   ; Word has nine levels
+    (values (and (not (equal? num "0")) num) ilvl))
   ;; numId -> (values abstract-id levels) following one numStyleLink.
   (define (resolve-abstract num-id [depth 0])
     (define nd (hash-ref nums num-id #f))
@@ -182,51 +178,56 @@
     (define nd (hash-ref nums num-id #f))
     (define ov (and nd (hash-ref (numdef-overrides nd) k #f)))
     (or (and ov (cdr ov)) (hash-ref levels k #f)))
-  (for ([p (in-list (all-paragraphs blocks))])
-    (define-values (num-id ilvl) (para-numbering p))
-    (when (and num-id (not (equal? num-id "0")))
-      (define-values (abs-id levels) (resolve-abstract num-id))
-      (define L (and levels (effective-lvl num-id levels ilvl)))
-      (define lab
-        (cond
-          [(not L) (label "?" 'tab ilvl num-id #t #f #f)]
-          [else
-           (define cs (hash-ref! counters abs-id (lambda () (make-vector 10 #f))))
-           (define nd (hash-ref nums num-id))
-           (define ov (hash-ref (numdef-overrides nd) ilvl #f))
-           (define first-use? (not (hash-ref started (cons num-id ilvl) #f)))
-           (hash-set! started (cons num-id ilvl) #t)
-           ;; First use of a w:num whose override restarts the level (a w:startOverride, or a w:lvl
-           ;; of its own, taken to restart at that w:lvl's start: to verify against Word).
-           (vector-set! cs ilvl (cond [(and first-use? ov (or (car ov) (and (cdr ov) (lvl-start (cdr ov))))) => values]
-                                      [(vector-ref cs ilvl) => add1]
-                                      [else (lvl-start L)]))
-           (for ([m (in-range (add1 ilvl) 10)])
-             (define Lm (effective-lvl num-id levels m))
-             (define r (and Lm (lvl-restart Lm)))
-             (when (cond [(not r) #t] [(zero? r) #f] [else (< ilvl r)])
-               (vector-set! cs m #f)))
-           (cond
-             [(equal? (lvl-fmt L) "bullet") (label (bullet-text (lvl-text L)) (lvl-suffix L) ilvl num-id #f #f #f)]
-             [else
-              (define unsupported? #f)
-              (define (substitute template)
-                (regexp-replace* #rx"%([1-9])" template
-                                 (lambda (all k)
-                                   (define j (sub1 (string->number k)))
-                                   (define Lj (effective-lvl num-id levels j))
-                                   (define n (or (vector-ref cs j) (and Lj (lvl-start Lj)) 1))
-                                   (define fmt (if (and (lvl-legal? L) (< j ilvl)) "decimal" (if Lj (lvl-fmt Lj) "decimal")))
-                                   (or (format-number n fmt) (begin (set! unsupported? #t) "?")))))
-              (define template (or (lvl-text L) ""))
-              (define text (substitute template))
-              (define span (regexp-match-positions #rx"%[1-9](?:.*%[1-9])?" template))
-              (define number (and span (substitute (substring template (caar span) (cdar span)))))
-              (if unsupported?
-                  (label "?" (lvl-suffix L) ilvl num-id #t #f #f)
-                  (label text (lvl-suffix L) ilvl num-id #f template number))])]))
-      (when (para-id p) (hash-set! out (para-id p) lab))))
-  out)
+  (define (next-label! num-id ilvl)
+    (define-values (abs-id levels) (resolve-abstract num-id))
+    (define L (and levels (effective-lvl num-id levels ilvl)))
+    (cond
+      [(not L) (label "?" 'tab ilvl num-id #t #f #f)]
+      [else
+       (define cs (hash-ref! counters abs-id (lambda () (make-vector 10 #f))))
+       (define nd (hash-ref nums num-id))
+       (define ov (hash-ref (numdef-overrides nd) ilvl #f))
+       (define first-use? (not (hash-ref started (cons num-id ilvl) #f)))
+       (hash-set! started (cons num-id ilvl) #t)
+       ;; First use of a w:num whose override restarts the level (a w:startOverride, or a w:lvl
+       ;; of its own, taken to restart at that w:lvl's start: to verify against Word).
+       (vector-set! cs ilvl (cond [(and first-use? ov (or (car ov) (and (cdr ov) (lvl-start (cdr ov))))) => values]
+                                  [(vector-ref cs ilvl) => add1]
+                                  [else (lvl-start L)]))
+       (for ([m (in-range (add1 ilvl) 10)])
+         (define Lm (effective-lvl num-id levels m))
+         (define r (and Lm (lvl-restart Lm)))
+         (when (cond [(not r) #t] [(zero? r) #f] [else (< ilvl r)])
+           (vector-set! cs m #f)))
+       (cond
+         [(equal? (lvl-fmt L) "bullet") (label (bullet-text (lvl-text L) (lvl-font L)) (lvl-suffix L) ilvl num-id #f #f #f)]
+         [else
+          (define unsupported? #f)
+          (define (substitute template)
+            (regexp-replace* #rx"%([1-9])" template
+                             (lambda (all k)
+                               (define j (sub1 (string->number k)))
+                               (define Lj (effective-lvl num-id levels j))
+                               (define n (or (vector-ref cs j) (and Lj (lvl-start Lj)) 1))
+                               (define fmt (if (and (lvl-legal? L) (< j ilvl)) "decimal" (if Lj (lvl-fmt Lj) "decimal")))
+                               (or (format-number n fmt) (begin (set! unsupported? #t) "?")))))
+          (define template (or (lvl-text L) ""))
+          (define text (substitute template))
+          (define span (regexp-match-positions #rx"%[1-9](?:.*%[1-9])?" template))
+          (define number (and span (substitute (substring template (caar span) (cdar span)))))
+          (if unsupported?
+              (label "?" (lvl-suffix L) ilvl num-id #t #f #f)
+              (label text (lvl-suffix L) ilvl num-id #f template number))])]))
+  (values its-numbering next-label!))
+
+;; blocks: the body in the view to number (pass (accept-all body) for the accepted view).
+;; -> hash para-id -> label, for every numbered paragraph with an id.
+(define (numbering-labels blocks numbering-root styles-root)
+  (define-values (its-numbering next-label!) (make-numbering numbering-root styles-root))
+  (for*/fold ([out (hash)]) ([p (in-list (all-paragraphs blocks))])
+    (define-values (num-id ilvl) (its-numbering (para-ppr p)))
+    (define lab (and num-id (next-label! num-id ilvl)))
+    (if (and lab (para-id p)) (hash-set out (para-id p) lab) out)))
 
 ;; The paragraph properties a numbering level gives its paragraphs (the w:lvl's own w:pPr, usually
 ;; its indents), or #f: from the w:num's level override when it has a w:lvl, else the abstract

@@ -1,0 +1,4 @@
+\(a+b\) and \[c\] and \(open and $x$ $x+y$ $$z$$ $ x$ $x $ $5 and $6
+$a$b $a$, $a$-b ($a$) $.a$ $a.$ $a,b$ $?$ $a
+b$ \(over
+lines\)

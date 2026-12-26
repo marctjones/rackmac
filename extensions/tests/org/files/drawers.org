@@ -1,0 +1,15 @@
+:LOGBOOK:
+- State "DONE" from "TODO" [2026-01-02 Fri 09:00]
+CLOCK: [2026-01-02 Fri 09:00]--[2026-01-02 Fri 10:30] =>  1:30
+:END:
+:open:
+never closed
+  :inner:
+  text
+  :end:
+after
+:a b:
+not a drawer
+:empty:
+:end:
+:end:

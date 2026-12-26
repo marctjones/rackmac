@@ -54,7 +54,7 @@
          [(md:image? x)
           (list (atom 'image (md:image-dest x) (plain (md:image-children x)) marks))]
          [(md:wiki-link? x)
-          (list (run (or (md:wiki-link-alias x) (md:wiki-link-target x))
+          (list (run (or (md:wiki-link-alias x) (if (string=? (md:wiki-link-target x) "") (md:wiki-link-heading x) (md:wiki-link-target x)))
                      (hash-set marks 'link (string-append "wiki:" (md:wiki-link-target x)))))]
          [(md:tag? x) (list (run (string-append "#" (md:tag-name x)) (hash-set marks 'tag (md:tag-name x))))]
          [(md:raw-html? x) (lose! 'raw-html (format "Inline HTML is not shown: ~a" (src x))) '()]

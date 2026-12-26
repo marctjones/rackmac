@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 182 0 182 0 nil (section 0 138 0 138 0 nil (paragraph 0 138 0 138 0 nil (radio-target 0 18 3 14 1 nil) (target 22 33 nil nil 1 nil) (link 58 70 58 69 1 ("radio" plain)) (link 82 94 82 93 1 ("radio" plain)))) (headline 138 182 162 182 0 (1 nil nil nil nil) (link 150 161 150 161 0 ("radio" plain)) (section 162 182 162 182 0 nil (table 162 182 162 182 0 (org) (table-row 162 182 163 181 0 (standard) (table-cell 163 177 164 175 0 nil (link 164 175 164 175 0 ("radio" plain))) (table-cell 177 181 178 179 0 nil))))))

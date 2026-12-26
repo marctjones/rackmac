@@ -1,21 +1,23 @@
 #lang racket/base
 ;; What the kernel is made of (#878, docs/KERNEL.md §1 and §2): it requires no GUI and nothing of Rackmac or Rally but the
-;; text package; its modules are in one order; and its state is in three boxes, with no other mutation.
+;; text package; its modules are in one order; and its state is in four boxes, the kept cells and the clock of each call, with no other mutation.
 (require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
 
 (define-runtime-path package-dir "..")
 (define-runtime-path text-dir "../../rally/rally-text")
+(define-runtime-path text-door "../../rally/rally/text.rkt")   ; rally/text, the text package's public module
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("text" "errors" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
-    "data-reader" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "register" "kinds" "key-chord"
-    "capability" "presented" "context" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
-    "place-worker" "pool" "task" "loader"))
+  '("text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "document-files" "scope" "registry"
+    "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "context" "run-log" "narrow"
+    "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presented" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
+    "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "doors" "libraries" "part" "question" "loader" "start"))
 (define libraries
   (list->set
-   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/future" "racket/generic" "racket/list"
-     "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/treelist"
+   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
+     "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/tcp" "racket/treelist"
+     "openssl"   ; loaded by doors.rkt when a part first makes a connection with TLS
      "setup/dirs" "syntax/parse")))
 
 (define (modules-in dir) (for/list ([f (in-list (directory-list dir #:build? #t))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (regexp-match? #rx"info[.]rkt$" (path->string f))) (simple-form-path f)))
@@ -40,6 +42,7 @@
        [(list 'lib one) (regexp-replace #rx"[.]rkt$" one "")]
        [(list 'submod inner _ ...) (if (string? inner) (if (member inner '("." "..")) "racket/base" (simple-form-path (build-path here inner))) (format "~s" inner))]
        [_ (format "~s" name)]))))
+(define (text-package? r) (or (inside? r text-dir) (equal? r (simple-form-path text-door))))
 (define (library-ok? r) (or (set-member? libraries r) (regexp-match? #rx"^(\\(quote )?#%" r)))
 
 (test-case "every private module has its place in the order"
@@ -50,7 +53,11 @@
     (define who (format "private/~a.rkt requires ~a" (name-of p) r))
     (cond
       [(string? r) (check-true (library-ok? r) who)]
-      [(inside? r text-dir) (void)]
+      [(text-package? r) (void)]
+      ;; A part's text library requires only the text package, and the kinds of document that parts define are made of its values.
+      [(and (inside? r (build-path package-dir "part")) (equal? (name-of r) "text")) (check-not-false (member (name-of p) '("part" "part-kind" "document-files")) who)]
+      ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt and part-doors.rkt.
+      [(inside? r (build-path package-dir "part")) (check-equal? (name-of p) "part" who)]
       [else
        (check-true (inside? r (build-path package-dir "private")) who)
        (check-true (< (or (index-of order (name-of r)) +inf.0) (or (index-of order (name-of p)) -1)) who)])))
@@ -61,14 +68,18 @@
     (cond
       [(string? r) (check-true (library-ok? r) who)]
       [(equal? (name-of p) "main") (check-not-false (member r doors) who)]
-      [else (check-true (or (inside? r (build-path package-dir "private")) (inside? r text-dir)) who)])))
+      [else (check-true (or (inside? r (build-path package-dir "private")) (text-package? r)) who)])))
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
-;; (file name count): the three boxes (the store's, the registry's, the invoker's log), each with its one update.
+;; (file name count): the four boxes (the run log's, the registry's, the invoker's log, the calls that the watcher looks at) and the one in each kept cell, each
+;; with its one update. The clock of a call is written by the thread of that call alone.
 (define mutation-allowed
-  '(("kstate" box 1) ("kstate" unbox 4) ("kstate" box-cas! 1)
+  '(("ambient" box 1) ("ambient" unbox 2) ("ambient" set-box! 2)
+    ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
+    ("compartment" box 1) ("compartment" unbox 2) ("compartment" box-cas! 2)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
+    ("run-log" box 1) ("run-log" unbox 3) ("run-log" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
 (define mutators
   '(set! box box-cas! set-box! unbox make-hash make-hasheq make-hasheqv make-weak-hash make-weak-hasheq hash-set! hash-ref! hash-remove! hash-update!
@@ -79,7 +90,7 @@
   (let walk ([f forms])
     (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
 
-(test-case "state is in three boxes, and nothing else is mutated"
+(test-case "state is in four boxes, the kept cells and the clocks, and nothing else is mutated"
   (define found
     (for*/list ([p (in-list (append privates doors))]
                 [words (in-value (words-of p))]

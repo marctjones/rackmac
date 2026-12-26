@@ -1,0 +1,43 @@
+#+title: Trip to the lake
+#+filetags: :travel:
+
+Packed with /care/, see [[file:list.org][the list]].
+
+* TODO Before [1/3]                                              :plan:
+DEADLINE: <2026-07-01 Wed>
+:PROPERTIES:
+:Effort: 2:00
+:END:
+:LOGBOOK:
+CLOCK: [2026-06-01 Mon 10:00]--[2026-06-01 Mon 10:20] =>  0:20
+:END:
+
+1. [X] Tent
+2. [ ] Food
+   - bread
+   - water :: 5 l
+
+     In two bottles.
+3. [ ] Map
+
+** DONE Ask Kim
+CLOSED: [2026-06-02 Tue 08:00]
+#+begin_quote
+Yes, x^2 times.
+#+end_quote
+
+* Costs
+| What | Euro |
+|------+------|
+| Fuel |   40 |
+| Food |   55 |
+|------+------|
+| Sum  |   95 |
+#+TBLFM: @>$2=vsum(@I..@II)
+
+#+begin_src racket :tangle no
+(+ 40 55)
+#+end_src
+
+#+results:
+: 95

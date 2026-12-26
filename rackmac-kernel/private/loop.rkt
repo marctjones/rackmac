@@ -3,12 +3,12 @@
 ;; queue, as the arguments of its loop; it never runs anyone's code, so it always answers. The loop thread runs one job
 ;; at a time and holds nothing the next one needs, so Stop may kill it and start another.
 (require racket/async-channel racket/match racket/treelist
-         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "kstate.rkt" "service.rkt"
-         "store.rkt" "transaction.rkt" "value.rkt" "registry.rkt")
-(provide invoke run-command task-commit! stop! start-kernel! kernel-started-evt)
+         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "provide.rkt" "resolve.rkt" "run-log.rkt" "service.rkt"
+         "registry.rkt")
+(provide invoke run-command run-command-evt stop! start-kernel!)
 
 (define-hook before-command [invocation invocation?] #:doc "A command is about to run, with its arguments filled.")
-(define-hook after-command [run run?] #:doc "A command ran, and what it changed is committed.")
+(define-hook after-command [run run?] #:doc "A command ran.")
 (define-hook kernel-started #:doc "Rackmac's and the person's extensions are loaded, and no document is open yet.")
 
 ;; work: (job -> any), run on the loop thread with breaks off. answer: (outcome -> any), which does not wait, or #f.
@@ -23,7 +23,6 @@
 
 (define patience-ms 250)   ; how long a stopped job has to end by itself
 (define started (make-semaphore))
-(define kernel-started-evt (semaphore-peek-evt started))
 
 ;; first-run: the number the current job's run has, if it got as far as having one.
 (define (supervise)
@@ -31,9 +30,9 @@
     (cond
       [(and (not current) (not (treelist-empty? queue)))
        (define j (treelist-first queue))
-       (define next-run (kstate-next-run (current-kstate)))
+       (define its-run (next-run))
        (thread-send worker j)
-       (loop worker j next-run (treelist-rest queue) #f)]
+       (loop worker j its-run (treelist-rest queue) #f)]
       [else
        (define (replace-worker)
          (kill-thread worker)
@@ -55,13 +54,13 @@
                            [(and current (not kill-at))
                             (semaphore-post (job-stopped current))
                             (break-thread worker)
-                            (loop worker current first-run queue (+ (current-inexact-milliseconds) patience-ms))]
+                            (loop worker current first-run queue (+ (current-inexact-monotonic-milliseconds) patience-ms))]
                            [else (loop worker current first-run queue kill-at)])]
                         [(list 'start j)
                          (cond [(posted? started) (answer! j 'started) (loop worker current first-run queue kill-at)]
                                [else (semaphore-post started) (loop worker current first-run (treelist-add queue j) kill-at)])])))
         (if current (handle-evt (thread-dead-evt worker) (lambda (_) (replace-worker))) never-evt)
-        (if kill-at (handle-evt (alarm-evt kill-at) (lambda (_) (replace-worker))) never-evt))])))
+        (if kill-at (handle-evt (alarm-evt kill-at #t) (lambda (_) (replace-worker))) never-evt))])))
 (define (posted? s) (and (sync/timeout 0 (semaphore-peek-evt s)) #t))
 
 (define (start-worker)
@@ -86,13 +85,13 @@
 
 ;; ---- running an invocation (§10.1) ----------------------------------------------------------------
 
-;; What perform gives when the body ran and its changes are in.
+;; What perform gives when the body ran.
 (struct ended (run follow-ups) #:authentic)
 
 (define (invocation-job inv answers answer)
   (make-job (invocation-command inv)
             (lambda (j)
-              (define first-run (kstate-next-run (current-kstate)))
+              (define first-run (next-run))
               (define outcome
                 (with-handlers ([exn:break? (lambda (_) 'stopped)] [(lambda (_) #t) (lambda (e) (cons 'raise e))])
                   (parameterize ([current-answers answers]) (parameterize-break #t (perform j inv answers)))))
@@ -104,7 +103,6 @@
                     (record-run! r)
                     (cond [(null? follow-ups) (answer! j 'done)] [else (queue-follow-ups j follow-ups answers)])]
                    [(cons 'raise e) (fail j first-run e)]
-                   ['asking (void)]
                    [other (answer! j other)])]))
             answer))
 
@@ -120,10 +118,20 @@
 (define (in-log? id)
   (define rs (recent-runs 1))
   (and (pair? rs) (>= (run-id (car rs)) id)))
-(define (undo-run! first-run)
-  (when (> (kstate-next-run (current-kstate)) first-run) (roll-back-run! first-run)))
+;; What the run changed in the documents is changed back. Only their service knows what that was; if its provider fails at this
+;; too, Rackmac's own takes the cell over and is asked again. Outside the run, which may be the one that was stopped.
+(define (undo-run! run)
+  (define (ask) (call-service 'documents 'take-back run))
+  (define (ask-the-shipped e)
+    (unless (newest-entry (current-registry) 'shipped-provider 'documents) (raise e))
+    (unload! (appointed-provider 'documents))
+    (ask))
+  (when (and (> (next-run) run) (appointed-provider 'documents))
+    (with-handlers ([exn:fail? (lambda (e) (report! (report 'error (current-owner) 'documents (format "what the command changed could not be put back: ~a" (exn-message e)) e)))])
+      (with-handlers ([exn:fail:kernel:owner? ask-the-shipped]) (ask)))))
 
 (define (clean-up j first-run)
+  (fence-cells!)
   (cond
     [(in-log? first-run) (answer! j 'done)]
     [else
@@ -150,8 +158,12 @@
     [else
      (define e (command-of name (context-scope ctx)))
      (define c (entry-value e))
+     (check-may-run e (invocation-by inv))
      (cond
-       [(not (applies? c ctx)) (tell (format "~a does not apply here" (command-title c))) 'not-applicable]
+       [(not (applies? c ctx))
+        ;; without the mark of the letter that a menu underlines
+        (tell (format "~a does not apply here" (regexp-replace* #rx"&(.)" (command-title c) "\\1")))
+        'not-applicable]
        [else
         (match-define (filled slots missing) (fill-arguments c (invocation-arguments inv) ctx))
         (cond
@@ -161,24 +173,25 @@
                               (define v (next-answer c a))
                               (if (cancelled? v) v (cons v found))))
            (if (cancelled? answered) cancelled (run-body j e c inv ctx (put-answers slots (reverse answered)) tell))]
-          [else (ask j c inv ctx slots missing answers) 'asking])])]))
+          [else (ask c inv ctx slots missing answers) 'asking])])]))
 
 (define (put-answers slots answers)
   (for/fold ([acc '()] [answers answers] #:result (reverse acc)) ([s (in-list slots)])
     (if (eq? s '#:missing) (values (cons (car answers) acc) (cdr answers)) (values (cons s acc) answers))))
 
-;; The loop goes on while the asker asks. The answers come back as the same invocation with its arguments complete.
-(define (ask j c inv ctx slots missing answers)
+;; The loop goes on while the asker asks, and whoever waits for the command is told 'asking: that may be the window's thread, which
+;; the asker needs. The answers come back as the same invocation with its arguments complete. ended: hears what whoever waits for a command does, as nobody waits for this one.
+(define (ask c inv ctx slots missing answers)
   (define once (make-semaphore 1))
-  (define (answered given)
+  (define (answered given #:ended [ended #f])
     (when (semaphore-try-wait? once)
       (cond
-        [(cancelled? given) (answer! j cancelled)]
+        [(cancelled? given) (void)]
         [(not (= (length given) (length missing)))
-         (raise-arguments-error 'asker "one answer for each argument asked for is needed" "command" (job-name j) "given" given)]
+         (raise-arguments-error 'asker "one answer for each argument asked for is needed" "command" (command-name c) "given" given)]
         [else
          (define complete (struct-copy invocation inv [arguments (put-answers slots given)] [context ctx]))
-         (post! (list 'job (invocation-job complete answers (job-answer j))))])))
+         (post! (list 'job (invocation-job complete answers ended)))])))
   ((service-ref 'asker (context-scope ctx)) c missing ctx answered))
 
 (define (run-body j e c inv ctx slots tell)
@@ -195,60 +208,33 @@
      (parameterize ([current-run active])
        (run-hook 'before-command complete)
        (define results (call-command (command-name c) here arguments))
-       (define transactions (filter transaction? results))
-       (unless (null? transactions)
-         (define status (commit-on-loop! transactions active))
-         (unless (eq? status 'committed)
-           (raise-stale "~a: its change could not be made: ~a" (command-title c)
-                        (if (eq? status 'gone) "the document is closed" "the document has moved on"))))
        (define r (run id complete (entry-owner e) time (command-repeatable? c)))
        (run-hook 'after-command r)
-       (ended r (filter invocation? results)))]))
+       (ended r results))]))
 
 ;; What was only read from the subject, or left out, at the end of the list need not be said.
 (define (drop-trailing slots)
-  (let loop ([s (reverse slots)]) (if (and (pair? s) (memq (car s) '(#:subject #:none))) (loop (cdr s)) (reverse s))))
+  (let loop ([s (reverse slots)]) (if (and (pair? s) (memq (car s) '(#:subject #:none #:document))) (loop (cdr s)) (reverse s))))
 
 ;; ---- asking for a run -----------------------------------------------------------------------------
 
 (define (invoke name ctx #:arguments [arguments '()] #:key [key #f])
   (post! (list 'job (invocation-job (make-invocation name ctx #:arguments arguments #:key key) (current-answers) #f))))
 
-;; Posts what make makes of an answering procedure, and waits for the answer.
-(define (post-and-wait who make)
+;; Posts what make makes of an answering procedure. The event is ready, once, when the answer is there, and gives it.
+(define (post-for-answer who make)
   (when (on-loop?) (raise-refused "~a: the loop cannot wait for itself" who))
   (define reply (make-async-channel))
   (post! (make (lambda (outcome) (async-channel-put reply outcome))))
-  (match (async-channel-get reply) [(cons 'raise e) (raise e)] [outcome outcome]))
+  (wrap-evt reply (match-lambda [(cons 'raise e) (raise e)] [outcome outcome])))
 
-(define (run-command name ctx #:arguments [arguments '()] #:key [key #f])
+;; For a thread that has other things to hear while the command runs, or that does not wait.
+(define (run-command-evt name ctx #:arguments [arguments '()] #:key [key #f])
   (define inv (make-invocation name ctx #:arguments arguments #:key key))
   (define answers (current-answers))
-  (post-and-wait 'run-command (lambda (answer) (list 'job (invocation-job inv answers answer)))))
-
-;; From a task, or any thread that is not the loop's: 'committed, 'stale or 'gone. A refusal is 'stale to a task (§4.4).
-(define (task-commit! txs)
-  (define run (current-run))
-  (define o (current-owner))   ; the loop's thread is the kernel's
-  (define (commit)
-    (parameterize ([current-run run])
-      (with-handlers ([exn:fail:kernel:refused? (lambda (e)
-                                                  (report! (report 'refused o #f (exn-message e) e))
-                                                  'stale)])
-        (commit-on-loop! (if (list? txs) txs (list txs)) run))))
-  (if (on-loop?)
-      (commit)
-      (post-and-wait
-       'task-commit!
-       (lambda (answer)
-         (list 'job
-               (make-job 'task-commit!
-                         (lambda (j)
-                           (answer! j (with-handlers ([exn:break? (lambda (_) (cons 'raise (stopped-error)))]
-                                                      [(lambda (_) #t) (lambda (e) (cons 'raise e))])
-                                        (parameterize-break #t (commit)))))
-                         answer))))))
-(define (stopped-error) (exn:fail:kernel:refused "task-commit!: stopped by the person" (current-continuation-marks)))
+  (post-for-answer 'run-command (lambda (answer) (list 'job (invocation-job inv answers answer)))))
+(define (run-command name ctx #:arguments [arguments '()] #:key [key #f])
+  (sync (run-command-evt name ctx #:arguments arguments #:key key)))
 
 (define (stop!) (post! 'stop))
 
@@ -262,5 +248,5 @@
                       (with-handlers ([exn:break? void]) (parameterize-break #t (run-hook 'kernel-started)))
                       (answer! j 'started))
                     answer)))
-  (if (on-loop?) (post! (job-of #f)) (post-and-wait 'start-kernel! job-of))
+  (if (on-loop?) (post! (job-of #f)) (sync (post-for-answer 'start-kernel! job-of)))
   (void))

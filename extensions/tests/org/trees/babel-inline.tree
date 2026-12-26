@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 145 0 145 0 nil (section 0 145 0 145 0 nil (paragraph 0 145 0 145 0 nil (inline-babel-call 0 15 nil nil 1 nil) (inline-babel-call 15 43 nil nil 1 nil) (inline-src-block 43 59 nil nil 1 nil) (inline-src-block 59 83 nil nil 1 nil) (subscript 86 90 88 89 0 nil) (subscript 96 98 97 98 0 nil) (subscript 106 109 107 108 1 nil) (subscript 112 115 113 115 0 nil) (inline-babel-call 121 130 nil nil 1 nil) (inline-src-block 131 143 nil nil 0 nil))))

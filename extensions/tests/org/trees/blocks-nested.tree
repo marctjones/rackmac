@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 123 0 123 0 nil (section 0 123 0 123 0 nil (quote-block 0 111 14 99 0 nil (center-block 14 75 29 62 0 nil (paragraph 29 34 29 34 0 nil) (src-block 34 62 nil nil 0 ("sh"))) (paragraph 75 99 75 99 0 nil (subscript 82 88 83 88 0 nil))) (paragraph 111 123 111 123 0 nil (subscript 116 122 117 122 0 nil))))

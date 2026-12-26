@@ -171,7 +171,8 @@
        (set! refs (add1 refs))
        (list k (run '() #f (list (x 'w:commentReference (list (cons 'w:id new-id)) '()))))]
       [else (list k)]))
-  (define out (rewrite-body body f (lambda (b) (list b))))
+  ;; a range can begin and end between two paragraphs too
+  (define out (rewrite-body body f f))
   (when (zero? refs) (refuse "comment ~a has no place in the text to reply at" top-id))
   out)
 

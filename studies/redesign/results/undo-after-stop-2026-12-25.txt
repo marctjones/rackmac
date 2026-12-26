@@ -1,0 +1,8 @@
+What it costs a key that the history and the window keep what was there before the last run (#941), 2026-12-25, Rally 0.18, rackmac-shell/bench/key.rkt, on Marc's Mac at
+a load of 4 to 5. BEFORE is "AFTER" in typing-2026-12-25.txt, of the same day.
+
+a text of 200 pages         before: a key median 0.209 to 0.359, 99% 0.674 to 1.055      after: median 0.215 to 0.298, 99% 0.668 to 1.010
+  undo of one step          before: median 0.229 to 0.461                                after: median 0.203 to 0.488
+a note of 100 KB            before: a key median 0.255 to 0.449, 99% 0.948 to 2.834      after: median 0.271 to 0.412, 99% 1.375 to 1.683
+  undo of one step          before: median 0.252 to 0.285                                after: median 0.230 to 0.336
+No difference that is larger than the one between two runs.

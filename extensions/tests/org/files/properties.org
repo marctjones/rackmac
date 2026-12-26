@@ -1,0 +1,23 @@
+* With properties
+:PROPERTIES:
+:ID: 5f2c
+:Empty:
+:With_plus+: more
+:URL: https://example.com/a:b
+:END:
+Text.
+* After a blank line
+
+:PROPERTIES:
+:ID: x
+:END:
+* Broken one
+:PROPERTIES:
+no property
+:END:
+* Empty drawer
+:PROPERTIES:
+:END:
+* Never closed
+:PROPERTIES:
+:ID: y

@@ -1,9 +1,8 @@
 # Rackmac: what it is and who it is for
 
 _Owner's direction of 2026-09-25, with the audience widened on 2026-12-20 and architecture made the first priority
-([PLAN-2026-12-20-BETTER-EMACS.md](PLAN-2026-12-20-BETTER-EMACS.md)). This supersedes earlier product framing in `DESIGN.md` §1 and §10 where they
-differ. The architecture is [ARCHITECTURE.md](ARCHITECTURE.md); the plan is the GitHub milestones; the interface's product decisions are "The interface" below, and the parts that
-draw it are the services of [SERVICES.md](SERVICES.md)._
+([DECISIONS.md](DECISIONS.md), "Carried over"). The design is
+[REDESIGN.md](REDESIGN.md); the plan is the GitHub milestones; the rules for what a person sees and presses are "The interface" below._
 
 ## Who it is for
 
@@ -35,6 +34,30 @@ the handoff to those colleagues painless in both directions.
 6. **Trust the tool:** nothing is lost on a crash, files changed elsewhere are noticed, everything is plain files
    that sync, back up and open anywhere.
 
+## The architecture finish line
+
+Architecture comes first ([DECISIONS.md](DECISIONS.md), entry 37). The finish line is an editor that is better than Emacs for design and for writing a part, with the only compromises those that Racket itself requires, and with the safety the design already asks for: a small kernel, and parts that stay replaceable.
+
+A compromise is one of three kinds, and the pages that judge the goal name which:
+
+- **Racket.** Immutable values, a module language, contracts, and a closed kernel that is changed by building Rackmac again. These follow from writing the editor in Racket rather than in a Lisp that redefines itself.
+- **Safety.** A grant for each power, a compartment, and asking before a new part runs. Emacs asks for none of these. They are kept because the design protects a person from a mistaken part, and later from code they do not vouch for.
+- **Unfinished.** A shipped feature whose body is still shell code, a door that runs a part's work as the kernel, Save that is not yet a command, and live change of one definition inside a part. These are not required by Racket. They are work still to do.
+
+"Rackmac is an improved Emacs used as a platform" below names the product. It does not say the finish line is reached.
+
+## What comes first
+
+The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the steps are in [REDESIGN.md](REDESIGN.md) §11):
+
+1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
+   built-in parts that can be replaced. No .docx files, tables or Library yet.
+2. **A simple word processor**, early after it.
+3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF. PDF waited for Rally's sandbox (entry 26); the sandbox has been out since Rally 0.19 (entry 33).
+4. **The fuller word processor**, with pages.
+
+The rest of this page describes the whole product, not the MVP.
+
 ## The default experience
 
 Shortcuts below are written with the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux (`Mod` in the code).
@@ -58,228 +81,249 @@ ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would 
 
 **Sharing with a Word user.** File > Export > Word… writes a `.docx` (with the organization's template if one is set) and
 reveals it; Export > PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
-system's print dialog can save a PDF too. A `.docx` that comes back is imported as a Markdown note with headings, lists and
-tables intact. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
-text into an Outlook reply. Conversion uses pandoc when it is installed (the app finds it; Export items explain
-how to install it otherwise) and Racket's own PDF output always.
+system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
+saved as Word (from the simple word processor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
+text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
-coloring; the Format group gives way to Run (Racket) or Run in Terminal (Python); "Review (read-only)" locks the
+coloring; the Format group gives way to Run (Racket) and Run in Terminal (Racket and Python); "Review (read-only)" locks the
 text, and "Add Note About This Line" starts a note that links back to the line.
 
 ## Principles
 
 - **The file is the truth.** Every document is a plain file a colleague can open elsewhere; rendering is styles
-  over the same characters, and a test proves the file round-trips byte for byte.
+  over the same characters.
 - **An office app, not an editor for programmers.** Proportional text, page width, Office shortcuts
   (⌘B, ⌘I, ⌘K, ⌥⌘1–3, ⇧⌘L, ⌘,), menus called File, Edit, Format, View. Code looks like code only when the
   document is code.
-- **Nothing named after Emacs** in the default product; the flexibility stays underneath and returns as an
-  opt-in preset later.
+- **Nothing named after Emacs.** The flexibility stays underneath, and no preset with Emacs's keys ships (owner, 2026-10-10).
 - **Markdown with Org's good ideas.** Notes are `.md` files; outline, folding, checkboxes and states, tags, dates
-  and links are layered on syntax other tools also understand. No `.org` files.
-- **Modern layout and color, drawn by Rackmac.** Controls are drawn with `racket/draw` through Rally (owner,
-  2026-12-13), from one token module, light and dark; no `racket/gui` (owner, 2026-12-21).
-- **Calm and safe.** Status messages and an information bar instead of modal errors; autosave and recovery; a
-  banner when a file changes on disk.
-- **Optional tools stay optional.** pandoc is used when present, never required to write, search or make a PDF;
-  a Racket library is preferred when it gives the better experience.
+  and links are layered on syntax other tools also understand. Rackmac's own notes
+  are never `.org` files; a separate extension may open those ([DECISIONS.md](DECISIONS.md), entry 32).
+- **Modern layout and color, drawn by Rally**, light and dark, with no `racket/gui` (owner, 2026-12-13 and 2026-12-21).
+- **Calm and safe.** Unsaved work is kept and offered back, a file that changed on disk is noticed, and messages do not get in the way of writing ("The interface" has the rules).
+- **Formats are Rackmac's own work.** Every file format is read and written in Racket, and other programs are references for tests only
+  (owner, 2026-12-20). PDF is read by a program made from Excise, run in the sandbox ([DECISIONS.md](DECISIONS.md), entry 34).
+- **Read well first, then edit what office work needs** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 25). For Word, Excel, PDF and PowerPoint, a file first opens and
+  looks very good, though not perfect. Then come the edits that ordinary office professionals make. Matching the other program is not a goal.
+  Advanced editing is left out on purpose, because it makes the program harder to use. What Rackmac cannot show or edit stays in the file, and it says so.
 - **Fully cross-platform.** Rackmac is an improved Emacs used as a platform for building office-worker apps, and it
   runs on macOS, Windows and Linux as equal targets (owner, 2026-12-19). A feature is done when it works on all three.
   A system service (spelling, the clipboard's rich types, key storage, the Trash, a native view) sits behind one
   interface with an implementation, or a working fallback, on each system. Because most of the audience works on
-  Windows, a feature that works only on the Mac does not meet this audience's needs ([FAST-PATH-DECISIONS-2026-12-19.md](FAST-PATH-DECISIONS-2026-12-19.md) §12).
-- **Pre-release forever.** Releases are `v0.x`; each phase ends in a tag with a one-line meaning.
+  Windows, a feature that works only on the Mac does not meet this audience's needs ([DECISIONS.md](DECISIONS.md), "Carried over").
+- **Pre-release.** Releases are `v0.x`, until Marc says otherwise.
 
 ## What it is not
 
-- **Not a Word replacement.** No page layout or styles galleries. Word stays the drafting and negotiation tool
-  for what Rackmac does not model; Rackmac opens and edits a `.docx` within a subset
-  ([RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md) §3) and hands the rest to Word.
-- **Comments and tracked changes stay in their own formats** (decided 2026-10-18, DESIGN.md §1 item 8). Rackmac
+- **Not a replacement for all of Word, Excel, PowerPoint or Acrobat.** A simple word processor comes early, and a fuller one with pages, headers and footers
+  after the other common formats (DECISIONS.md, entries 19 and 25). Never: mail merge, macros, text boxes, WordArt, complex columns. What the other
+  formats get and leave out is proposed in [FORMATS.md](FORMATS.md).
+- **Comments and tracked changes stay in their own formats** (decided 2026-10-18). Rackmac
   never writes a comment or tracked change into a Markdown note. In formats that carry them natively (.docx,
   Docling) it shows them faithfully and, where editing is enabled, writes them only as that format's own
   attributed revisions and comments.
 - **Not an IDE by default; the IDE is an extension** (owner, 2026-12-20). The default product has coloring, a gutter,
-  read-only review, compare and a Run for Racket scripts, and nothing more for programmers. Developer Tools is an
+  read-only review, compare and a Run for Racket scripts, and nothing more for programmers. A block of Racket or Python in a
+  note runs too, by a command, after asking once for that exact text, and without reach to files or the network. A formula under a table, and a view's question, run no code from the note. Run has the same
+  walls; a program that needs files or the network runs in the system's terminal, after a question of its own. Developer Tools is an
   extension, off by default, that makes Rackmac the IDE for writing Rackmac extensions and Racket scripts (Racket-aware
   editing, Explain for everything, a console, reload, tests, tracing). An office worker working with Markdown and Word
-  documents never loads it or sees it, and it costs no start-up time when off. Plan:
+  documents never loads it or sees it, and it costs no start-up time when off. The schedule places that extension with the architecture work (#1051). Plan:
   [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
-  import and export are the whole integration. No Graph, no sign-in, no mail filing, no PDF viewer or annotation
-  engine. Those ideas stay recorded in `DESIGN.md` §10 and in the icebox.
+  and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (A PDF viewer is planned: FORMATS.md.)
 - **Not a cloud service.** No account, no telemetry, no server. Files live where the person put them.
-- **Not an Emacs.** Not in names, keys or habits, until someone turns the preset on.
+- **Not an Emacs.** Not in names, keys or habits.
 
 ## How the programming power stays available without being in the way
 
-Everything visible is built on the same registries an extension uses: commands with titles, help, icons,
-shortcuts and applicability rules; toolbar, context-menu and status-bar items; Languages with their own keys and
-settings; hooks; settings with contracts. The Format group, the Library sidebar and the Export items are ordinary
-registrations, which is how they appear for notes and disappear for code.
+Rackmac's own features are made of what anyone can add: commands, keys, settings, kinds of document, and services that can be replaced.
 
-For the person who wants more, the path is graded. **Settings…** (⌘,) is a generated dialog of every setting; its
-"Edit as code" button opens `init.rkt`, a Racket file in the `rackmac` module language with a commented template.
-A command defined there appears in the palette and can take a shortcut; a hook can run a script after every save.
-Extensions are files in an `ext/` folder, each unloadable and reloadable without duplicates, each failing on its own
-and reporting in plain language with a Details button. Racket scripts run with ⌘↩ in code documents and only there;
-the Scratch Pad lives under Tools, not on the start screen. The command palette (⇧⌘P) lists every command by its
-plain name, so power is one search away and never in the way of writing a note.
+For the person who wants more, the path is graded. **Settings…** (⌘,) has every setting, finds one by its name or by what it does, and takes one back to its usual value. Notes and .docx documents can have values of their own, such as a larger text; Bigger Text then changes that one. **Tools > New Command…** writes a small program that works at once
+and opens it in a tab; **Load This Part** puts a change in place while Rackmac runs. **Tools > Customize a Copy…** copies one of the parts that Rackmac itself is made of, to be changed; the copy is used in place of Rackmac's own once it is loaded, and turning it off has Rackmac's own back. **Tools > What Does This Do?** finds any command, key, setting or part and shows which part made it, which others change it, and where that is written. The **Parts** window turns a part off, says what went wrong with it, and puts another one in the
+place of one of Rackmac's own. A part says what it needs, such as a file or the clipboard, and the person is asked before it runs. When a part keeps Rackmac from starting, it starts in safe mode.
+How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (⇧⌘P) lists every command by its plain name, so power is one search away and never in the way of writing a note. When a command asks more than one thing, **Back** asks the question before again.
+
+**Tools > Record Actions** records what a person types and does, until **Stop Recording**; the status line says "Recording" and stops it with a click.
+**Play Recording** does it again where the caret is, and **Play Recording Several Times…** as often as asked, in one step of Undo. Typing, the keys that move
+the caret or delete, and commands are recorded; the mouse and Undo are not, Cut is recorded as deleting and Paste as the text that was pasted, and a message says what else is left out.
+**Save Recording as a Command…** makes a command of it, which opens as a part like one from New Command. ⌥⌘R shows the five of them, each with a letter.
+
+**A group of commands by letter.** One key can show a group of commands that belong together, in the place where Find a Command stands: a letter runs one, and
+a digit goes to the next value of a choice that they share. A command that does not apply is there and cannot be chosen, so its letter stays the same. The choices made last come back for the same document
+and for others in its folder. Recording is the only group that Rackmac has itself; **Commands by Letter…** in Find a Command lists all, with those of a person's parts.
 
 ## The interface
 
-_Moved here from `UI-DESIGN.md` on 2026-12-21, when [SERVICES.md](SERVICES.md) replaced its shell parts (#875).
-These are the product decisions about what a person sees and presses. How they are drawn (Rally, the services) and
-what was built on `racket/gui` before are not repeated; git history keeps `UI-DESIGN.md`. Shortcuts use the Mac's
-keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux._
+These are the rules for what a person sees and presses, and the only place that has them. They were gone through on 2026-12-24 against the code of the new app, by reading; nothing was looked at on a screen.
+They have three parts: what holds now, what is planned and not in the app, and eight places where an older rule and the app differ and the app stays as it is.
+A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux.
 
-### Look
+### In force: look
 
-- **The Skeptical Engineering theme.** Documents sit on `paper` (warm off-white); the Library sidebar is the
-  `bench`, a step below the paper in Light and the dark bench in Dark. One accent, always `moss`; `ochre` marks
-  caution (find matches, warnings), `rust` errors. Structure comes from 1 px rules and type, not from glass,
-  shadows or layering. Modern macOS and Windows 11 by layout, not by effects.
-- **Type.** IBM Plex Serif for notes, IBM Plex Mono for code, paths and the Markdown source view, IBM Plex Sans for
-  chrome text; installed faces as the fallback. Whether to bundle the Plex fonts is open (#330).
-- **Where brand and audience pull apart, the audience wins**: prose is serif at a readable size, labels are plain
-  nouns, and mono appears only where it carries information (code, paths, dates, shortcuts).
-- **Light and dark for the whole app.** View ▸ Editor Theme (System, Light, Dark) sets every surface (owner,
-  2026-10-20). A `.docx` page stays white with black text in every appearance unless the setting "Dark Word pages in
-  Dark Mode" is on; printing and Export as PDF always use the light palette. Text contrast is at least 4.5:1, by test,
-  in both appearances.
+- **The look is the system's** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 27), with the accent chosen in the system.
+- **Colours have names and no values.** Rally's theme for the system has the colours, in light, dark and high contrast, with the accent the person chose in the system.
+  Code writes a name (`'accent`, `'dim`, `'window`) or a style (`'strong`, `'link`). A picture made in code has no theme, so its grey has to be seen on light and dark.
+- **Light and dark for the whole app** (owner, 2026-10-20): Settings > Appearance, as the system or one of the two.
+- **Text has a contrast of at least 4.5:1** in both. The colours are Rally's, and so is the test of it. Nothing is told by colour alone: a task is a box with a mark in it.
+- **Type.** Menus, buttons and text are in the system's font. Fixed width is for code, and for whoever turns it on in Settings. Headings in a note are bold and 1.6, 1.4, 1.2 and 1.1 times the text.
+  Text size and line spacing are the person's.
+- **Spacing in windows and dialogs:** 20 round the edge, 24 between groups, 16 or 12 between rows, 8 between a control and what belongs to it, 6 or 2 between a line and its explanation.
+  Rally's controls have their own sizes. Do not set them.
+- **Icons are Rally's, by name** (`document-add`, `arrow-undo`, `text-bold`). Draw none of your own. Each has its command's title for whoever cannot see it.
+- **Controls are Rally's**, the same on all three systems (owner, 2026-12-13 and 2026-12-21). A control that is missing is made in Rally.
 
-### The window
+### In force: the window
 
-Top to bottom: the title bar, the menu bar, one toolbar row, then the Library sidebar beside the document tabs, an
-information bar only when a message is pending, the find row only while finding, the document area, and the status
-bar (the message on the left, clickable segments on the right). The tab strip is the same flat strip with a "+" on
-every system (decided 2026-09-25).
+- From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
+- **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
+- **The start screen**, when nothing is open: New Markdown Note, Open…, Add Folder… and the last files. No setup and no questions.
+- **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
+- **F6** goes to the next document or panel that shows, and ⇧F6 back.
+- **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
+- **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
+- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first. The new name is typed in the note's row, which F2 does too, and Escape leaves the old one.
+- **Show All Files**, in the menu of an added folder, lists every file in it but the hidden ones, and Show Only Notes goes back. A click opens a file in Rackmac when it can show it, and otherwise in the program that it is for; a file that could be a program is only shown in its folder. Files are renamed, moved and deleted as notes are, and keep their ending. Show in Finder (or the system's own name for it) and Copy Path are there for notes too. The search and the links go on looking at notes only. A folder lists 5,000 files at most, and says so when it has more.
+- **Rename Several Files…**, in the menu when several files are chosen, shows each old name with the new one beside it. A name is typed, or made for all: Replace words, Add before, Add after, Number them, Put the date first (the one in the name, or else the day the file was last changed). A name that cannot be used says why, and nothing happens before Rename. Links in notes are asked about once, and Undo Rename takes all of it back.
 
-### Two views of a Markdown document
+### In force: commands, menus, toolbar
 
-Every Markdown document has a **Formatted** view (a word-processor page: proportional font, centred measure, sized
-headings, markup hidden, always) and a **Markdown Source** view (plain, every character visible, mono). Both edit the
-same file, which never changes shape.
+- **Everything a person can do is a command**, and Find a Command (⇧⌘P) finds it by its title.
+- **A title** is in Title Case and says what happens ("Add Notes Folder…"). It ends in "…" when something is asked before anything happens, and only then. **The help** is one plain sentence with a period.
+- **Dim what does not apply; hide only what belongs to another kind of document.** The Format menu is there for notes alone. The same condition holds for the menu, the button, the key and the picker.
+- **Menus:** File, Edit, Format, View, Tools, Window, Help, in this order, with the usual names for what is in them. **Window** has a line for each open document, the one in front checked, and Next Tab and Previous Tab (⌃Tab and ⌃⇧Tab).
+- **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; and in a note Bold, Italic, Bulleted List.
+- **A person can have it otherwise.** A right click on a button moves it left or right or takes it off, and brings the usual buttons back; so does Settings. Any command gets a button with **Add to Toolbar…**, which is also in the menu of its row in Find a Command. A command without a picture shows its title.
+- **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
+- **A person can have other shortcuts.** The panel **Keyboard Shortcuts** (View menu, and a button in Settings) lists every command with its keys and where it can be used. A double-click on one, or **Change Shortcut…** in Find a Command, waits for the new keys to be pressed. It says which command has them now, and that one goes without. Keys that type or move the caret are refused, and so are those of Save, Copy, Settings and the like. Usual Keys takes one change back, and Usual Keyboard Shortcuts all of them.
 
-- Formatted is the default for `.md`; the setting `markdown-default-view` changes it. A document above the large-file
-  threshold opens in Source, with a message.
-- One command toggles them, reached from View ▸ Show Markdown Source, the Format group's last button, a status
-  segment beside the Language, and ⌥⌘U (Chrome's and Safari's View Source key).
-- The choice is remembered per document across sessions.
-- In Formatted, editing follows a word processor: the caret never stops inside hidden markup, Backspace never
-  deletes half a delimiter, Enter continues lists and quotes. The formatting commands are the same in both views.
-- Copy in Formatted puts the words on the clipboard, not the markup; pasting back into a note while the clipboard
-  still holds Rackmac's own copy brings the formatting along. Text pasted from another app appears exactly as pasted
-  (owner, 2026-12-18).
+| Command | Key | | Command | Key |
+|---|---|---|---|---|
+| Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
+| Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
+| Search All Notes / Quick Open | ⇧⌘F / ⇧⌘O | | Find a Command | ⇧⌘P |
+| Show Library | ⌥⌘S | | | |
+| Capture | ⇧⌘I | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
+| Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
+| Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
+| Show Markdown Source | ⌥⌘U | | Increase / Decrease List Level | ⌘] / ⌘[ |
+| Commands for a Recording, by letter | ⌥⌘R | | | |
+| Bold / Italic / Inline Code | ⌘B / ⌘I / ⇧⌘C | | Load This Part | ⇧⌘R |
+| New Markdown Note | ⇧⌘N | | Stop the Running Command | ⌘. |
+| Start Slide Show / from This Slide | ⇧⌘Return / ⌘Return | | New Slide / Duplicate Slide | ⌥⌘N / ⇧⌘D |
+| Underline (Word, slides) | ⌘U | | Larger / Smaller Text (slides) | ⇧⌘. / ⇧⌘, |
+| Bring to Front / Send to Back (slides) | ⇧⌘] / ⇧⌘[ | | Bring Forward / Send Backward (slides) | ⌥⇧⌘] / ⌥⇧⌘[ |
 
-### The toolbar
+### In force: a note
 
-- One row of icon buttons, at most three groups: file, edit, and the document's own (Format for notes, Run for
-  Racket), with buttons that do not fit folded into More (decided 2026-09-25; HIG "aim for a maximum of three").
-- **The toolbar follows the tab** (owner, 2026-10-20), by the same rule as the menus: a group that belongs to another
-  kind of document is absent; a read-only tab drops the buttons that change the document (Undo, Redo, Cut, Paste,
-  formatting, Accept, Reject); what could apply but does not right now is dimmed.
+- A Markdown note has two views of the same text: **Formatted**, with headings sized and the marks hidden, and **Markdown Source**, with every character there. ⌥⌘U changes between them. The file is the same in both.
+- The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
+- **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
+- **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are. `tag:billing` or `#billing` keeps notes with that tag, `folder:Old` those whose path has that, and `due:week` those with an open task due then.
+- **Links to This Note** is a panel with the other notes that link to the one in front, and the lines that do.
+- **The Library** is the Notes panel (View > Show Library, ⌥⌘S). It shows Recent notes that were opened, the folders, and Tags: each tag once, with the notes that carry it. A tag in a code span or a code block is not one of them.
+- **Renaming a note** in the Notes panel asks whether to change the links to it, when there are any. The note keeps its old name in its front matter, under `aliases`, and a link by an old name opens it, in Rackmac.
+- **`[[Name]]` finds a note by its name**: the one in the same folder, or else in any folder of the Notes panel, the one with the shortest path first. After `[[` all of them are offered.
+- **Move Note** in the Notes panel puts a note in another folder of notes. The links in it, also to pictures and other files, are kept right, and it asks about those to it. A link that finds the note anyway is left as it is.
+- **Find Links That Lead Nowhere (Edit)** lists the links in all notes to notes, pictures and other files that are not there. Web addresses and headings are not looked at.
+- **Rename Heading (Format)** gives the heading that the caret is under other words, and changes the links to it: in this note at once, in others after asking.
+- **Spelling:** a wavy line, in the colour of the text, under each word that the system's dictionary does not have, in notes, plain text, .docx and .odt documents, and never in code, links, tags or the file of a program. In a .docx document each word is looked up in the language that the document says it is in, and has no mark when the system has no dictionary for it; deleted text that is tracked, the results of fields and addresses have none. A correction there keeps the word's look, link and comment. The word at whose end the caret is has none yet. A right click on such a word offers others in its place, and Learn Spelling, which adds it to the system's dictionary, and Ignore Spelling, until Rackmac is closed; it does so with checking off too. In the menu Edit, Next Misspelled Word (F7) selects the next one, and Correct Spelling… offers others for the one at the caret, or takes what is typed. Check spelling, in Settings under Text, turns the marks off.
+- **Paste from Earlier… (Edit, ⇧⌘V)** lists the last thirty texts that were copied or cut in Rackmac, the newest first, and pastes the one that is chosen in a text or a table. They are forgotten when Rackmac ends, and Forget What Was Copied empties the list. What other programs copy is never in it, so a password from a password manager is not.
+- **Change Case… and Sort Lines… (Edit)** work on what is selected in a note or a plain text: capitals, small letters, Title Case or Sentence case for its words, or for the word at the caret, and A to Z or Z to A for its lines. Break Lines at a Width…, Remove Spaces at Line Ends, Swap Words and Swap Lines are in Find a Command only. In a note, headings, lists, tables and code are not broken, and the two spaces that make a line break stay.
+- **Remove Duplicate Lines, Keep Only Lines With…, Remove Lines With… and Number Lines…** are in Find a Command too. The first three work on the selected lines, or on all when nothing is selected; numbers go only to lines that are selected.
+- **Find (⌘F)** has boxes for Match case and Whole words, and one for a Pattern (a regular expression) once Patterns in Find is on in Settings. A pattern is looked for while you go on typing: Stop, another search or closing Find ends it, and so do ten seconds. List All shows every line that has a match in the panel of the searches, and a click goes there.
+- **Go to Line… (Edit)** takes the number of a line, and so does a click on the caret's place in the status line. Past the last line it goes to the last.
+- **Word Count… (Tools)** counts words, characters and paragraphs of what is selected, or of the whole document, and says how long it takes to read. While something is selected the status line has its words, and a click on them counts the rest.
+- **Replace in All Notes (Edit)** asks for the words and the new ones, and lists every place first, with the same capitals. The row above them replaces all, or asks at each place, with its line: Replace, Skip or Stop. Nothing is written before the last answer, and a note changes in one step of Undo. After Stop, what is left is listed again.
+- **Search Open Tabs and Search a Folder (Edit)** look for words in the files that are open, which can be notes, documents, tables and slides, or in every text of a folder that is picked for that one search, and show them in the same panel. Hidden files and folders such as `.git` are left out, and so are `compiled`,
+  `node_modules` and files over 2 MB. They only look: words are replaced in notes.
+- **Undo Rename, Move or Replace (File)** takes the last rename, move or replace back, with all links it changed, also after Rackmac was closed. The words that it changed in each note are kept until the next such change, in a file of Rackmac's own, and no whole note. A note that something else changed meanwhile is never written over: it is left as it is, and named. A note that was open with nothing unsaved is saved with its changed links, and in one with unsaved changes they are a step of Undo.
+- **A link never starts a program** (#862). An address goes to the browser or the mail program, and a file that can only be a document opens. Any other file is shown in its folder. What is on the network or on another disk is refused.
+- **Insert Link (⌘K)** makes the chosen words, or the word the caret is in, a link to what is typed: a web or email address, a note beside this one, a heading of this note or a file in its folder. On a link it changes where that goes, and
+  Remove Link leaves its words. After `[[` and a letter the notes beside this one are offered, and after `#` the headings of the note that is named, or of this one.
+- **A click on the box of a task ticks it** or clears it, as Mark Done (⇧⌘U) does for the task at the caret, a box or a heading with a word such as TODO. What was in progress is done next. The line gets the day, `done 2027-01-08`, and one with
+  `every week` stays open and moves on to its next day instead. The Format menu also has Start Task, Cancel Task, Due Date… and Priority… (highest to lowest). In Source the box is three characters like others.
+- **A day is typed in words**, in Due Date…, in Capture and at the end of a task: `due friday`, `due in 2 weeks`, `due dec 21`. When Return ends the line, it becomes the date in the file. 12/11 is not taken, since it is another day in another country.
+- **Due Date… shows a calendar** under the field for words, and says which day the words mean while they are typed. A click on a day, Today or No Date answers too.
+- **Fix Task Line (Format)** puts right what does not count in the task at the caret: a day or a priority among its words goes to the end, a day in words becomes a date, `every 1 week` becomes `every week`, and a task that was ticked in another program gets its day, or its next one when it repeats. It says so
+  when there is nothing to fix.
+- **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note, and one on its box, or Space, marks it done. The menu of a right click starts or
+  cancels it, or gives it another day; the note changes, open or not. A task with `start` and a day is not there before it.
+- **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open.
+- **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
+- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
+  A picture on the web or on another computer is not fetched; its words show.
+- **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
+  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
+- **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, and Escape or an arrow at the edge leaves the table. Only the characters
+  of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
+  quote, or one of more than 1,200 cells, shows as it was typed.
+- **A chart in a note is drawn from the table above it** and changes as the table does. Chart… in the Table menu puts one below the table, or makes the one at the caret another kind: columns, bars, lines, a pie or scattered points. In
+  the file it is a block of code named `chart` with lines such as `kind: column` and `title: Sales`; `stacked: yes` and `columns: Month, North` can be typed in Source. One that cannot be drawn says why in its place.
+- **A diagram in a note is a small Mermaid flowchart**: a block of code named `mermaid`, which other programs draw too. Diagram in the Table menu puts one in; its words and links are changed in Source. One with anything that Rackmac does not
+  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it.
+- A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
-| Tab | Buttons |
-|---|---|
-| Start screen | New Note, Open (the owner's rule; the palette is still ⇧⌘P) |
-| Markdown note | file, edit; Bold … Checklist, Export, Formatted/Source; palette |
-| Plain text | file, edit; palette |
-| Code | file, edit; Run (Racket); palette |
-| Settings, shortcuts and toolbar files | file, edit; no Run; palette |
-| Docling page | file, edit; Bold, Italic, Underline, Link, Paragraph Type, lists, Reading/Structure, Page/JSON; palette |
-| `.docx` | file, edit; Previous, Next, Accept, Reject, Markup, Show Comments; palette |
-| Any read-only tab | no Undo, Redo, Cut, Paste or formatting buttons |
+### In force: earlier versions
 
-The note's Format group is `New Open Save | Undo Redo Cut Copy Paste Find | B I Link H▾ • 1. ☑ Export▾
-Source/Formatted | palette`. Whether to drop Cut, Copy and Paste (as Pages and Notes do), Save (under autosave) or the
-Source toggle is the owner's call and still open.
+- **Save keeps what the document was** ([#847](https://github.com/marctjones/rackmac/issues/847)), of every kind of file that Rackmac writes, without anybody doing anything. When another program changed the file since, what that wrote is kept too. Unsaved work is no version.
+- **The panel Version History (View)** lists them with their times, the newest first. A click opens one in a tab to read and to copy from; nothing can change it there. The menu of a right click also has **Compare with Now**, which shows in a new
+  document what was changed since as tracked changes (notes, .docx and .odt); **Restore Version**, one step of Undo and not saved by itself; and **Name Version**, such as "Sent to the client".
+- **The older, the fewer:** all of the last hour, one for each hour of a day, for each day of 30 days and for each week of a year. All together take no more than 500 MB, and the oldest go first. Settings changes both. The newest of each document,
+  those with a name and what a picture, a .docx or another such file was before Rackmac first wrote it stay, also beyond that. A file larger than a tenth of the room has no versions.
+- **They stay on this computer**, in the folder `versions` of Rackmac's own data, which only the person can read. Settings says where that is. Nothing is written beside the document or into it. A note that is renamed or moved in Rackmac keeps its versions; one
+  that is moved in another program begins anew, and Clear in Settings deletes what it had.
+- **For confidential work** the File menu has Clear Version History, for the document or for a folder with all in it, and Stop Keeping Versions. Clearing can turn them off in the same step, or else the next Save begins anew. It deletes the files with
+  the old text, and what Undo Rename would need of it, and also the copies that Rackmac before December 2026 made of files with that name, in any folder. It does not reach the document's own Undo while it is open, copies of unsaved work (Settings > Files), or backups that something else made of Rackmac's folder.
 
-### Shortcuts
+### In force: words and behaviour
 
-Every binding is a ⌘ combination with a letter, digit or symbol; no Option+letter and no key the OS reserves
-(`tests/shortcuts-test.rkt`). Office, Pages, Notes and Chrome conventions only; nothing named after Emacs.
+- **Office words.** Document, tab, note, folder, cut, paste. Nothing named after Emacs, and no "buffer", "mode", "kill" or "yank" in a title, help or message. What a person adds is a *part*.
+- **Say what happened and what to do**, in a sentence, with the name of the file. No codes, no blame, no exclamation marks.
+- **Messages** go to the status line and stay in the Activity Log until Rackmac ends, newest first, each with its part, kind and time. A part that Rackmac stopped because it kept failing, or one that did not start, needs an answer: a row under the toolbar says so in a sentence, with a button that turns the part on again or shows the parts, one that shows the Activity Log, and one that puts the row aside. News never uses it. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Delete", "Cancel"), and what loses something is never the one that Return presses.
+- **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. When the part that writes a kind of file is off, a bar says that what is open and unsaved of that kind cannot be saved, and has a button that turns the part on again, and one that saves the words alone as plain text. Every command is one step of Undo. One that fails or is stopped leaves the text, what is selected and what can be undone or redone as they were.
+- **Reopen Closed Tab (File, ⇧⌘T)** opens the file whose tab was closed last, where the tab was, with the caret and the scroll it had, and then the one before it. It is the file as it is now: what was not saved, and what Undo knew, is gone. It goes back as far as this start of Rackmac.
+- **Typing never waits.** What takes long is done beside it, and Stop ends it.
+- **Everything works from the keyboard**, with the focus seen by its shape and not only its colour.
+- **What Rackmac cannot show or edit in a file stays in it, and it says so** (owner, 2026-12-24).
+- **Comments and tracked changes stay in their own formats** (decided 2026-10-18): never in a Markdown note.
 
-| Command | macOS | Precedent |
+### Planned, and not in the app
+
+Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
+
+- **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
+- **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
+- **Export and print:** Word and PDF, always in the light look; ⌘P prints.
+- **A page for reading and writing:** the text in the middle, about as wide as a page.
+- **The "+" at the end of the tabs** (owner, 2026-09-25).
+- **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
+  Paste as Plain Text is ⇧⌥⌘V.
+- **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
+- **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
+- **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
+- **More of the usual menus:** Import, Print, Word Count, About.
+- **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs. The kind left the shell on 2026-12-26 (#1056): it is the part `code`, which a person can copy.
+- **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
+- **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.
+  Each change is made at once, is one step of Undo, and can also be made with a command.
+- **Folding:** the triangle beside a heading shows when the pointer is there, and a folded part keeps a "…" (owner, 2026-12-16).
+
+### Where the app stays as it is
+
+An older rule said one thing and the app does another. None of these older rules is in [DECISIONS.md](DECISIONS.md) as a decision of Marc's. On 2026-12-24 Claude chose to keep the app as it is.
+**This is not a decision of Marc's, and he can change each one.**
+
+| | The older rule | The app, which holds |
 |---|---|---|
-| Bold / Italic | ⌘B / ⌘I | Word, Pages, Outlook, Google Docs |
-| Inline Code | ⇧⌘C | Slack, Teams |
-| Insert Link… | ⌘K | Word, Outlook, Pages, Google Docs |
-| Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 | Word for Mac |
-| Body Text | ⌥⌘0 | completes the Word pattern |
-| Bulleted List / Numbered List | ⇧⌘8 / ⇧⌘7 | Google Docs |
-| Checklist | ⇧⌘L | Apple Notes |
-| Mark Done (toggle a checkbox; cycle a heading's state) | ⇧⌘U | Apple Notes |
-| Quote | ⇧⌘9 | next to the list keys |
-| Show Markdown Source / Show Formatted | ⌥⌘U | Chrome and Safari View Source |
-| Follow link | ⌘-click | Word, Outlook |
-| Show Library | ⌥⌘S | Apple Notes (Show Folders) |
-| New Note | ⌘N | Notes, Word, Pages |
-| Quick Open | ⇧⌘O | |
-| Search Library | ⇧⌘F | Xcode, VS Code |
-| Today | ⌃⌘T | ⇧⌘T is Reopen Closed Tab |
-| Collapse / Expand Section | ⌥⌘[ / ⌥⌘] | ⌥⌘− / ⌥⌘= are reserved by macOS Accessibility Zoom |
-| Promote / Demote heading | ⌘[ / ⌘] | Outdent / Indent Lines |
-| Move Section Up / Down (caret on a heading) | ⌥↑ / ⌥↓ | Move Line |
-| Paste as Plain Text | ⇧⌥⌘V | Chrome, Word for Mac, Pages |
-| Settings… | ⌘, | every macOS app |
-| Print… | ⌘P | |
-| Command Palette | ⇧⌘P | |
-| Run Selection / Run Document | ⌘↩ / ⇧⌘↩, in code documents only | |
+| 1 | No dialog for an error: a line in the window instead | Some errors are a dialog: a part that cannot be turned on, recovery copies that cannot be deleted, safe mode |
+| 2 | ⌘N makes a new note | ⌘N makes a plain text document, ⇧⌘N a Markdown note |
+| 3 | ⌘[ and ⌘] move a heading a level up or down | They move an item of a list; a heading has no such command |
+| 4 | The toolbar also has Cut, Copy, Paste, Find, Link, Heading, more lists, Export, the two views and the palette | Eight buttons, listed above |
+| 5 | "Command Palette…" | "Find a Command…" |
+| 6 | Light and dark are chosen in the View menu | In Settings |
+| 7 | An empty panel says what to do next: "No headings yet. Start a line with # to make one.", "Nothing yet. Errors and messages appear here." | "No headings", "Nothing to report". Only the Notes panel says what to do |
+| 8 | An error with something to do is a bar with one sentence, Details and one action | Messages have no Details and no action. There is a bar for unsaved work of which no copy can be made |
 
-Export and Import have no keys; they are under File ▸ Export and File ▸ Import….
-
-### Menus
-
-Three rules, from Apple's menu-bar guidance:
-
-1. **Disable, do not hide; hide only what belongs to another kind of document.** File, Edit, View, Tools and Help
-   are on the bar for every tab, the start screen included; an item that does not apply is dimmed. A menu or a group
-   of a menu that belongs to one kind of document (Format for notes and Docling pages, Paragraph for Docling pages, a
-   `.docx`'s Track Changes) is hidden in every other kind. The same condition dims the toolbar button and the
-   context-menu item, ranks the command lower in the palette, and makes its key do nothing (no stray character is
-   typed).
-2. **Standard order, standard names.** File: New…, Open…, Open Recent, Import; Close Tab, Reopen Closed Tab, Save,
-   Save As…, Save All, Export…, Reload from Disk, Print…; tabs; Settings…; Quit. Edit: Undo, Redo; clipboard and
-   Select; Find; Spelling; Insert Date; Sort, Wrap, Trim, Swap, Change Case; the code editor's line commands last,
-   dimmed in notes. View: Zoom; Show Toolbar, Show Library, Show Markdown Source, Word Wrap (checked items, not
-   "Toggle"); Editor Theme, Full Screen; Activity Log; Command Palette…, Set Language…. Tools (between View and Help):
-   Run, Scratch Pad, Templates, New Code File…, Extensions ▸, Recording, Word Count. Help: What Does This Key Do?,
-   Keyboard Shortcuts, Explain a Command…, About Rackmac, Start Screen.
-3. **An ellipsis means a dialog follows**, and only then.
-
-`tests/menu-kinds-test.rkt` holds which items are lit in each kind of tab. Still to do: a Window menu (#67), and
-Settings… and About in the macOS App menu.
-
-### The start screen
-
-When nothing is open: the title, one line ("Notes in plain Markdown files, in folders you choose."), three actions
-(New Note, Add Folder…, Open…), Recent (only while the Library sidebar is hidden, so the list never shows twice) and a
-Get Started link to a real note with checkboxes. On the paper, like a document; fully keyboard-reachable with a
-visible focus that changes shape, not only colour. No Scratch Pad on it; a setting opens the last note instead.
-
-### Code documents
-
-Mono, no wrap, no centring, the current line highlighted, syntax colouring, a line-number gutter. Run and ⌘↩ appear
-only in code that runs in the app; Python gets Run in Terminal, never an embedded terminal. Review (read-only) locks
-the text and shows a badge; Add Note About This Line starts a note linking back to the line. The line tools (Toggle
-Comment, Duplicate Line, Delete Line and the rest) are lit in code and dimmed in notes; Move Line, Sort Lines and
-Change Case stay available in notes.
-
-### Feedback and the rest of the UX
-
-- **Non-modal.** A status message for information, the information bar for warnings and errors that need an action
-  (one sentence, Details, one action, dismiss); no modal error dialogs and no floating toasts. The only modal dialogs
-  are Save, Open and confirmations, which name the file and offer Cancel.
-- **Discoverable three ways.** Every command shows its menu path, its button or palette entry, and its shortcut.
-- **Designed empty states**, each with a next step: "Nothing yet. Errors and messages appear here." (Activity),
-  "Files you open appear here." (Recent), "No headings yet. Start a line with # to make one." (Outline), "Nothing
-  links here yet. Type [[ in another note to link to this one." (Backlinks).
-- **Select, then act.** Bold and Italic act on the selection or the word at the caret; Cut and Copy are dimmed with
-  no selection.
-- **Platform manners.** Dialog button order, modifier glyphs, context-menu gestures, undo and find-next keys and
-  zoom gestures follow each system (Windows: Ctrl+Y redo, F3 find next, the default button first; macOS: ⇧⌘Z, ⌘G,
-  Cancel before Save; GNOME as macOS for button order).
-- **Code is shown as code only when the document is code**; the gutter is for code documents only (decided
-  2026-09-25).
+Dropped without a question, because they belong to the old core: the colour tokens and measures of `rackmac/ui`, its own icon set, the side bar's dark bench, Scratch Pad, Templates and the Extensions menu.

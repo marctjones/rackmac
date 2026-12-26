@@ -1,5 +1,12 @@
 # Trust: layers, the manifest, consent and the capability broker
 
+_Replaced in part on 2026-12-24 (DECISIONS.md, entry 22): there are no layers any more. Every part is held to its grants, whoever wrote it: [REDESIGN.md](REDESIGN.md) §3.3 to §3.5, and
+[KERNEL.md](KERNEL.md) §9 for what is built. The doors of §9.3 and the paths of §9.5 are built as [KERNEL.md](KERNEL.md) §9.5 says,
+with these differences: a request may name a folder that holds something of Rackmac's own, which is then refused at each use; asking when a door is first used, and a data folder for each part (§9.2), are
+not built. Where this page says "confined", read "a part"; §3, §4, §6 and §7 no longer hold, and `extension.rktd` is now `part.rktd`._
+
+_Shown on 2026-12-26 against `develop` (#1052): `raco test rackmac-kernel/tests/attacks-test.rkt` passed 82 tests, and `raco test rackmac-parts/tests/trial-test.rkt` passed 8 tests and its two properties. Those runs are the language compartment and the replacement of documents and undo. The process compartment is still refused at load (#911, #980). The opening of this page still describes the layers that entry 22 replaced; the status note under it is the rule in force.
+
 _Status: signed by the owner on 2026-12-21 at 15:52 UTC (#874), together with [SECURITY.md](../SECURITY.md). It
 specifies concept 6 of [ARCHITECTURE.md](ARCHITECTURE.md), "Layers of trust", for the new kernel. The kernel's part
 is built (`rackmac-kernel`, Core 1: owners, the one invoker, limits, the manifest reader, the loader); consent and
@@ -12,10 +19,10 @@ boundary ([SECURITY.md](../SECURITY.md), "Known gaps"). The kernel's own pieces 
 
 | Question | Answer | Where it was decided |
 |---|---|---|
-| Who are we protecting against? | Honest code with bugs now; hostile code later, in a separate place | Owner, 2026-12-21 (§2) |
+| Who are we protecting against? | Honest code with bugs now; hostile code later, in a process of its own | Owner, 2026-12-21 (§2); DECISIONS.md entry 21 |
 | What layers does code run in? | Kernel, services, trusted, confined | DECISIONS.md entry 1 (§3) |
 | How does the person's own code get full power? | One approval per file, pinned to its content hash | DECISIONS.md entry 5 (§6) |
-| May a confined extension replace a service? | No; only trusted code | DECISIONS.md entry 9 (§4) |
+| May a confined extension replace a service? | Yes, when the person gave it access to that service | DECISIONS.md entry 21, in place of entry 9 (§4) |
 | How is Run Selection approved? | Running it is the approval | Owner, 2026-12-21; DECISIONS.md entry 11 (§8) |
 | How does a confined extension get authority? | Capability values handed to it by the broker after the person approves | §9 |
 
@@ -28,7 +35,7 @@ memory, write to the wrong folder or call an API it shouldn't. Confinement insid
 from reaching what the extension was not given. It is described in the product and in the docs as protection
 against mistakes, never as a sandbox.
 
-**Step 2, later: hostile code.** Code assumed hostile runs in a separate place that holds no authority and talks to
+**Step 2, later: hostile code.** Code assumed hostile runs in a process of its own that holds no authority and talks to
 the kernel only by messages (§12). Until step 2 is built, Rackmac offers no way to run code the person does not
 trust, and says so: installing an extension is a statement that the person believes its author is honest.
 
@@ -52,34 +59,12 @@ in [SECURITY.md](../SECURITY.md). This page covers the boundary between extensio
 
 ## 3. Stability, trust and authority are three questions
 
-The old tier rule answered three questions with one rule, which is why "the person's own code" ended up treated as a
-stranger's (#843). They are now separate.
-
-| Question | Mechanism | Set by |
-|---|---|---|
-| **Stability**: which interfaces does Rackmac promise not to break? | A label on modules: the stable API (`rackmac/api` and the service contracts) versus internals ("may break on update") | Rackmac's developers |
-| **Trust**: whose code is this, and where did it come from? | The unit's layer, recorded in the trust store against its content hash (§6) | The person, by an approval |
-| **Authority**: what may it touch? | Trusted: everything. Confined: only the capability values it holds (§9) | Follows from trust, plus grants for confined code |
-
-A trusted extension may use internals and accepts that they break. A confined extension uses only the stable API.
-Stability never grants authority, and authority never promises stability.
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). What a part may do is its grants, and nothing else: [REDESIGN.md](REDESIGN.md) §3.3 to §3.5._
 
 ## 4. The four layers
 
-| Layer | What runs there | May reach | How code gets there | How it leaves |
-|---|---|---|---|---|
-| 0 Kernel | The seven concepts, the loader, the broker, the trust store | Everything | Ships with Rackmac | Never |
-| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | The kernel's interfaces and Rally; full authority | Ships with Rackmac, or a trusted unit that takes a service slot | Replaced in its slot; the default returns on unload |
-| 2 Trusted | Built-ins; the person's own code; units the person promoted | Everything, internals included | Shipped, or approved by the person pinned to content hash (§6) | The file changes, the person withdraws trust, or safe mode (§13) |
-| 3 Confined | Every installed unit that is not trusted | `#lang rackmac/extension` and the capabilities it holds | Installed through the install command (§5.3) | Uninstalled, or promoted to layer 2 by the person |
-
-A replacement service is trusted code (DECISIONS.md entry 9): a provider sees everything its service sees, so
-only a layer 2 unit may take a service slot. A confined unit may add registry entries (commands, presentations, value kinds) but not replace a
-service.
-
-Every layer, the kernel's own services included, registers through the registry under an owner. So Explain can show
-who registered what, and unloading a trusted unit removes everything it added. Trust removes confinement, not
-ownership.
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). There are no layers: every part, shipped ones too, is held to its grants. A part may stand in for a service that it was given
+(entry 21); the names of the requests are in [KERNEL.md](KERNEL.md) §9._
 
 ## 5. Units, identity and the manifest
 
@@ -151,49 +136,12 @@ Rackmac compiles every extension from its source, into a cache it owns, keyed by
 
 ## 6. The person's own code (owner decision 5)
 
-The person's code lives in `<config>/code/`: `init.rkt` and any files and folders beside it. Each file joins the
-trusted layer after the person approves it once. The approval records the file's content hash in the trust store,
-and a copy of its text in `<config>/trust/approved/`, so a later change can be shown as a difference.
-
-The loader reads each file's bytes once, hashes them and compiles from those same bytes, so the file cannot change
-between the check and the load. A `require` from an approved file of another file under `<config>/code/` is refused
-unless that file is approved at its current hash too: an approved `init.rkt` does not lend its trust to a changed
-helper beside it.
-
-**At launch**, for each file in `<config>/code/`:
-
-| Trust store says | Result |
-|---|---|
-| Approved at this hash | Loads trusted |
-| Approved at another hash (the file changed) | Not loaded; Rackmac asks, showing what changed since the approved text |
-| No record (new file) | Not loaded; Rackmac asks, showing the file |
-
-Not loaded means not loaded at all, rather than loaded confined: the person's code is written in full Racket and
-would fail under `#lang rackmac/extension`. The editor starts without it and asks once, in one prompt that lists
-every waiting file. "Not now" leaves them unloaded for this session and asks again at the next launch.
-
-**Saving your own code in Rackmac.** A person who edits `init.rkt` in Rackmac and saves it should not then be asked
-to approve their own typing. So a save re-pins the hash with no prompt when every transaction applied to that
-document since it was opened came from the person's own input (the transaction's origin, `KERNEL.md`). If any
-change came from extension code, or the file changed on disk outside Rackmac, the save asks.
-
-**What the prompt says.** It is drawn by the shell in a place no extension can draw (§10.3). It names the file,
-says "This file will run with full access to everything you can access", shows the text or the change, and offers
-Approve, Show file and Not now. There is no "approve everything in the folder" button.
-
-This replaces the setting `own-extensions-use-internals` (#843). It closes #848, because "own" is no longer judged
-by folder (a file that appears there gains nothing), and #849, because no setting grants trust: approvals live in
-the trust store, which no extension code and no setting can write (§10.2).
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). A person's own part is approved like any other: by its files' content and what it asks for. How much it gets without asking is
+still open (REDESIGN.md §12, question 2)._
 
 ## 7. Promoting an installed unit to trusted
 
-A person may move a confined unit to layer 2. The prompt names the unit, its source and the date it was installed,
-says that it will have full access, and records the content hash. An update of a trusted unit is a new content hash
-and returns it to layer 3 until the person approves the new version. A manifest that asks for `trusted` only causes
-the install prompt to ask this question; it grants nothing.
-
-Built-ins are trusted because they ship inside Rackmac's installation, not because of a record. "Customize a Copy"
-(#840) copies a built-in into `<config>/code/`, where it is the person's own code and follows §6.
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). A part that needs everything asks for `(full)`, and the approval says what that means ([ELEMENTS.md](ELEMENTS.md) §4)._
 
 ## 8. Live code: Run Selection, Run Document, eval
 
@@ -360,9 +308,12 @@ Confined code is written in a restricted module language (#909).
 - **Macros** run at expansion in the same language, so phase-1 code is confined too.
 - **The reader** is the language's own; `#reader` and `#lang` lines other than `rackmac/extension` are refused.
 
-## 12. Step 2: hostile code in a separate place
+## 12. Step 2: hostile code in a process of its own
 
-A unit treated as hostile runs in its own place (#911). The place is created by the kernel, loads only
+_Decided 2026-12-23 (DECISIONS.md, entry 21): a process in the system's sandbox, not a place. What follows was written for a place. The protocol stays: capabilities do not
+cross it, and messages are plain data, written and read by the one data reader. A place can still be the first trial of it, but does not count as the boundary._
+
+A unit treated as hostile runs apart (#911). The place is created by the kernel, loads only
 `#lang rackmac/extension` code, and holds no capability: capabilities cannot cross a place channel. It sends requests
 as place messages (immutable data: command declarations, transactions, view descriptions, door requests naming a
 handle) and the kernel side, which holds the real capabilities, validates each message against a contract and acts
@@ -370,9 +321,10 @@ or refuses. Its interface is drawn from view data (rally C3, "Views as data"). K
 running.
 
 A place is not an operating-system boundary: it shares the process and address space with the editor. The boundary
-in step 2 is the restricted language plus a message-only interface with no capability inside. The protocol is
-designed so the same unit can later run in a separate operating-system process under the platform's own sandbox
-with no change to its code; whether step 2 needs that is an open question (#913).
+in a place would be only the restricted language plus a message-only interface with no capability inside. The protocol is
+designed so that the same unit runs in a separate operating-system process under the platform's own sandbox
+with no change to its code. That process is what step 2 needs (#913). Its sandbox is to come from `rally/platform`, in a release of its own after 0.12
+set; it will refuse to start rather than run unprotected.
 
 ## 13. Safe mode
 
@@ -418,7 +370,6 @@ Each rule has a test, written in Core 4 (milestone 120) against the new kernel.
 
 These do not block the specification; each has an issue and will be asked when its stage starts.
 
-- Whether step 2 needs an operating-system process with the platform sandbox, beyond a place (#913).
 - The default limits (256 MiB, 100 ms) are starting values, to be measured against the typing gate in Core 4.
 - Which capability requests are grouped into one line of the install prompt, from the permission research cited in
   the evaluation (Felt et al. 2012: few, grouped, asked in context).

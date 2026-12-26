@@ -1,0 +1,7 @@
+#+SEQ_TODO: DRAFT REVIEW | OUT
+#+TYP_TODO: Ann Ben | READY
+* DRAFT a
+* Ann b
+* READY c
+* OUT d
+* DONE e

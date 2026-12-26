@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The zip package (OPC) of a .docx: its parts in their original order, as bytes
-;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading uses `file/unzip`; writing uses `file/zip`'s
+;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading goes through office-file.rkt; writing uses `file/zip`'s
 ;; `zip-entry` (Racket 9.2.0.5 and later), which writes entries in the order given and takes a
 ;; per-entry compression level. A part the caller did not replace is written back with its
 ;; bytes unchanged (deflated again, so only the compressed stream may differ).
@@ -8,37 +8,36 @@
 ;; Writing always goes to a file path or a byte string built in memory, never a non-seekable
 ;; port: to one of those `zip->output` sets bit 3 and moves the sizes into a data descriptor
 ;; after the data (file/zip.rkt), which ODF's mimetype rule and some readers do not accept.
-(require racket/date racket/list racket/port racket/string racket/file file/zip file/unzip "xml.rkt")
+(require racket/date racket/list racket/string racket/file file/zip
+         (only-in "office-file.rkt" office-part office-part-names open-office-file refuse-file) "xml.rkt")
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
-         package-ref package-xdoc package-set package-names
-         part-rels main-document-name rels-name resolve-target content-type)
+         package-ref package-xdoc package-set package-without package-names
+         package-with-part package-with-new-part part-rels main-document-name rels-name resolve-target content-type)
 
 (struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
 (struct pkg (parts) #:transparent)
 (struct rel (id type target mode) #:transparent) ; target as written; mode: "External" or #f
 
-;; A Word file with a password to open is an OLE compound file (encrypted), as is an old binary
-;; .doc; neither is a zip. Refuse both plainly rather than with a zip error.
-(define ole-signature #"\320\317\21\340\241\261\32\341")
-(define (head-bytes src n)
-  (if (bytes? src) (subbytes src 0 (min n (bytes-length src))) (call-with-input-file src (lambda (in) (let ([b (read-bytes n in)]) (if (eof-object? b) #"" b))))))
+;; What a file may hold (#861). A zip of a few kilobytes can inflate to gigabytes, so a part is read only as far as this and the
+;; file is refused when there is more. The largest real documents, full of pictures, stay well below.
+(define max-parts 10000)
+(define max-part-bytes (* 256 1024 1024))
+(define max-total-bytes (* 512 1024 1024))
+(define not-one "it is damaged, or it is not a .docx, .xlsx or .pptx file.")
+(define locked "This file needs a password or is in the format from before 2007. Rackmac opens neither here: open it in the program that made it and save it in today's format without a password.")
 
+;; src: bytes, or the path of a file.
 (define (read-package src)
-  (when (equal? (head-bytes src 8) ole-signature)
-    (raise-user-error 'read-package
-                      "this file is a password-protected (encrypted) Word document or an old binary .doc; Rackmac does not open these, so open it in Word"))
-  (define parts '())
-  (define (reader name dir? in)
-    (unless dir?
-      (set! parts (cons (part (bytes->string/utf-8 name #\?) (port->bytes in)) parts))))
-  (cond
-    [(bytes? src) (unzip (open-input-bytes src) reader)]
-    [else (call-with-input-file src (lambda (in) (unzip in reader)))])
+  (define f (open-office-file (if (bytes? src) src (file->bytes src)) #:not-one not-one #:locked locked))
+  (define names (office-part-names f))
+  (when (> (length names) max-parts) (refuse-file "it has too many parts."))
+  (define-values (parts _room)
+    (for/fold ([parts '()] [room max-total-bytes]) ([name (in-list names)])
+      (define data (office-part f name (min room max-part-bytes)))
+      (values (cons (part name data) parts) (- room (bytes-length data)))))
   (define p (pkg (reverse parts)))
-  (unless (package-ref p "[Content_Types].xml")
-    (raise-arguments-error 'read-package "not an Office Open XML package: no [Content_Types].xml"
-                           "source" (if (bytes? src) '<bytes> src)))
+  (unless (package-ref p "[Content_Types].xml") (refuse-file not-one))
   p)
 
 (define (package-names p) (map part-name (pkg-parts p)))
@@ -47,9 +46,14 @@
   (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name))
     (part-data pt)))
 
+;; The bytes of a part -> its tree, for as long as somebody has them. Styles are asked for many times, and a document can have megabytes of them.
+(define trees (make-weak-hasheq))
 (define (package-xdoc p name)
   (define bs (package-ref p name))
-  (and bs (bytes->xdoc bs)))
+  (define (read)
+    (define xd (bytes->xdoc bs))
+    (struct-copy xdoc xd [root (with-usual-prefixes (xdoc-root xd))]))
+  (and bs (or (hash-ref trees bs #f) (let ([made (read)]) (hash-set! trees bs made) made))))
 
 ;; Replace a part in place, or append it when it is new. `data` may be bytes or an xdoc.
 (define (package-set p name data)
@@ -58,6 +62,8 @@
       (pkg (for/list ([pt (in-list (pkg-parts p))])
              (if (string-ci=? (part-name pt) name) (part (part-name pt) bs) pt)))
       (pkg (append (pkg-parts p) (list (part name bs))))))
+
+(define (package-without p name) (pkg (filter (lambda (pt) (not (string-ci=? (part-name pt) name))) (pkg-parts p))))
 
 ;; A fixed timestamp keeps output deterministic: same parts in, same bytes out.
 (define fixed-timestamp (find-seconds 0 0 12 1 1 2020 #f))
@@ -109,6 +115,44 @@
   (define r (for/first ([r (in-list (part-rels p ""))] #:when (regexp-match? #rx"/officeDocument$" (or (rel-type r) "")))
               r))
   (if r (resolve-target "" (rel-target r)) "word/document.xml"))
+
+;; With this part that `main` leads to: replaced when it is there, else added with its content type and its relationship.
+(define (package-with-part p main name data relationship type)
+  (if (for/or ([r (in-list (part-rels p main))]) (equal? (rel-type r) relationship))
+      (with-typed-part p name data type)
+      (let-values ([(new _id) (package-with-new-part p main name data relationship type)]) new)))
+;; With another part that `main` leads to, and the id of the relationship.
+(define (package-with-new-part p main name data relationship type)
+  (define with-type (with-typed-part p name data type))
+  (define its (part-rels with-type main))
+  (define highest
+    (for/fold ([m 0]) ([r (in-list its)])
+      (define n (regexp-match #px"^rId([0-9]+)$" (or (rel-id r) "")))
+      (if n (max m (string->number (cadr n))) m)))
+  (define id (format "rId~a" (add1 highest)))
+  (define folder (cadr (regexp-match #rx"^(.*/|)[^/]*$" main)))
+  (define new (x 'Relationship (list (cons 'Id id) (cons 'Type relationship)
+                                     (cons 'Target (if (string-prefix? name folder) (substring name (string-length folder)) (string-append "/" name))))
+                 '()))
+  (define rels (package-xdoc with-type (rels-name main)))
+  (values (package-set with-type (rels-name main)
+                       (if rels
+                           (with-kid rels new)
+                           (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '()
+                                 (x 'Relationships '((xmlns . "http://schemas.openxmlformats.org/package/2006/relationships")) (list new)) '())))
+          id))
+(define (with-kid xd kid) (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids (append (x-kids (xdoc-root xd)) (list kid))])]))
+(define (with-typed-part p name data type)
+  (define with-data (package-set p name data))
+  (define types (package-xdoc with-data "[Content_Types].xml"))
+  (define declared?
+    (or (not types)
+        (for/or ([k (in-list (x-elements (xdoc-root types)))])
+          (and (eq? (x-name k) 'Override) (string-ci=? (string-trim (or (x-attr k 'PartName) "") "/" #:right? #f) name)))))
+  (if declared?
+      with-data
+      (package-set with-data "[Content_Types].xml"
+                   (with-kid types (x 'Override (list (cons 'PartName (string-append "/" name)) (cons 'ContentType type)) '())))))
 
 (define (content-type p name)
   (define d (package-xdoc p "[Content_Types].xml"))
