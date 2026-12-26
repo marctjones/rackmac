@@ -208,7 +208,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - A Markdown note has two views of the same text: **Formatted**, with headings sized and the marks hidden, and **Markdown Source**, with every character there. ⌥⌘U changes between them. The file is the same in both.
 - The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
 - **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
-- **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are.
+- **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are. `tag:billing` or `#billing` keeps notes with that tag, `folder:Old` those whose path has that, and `due:week` those with an open task due then.
 - **Links to This Note** is a panel with the other notes that link to the one in front, and the lines that do.
 - **The Library** is the Notes panel (View > Show Library, ⌥⌘S). It shows Recent notes that were opened, the folders, and Tags: each tag once, with the notes that carry it. A tag in a code span or a code block is not one of them.
 - **Renaming a note** in the Notes panel asks whether to change the links to it, when there are any. The note keeps its old name in its front matter, under `aliases`, and a link by an old name opens it, in Rackmac.
@@ -281,7 +281,6 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
 
-- **Library** (#898): search in every note can still narrow by `tag:`, `folder:` and `due:`. Folders, Recent, tags, Show Library, search and Quick Open are in the app.
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.

@@ -69,7 +69,8 @@
   (check-equal? (places-of "Red and red" '("RED")) '((0 . 3) (8 . 11)))
   (check-equal? (places-of "red" '("red" "blue")) '())
   (check-equal? (places-of "red" '("red" "blue") "Blue") '((0 . 3)))
-  (check-equal? (places-of "axb" '("a.b")) '()))
+  (check-equal? (places-of "axb" '("a.b")) '())
+  (check-equal? (places-of "aaaa" '("aa")) '((0 . 2) (2 . 4))))
 
 ;; ---- in Rackmac -------------------------------------------------------------------------------------------
 
@@ -99,6 +100,19 @@
   (check-equal? (until "one" (lambda () (found? "1 note has budget is + 200"))) '("1 note has budget is + 200" "Plan" "The budget is 200."))
   (search! "nowhere")
   (void (until "none" (lambda () (found? "No note has nowhere")))))
+
+(test-case "tag:, folder: and due: narrow the notes"
+  (write! (note "Tagged.md") "---\ntags: billing\n---\nThe retainer.\n")
+  (write! (note "Old" "Due.md") "- [ ] Send invoice due 2026-12-15\n")
+  (run! #f 'refresh-notes)
+  (until "the new notes" (lambda () (hash-has-key? (listed-notes) (path->string (note "Tagged.md")))))
+  (search! "tag:billing")
+  (void (until "the tag" (lambda () (found? "1 note has tag:billing" "Tagged"))))
+  (search! "retainer folder:Notes")
+  (void (until "the folder" (lambda () (found? "1 note has retainer + folder:Notes" "Tagged"))))
+  (search! "due:2026-12-15")
+  (void (until "the day" (lambda () (found? "1 note has due" "Due"))))
+  (check-exn #rx"After due:" (lambda () (run! #f 'search-notes "due:soonish"))))
 
 (test-case "a line that was found opens its note with the words chosen"
   (search! "money")

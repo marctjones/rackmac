@@ -3,9 +3,10 @@
 ;; notes as rows, with the lines in question below them.
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-set-ids document-set-ref document-title signal signal-peek signal-ref signal-set!)
-         (only-in "../rally/rally/editor.rkt" rope->string selection-single)
+         (only-in "../rally/rally/editor.rkt" rope->string search-matches selection-single string->rope text-search)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
-         (only-in "document-pane.rkt" searched-in show-place!) "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
+         (only-in "../rackmac-markdown/outline.rkt" item-line-field-value item-line-kind outline-item-item outline-item-workflow outline-tasks)
+         (only-in "document-pane.rkt" searched-in show-place!) "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-query.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
 (provide search-notes search-open-tabs open-tab-place search-folder replace-in-all-notes replace-what-was-found find-lost-links open-note-place
          (contract-out
           ;; Where the words are in a text, as (cons from to) in order; '() unless all of them are in it, or in `also`. Capitals do not count.
@@ -90,13 +91,11 @@
 
 ;; ---- the search -----------------------------------------------------------------------------------------
 
-;; One character for each, so that places stay the same.
-(define (folded s) (build-string (string-length s) (lambda (i) (char-foldcase (string-ref s i)))))
+;; The same matcher Find uses in a document: capitals do not count, and the words are not a pattern.
+(define (places-in text word) (search-matches (text-search word) (string->rope text)))
 (define (places-of text words [also ""])
-  (define its (folded text))
-  (define name (folded also))
-  (define found (for/list ([w (in-list words)]) (regexp-match-positions* (regexp-quote (folded w)) its)))
-  (if (for/and ([f (in-list found)] [w (in-list words)]) (or (pair? f) (regexp-match? (regexp-quote (folded w)) name)))
+  (define found (for/list ([w (in-list words)]) (places-in text w)))
+  (if (for/and ([f (in-list found)] [w (in-list words)]) (or (pair? f) (pair? (places-in also w))))
       (sort (append* found) (lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (> (cdr a) (cdr b))))))
       '()))
 ;; The words that were typed; those "in quotes" stay together.
@@ -112,20 +111,44 @@
 (define found (signal '() #:equal? eq?))
 (define last-search "")
 (define asked 0)
+(define (has-tag? text tag) (for/or ([t (in-list (tags-in text))]) (string-ci=? t tag)))
+(define (in-folder? path folder)
+  (define want (string-foldcase folder))
+  (string-contains? (string-foldcase (path->string path)) want))
+(define (due-in? text range)
+  (define from (car range))
+  (define to (cdr range))
+  (for/or ([task (in-list (outline-tasks text))]
+           #:when (memq (item-line-kind (outline-item-item task) (outline-item-workflow task)) '(open in-progress)))
+    (define day (item-line-field-value (outline-item-item task) 'due))
+    (and (string? day) (or (not from) (not (string<? day from))) (or (not to) (not (string<? to day))))))
+(define (fits? n q)
+  (define text (note-text-text n))
+  (define path (note-text-path n))
+  (and (andmap (lambda (tag) (has-tag? text tag)) (query-tags q))
+       (andmap (lambda (folder) (in-folder? path folder)) (query-folders q))
+       (or (not (query-due q)) (due-in? text (query-due q)))))
+(define (asked-of q)
+  (string-join (append (query-words q) (map (lambda (t) (string-append "tag:" t)) (query-tags q))
+                       (map (lambda (f) (string-append "folder:" f)) (query-folders q))
+                       (if (query-due q) (list "due") '()))
+               " + "))
 (define (search! typed)
-  (define words (words-in typed))
+  (define q (read-query typed))
+  (define words (query-words q))
   (set! last-search typed)
   (define (rows-for notes left-out)
     (define hits
-      (for*/list ([n (in-list notes)]
+      (for*/list ([n (in-list notes)] #:when (fits? n q)
                   [name (in-value (name-of (note-text-path n)))]
-                  [places (in-value (places-of (note-text-text n) words name))]
-                  [named? (in-value (pair? (places-of name words)))]
-                  #:when (or named? (pair? places)))
+                  [places (in-value (if (null? words) '() (places-of (note-text-text n) words name)))]
+                  [named? (in-value (and (pair? words) (pair? (places-of name words))))]
+                  #:when (or (null? words) named? (pair? places)))
         (cons (if named? 0 1) (lambda () (note-row n places)))))
     (define in-order (map cdr (sort hits < #:key car)))        ; first those whose name says it
     (define n (length in-order))
-    (append (list (said 'said (string-append (case n [(0) "No note has"] [(1) "1 note has"] [else (format "~a notes have" n)]) " " (string-join words " + ")
+    (define what (asked-of q))
+    (append (list (said 'said (string-append (case n [(0) "No note has"] [(1) "1 note has"] [else (format "~a notes have" n)]) " " what
                                              (if (> n most-notes) (format ". The first ~a:" most-notes) ""))))
             (for/list ([row (in-list in-order)] [_ (in-range most-notes)]) (row))
             (not-looked-at left-out)))
@@ -149,9 +172,10 @@
 
 (define no-folder "There is no folder of notes yet. Choose File > Add Notes Folder.")
 (define-command (search-notes [words string-type #:prompt "Search all notes for" #:default (lambda (_ctx) last-search)])
-  #:title "&Search All Notes\u2026" #:help "Looks for words in every note of your notes folders. Notes that have all of them are listed; words \"in quotes\" stay together."
+  #:title "&Search All Notes\u2026" #:help "Looks for words in every note of your notes folders. Notes that have all of them are listed; words \"in quotes\" stay together. tag:, folder: and due: narrow the notes."
   (cond [(not (any-notes-folder?)) (raise-user-error no-folder)]
-        [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
+        [(query-problem words) => raise-user-error]
+        [(query-empty? (read-query words)) (raise-user-error "Type a word to look for.")]
         [else (call-soon (lambda () (search! words)))]))
 
 ;; ---- in other texts -------------------------------------------------------------------------------------
