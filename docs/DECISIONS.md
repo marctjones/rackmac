@@ -585,6 +585,16 @@ folders and network drives, and saving over a connection that breaks can damage 
 
 **Where.** The owner's request of 2026-12-26 that the 13 changes toward that goal be done first.
 
+## 38. The design is written again: the kernel holds documents, and a part runs as itself (2026-12-26)
+
+**Decision.** The kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. A procedure that runs as the kernel, and a door that asks for no grant, are not the design. Whether an edited span applies when it is left stays open.
+
+**Reason.** The earlier rule that a part may not read a document or set the window, so the shell runs the part’s procedures, left a feature’s code in the shell and had that code run as the kernel. That is not the architecture.
+
+**Replaces or amends.** Entry 22, where it said documents are parts and the kernel cannot read them. Entry 37, where it said whether the kernel may read the documents cell waits on Marc: the kernel holds the documents and reads them. The span question in REDESIGN.md §12 stays open. Own code starting without full stands.
+
+**Where.** Marc, 2026-12-26, as passed on: remove those rules and write the design again, in the sentences above. Do not treat a span answer as settled.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

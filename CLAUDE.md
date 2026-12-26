@@ -6,6 +6,8 @@ Rackmac is a text editor for office workers and programmers, written in Racket o
 **Focus: Rackmac, on its adopted design (`docs/REDESIGN.md`), MVP first.** Rally has its own project. Rally stays beta, and 1.0 comes only when Marc
 says so. Compare speed with earlier results, never with limits.
 
+The kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. Whether an edited span applies when it is left is still open.
+
 Work goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18);
 file what Rally gets wrong in Rally's repository. The old core is gone from this branch; the tag `old-core` still has it.
 

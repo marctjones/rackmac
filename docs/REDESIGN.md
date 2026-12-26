@@ -6,6 +6,8 @@ _Revised on 2026-12-24 on Marc's word: **documents and undo are parts, outside t
 decided by measuring while building** (section 3.6). The first version kept both in the kernel and rejected the other way; section 3.12 says what answers
 that objection, and what exactly still cannot leave._
 
+_Written again on 2026-12-26. The design is: the kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. Where a later paragraph on this page still says the kernel knows nothing of a document, that paragraph is the older design and no longer holds. Whether an edited span applies when it is left is still open._
+
 _Checked on 2026-12-23 against Rally's code, by reading: the release 0.9, 0.10 as merged into its `develop`, and the branch that has begun 0.11. Section 14
 has what was found. It corrected this page where a paragraph is marked "(corrected, section 14)". Section 15 lists the parts of Rally that Rackmac should not use, and the
 issues filed in Rally for what would change that (rally #411 to #417)._
@@ -28,10 +30,11 @@ FREEDOM-AND-TEXT, RICH-TEXT-DESIGN and RALLY-REVIEW. Read in part: TRUST (§2, �
   handed, and has its own memory limit and a deadline on every call; a Racket place, which has its own memory; and a separate sandboxed process (3.5).
   The word was "wall" until 2026-12-24 (DECISIONS.md, entry 23). "Sandbox" would promise more than the kind inside Racket can keep. There is one kind of part. The picker we ship, a file of Marc's and a stranger's
   extension come in by the same loader.
-- **The kernel holds only what keeps the parts apart**, and knows nothing of text, settings, keys, documents or undo. Documents and undo are shipped
-  parts that can be replaced like the picker. What stays is memory that outlives a part: a cell for each service, which the kernel keeps and cannot read (3.12).
-- **Parts meet only through names and plain values.** That is what lets a part be replaced, loaded again while it runs, or moved into a stronger compartment
-  without changing its code.
+- **The kernel holds documents, names, and Stop.** It also holds grants, parts, the loop, safe mode, and its own file. The shell is the window.
+- **A part’s code runs as that part**, with the grants it was given. The kernel does not run a part’s procedure. A part reads a document and draws its look through those grants.
+- **A feature’s kind, look, and commands live in the part that owns them.** A copy of the part carries that code.
+- **Parts meet through names and plain values.** That is what lets a part be replaced, loaded again while it runs, or moved into a stronger compartment
+  without changing its code. A feature’s own code stays in the part that owns it.
 - **One text, with the objects in it.** Every surface gives its text with the range of each object, so text is always there and the object is always behind it.
 - **It is honest about two openings in the compartment inside Racket:** ordinary Racket code with foreign calls, and code that runs on the window's thread. Each is
   a named grant with a plain sentence in the prompt, not a layer. The second is wider than first written: in Rally any element can reach the whole
@@ -44,13 +47,13 @@ FREEDOM-AND-TEXT, RICH-TEXT-DESIGN and RALLY-REVIEW. Read in part: TRUST (§2, �
 | Goal (Marc's words, shortened) | What follows |
 |---|---|
 | A modern Emacs, in Racket, for office workers | Everything a person does is a named command; anything can be looked up, explained and changed while it runs; none of that shows until asked for |
-| Safe without giving up power, as in the Hurd: everything outside the core can be replaced | A small kernel of mechanism. Every feature is a part outside it, the shipped ones too. A part's power is what it was given, not who wrote it |
+| Safe without giving up power, as in the Hurd: everything outside the core can be replaced | The kernel holds documents, names, and Stop. A feature’s kind, look, and commands live in the part that owns them, the shipped ones too. A part's power is what it was given, not who wrote it |
 | As much freedom to modify as the safety allows | The limit on a part is its list, and the person can make the list as long as they like. Only what the person recovers with is closed |
 | Text of everything, as simply as in Emacs, and the objects too | One contract for every surface: its text, and the object at each place in it |
 | A light word processor first and a fuller one with pages later, real tables in notes, quick typing at 200 pages with tables of 500 rows | One text model with properties and tables (Rally's), and no code of a part between a key and the screen that is not needed there |
 | No heavy framework; formats in Racket; no racket/gui | Rally draws. Rackmac holds documents, names, changes, parts and formats |
 
-The finish line ([DECISIONS.md](DECISIONS.md), entry 37) is a better Emacs for design and for writing a part. What follows from writing this in Racket is a compromise of Racket: immutable values, a module language, contracts, and a kernel that is read and changed by building Rackmac again. What follows from safety is a compromise of safety: a grant, a compartment, and one question before a new part runs. A shipped feature whose code is still the shell's, or a procedure that runs as the kernel, is unfinished work. It is not a compromise Racket requires.
+The finish line ([DECISIONS.md](DECISIONS.md), entry 37) is a better Emacs for design and for writing a part. What follows from writing this in Racket is a compromise of Racket: immutable values, a module language, contracts, and a kernel that is read and changed by building Rackmac again. What follows from safety is a compromise of safety: a grant, a compartment, and one question before a new part runs. A shipped feature whose kind, look, or commands still live outside the part that owns them is unfinished work. It is not a compromise Racket requires.
 
 ## 3. The design
 
@@ -59,7 +62,7 @@ The finish line ([DECISIONS.md](DECISIONS.md), entry 37) is a better Emacs for d
 | | Concept | What it is | In Racket |
 |---|---|---|---|
 | 1 | **Value** | What Rackmac holds or shows: a note, a table, a setting, the window's layout. Immutable | Structs with contracts, persistent collections, Rally's rope |
-| 2 | **Change** | The only way a value becomes another: a described step, applied by a pure function, recorded by the documents part and kept for undo by the history part (3.12) | `gen:change` and the history of `rally-text`, which need no window |
+| 2 | **Change** | The only way a value becomes another: a described step, applied by a pure function. The kernel holds the documents. Undo is kept for the person | `gen:change` and the history of `rally-text`, which need no window |
 | 3 | **Name** | Everything that can be replaced has a name, looked up when it is used, with a scope and the part that gave it | One immutable hash in one box |
 | 4 | **Part** | A unit of code: a manifest, modules, and a life the kernel can end | A module registry, a custodian and a namespace of its own |
 | 5 | **Grant** | One thing a part may do, as a value it is handed. No value, no access | An opaque `#:authentic` struct only the kernel makes |
@@ -75,7 +78,8 @@ A thing is in the kernel only if a part that replaced it could give itself anyth
 
 | In the kernel | Why it cannot be a part |
 |---|---|
-| **Kept cells:** for each service, one slot holding one immutable value, with an atomic swap, the value from before a replacement, and the calls made since (3.12) | Something has to hold a document while the part that owns it is ended or replaced. The kernel holds it and has no code that understands it |
+| **Documents** | A document has to stay when the part that shows it is ended or replaced. The kernel holds the documents, and reads them |
+| **Kept cells:** for each service, one slot holding one immutable value, with an atomic swap, the value from before a replacement, and the calls made since (3.12) | Something has to hold a service's value while the part that provides it is ended or replaced |
 | Its own small file: the approvals, and which part provides each service | It is read before any part is loaded, so it cannot be a document that a part holds |
 | Names: the table, and the rule for which entry wins | A part that chose the winner would always choose itself |
 | Parts: the loader, the compartments, ending a part | It is what keeps them apart |
@@ -84,24 +88,22 @@ A thing is in the kernel only if a part that replaced it could give itself anyth
 | Safe mode, and the shipped Explain | The way back from a part that breaks the start |
 | The safe write of a file, and the rule that the shipped recovery copies are always written and that the one from before a replacement is kept (3.12) | Losing work is the one mistake nothing gets a person back from. This keeps the owner's decision of 2026-12-19 that crash recovery is core, as a rule the kernel holds and a shipped part carries out |
 
-Everything else is a part: **documents (the values, the commit, filters and listeners), undo**, the text kind of document, settings, keys, menus, the picker, panels, the editor pane, opening and saving, when and where recovery copies are kept, recording, every format. A part
+The kernel holds the documents. Everything else that a person may want otherwise is a part: undo, the text kind of document, settings, keys, menus, the picker, panels, the editor pane, opening and saving, when and where recovery copies are kept, recording, every format. A part
 that replaces saving decides when to save and what else to keep; the shipped recovery copies go on being written beside it, and only the person can turn
 them off.
 
 **Who writes the recovery copies (corrected, section 14).** Not the kernel's own code. Rally keeps recovery copies in a private module that is reached only
 through its documents module, which needs a window, and the kernel loads nothing with a window. So they are written by one shipped part, the shell's
 files part, on Rally's documents as today. The kernel's part of it is the rule: that part is always loaded, in safe mode too, and no grant replaces its writing of recovery copies. When and where the
-person's own files are saved is the half that another part may take over. The kernel does not know what a document, a change or a text is, and requires nothing of Rally. The documents part requires `rally-text` for
-changes, and the history part for history, and neither loads anything with a window. What the documents part keeps for a text is `rally-text`'s document, a rope with its properties, which from 0.11 is
-also a rich text with tables. It never holds Rally's editor state, which carries procedures; the pane makes one round the document for the view.
+person's own files are saved is the half that another part may take over. The kernel holds the documents. A text is `rally-text`'s document, a rope with its properties, which from 0.11 is
+also a rich text with tables. The kernel never holds Rally's editor state, which carries procedures; the pane makes one round the document for the view. Neither the kernel nor a part that holds a document loads a window.
 
 **As built (2026-12-24, compiled and timed, not tested).** Opening and saving are the service `files`, and which tabs come back is the service `session`. Each has a shipped part, and both parts are small. What differs from the text above, or is new:
 
-- **Rally's documents stay in the window's program** (`rackmac-shell/files.rkt`, `recovery.rkt`), since a part cannot be given them. So the recovery copies are written by the
-  program and by no part. Nothing can replace that, in safe mode or out of it, and nothing turns it off. How long an old copy stays is still a setting.
+- **Rally's document set needs a window.** `rackmac-shell/files.rkt` and `recovery.rkt` hold that document set, and the recovery copies are written there. That is a limit of Rally's document set in the code as it is. It is not a rule that the shell owns opening, saving, or any other feature, and it is not a rule that a part cannot read a document. How long an old copy stays is still a setting.
 - **A provider of `files` is handed a grant for the one file and the bytes.** The grant ends with the call. After a save the program reads the file back, and only when it has exactly those bytes does the recovery copy go.
   Otherwise, and when the provider fails, the program writes the file itself and says so. So a provider that wants other bytes in the file, such as encrypted ones, has to be a kind of document.
-- **A provider does not decide when to save.** Save is a command (#1049), so a part can wrap it. The copies of unsaved work are still written by the window's program, because a part cannot be given Rally's documents. Nothing replaces that writing, and nothing turns it off.
+- **A provider does not decide when to save.** Save is a command (#1049), so a part can wrap it. The copies of unsaved work are still written beside Rally's document set in the window, because that document set needs a window. That is the same Rally limit. It does not give the shell a feature's kind, look, or commands.
 - **What no part may be given is read and written by the program itself**, such as the parts that the person writes.
 - **A text in Windows-1252, or in UTF-16 with its mark, is read and is saved in the same encoding** (#434). With a character that Windows-1252 does not have it is saved as UTF-8 with a mark, and the
   person is told. The kinds and their parts see UTF-8 only. What is no text in any of them is not opened: it used to open with the unreadable bytes replaced, and saving destroyed them.
@@ -112,10 +114,7 @@ also a rich text with tables. It never holds Rally's editor state, which carries
 an order by where a part came from, which is no measure of its power: the person's own parts, then parts the person installed, then shipped parts, then
 the newest. The person's setting for a service's slot still has the last word.
 
-**Rejected:** a kernel that also holds text, settings and key names (today's). Each is policy that a person may want otherwise, and each is a reason to
-change the kernel. **No longer rejected (2026-12-24):** the store as a part, as a pure microkernel has it. The first version of this page refused it because a failed part
-could take the documents with it. Marc asked for it, and the objection has an answer: the part computes and the kernel keeps (3.12). What it costs is in
-sections 3.12 and 8.
+**Rejected:** a kernel that also holds settings and key names as policy a person may want otherwise. **Held:** the kernel holds the documents. A document has to stay when a part is ended. Settings and keys remain parts, because what a setting means and which key runs a command are things a person may change.
 
 ### 3.3 A part
 
@@ -135,7 +134,7 @@ A part is a folder: a manifest, which is data, and modules.
 (provide start)
 
 ;; start : (-> (hash/c symbol? grant?) void?)
-;; The grants the person approved arrive as values. There is no other way to reach a file or a document.
+;; The grants the person approved arrive as values. A part reads a document through those grants.
 (define (start granted)
   (provide-service! 'picker
     #:search (lambda (query candidates) (rank query candidates))))
@@ -143,11 +142,9 @@ A part is a folder: a manifest, which is data, and modules.
 
 - **One loader.** It reads the manifest, shows what is asked, makes the part's custodian and namespace, loads the modules and calls `start` with the
   grants. Shipped parts go through it too, with approvals that ship with Rackmac and show in the same list.
-- **A part keeps nothing that matters in its own memory.** What has to outlive it, it puts in its service's kept cell (3.12): the documents part its
-  documents, the history part the undo history. Settings and layout are documents. What a part holds in its own memory is lost when it is
+- **A part keeps nothing that matters in its own memory.** The kernel holds the documents. A service's value that has to outlive its part stays in the kernel. Settings and layout are documents. What a part holds in its own memory is lost when it is
   replaced, by design, and is at most which rows were open.
-- **Parts never require each other's modules.** They meet through names: a command, a service, a named function. Shared code that is no part, such as a
-  Markdown parser, is a library on the allow-list. Rally and `rally-text` are attached to each part's module registry and never loaded a second time:
+- **A feature’s kind, look, and commands live in the part that owns them.** A copy of that part carries them. Parts meet through names: a command, a service, a named function. A library may parse bytes. A library does not keep a feature’s kind, look, or commands, and it does not run that work as the kernel. Rally and `rally-text` are attached to each part's module registry and never loaded a second time:
   Rally's values are recognised only by the one copy of its structs.
 - **Replacing** a part is: load the new one, move the names in one update of the table, end the old one. The same steps load a changed part again.
 - **A failed part** is ended, reported by name, and the shipped one takes its names back. After three failures it stays off until turned on.
@@ -163,8 +160,8 @@ Here it holds for every part.
 | Grant | Lets a part | The prompt says |
 |---|---|---|
 | `file`, `folder`, `network`, `program`, `environment`, `clipboard-read`, `open-with-system` | As in TRUST.md §9.3 | As there |
-| `documents` (`titles`, `read`, `change`) | See or change open documents beyond those a command was handed. The kernel checks it before the call reaches the documents part | "Read every open document" |
-| `provide` the `documents` or `history` service | Hold every open document, or all undo | "Keep all your open documents. A fault in it can damage them; the copy from before stays until you accept it" |
+| `documents` (`titles`, `read`, `change`) | See or change open documents beyond those a command was handed. The kernel holds the documents and checks the grant | "Read every open document" |
+| `provide` `history` | Hold all undo | "Keep undo. The copy from before stays until you accept it" |
 | `provide` a service, `wrap` or replace a name | Stand in for, or go round, a named thing | "Replace the picker. It sees all you search for" |
 | `call` a name | Have another part's command or function run | "Run Export to PDF" |
 | `view data` | Show a view it describes as data, in its own region | Nothing: every part has it |
@@ -205,7 +202,7 @@ three rules are kept at the one place where a part is entered, and #918, #919, #
 **Built since (2026-12-24, compiled and not tested):** `view elements`, `view data`, `observe-input` and `full`
 ([ELEMENTS.md](ELEMENTS.md)); nothing in the shell uses them yet. **Not built:** the prompt, though the kernel has what it asks and takes the answer (KERNEL.md §9.6); asking when a part first needs something, in place of before it is
 loaded; a folder of a part's own for its data; services that a part declares; a part's own commits, which come
-with the documents part. The shell's code is not parts yet and is held to nothing.
+with the documents the kernel holds. The shell is the window. A feature’s kind, look, and commands live in the part that owns them.
 None of this has been tested.
 
 ### 3.5 Compartments
@@ -214,10 +211,8 @@ A compartment is what a part runs in, and how its list is enforced. A part's man
 
 **How the kind inside Racket keeps a part apart**, which is the kind most parts get:
 
-1. **A restricted language.** A part is written in `#lang rackmac/part`, which can name only approved modules. There is no way to write "open this file"
-   or "call native code". This does most of the work.
-2. **Access is handed over as values** (3.4). A command that writes a file is given that one file, not a path. Parts never load each other's modules; they
-   meet through named commands and services.
+1. **A restricted language.** A part is written in `#lang rackmac/part`, which can name only approved modules. The language has no raw file open and no native call. A part reads a file or a document through the grant it was given. This does most of the work.
+2. **Access is handed over as values** (3.4). A command that writes a file is given that one file, not a path. Parts meet through named commands and services. A feature’s kind, look, and commands live in the part that owns them.
 3. **Racket's own guards, as a second net.** They refuse files, the network, programs and native calls if something gets past the language. In the
    studies they held with the restricted language taken away (section 16).
 4. **Limits.** A memory limit for the part and a deadline on every call. The kernel can end the part and free what it held. Threads are given out by the
@@ -273,9 +268,8 @@ The attacks of section 16 have not been run against this code, only against the 
 
 ### 3.6 The time a key takes
 
-On the way from a key to the screen there is code of at most six parts: the keys part finds the command, the document's kind makes the change, the
-documents part commits it (and calls the kind again to apply it), a filter such as Track Changes may rewrite it, the history part records it, and the
-pane shows it. With documents and undo in the kernel it was four. The history part's recording can wait until after the key is shown. Three rules keep that short:
+On the way from a key to the screen: the keys part finds the command, the document's kind makes the change, the kernel holds the new document, a filter such as Track Changes may rewrite it, undo records it, and the
+pane shows it. The part that owns the kind runs as that part. The recording for undo can wait until after the key is shown. Three rules keep that short:
 
 - **What can be data is data.** A key binding, a menu item and a status segment are entries the kernel reads. No part's code runs to find them.
 - **What can wait, waits.** Colouring, structure, spelling and counts are computed from a snapshot off the path, and committed if the document has not
@@ -357,9 +351,7 @@ When a cost is worth removing, the remedies are tried in this order, and each is
 
 ### 3.7 Stop, ending a part, safe mode
 
-- **Stop** is seen before any part's code and ends the running command and what it started. That much is the kernel's and always holds. Taking back what
-  the command committed is asked of the documents part, since only it knows what a commit was. If the documents part is itself what hangs, the kernel ends
-  it, the cell still holds the last value that was committed whole, and the shipped documents part takes the cell over (3.12).
+- **Stop** is seen before any part's code and ends the running command and what it started. That much is the kernel's and always holds. The kernel holds the documents, so it takes back what the stopped command committed.
   **One exception (corrected, section 14):** code of a part with `view elements` that hangs while the window is laid out or painted. Stop is a key, keys come
   through the window's thread, and Rally only reports a stuck window. The way back is then to quit; the recovery copies hold the work, and the part named in
   Rally's report is off at the next start.
@@ -370,13 +362,11 @@ When a cost is worth removing, the remedies are tried in this order, and each is
 - **Safe mode** loads the kernel and the shipped parts with their shipped approvals, and nothing else. It applies no patch (3.10).
   **As built (2026-12-24):** it is entered with `--safe`, with Help > Restart in Safe Mode, in a menu that no part arranges, or by itself after a start that did not finish: a file is there while
   a start goes on, and a start that finds it knows. The Parts window (`rackmac-shell/parts-window.rkt`) then still lists the person's parts, to turn off or change.
-- **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy, which the shell's
-  files part writes (3.2), reading the documents through the documents part.
+- **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy. Rally's document set needs a window, so those copies are written beside that document set (3.2). That is the Rally limit, and not a rule that the shell owns the feature.
 
 **As built (2026-12-24, [KERNEL.md](KERNEL.md) §9.3 and §10.3).** Stop ends a part's code at once and does not wait for it to answer a break; it also ends the
 threads the part started in that run. After the loop's thread was killed, nothing it had called can still commit. No parallel thread is under an owner's
-custodian, so ending a part, and its memory limit, cannot meet rally #396. Taking back what a command committed is the kernel's for its own store, and
-is asked of the documents part for its documents, whose cell has the same fence (3.12). **Safe mode** is built in the kernel (KERNEL.md §9.6): it is said before any part is loaded,
+custodian, so ending a part, and its memory limit, cannot meet rally #396. The design is that the kernel holds the documents and takes back what a stopped command committed (3.7, 3.12). The built tree still asks the documents part; that is unfinished. **Safe mode** is built in the kernel (KERNEL.md §9.6): it is said before any part is loaded,
 and then the loader refuses all but the shipped parts, whoever asks. The app has no way to start in it yet, since nothing of the shell is a part. **Not built:** turning off at the next start the
 part that hung the window. None of this has been tested.
 
@@ -403,8 +393,7 @@ What is new is that the ranges are kept, and that one span can be applied by its
 
 - **Text is always there.** Find, Copy and Select All read `spans-text` on any surface, including the picker, Settings, the Parts window, and several chosen rows. View as Text shows it as a text where the line at the caret is the row.
 - **The object is always behind it.** `objects-at` gives the link, the cell, the row and the table at one place. A command takes the one it was declared for.
-- **Editing the text edits the object.** A span that can be edited parses what was typed when the person presses Enter or leaves it, as a cell of a spreadsheet
-  does, and that is one change. An edit across many spans, such as Replace All over a list of files, is shown first and applied together. This departs from
+- **Editing the text edits the object.** Whether an edited span applies when the person leaves it, or only on Apply, is still open. An edit across many spans, such as Replace All over a list of files, is shown first and applied together. This departs from
   entry 12, where every edit waits for Apply.
 - **The whole window** as text comes from what Rally tells a screen reader, without passwords, behind a grant of its own.
 
@@ -433,7 +422,7 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 | **Go round one** | A wrap is an entry with its own name and part, shown in Explain, removed with its part. It needs `wrap` |
 | **Replace a whole part** | Give another part its names. The person chooses, and the shipped one stays as the fallback |
 | **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both |
-| **Load a changed part again** | The steps of replacing. Documents are in the documents part's cell and not in the part that shows them, so nothing is lost. For the documents part itself, 3.12 |
+| **Load a changed part again** | The steps of replacing. The kernel holds the documents, so ending the part that shows them loses nothing |
 | **Run Selection** | Runs in the person's own live part, with that part's grants. Selecting and running stays the approval (entry 11); what changes is that it gets the live part's list, and `full` only if the person gave that part `full`. A list shows what it changed, with Keep and Undo All |
 
 A part that the person is working on is compiled so that its definitions can be given new values (Rally does this for a program being written; its loader is
@@ -449,52 +438,43 @@ private, and the technique is copied). Shipped parts are compiled closed, for sp
 - **Syntax objects**: every definition knows its file and line, so Show Definition and patches need no index.
 - **Parallel threads and places**: work beside typing, with or without a shared heap.
 
-### 3.12 Documents and undo as parts
+### 3.12 Documents and undo
 
-Marc, 2026-12-24: put documents and undo outside the core. Both are now shipped parts, loaded like the picker and replaceable like it.
+The kernel holds the documents. A part’s memory dies with it, so a document cannot live only in the part that shows it. On 2026-12-24 the documents were put in a kept cell that a documents part wrote. The design now is that the kernel holds the documents and reads them. Undo stays a command a part can offer.
 
-**The part computes; the kernel keeps.** A part's memory dies with it, and an old part may be hung or faulty when it is replaced, so it cannot be asked to
+A part's memory dies with it, and an old part may be hung or faulty when it is replaced, so it cannot be asked to
 hand anything over. So the kernel keeps, for each service, one **kept cell**:
 
 ```racket
-;; In the kernel. It never looks inside the value.
+;; In the kernel. The kernel holds the documents, and reads them.
 (provide
  (contract-out
   [cell-ref   (-> cell-grant? any/c)]                       ; the service's value, as last swapped in
   [cell-swap! (-> cell-grant? any/c any/c boolean?)]))      ; old value, new value; #f if another swap came first
 ```
 
-Only the part that provides the service holds the grant for its cell. The kernel has no code that knows what a document, a change or a history is; to
-it the value is one reference. Because the value is immutable, keeping it costs nothing, and a swap either happened whole or did not happen. One care,
+The kernel holds the documents and reads them. A service's cell is held for the part that provides that service. Because a document is immutable, keeping it costs nothing, and a change either happened whole or did not happen. One care,
 found in the first study: Racket's `box-cas!` can fail on this Mac with nothing changed, so the swap tries again while the cell still holds the old value.
 
-| | Is a part | Its cell holds |
+| | Held by | What is held |
 |---|---|---|
-| **Documents** | The open values, the commit (apply a change, run the filters, tell the listeners), the order of commits, taking a stopped command's commits back | A table from each document's name to its value and its run of commits |
-| **History** | It listens to commits and records them; Undo is a command of its own that commits the inverse through the documents part | The undo history of each document |
+| **Documents** | The kernel | The open values, the commit (apply a change, run the filters, tell the listeners), the order of commits, taking a stopped command's commits back. A table from each document's name to its value and its run of commits |
+| **History** | Undo, which a part may offer | The undo history of each document. Undo is a command that commits the inverse |
 
-**This is the one thing that cannot leave, and why.** Memory that outlives a part has to be held by something that is not a part. It is the store shrunk
-to a slot: the kernel holds the bytes and none of the meaning. Besides it stay names, parts, grants, the loop and Stop, safe mode, and the kernel's own
+**This is why the kernel holds the documents.** Memory that outlives a part has to be held by something that is not a part. Besides the documents stay names, parts, grants, the loop and Stop, safe mode, and the kernel's own
 file (3.2).
 
-**One recorded step** becomes the contract of the `documents` service: every change to a value goes through its commit. The kernel holds what it can: there is one provider, the person chose
-it, and no other part can write its cell. It cannot check that the provider is honest (section 8).
+**One recorded step.** Every change to a document goes through its commit. The kernel holds the document.
 
-**Access.** A part cannot make or forge a grant, so the documents part does not decide who may call it. The service's declaration says which grant each
-operation needs. The kernel, which enters the part at every call, checks the caller's grant first and tells the documents part who calls and with which
-documents, as a Hurd server is told by the kernel who sent a message. The provider of documents sees every open document. The approval prompt for
-replacing it says so (3.4).
+**Access.** A part cannot make or forge a grant. A part reads a document and changes it through the grants it was given. The kernel checks the caller's grant first and knows who calls and with which
+documents.
 
-**A grant for one document.** Rule 1 of 3.4 hands a command that document and not its name, and only the kernel makes grants. So the documents part asks
-the kernel for a handle to one of its documents. The kernel makes it, good for that service only, and never reads what it stands for; the documents part
-alone can say which document it is.
+**A grant for one document.** Rule 1 of 3.4 hands a command that document and not its name, and only the kernel makes grants. The kernel makes the handle, good for that document, and the kernel reads which document it stands for.
 
-**Order.** Commits are one at a time: the documents part runs them on the loop, and the cell's swap refuses a second writer that started from an older
-value, so two commits cannot be woven together unseen.
+**Order.** Commits are one at a time. A second writer that started from an older
+value is refused, so two commits cannot be woven together unseen.
 
-**Stop** (3.7). The kernel ends the code. Taking back the stopped command's commits is the documents part's work. If that part is what hangs, it is
-ended, the shipped one takes the cell over, and it takes the commits back if it can read the cell; if it cannot, the person is told which changes of the
-stopped command stayed.
+**Stop** (3.7). The kernel ends the code. The kernel holds the documents, so it takes back the stopped command's commits.
 
 **What can pass from an old part to a new one.** A new part recognises plain data and the types of libraries that are attached once for all parts, such
 as `rally-text`. It does not recognise a struct that the old part defined, and a procedure made by the old part goes on running the old part's code.
@@ -508,7 +488,7 @@ So a service's declaration gives the form of its cell in those terms, and the ke
 
 **Before any part.** The approvals and the choice of provider for each service are in the kernel's own file of plain data, read at the start. They are
 not documents, so they have no undo; the prompt and the list of parts are how they change. At the start the kernel reads that file, then loads the
-documents part, then the history part, then the rest. Settings are a document of the settings part, as before.
+then the parts. Settings are a document, as before.
 
 **A replacement that is faulty.** A new provider of documents or of undo is **on trial** until the person accepts it:
 
@@ -569,7 +549,7 @@ document are gone. Compiled and timed; neither tested nor tried with a window.
 - **A provider is told when it is given the cell** or the value in it was put back (`resume`), if it has that operation. A provider that was replaced and is still loaded is not told of changes.
 - **What the window knows is the window's.** Tabs, carets, layout, messages, a document's file and what was computed from it are in `rackmac-shell/workspace.rkt`, which follows the documents' commits.
   The kernel asks it for the workspace when a command is run. So Stop takes back what a command did to documents, and leaves the carets and messages.
-- **What is computed from a document is kept beside it** (`rackmac-shell/derived.rkt`). A note's look used to be written into the note by a transaction of its own after each pause.
+- **What is computed from a document is computed by the part that owns the feature**, and the result is kept beside the document. A note's look used to be written into the note by a transaction of its own after each pause.
 - **Not done yet:** the app has not been started on these parts. A documents part that really hangs has not been tried.
 
 Measured (`rackmac-kernel/bench/cell.rkt`, this Mac, medians of two runs): reading and swapping takes 0.00002 to 0.00004 ms, with the call kept 0.00004 to
@@ -603,7 +583,7 @@ It is that recommendation, made exact. These points go beyond it or differ:
    yours to refuse.
 6. **A place is not a compartment of its own kind.** It adds a separate heap to the compartment inside Racket. It is listed as a kind because the part's code sees the
    same difference: only written values cross.
-7. **Documents and undo are parts**, on Marc's word of 2026-12-24 (3.12). The recommendation kept them in the core.
+7. **The kernel holds the documents**, as written again on 2026-12-26 (3.12). Undo stays a command a part can offer.
 
 ## 6. Against the current design
 
@@ -611,7 +591,7 @@ It is that recommendation, made exact. These points go beyond it or differ:
 
 | Kept | Why a design from the goals arrives there |
 |---|---|
-| Immutable values and one recorded change | It is the only way that killing a part, undo everywhere and background work are all safe at once. It is also what lets the documents leave the kernel: a value that cannot be changed can be kept by one and computed by another |
+| Immutable values and one recorded change | It is the only way that killing a part, undo everywhere and background work are all safe at once. A value that cannot be changed can be held by the kernel and read by a part |
 | Names looked up at each use, with scope | It is what makes Emacs changeable, and the scope rule is how a mode beats a global key without code |
 | Text of every value, and commands on what is on screen | Marc's goal, word for word |
 | Commands ask before they run; the loop never waits | Stop needs a free loop |
@@ -626,9 +606,9 @@ It is that recommendation, made exact. These points go beyond it or differ:
 | Four layers; power by whose code it is | One kind of part; power by its list | Trying another picker no longer means trusting it with every file |
 | Shipped parts are the kernel's own code | Shipped parts are loaded like any other | Every one can be turned off, replaced or patched |
 | Trusted code is not confined at all | Every part is in the part language unless it asks for `full` | A mistake in a built-in, or in Marc's own file, reaches only its list |
-| The kernel has the store, undo, the text kind, settings, key names | Parts. The kernel keeps a cell it cannot read | A smaller kernel; documents, undo and text can be replaced like anything else |
+| The kernel has the store, undo, the text kind, settings, key names | The kernel holds the documents, names, and Stop. Settings, keys, and a feature’s kind stay parts | A document stays when a part is ended. A feature can still be replaced |
 | A confined part can wrap, call and read too much (#936, #937, #919, #918) | Closed by three rules (3.4), not by four repairs | They cannot come back one at a time |
-| Edit as Text applies only on Apply | A span applies when left; many at once on Apply | A list is edited as a cell is |
+| Edit as Text applies only on Apply | Open: whether a span applies when it is left | A list is edited as a cell is |
 | The kernel's own undo; Rally's left open (entry 17) | A history part, which as shipped uses Rally's history with one queue for each part | Undo can be replaced; the Undo key takes back the person's steps and not a part's |
 | Hostile code "in a process, later" | The same, as one of three settings of one thing | No second design for strangers' code |
 
@@ -653,7 +633,7 @@ It is that recommendation, made exact. These points go beyond it or differ:
 - **Advice needs no permission.** Here going round another part's command needs the `wrap` grant. For the person's own code that is one approval.
 - **Nothing ever asks.** Here a new part shows its list once.
 
-**Which of these are compromises, and which are unfinished.** A closed kernel, immutable values, and a module language are Racket. A grant, a compartment, and asking once are safety. Redefining any function in place, and a shipped feature a person can copy as the part's own code, are the design in §3.3 and §3.10. Where the tree still loads a part that only calls shell code, that is unfinished, and §7 does not count it as a compromise Racket requires. Whether the kernel may read a documents cell, and how much power a person's own code starts with, wait on Marc (§3.12, §12).
+**Which of these are compromises, and which are unfinished.** A closed kernel, immutable values, and a module language are Racket. A grant, a compartment, and asking once are safety. Redefining any function in place, and a shipped feature a person can copy as the part's own code, are the design in §3.3 and §3.10. Where the tree still loads a part that only calls shell code, that is unfinished, and §7 does not count it as a compromise Racket requires. A person's own code starts without full. Whether an edited span applies when it is left is still open.
 
 ## 8. Where this design is weak
 
@@ -682,7 +662,7 @@ From the documents and the list of files. The code was not read line by line.
 
 | | Lines | What becomes of it |
 |---|---|---|
-| `rackmac-kernel` | about 4,100 without tests | **Stays in the kernel**: registry, resolver, commands, loop, tasks. **Reworked**: `invoker.rkt`, `loader.rkt`, `register.rkt` and the owner, from layers to parts and grants. **Moves out** into shipped parts: `store.rkt` and `transaction.rkt` (the documents part), `history.rkt` (the history part, or gone if Rally's undo is taken), `text-kind.rkt`, `settings.rkt`. **New**: the kept cells and the kernel's own file. **Goes**: `trusted-only` |
+| `rackmac-kernel` | about 4,100 without tests | **Stays in the kernel**: documents, registry, resolver, commands, loop, tasks, Stop. **Reworked**: `invoker.rkt`, `loader.rkt`, `register.rkt` and the owner, from layers to parts and grants. Settings, keys, and a feature’s kind stay parts. The kernel’s own file stays. `trusted-only` goes |
 | `rackmac-shell` | about 2,200 | Expected to stay, with each module a part with a manifest, loaded by the loader and not required. Not read, so how much each has to change is not known |
 | `rackmac-docx` and `rackmac-markdown` (the flow, lens and slides packages were not counted) | about 19,000 | Stay as libraries with no part of the editor in them. The 1,800 lines of `rackmac-docx` that edit the old model are rewritten, as already decided (entry 20) |
 | The old core, `rackmac/` | about 48,500 | Goes at the cut, as decided. Its features come back as parts |
@@ -798,10 +778,10 @@ Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), 
 | 2 | **Your own code:** does a file of yours start in the part language with every grant but `full`, and get `full` only when you say so for that file? Today it gets everything after one approval (entry 5) | Yes. You lose nothing you ask for, and a mistake in a small command reaches less. "Full access" stays one click |
 | 3 | **May a part build Rally elements**, with a grant that says it can hang the window? The other way is views as data only, and then the editor and the picker cannot be replaced | Yes |
 | 4 | **Does the shipped history part use Rally's undo**, with a queue for each part? Entry 17 left this open. It matters less now, since another history part can be put in its place | Yes. One undo to maintain, and Undo then takes back your steps and not a part's |
-| 5 | **Does an edited span apply when you leave it**, as a spreadsheet cell does, with Apply only for many at once? Entry 12 says always Apply | Yes |
+| 5 | **Does an edited span apply when you leave it**, as a spreadsheet cell does, with Apply only for many at once? Entry 12 says always Apply | Open. Marc said his earlier answer was a guess, because the question was not explained |
 | 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | **Answered by Marc in Rally's plan, 2026-12-24:** yes, one of its own, with a security review. Until then Rackmac takes no parts from strangers and reads no PDF ([FORMATS.md](FORMATS.md)) |
 
-**Answered on 2026-12-24.** Question 1: yes, with documents and undo outside the core. Question 3: yes, and until Rally has #411 and #412 only shipped
+**Answered on 2026-12-24.** Question 1 was answered then with documents and undo outside the core. On 2026-12-26 the design was written again: the kernel holds the documents. Question 3: yes, and until Rally has #411 and #412 only shipped
 parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Questions 2 and 5 wait for their step, and question 6 is answered in Rally's plan.
 
 **Earlier questions still open, and the answer this page assumes.** None of them is decided by it.
@@ -813,7 +793,7 @@ parts and Marc's own code draw their own controls. Question 4: Rally's undo is t
 | 5 | Can the window's arrangement be replaced? | Yes, by a part with `view elements` |
 | 6 | May parts build on each other through names? | Yes, and only that way (3.3) |
 | 7 | Does copied text leave out words marked as deleted? | Yes, unchanged |
-| This page, 3.12 | Is a replacement for documents or undo on trial, with the copy from before kept, until you accept it? | Yes |
+| This page, 3.12 | Is a replacement for undo on trial, with the copy from before kept, until you accept it? | Yes |
 | RALLY-REVIEW §7, 3 | PRODUCT.md's words for tables in notes | As written there |
 | 5 | Do settings pages, Explain and recording wait to be services? | Each is a part from the start, since a part costs only a manifest. A service's contract still waits for a second provider |
 | 6 | An editor in a part's panel: who, is it a document, which keys | As proposed there |

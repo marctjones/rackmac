@@ -23,7 +23,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - **Rally is used through its public modules** (in `rally/rally/`: `main.rkt`, `element.rkt`, `editor.rkt`, `text.rkt`, `draw.rkt`, `describe.rkt`, `test.rkt` and `platform/`). What Rally gets wrong is put right in [its repository](https://github.com/marctjones/rally), and then the
   pin is moved here: `git add rally`, in a commit of its own.
 - **A name that Rally adds is not passed on to parts until somebody has looked at it** ([ELEMENTS.md](ELEMENTS.md) §5).
-- **The kernel requires no window**, nothing of Rackmac, and of Rally only the text package. Something goes into the kernel only if a part that replaced it could give itself anything, or if a
+- **The kernel holds documents, names, and Stop**, and requires no window. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them, and a copy of the part carries that code. Something goes into the kernel only if a part that replaced it could give itself anything, or if a
   person needs it to get back from a mistake.
 - **Format libraries stand alone** (#726, #727): any Racket program can use `rackmac-markdown`, `rackmac-docx`, `rackmac-odf`, `rackmac-rtf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-svg`, `rackmac-code`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides` and `rackmac-lens`. Each requires only what its
   `info.rkt` names, and nothing of the editor. A format joins its model through a lens, whose laws `rackmac-lens/state.rkt` checks.

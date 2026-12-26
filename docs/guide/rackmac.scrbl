@@ -33,11 +33,11 @@ It uses your own settings and your own parts. @tt{--safe} starts it with only it
 rackmac-shell      the window: tabs, menus, panels, files, Settings, the Parts window
 rackmac-parts      the parts that come with Rackmac, in #lang rackmac/part
 rackmac-elements   what a part may draw with
-rackmac-kernel     names, commands, grants, loading parts, Stop; no window
+rackmac-kernel     documents, names, commands, grants, loading parts, Stop; no window
 rally/             the toolkit, a repository of its own (a submodule)
 }
 
-A piece knows those below it and never those above it. The kernel has no window and knows nothing of documents, undo, settings or menus. The
+A piece knows those below it and never those above it. The kernel holds documents, names, and Stop, and has no window. The shell is the window. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. A feature’s kind, look, and commands live in the part that owns them, and a copy of the part carries that code. The
 parts are not required by anything: the loader reads them when Rackmac starts.
 
 @itemlist[
@@ -68,11 +68,10 @@ Following one key through the code shows how the pieces fit.
        document and the edit. All that a person does is a command, so
        that it can be found, given another key, or replaced.}
  @item{The kernel's loop runs the command, one at a time, with a limit on how long it may take (@tt{rackmac-kernel/private/loop.rkt}).}
- @item{The command hands the change to the service @tt{documents}. The part @tt{rackmac-parts/documents} applies it, which gives a new value, and swaps the
-       value into a cell that the kernel keeps.}
+ @item{The command changes the document. The kernel holds the documents. The built tree still sends the change through the service @tt{documents}; the design is that the kernel holds the document.}
  @item{It tells the listeners. The history part records the step for Undo. The workspace follows
        (@tt{rackmac-shell/workspace.rkt}), and what is on screen is computed again.}
- @item{What takes longer, such as how a Markdown note looks, is worked out when you pause (@tt{rackmac-shell/derived.rkt}).}]
+ @item{What takes longer, such as how a Markdown note looks, is worked out by the part that owns that feature, when you pause.}]
 
 So a change is made in one place, the old value is still there for Undo, and nothing waits for something slow. When a slow command holds the loop, the
 window waits about a frame for its edit. Then it shows the text with the edits that wait for their turn, @tt{shown-signal}, and goes on. They are moved past what
@@ -86,7 +85,7 @@ Take the first line that fits.
  (list (list @bold{You want to} @bold{Look in})
        (list "add a command, a key or a kind of text" @elem{a part; see @tt{docs/guide/parts.scrbl}})
        (list "change how something works that a part does" @elem{that part in @tt{rackmac-parts}})
-       (list "change Markdown: its look, its commands" @elem{@tt{rackmac-parts/markdown}, and the drawing in @tt{rackmac-shell/markdown-*.rkt}})
+       (list "change Markdown: its look, its commands" @elem{@tt{rackmac-parts/markdown}. A copy of that part carries them})
        (list "read or write a file format" @elem{its library, such as @tt{rackmac-docx}})
        (list "add a panel, a menu item, a button or a line in Settings" @elem{a part, or for the window's own @tt{panel.rkt}, @tt{menus.rkt} and @tt{settings.rkt} in @tt{rackmac-shell}})
        (list "let parts draw with something new" @elem{@tt{rackmac-elements}, and the list in @tt{docs/ELEMENTS.md}})

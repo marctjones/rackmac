@@ -4,13 +4,12 @@ _Status: signed by the owner on 2026-12-21 (issue #872, milestone Core 0). It sp
 [ARCHITECTURE.md](ARCHITECTURE.md) adopts ([DECISIONS.md](DECISIONS.md), entry 1). Stage 1 (milestone Core 1) built it
 as `rackmac-kernel/`, and this page was corrected where building it showed a gap; §15 lists those corrections with
 their reasons. Its manual, `rackmac-kernel/scribblings/`, has every public binding with a running example. Where this
-page and an older design note disagree, this page wins. On 2026-12-24 documents, undo, the text kind and settings left the
-kernel and became shipped parts ([REDESIGN.md](REDESIGN.md) §3.12); §3 and §4 are written anew for that. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
+page and an older design note disagree, this page wins, except where a sentence on this page still says the kernel knows nothing of a document: that sentence is no longer the design. The kernel holds documents, names, and Stop. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
 `COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted; §12
 carries every condition of theirs that outlives the old core, and git history keeps them._
 
 The kernel is the eight concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
-binding. Documents, undo, the text kind, and settings are shipped parts. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
+binding. The kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
 final text; a name in them may change in stage 1, and the change is made here first.
 
 Neighbouring specifications, each written beside this one:
@@ -86,7 +85,7 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
    boxes of rule 3.
 3. **The kernel holds exactly four pieces of mutable state, and one box in each kept cell:** the registry's box (§6.1), the
    log of runs (§10.1), the invoker's log of strikes and recent reports (§9.2, §7.6) and the calls on the window's thread that are watched (§9.7). A kept cell holds the value of a
-   service while its part is replaced (`private/cell.rkt`, [REDESIGN.md](REDESIGN.md) §3.12); the open documents are in one.
+   service while its part is replaced (`private/cell.rkt`, [REDESIGN.md](REDESIGN.md) §3.12). The kernel holds the open documents, and reads them.
    Owners hold no mutable state: what an owner registered is found in the registry by its owner field (§9.3).
    `tests/layering-test.rkt` reads the modules and fails on any other `set!`, `box`, mutable hash or mutable struct field.
    (The loop's queue is the argument of a thread's loop, §10.1.)
@@ -104,13 +103,12 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
 
 ## 3. Value (`value.rkt`)
 
-The kernel holds no document. The service `documents` keeps the open ones, and its provider is a shipped part. What is here is what
-the kernel's other concepts need to speak of them: how a kind of document is described, what is known of an open one, and one
-value that says what is open and how it is arranged.
+The kernel holds the documents. What is here is how a kind of document is described, what is known of an open one, and one
+value that says what is open and how it is arranged. A part reads a document through the grants it was given.
 
 ### 3.1 Names of documents
 
-An open document is named by a positive whole number (`document-number?`), which the service gives when it is opened and gives to no other
+An open document is named by a positive whole number (`document-number?`), which the kernel gives when it is opened and gives to no other
 while Rackmac runs. It does not survive a restart; recovery and recordings name a document by its source path (`SERVICES.md`,
 recovery). A **root** (`root?`) is what an address starts from: such a number, or `'workspace`.
 
@@ -164,8 +162,7 @@ One immutable value: `documents` (number to record), `order` (those with a tab),
 that view.
 
 **Whoever has the window makes it.** The program with the window registers a procedure as the kernel's kind `workspace-source`, and
-`current-workspace` asks it. With none, as in a test or a script, the workspace is the open documents with no views. The kernel reads the documents
-from the service's cell without a call into the part (`open-documents`), so making a context costs no crossing.
+`current-workspace` asks it. With none, as in a test or a script, the workspace is the open documents with no views. The kernel holds the documents and reads them (`open-documents`).
 
 **Selections live in views, not in documents.** Two panes on one note are two views with two carets on one value. The window moves them past each
 change it hears of (`rackmac-shell/workspace.rkt`).
@@ -185,11 +182,9 @@ The app registers it (`rackmac-shell/kinds/text.rkt`). Markdown notes are a part
 `(make-text-kind name #:doc doc #:parent parent #:files files #:examples strings)`, which is all data: its files are UTF-8, and none of the part's code reads or writes them. A text is `rally-text`'s document: a rope with its properties. Its changes, undo and
 decorations are that package's too, and parts have them as `rackmac/text` and `rackmac/undo`.
 
-## 4. Changes: the services `documents` and `history`
+## 4. Changes
 
-The kernel declares both (`private/document-services.rkt`): their operations, what a caller must have been given for each, and their cells. What a document, a change or
-a past is, only their providers know. The shipped ones are `rackmac-parts/documents` and `rackmac-parts/history`; [REDESIGN.md](REDESIGN.md) §3.12 has why they are
-parts and what happens when one is replaced or fails.
+The kernel holds the documents. A change is a described step. A part reads a document and changes it through the grants it was given. The built tree still has the services `documents` and `history` (`private/document-services.rkt`), with shipped providers in `rackmac-parts/documents` and `rackmac-parts/history`. That arrangement is what the code does today. It is not a rule that the kernel knows nothing of a document.
 
 ### 4.1 A change
 
@@ -881,7 +876,7 @@ thread sees it half made, and a thread killed meanwhile leaves it so for good. A
 
 ### 9.4 Parts and compartments
 
-The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.rkt` loads the shipped parts, Markdown among them. Several of those parts still call shell libraries, and the Markdown part's body is still `rackmac-shell/markdown-*.rkt`. The PDF part is in the tree and is not in that list.
+The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.rkt` loads the shipped parts, Markdown among them. A feature’s kind, look, and commands live in the part that owns them, and a copy of that part carries that code. The PDF part is in the tree and is not in that list.
 
 | Binding | Contract | Tier |
 |---|---|---|
@@ -991,9 +986,9 @@ minor collection first. It is not known whether the large one is then avoided or
 
 ### 9.7 A part and the window
 
-The kernel has no window. `window.rkt` is for the program that has one; [ELEMENTS.md](ELEMENTS.md) says what Rackmac does with it. No part may call any of it but through a library.
+The kernel has no window. The shell is the window. `window.rkt` is for the program that has one; [ELEMENTS.md](ELEMENTS.md) says what Rackmac does with it.
 
-`rackmac/shell` and `kernels-own` are a temporary door (#1046). `rackmac/shell` asks for no grant. `kernels-own` makes a procedure run as the kernel. The door ends when v0.7.0 of the schedule ends: each remaining `kernels-own` is named, and is either gone or justified as window state. A library a part requires may parse bytes. It does not run the window as the kernel.
+A part’s code runs as that part, with the grants it was given. The kernel does not run a part’s procedure. A part reads a document and draws its look through those grants. Window state the shell itself holds is not a reason to run Markdown, or any other feature, as the kernel. A library a part requires may parse bytes. It does not run the window, and it does not own a feature’s kind, look, or commands.
 
 | Binding | Contract | |
 |---|---|---|
@@ -1110,16 +1105,15 @@ moved past what the person did meanwhile (§4.4).
   loaded, not one that was declared and is only instantiated then. Work in a place is free of this: a place has modules
   of its own.
 - A task runs as its owner. A thread of the kernel's watches it, and ends it when it is cancelled, when Stop ends its run and when its owner is unloaded.
-- **What is computed from a document** (its look, its outline, a word count) is not in the kernel. The shell computes it in tasks after a pause in the changes
-  (`rackmac-shell/derived.rkt`, the kind `derived`), and keeps it in the record's `derived`, where it moves with each change until the next arrives. It goes when
-  whoever registered it is unloaded. A part with `(documents read)` may register one (`derived` in `rackmac/shell`). It runs on an ordinary thread and not a
+- **What is computed from a document** (its look, its outline, a word count) is computed by the part that owns the feature. The part does that work and runs it as that part, through the grants it was given. The result is kept in the record's `derived`, where it moves with each change until the next arrives. It goes when
+  whoever registered it is unloaded. A part with `(documents read)` may register one. It runs on an ordinary thread and not a
   parallel one, which cannot be ended safely (#935), so a long one takes turns from the loop.
 
 ## 11. Invariants, each with its test
 
 | Invariant | Test |
 |---|---|
-| The kernel has no GUI and requires nothing of Rackmac, nor of Rally but its text package | layering test over the package (#878) |
+| The kernel holds documents, names, and Stop, and has no window | layering test over the package (#878) |
 | Every export is contracted and has a running example | export test over each module (#878) |
 | Only the boxes of §2 rule 3 are mutable | the expanded-code scan of §2.3 |
 | A change taken back gives an `equal?` document | rackcheck, over random edits of a text (`rackmac-parts/tests/documents-test.rkt`) |
@@ -1191,7 +1185,7 @@ lands. A condition not listed here was about the old core's internals and goes w
 | Condition | Here |
 |---|---|
 | An extension is a file or a folder with `main.rkt`; built-ins and the person's follow one rule | TRUST.md's loader |
-| One extension never requires another; what two share goes in a public library | TRUST.md's loader, and the layering test |
+| A feature’s kind, look, and commands live in the part that owns them. Shared code that is no feature, such as a parser, may be a library | the part that owns the feature |
 | Load order: essential first, then priority, then name, declared as data, not run | TRUST.md's manifest |
 | Each owner has a custodian; unload undoes registrations newest first, reports a failing undo, shuts the custodian, is idempotent | §9.3 |
 | Timers stop on unload | §9.3 step 3; extension timers are `schedule-after` (§10.4), owned |
@@ -1239,8 +1233,7 @@ The presentation half (§5) is built with #879 and #883, against PRESENTATIONS.m
 ## 15. What building it changed (Core 1, 2026-12-21)
 
 The sections above are corrected; this is the list, with the reasons. No decision of §13 changed. The manual's
-contracts are the exact ones. The rows on transactions, the commit log, changes and derived values are history: that code left the kernel on
-2026-12-24 (§3, §4).
+contracts are the exact ones. The rows on transactions, the commit log, changes and derived values describe the kernel as it was on 2026-12-21. The design now is that the kernel holds the documents (§3, §4).
 
 | Was | Is | Why |
 |---|---|---|

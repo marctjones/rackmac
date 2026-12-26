@@ -190,9 +190,9 @@ new in the list.
  @item{@tt{text-outline} gives the headings, each as @tt{(outline-entry level title position)}. It is asked at every key while the
        outline shows, so it should be quick.}]
 
-For something that takes longer to work out, such as colours for a long text, a part registers a @tt{derived} value, which
-Rackmac works out when you pause, and @tt{text-decorations} that show it. Both see every document of the kind, so the part has to ask for
-@tt{(documents read)}. Rackmac's Markdown works this way (@tt{rackmac-parts/markdown}).
+For something that takes longer to work out, such as colours for a long text, a part works out a @tt{derived} value when you pause, and
+@tt{text-decorations} show it. The part’s code runs as that part. Both see every document of the kind, so the part has to ask for
+@tt{(documents read)}. Rackmac's Markdown works this way (@tt{rackmac-parts/markdown}). A copy of that part carries its kind, look, and commands.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "long"]{Work that takes a while}

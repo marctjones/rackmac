@@ -1,7 +1,7 @@
 # Trust: layers, the manifest, consent and the capability broker
 
 _Replaced in part on 2026-12-24 (DECISIONS.md, entry 22): there are no layers any more. Every part is held to its grants, whoever wrote it: [REDESIGN.md](REDESIGN.md) §3.3 to §3.5, and
-[KERNEL.md](KERNEL.md) §9 for what is built. The doors of §9.3 and the paths of §9.5 are built as [KERNEL.md](KERNEL.md) §9.5 says,
+[KERNEL.md](KERNEL.md) §9 for what is built. On 2026-12-26 the design was written again. The kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code._ The doors of §9.3 and the paths of §9.5 are built as [KERNEL.md](KERNEL.md) §9.5 says,
 with these differences: a request may name a folder that holds something of Rackmac's own, which is then refused at each use; asking when a door is first used, and a data folder for each part (§9.2), are
 not built. Where this page says "confined", read "a part"; §3, §4, §6 and §7 no longer hold, and `extension.rktd` is now `part.rktd`._
 

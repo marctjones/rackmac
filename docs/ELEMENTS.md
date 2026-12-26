@@ -131,7 +131,7 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 
 The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
 
-`rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. That door is temporary (#1046). A procedure the shell hands through it, and every procedure `kernels-own` wraps, runs as the kernel. The door ends when each remaining `kernels-own` is named and is either gone or justified as window state. Until then a shipped part is not held to its list, and a person's part cannot do what the shell does. It has the picker's
+The shell is the window. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The values that parts and the window exchange are data: the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a .docx file's text and its properties, or a sentence that says why it cannot be shown, and
@@ -166,7 +166,7 @@ of an SVG drawing does not show, and `drawing-things` and what is beside it chan
 opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
-`rackmac/markdown` (`rackmac-shell/markdown.rkt`) needs `(documents read)`: `add-markdown-kind!` and the other `add-markdown-…!` procedures register a note's kind, look and commands as the Markdown part's. The parse is `rackmac-markdown/`. Drawing a table, a chart, a diagram and a view stays in the shell, which has names a part does not.
+Markdown’s kind, look, and commands live in `rackmac-parts/markdown`. A copy of that part carries them. The part reads a note and draws its look through the grants it was given. The parse is `rackmac-markdown/`, which reads the note and gives values.
 
 ### What a part adds to the window (#975)
 
@@ -196,9 +196,9 @@ The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one v
 
 - **The pane is all it gets**: signals for the text, the selection, the decorations and the look, and procedures for what a person did. The document, its undo and the caret stay outside. When the provider
   changes, fails three times in a minute or cannot make its view, the pane is made again by the next one, and the text and the caret are as they were. What was typed in the Find bar is lost.
-- **Its procedures run on the window's thread, as the kernel.** An edit is made or refused before the key is done.
+- **Its procedures run on the window's thread, as the part that owns the editor.** An edit is made or refused before the key is done.
 - **`attach!`** takes the element that has the text. An element hears a key before what is round it, so the keys that are bound have to be on that one.
-- **Formatting stays with the window's program**: the look of Markdown is computed there and comes as decorations. A provider adds its own to them, as Find does.
+- **A feature’s look lives in the part that owns it.** The Markdown part computes the look of a note and gives it as decorations. A provider adds its own to them, as Find does.
 
 ## 7. What is not known
 
