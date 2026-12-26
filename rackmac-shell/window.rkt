@@ -3,7 +3,7 @@
 ;; computed from the workspace; what the menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes
 ;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
+         (only-in "../rally/rally/main.rkt" action action-id action? call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
                   dock-find dock-layout-sides dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
                   drag-data-files drag-data-forms drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
                   open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
@@ -140,7 +140,15 @@
 ;; The set's own entries, with the note's, the .docx document's, the .xlsx file's and the drawing's after New.
 (define (file-entries)
   (define entries (document-set-menu files))
-  (list* (first entries) new-markdown new-docx-document new-xlsx-file new-drawing (rest entries)))
+  ;; Save is the command, so the menu and its key run that command (#1049).
+  (define (save-entry e)
+    (if (and (action? e) (eq? (action-id e) 'save))
+        (action 'save "Save" #:keys '((meta #\s))
+                #:enabled? (signal-map (lambda (w) (and (active-view w) #t)) workspace-signal)
+                #:run (lambda () (run! (active-view (workspace-now)) 'save)))
+        e))
+  (define shown (map save-entry entries))
+  (list* (first shown) new-markdown new-docx-document new-xlsx-file new-drawing (rest shown)))
 (offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
 ;; ---- the window ---------------------------------------------------------------------------------------

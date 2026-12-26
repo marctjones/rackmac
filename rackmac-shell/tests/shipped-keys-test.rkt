@@ -54,7 +54,8 @@
   (check-equal? (command-of "Mod+Alt+S") 'show-library)
   (check-equal? (command-of "Mod+B") 'bold)
   (check-equal? (command-of "Mod+Shift+P") 'find-command)
-  ;; Save, Open, New and Close are the window's own, and cannot be changed.
+  ;; Open, New and Close are the window's own, and cannot be changed. Save is a command (#1049).
+  (check-equal? (command-of "Mod+S") 'save)
   (check-equal? (named-command-keys (row-named "Save")) (shortcut->string '(meta #\s)))
   (check-equal? (named-command-keys (row-named "Save As…")) (shortcut->string '(meta shift #\s)))
   (check-equal? (named-command-keys (row-named "Open…")) (shortcut->string '(meta #\o)))

@@ -79,6 +79,14 @@
   (check-equal? (times-told) 1)
   (close-all!))
 
+(test-case "Save is a command, and it writes what was typed (#1049)"
+  (define view (opened "command-save.txt" "world\n"))
+  (type! view "hello ")
+  (check-equal? (run! view 'save) 'done)
+  (until "the command to save" (lambda () (not (unsaved? view))))
+  (check-equal? (file->bytes (file "command-save.txt")) #"hello world\n")
+  (close-all!))
+
 (test-case "what was typed is in the file after Save, and nothing is left to save"
   (define view (opened "typed.txt" "world\r\n"))
   (type! view "hello ")

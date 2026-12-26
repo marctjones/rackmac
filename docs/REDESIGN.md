@@ -101,7 +101,7 @@ also a rich text with tables. It never holds Rally's editor state, which carries
   program and by no part. Nothing can replace that, in safe mode or out of it, and nothing turns it off. How long an old copy stays is still a setting.
 - **A provider of `files` is handed a grant for the one file and the bytes.** The grant ends with the call. After a save the program reads the file back, and only when it has exactly those bytes does the recovery copy go.
   Otherwise, and when the provider fails, the program writes the file itself and says so. So a provider that wants other bytes in the file, such as encrypted ones, has to be a kind of document.
-- **A provider does not decide when to save.** Save is Rally's action, and there is no command for it yet that a part could be given.
+- **A provider does not decide when to save.** Save is a command (#1049), so a part can wrap it. The copies of unsaved work are still written by the window's program, because a part cannot be given Rally's documents. Nothing replaces that writing, and nothing turns it off.
 - **What no part may be given is read and written by the program itself**, such as the parts that the person writes.
 - **A text in Windows-1252, or in UTF-16 with its mark, is read and is saved in the same encoding** (#434). With a character that Windows-1252 does not have it is saved as UTF-8 with a mark, and the
   person is told. The kinds and their parts see UTF-8 only. What is no text in any of them is not opened: it used to open with the unreadable bytes replaced, and saving destroyed them.

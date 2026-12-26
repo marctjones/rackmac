@@ -14,7 +14,7 @@
 ;; as data, and gives an arrangement as data (entries.rkt), when what there is changes and not at each key. The menus are made here, so a part that arranges a command
 ;; needs no grant for it. Without that part everything is there, in its order and without lines between the groups.
 ;;
-;; New, Open, Save and Close belong to the documents, not to the registry: the window gives them in.
+;; New, Open, Save As and Close belong to the documents, not to the registry: the window gives them in. Save is a command (#1049).
 ;;
 ;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
@@ -385,6 +385,6 @@
 (register! 'menu-item 'context-clipboard (menu-item '(standard cut copy paste select-all) 'context 20 10))
 (register! 'toolbar-item 'new (toolbar-item '(document new) 'document-add 10 10))
 (register! 'toolbar-item 'open (toolbar-item '(document open) 'folder-open 10 20))
-(register! 'toolbar-item 'save (toolbar-item '(document save) 'save 10 30))
+(register! 'toolbar-item 'save (toolbar-item 'save 'save 10 30))
 (register! 'toolbar-item 'undo (toolbar-item 'undo 'arrow-undo 20 10))
 (register! 'toolbar-item 'redo (toolbar-item 'redo 'arrow-redo 20 20))
