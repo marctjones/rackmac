@@ -11,7 +11,7 @@
          "../../rackmac-kernel/main.rkt" "../approvals.rkt" "../entries.rkt" "../files.rkt" "../launch.rkt" "../own-command.rkt" "../parts.rkt"
          "../parts-window.rkt" "../picker.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt"
          (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
-         (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
+         (only-in "../host.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'own-command "set RALLY_HOST=headless: this opens no window on the screen"))
 (when (directory-exists? (parts-folder)) (error 'own-command "HOME already has parts; give it an empty one"))
 (void (current-host-loop 'stepped))

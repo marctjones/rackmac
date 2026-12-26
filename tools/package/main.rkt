@@ -9,7 +9,7 @@
 ;;    come with Racket and are not among its libraries, such as syntax-color, the modules that are required go in with those libraries.
 ;; 2. Has raco rally-bundle make an application of start.rkt with that folder beside it.
 (require racket/cmdline racket/file racket/list racket/path racket/runtime-path racket/set racket/string racket/system
-         (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" (only-in "../../rackmac/version.rkt" app-version))
+         (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" (only-in "../../rackmac-shell/version.rkt" app-version))
 
 (define-runtime-path root-given "../..")
 (define-runtime-path start "start.rkt")

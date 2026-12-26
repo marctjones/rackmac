@@ -12,7 +12,7 @@
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
-         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables slide-view-fit) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
+         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show! use-slide-views!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables shown-slides-width shown-slides-height) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
 
@@ -153,6 +153,13 @@
   (define i (* 4 (+ (pixel (bounds-x at) (bounds-w at) across) (* w (pixel (bounds-y at) (bounds-h at) down)))))
   (equal? (for/list ([k 3]) (bytes-ref pixels (+ i k))) color))
 (define (large) (let ([found (all-of 'slide-canvas)]) (and (pair? found) (car found))))
+(define (slide-view-chosen el) (hash-ref (element-data el) 'chosen #f))
+(define (slide-view-choose! el place) (hash-set! (element-data el) 'chosen place) (hash-set! (element-data el) 'moved #f))
+(define usual-margin 12)
+(define (slide-view-fit el w h)
+  (define v (property el 'shown))
+  (define fit (if v (min (/ (- w (* 2 usual-margin)) (shown-slides-width v)) (/ (- h (* 2 usual-margin)) (shown-slides-height v))) 0))
+  (if (and v (positive? fit)) (values (/ (- w (* fit (shown-slides-width v))) 2) (/ (- h (* fit (shown-slides-height v))) 2) fit) (values #f #f #f)))
 (define (at) (property (large) 'index))
 (define (record view) (view-record (current-workspace) view))
 ;; What failed. That something took long is said too, and depends on what else the computer does.

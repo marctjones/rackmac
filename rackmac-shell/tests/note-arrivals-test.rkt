@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
          (only-in "../../rally/rally/draw.rkt" rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-drop! window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../kinds/markdown-arrivals.rkt" "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))

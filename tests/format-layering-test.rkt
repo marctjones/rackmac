@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Format libraries and shared models stand on their own (rackmac#727; design "Format libraries, shared
-;; models, one editor per model", layer 1 and 2). Each package beside rackmac/ may require only the
-;; packages its row below names: never gui-lib, never ffi/unsafe/objc, never anything of rackmac/, and
+;; models, one editor per model", layer 1 and 2). Each package may require only the
+;; packages its row below names: never gui-lib, never ffi/unsafe/objc, never the editor, and
 ;; draw-lib only where a row says so. A format library may also require the one model it maps to, once
 ;; its lens exists. The package's info.rkt must not declare more than its row allows either, so a
 ;; package installed alone (raco pkg install ./rackmac-flow) needs nothing it does not name.
@@ -103,7 +103,7 @@
     (check-equal? (filter (lambda (d) (not (or (member d allowed) (member d extra)))) deps) '()
                   (format "~a declares a dependency its row does not allow" pkg))))
 
-(test-case "every library and model beside rackmac/ has a row"
+(test-case "every library and model has a row"
   ;; rally/ is a library root too, but the GUI toolkit (its own repository, with its own layering test), not a format
   (for ([lib (in-list lib-roots)] #:unless (equal? lib "rally"))
     (check-not-false (assoc lib packages) (format "~a has no row in this test" lib))))
@@ -111,8 +111,8 @@
 (test-case "the rule catches what it is for"
   (check-not-false (require-problem "rackmac-flow" (list "base") (list) "rackmac-flow/x.rkt" "racket/gui/base"))
   (check-regexp-match #rx"macOS bridge" (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt" "ffi/unsafe/objc"))
-  (check-regexp-match #rx"may not require rackmac$"
+  (check-regexp-match #rx"may not require rackmac-shell$"
                       (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt"
-                                       (simple-form-path (build-path repo-root "rackmac" "doc-style.rkt"))))
+                                       (simple-form-path (build-path repo-root "rackmac-shell" "main.rkt"))))
   (check-false (require-problem "rackmac-markdown" '("base") '(("pdf.rkt" "draw-lib" 734)) "rackmac-markdown/pdf.rkt" "racket/draw"))
   (check-false (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt" "racket/list")))

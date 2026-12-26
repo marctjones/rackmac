@@ -3,9 +3,9 @@
 ;; what a part of theirs offers to; and Rackmac's own parts. What stands here is asked again whenever the registry changes or a button here
 ;; was pressed. What is done is done at once.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
-                  signal-set! signal-view text window-closed? window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "what-does-this.rkt" "window.rkt")
+         (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed focus! has-the-words? list-source list-view open-window row scroll-area signal signal-peek signal-ref
+                  signal-map signal-set! signal-view text text-field window-closed? window-content window-to-front!)
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -39,13 +39,41 @@
   (define (following asked show)
     (signal-view (computed (lambda () (signal-ref changes) (cons (signal-ref done) (asked))) #:equal? equal?)
                  (lambda (now) (show (cdr now)))))
+  (define words (signal ""))
+  (define (find!)
+    (define field (named-in (window-content shown) "Find a Part"))
+    (when field (focus! field)))
+  (define lines
+    (computed (lambda ()
+                (signal-ref changes) (signal-ref done)
+                (define typed (signal-ref words))
+                (filter (lambda (line) (has-the-words? typed line)) (part-lines)))
+              #:equal? equal?))
   (column #:align 'stretch
+          #:keys (hasheq (list (shortcut-mod) #\f) find!)
+          (row #:padding 20 #:gap 8 #:align 'center
+               (text-field words #:name "Find a Part" #:placeholder "Find a part" #:grow 1
+                           #:on-change (lambda (typed) (signal-set! words typed))))
+          (list-view #:source (signal-map (lambda (its) (list-source its #:key values #:label values)) lines)
+                     #:name "Shown Parts" #:selection 'many #:height 140 #:empty "No part has these words.")
           (scroll-area #:grow 1
-                       (column #:padding 20 #:gap 24 #:align 'stretch
-                               (following own-parts own-section)
-                               (following replaceables provider-section)
-                               (following (lambda () (map approval-part (stray-approvals))) stray-section)
-                               (following shipped-parts shipped-section)))))
+                       (signal-view words
+                                    (lambda (typed)
+                                      (column #:padding 20 #:gap 24 #:align 'stretch
+                                              (following (lambda () (filter-own typed (own-parts))) own-section)
+                                              (following replaceables provider-section)
+                                              (following (lambda () (map approval-part (stray-approvals))) stray-section)
+                                              (following (lambda () (filter-shipped typed (shipped-parts))) shipped-section)))))))
+;; The text of each part the window lists, one line each.
+(define (part-lines)
+  (append (for/list ([p (in-list (own-parts))]) (format "~a — ~a" (own-part-id p) (state-words (own-part-state p))))
+          (for/list ([r (in-list (replaceables))]) (string-titlecase (symbol->string (replaceable-service r))))
+          (for/list ([id (in-list (map approval-part (stray-approvals)))]) (symbol->string id))
+          (map part-name (shipped-parts))))
+(define (filter-own typed parts)
+  (filter (lambda (p) (has-the-words? typed (format "~a — ~a" (own-part-id p) (state-words (own-part-state p))))) parts))
+(define (filter-shipped typed ids)
+  (filter (lambda (id) (has-the-words? typed (part-name id))) ids))
 
 (define (section title . rows) (apply column #:gap 12 #:align 'stretch (text title #:style-class 'heading) rows))
 (define (note words) (text words #:font 'caption #:foreground 'text-2 #:wrap? #t))

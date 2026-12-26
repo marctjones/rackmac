@@ -44,3 +44,13 @@
 (test-case "percent-encoding and entity escaping"
   (check-equal? (html "[a](/ü \"t&t\")")
                 "<p><a href=\"/%C3%BC\" title=\"t&amp;t\">a</a></p>\n"))
+
+;; GFM tag filter (#778): with the extension on and raw HTML allowed, the opening `<` of a
+;; disallowed tag becomes `&lt;`. The rest of the tag stays.
+(test-case "GFM tag filter escapes a disallowed tag"
+  (define (gfm md)
+    (document->html (parse-document md #:extensions gfm-extensions) #:unsafe? #t))
+  (check-equal? (gfm "<script>alert(1)</script>\n")
+                "&lt;script>alert(1)&lt;/script>\n")
+  (check-equal? (gfm "<div>x</div>\n")
+                "<div>x</div>\n"))

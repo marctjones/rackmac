@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Changing the drawing in an SVG file (docs/SVG.md, "Changing one"): the commands, which are about what is chosen in the pane, and what the pane does when a person
 ;; chooses, drags, copies or deletes something. Each change is a piece of the file's bytes put in the place of another, so everything else in the file stays as it was written.
-(require racket/list rackmac/documents rackmac/elements rackmac/pictures rackmac/shell)
+(require racket/list rackmac/documents rackmac/elements rackmac/pictures rackmac/shell "hold.rkt" "view.rkt")
 (provide add-drawing-commands! (struct-out hearers) drawing-hearers drawing-change? apply-drawing-change changeable? empty-drawing)
 
 (define (drawing-change? c) (and (list? c) (= (length c) 3) (exact-nonnegative-integer? (first c)) (bytes? (second c)) (bytes? (third c))))

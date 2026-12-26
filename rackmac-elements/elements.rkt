@@ -25,7 +25,9 @@
                   wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y
                   wheel-event? wheel-notch wheel-step
                   key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
-                  theme-control-rules theme-style-names theme-value)
+                  theme-control-rules theme-style-names theme-value
+                  define-element properties element-data run-callback! zoom-behavior takes/c
+                  intrinsic-size layout-child! place-child!)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
          "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
 
@@ -152,7 +154,7 @@
          grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-editing? grid-view-left
          grid-view-selection grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-drop? grid-place/c
          data-grid? data-grid-view data-grid-cell-bar
-         cell-edit cell-edit? cell-edit-range cell-edit-text cell-selection column-letters
+         cell-edit cell-edit? cell-edit-range cell-edit-text cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters
          grid-range grid-range? grid-range-top grid-range-left grid-range-bottom grid-range-right grid-range-cells grid-range-contains?
          grid-range-count
          grid-selection grid-selection? grid-selection-row grid-selection-column grid-selection-end-row grid-selection-end-column
@@ -266,6 +268,12 @@
     (when (and (list? forms) (memq 'files forms)) (raise-arguments-error 'request-drag-data "a part is not given dropped files"))
     (its data forms proc))
   request-drag-data)
+
+;; ---- an element of a part's own -------------------------------------------------------------------
+
+;; Layout and paint are called as a canvas's are (rally #412). The names that reach the whole window stay out.
+(provide define-element properties element-data takes/c intrinsic-size)
+(provide-handed run-callback! zoom-behavior layout-child! place-child!)
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 

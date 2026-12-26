@@ -1,6 +1,6 @@
 #lang rackmac/part
-;; PDF files, to read (docs/PDF.md). A document's data is the file's bytes. What reads them, draws the pages and opens links is the library rackmac/pdf.
-(require racket/string rackmac/documents rackmac/elements rackmac/pdf rackmac/shell)
+;; PDF files, to read (docs/PDF.md). A document's data is the file's bytes. What reads them is the library rackmac/pdf. This part draws the pages (view.rkt).
+(require racket/string rackmac/documents rackmac/elements rackmac/pdf rackmac/shell "view.rkt")
 (provide start)
 
 (define here (in-kind 'pdf))

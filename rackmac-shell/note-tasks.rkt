@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The tasks in all the notes of the person's folders (rackmac #899): the panel Today, what is done to a task there, the note that a line is captured into, and
 ;; the log of what was done. What a line means is docs/OUTLINE-FORMAT.md's to say, and rackmac-markdown/outline.rkt reads it. The commands for the
-;; task at the caret are in kinds/markdown-tasks.rkt.
+;; task at the caret are in markdown-tasks.rkt.
 ;;
 ;; How the tasks are arranged says the service `today`, whose provider is a part. It is given each task as an open-task (entries.rkt), and the value of a row
 ;; of its answer is the number of a task, from 0.

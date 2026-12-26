@@ -8,7 +8,7 @@
          (only-in "../rally/rally/editor.rkt" rope->string text-document text-style text-view)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (only-in "code-question.rkt" ask-to-run) (only-in "code-runner.rkt" clean-output code-runner language-name program-in-terminal) (only-in "entries.rkt" menu-item) (only-in "files.rkt" bytes-to-save)
-         (only-in "folders.rkt" all-notes-folders) (only-in "kinds/code.rkt" language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" (only-in "terminal.rkt" run-in-terminal!) "window.rkt" "workspace.rkt")
+         (only-in "folders.rkt" all-notes-folders) (only-in "code-language.rkt" language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" (only-in "terminal.rkt" run-in-terminal!) "window.rkt" "workspace.rkt")
 (provide run-program run-program-in-terminal (contract-out [output-window (-> (or/c #f window?))]))
 
 (define here (in-kind 'code))

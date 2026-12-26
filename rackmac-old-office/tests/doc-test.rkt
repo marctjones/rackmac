@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Files of .doc, read. Those in files/ are made up: macos.doc is from macOS's textutil, the others from LibreOffice 24.2, none from Word itself.
-(require rackunit racket/file racket/list racket/runtime-path racket/string "../doc.rkt" (only-in "../settings.rkt" read-letter-settings) "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-names package-ref read-package) "../../rackmac-compound/main.rkt")
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../doc.rkt" (only-in "../settings.rkt" read-letter-settings read-paragraph-settings) "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-names package-ref read-package) "../../rackmac-compound/main.rkt")
 (define-runtime-path files "files")
 (define (bytes-of name) (file->bytes (build-path files name)))
 (define (read name) (docx->text (open-docx (doc->docx (bytes-of name)))))
@@ -112,3 +112,15 @@
       (check-true (or (string? made) (bytes? made)))
       (check-true (< (- (current-inexact-milliseconds) from) 3000))
       (when (bytes? made) (check-not-exn (lambda () (docx->text (open-docx made)))))))))
+
+(test-case "lines beside a paragraph and the colour behind it, as Word 97 writes them and as later ones do (#990)"
+  (define old (bytes #x24 #x64 6 1 0 1  #x26 #x64 12 3 6 13  #x25 #x64 255 255 255 255  #x2D #x44 #xE0 0))
+  (define its (read-paragraph-settings old))
+  (check-equal? (hash-ref its 'line-above) '("single" 6 #f 1))
+  (check-equal? (hash-ref its 'line-below) '("double" 12 "FF0000" 13))
+  (check-equal? (hash-ref its 'line-left 'none) #f "a line that is taken away is not one that nothing is said of")
+  (check-false (hash-has-key? its 'line-right))
+  (check-equal? (hash-ref its 'ground) "FFFF00")
+  (define new (bytes #x4E #xC6 8 #x12 #x34 #x56 0 8 1 4 0  #x4D #xC6 10 0 0 0 255 #xC0 #xC0 #xC0 0 0 0))
+  (check-equal? (hash-ref (read-paragraph-settings new) 'line-above) '("single" 8 "123456" 4))
+  (check-equal? (hash-ref (read-paragraph-settings new) 'ground) "c0c0c0"))

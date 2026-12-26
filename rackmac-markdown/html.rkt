@@ -10,6 +10,17 @@
 (require racket/string racket/list "ast.rkt" "entities.rkt" "inlines.rkt")
 (provide document->html escape-href)
 
+;; GFM's disallowed raw HTML (spec 0.29, "Disallowed Raw HTML"): the opening `<` of these tags
+;; becomes `&lt;`, so a browser shows the tag instead of acting on it. The rest of the tag stays.
+;; Racket's pregexp has no `\t`, so the tab is the character itself.
+(define tab (string #\tab))
+(define disallowed-tag
+  (pregexp (string-append "(?i:<(?=/?[ " tab "]*(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?:[ " tab "/>]|$)))")))
+
+(define (filter-tags html)
+  ;; regexp-replace* reads `&` in a replacement as the match, so the replacement is a function.
+  (regexp-replace* disallowed-tag html (lambda (_) "&lt;")))
+
 ;; Writes unescaped stretches with one write-string each (per-character writes made a 12 MB
 ;; paragraph cost several hundred ms).
 (define (write-escaped s out)
@@ -65,6 +76,9 @@
 (define current-resolve-wiki
   (make-parameter (lambda (target heading) (if heading (string-append target "#" heading) target))))
 
+;; The extensions of the document being rendered. The tag filter reads this.
+(define current-extensions (make-parameter no-extensions))
+
 (define (render-inlines content xs unsafe?)
   (define out (open-output-string))
   (for ([x (in-list xs)]) (render-inline x content unsafe? out))
@@ -108,8 +122,9 @@
      (write-title (image-title x) out)
      (write-string " />" out)]
     [(raw-html? x)
+     (define raw (nul->replacement (substring content (inline-start x) (inline-end x))))
      (write-string (if unsafe?
-                        (nul->replacement (substring content (inline-start x) (inline-end x)))
+                        (if (extension-set-tagfilter (current-extensions)) (filter-tags raw) raw)
                         "<!-- raw HTML omitted -->")
                     out)]
     [else (void)]))
@@ -157,7 +172,8 @@
 (define (document->html doc #:unsafe? [unsafe? #f] #:resolve-wiki [resolve-wiki (current-resolve-wiki)])
   (define source (document-text doc))
   (define out (open-output-string))
-  (parameterize ([current-resolve-wiki resolve-wiki])
+  (parameterize ([current-resolve-wiki resolve-wiki]
+                 [current-extensions (document-extensions doc)])
     (for ([b (in-list (document-children doc))]) (render-block source b #f unsafe? out)))
   (get-output-string out))
 
@@ -187,7 +203,8 @@
          (emit "<pre><code>" content "</code></pre>\n"))]
     [(html-block? b)
      (if unsafe?
-         (let ([content (nul->replacement (lines->content source (html-block-lines b)))])
+         (let* ([raw (nul->replacement (lines->content source (html-block-lines b)))]
+                [content (if (extension-set-tagfilter (current-extensions)) (filter-tags raw) raw)])
            (write-string content out)
            (cond [(equal? content "") 'none]
                  [(eqv? (string-ref content (sub1 (string-length content))) #\newline) 'newline]

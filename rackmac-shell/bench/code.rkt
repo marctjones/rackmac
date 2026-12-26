@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/element.rkt" element-descendants)
          (only-in "../../rally/rally/editor.rkt" decoration-set-count decoration-set? text-view-select! text-view?)
          (only-in "../../rally/rally/test.rkt" current-host-loop root-text-input! run-host-step! window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt") (only-in "../kinds/code.rkt"))
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'code "set RALLY_HOST=headless: this opens no window on the screen"))
 (void (current-host-loop 'stepped))
 (define now current-inexact-monotonic-milliseconds)

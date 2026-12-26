@@ -15,7 +15,8 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Find a note again
 
-- **Notes** in the View menu shows your folders of notes. Add Notes Folder in the File menu puts one there.
+- **Show Library** (Option+Cmd+S) shows the notes you opened last, your folders of notes and their tags. Add Notes Folder in the File menu puts a folder there.
+- **Quick Open** (Shift+Cmd+O) opens a note by a part of its name.
 - **Search All Notes** (Shift+Cmd+F) looks for words in all of them. Words "in quotes" stay together.
 - **Find** (Cmd+F) looks in the document in front.
 
