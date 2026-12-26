@@ -219,5 +219,5 @@ question  {"ask":"links","page":0,"turn":90}
 | `rackmac-pdf/tests/stand-in.rkt` | A program of about 90 lines that speaks these messages, for tests. It reads a made-up file and no PDF |
 | `rackmac-shell/pdf-program.rkt` | Which program is started, and how |
 | `rackmac-shell/pdf-place.rkt` | Where the pages stand at each zoom, and which tiles show |
-| `rackmac-shell/pdf.rkt` | The library `rackmac/pdf`: reading, and the element |
-| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find and the password. `start.rkt` does not load it until the program is there |
+| `rackmac-shell/pdf.rkt` | The library `rackmac/pdf`: reading, and what the part cannot name of the window |
+| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find, the password, and the pages (`view.rkt`). `start.rkt` does not load it until the program is there |

@@ -4,7 +4,7 @@
 ;;
 ;; A document's data is (list bytes change): the file as it was read, and what was done to its picture since. Changing it puts another change there, or
 ;; in a drawing other bytes.
-(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell "drawing.rkt")
+(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell "drawing.rkt" "hold.rkt" "view.rkt")
 (provide start)
 
 (define here (in-kind 'picture))
@@ -146,9 +146,10 @@
   (define view
     (picture-view shown #:grow 1 #:name (string-append "Picture, " facts)
                   #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-frame (lambda (f) (signal-set! frame f)) #:on-accept crop!
-                  #:things (and things (signal-peek things)) 
+                  #:things (and things (signal-peek things))
                   #:on-choose (and its (hearers-on-choose its)) #:on-put (and its (hearers-on-put its))
-                  #:on-words (and its (hearers-on-words its)) #:on-delete (and its (hearers-on-delete its))))
+                  #:on-words (and its (hearers-on-words its)) #:on-delete (and its (hearers-on-delete its))
+                  #:on-copy (and its (hash-ref (hearers-commands its) 'copy)) #:on-cut (and its (hash-ref (hearers-commands its) 'cut))))
   ((document-pane-attach! p) view)
   (define (to z) (lambda () (picture-view-zoom! view z)))
   (define (looking)

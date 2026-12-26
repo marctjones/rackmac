@@ -6,15 +6,16 @@ Rackmac is a text editor for office workers and programmers, written in Racket o
 **Focus: Rackmac, on its adopted design (`docs/REDESIGN.md`), MVP first.** Rally has its own project. Rally stays beta, and 1.0 comes only when Marc
 says so. Compare speed with earlier results, never with limits.
 
+The kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. Whether an edited span applies when it is left is still open.
+
 Work goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18);
-file what Rally gets wrong in Rally's repository. The old core, `rackmac/` and `main.rkt`, is frozen and
-does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is frozen").
+file what Rally gets wrong in Rally's repository. The old core is gone from this branch; the tag `old-core` still has it.
 
 - How the code fits together and where a change belongs: `docs/guide/rackmac.scrbl`. Making a part: `docs/guide/parts.scrbl`.
 - What people see and press follows `docs/PRODUCT.md`, "The interface"; the other rules are in `docs/DEVELOPMENT.md`. The architecture in short:
   `docs/ARCHITECTURE.md`; the kernel: `docs/KERNEL.md`.
-- Finding your way: the LSP tool (racket-langserver) and `git grep`. For the kernel, the format libraries and Rally, also
-  `racket tools/module-map.rkt map --brief [PREFIX]`, `deps FILE`, `impact FILE` and `who-uses NAME`; it does not know the shell, the elements or the parts.
+- Finding your way: the LSP tool (racket-langserver) and `git grep`. Also
+  `racket tools/module-map.rkt map --brief [PREFIX]`, `deps FILE`, `impact FILE` and `who-uses NAME`, for the kernel, the format libraries, Rally, the shell, the elements and the parts.
 - Racket 9.3 is installed. Never build or install Racket.
 
 ## How work is done
@@ -32,7 +33,6 @@ does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is froz
 - Speed measurements are allowed, and comparing them with earlier results, as long as they open no window.
 - When it compiles and its tests pass, merge into `develop` and push at once. Fix a failure at its root, or file it and say so.
 - A test run uses `nice raco test <file>`; `racket tests/<file>.rkt` exits 0 on failure.
-- In the old core's tests `tests/isolated-home.rkt` comes first instead, right after `no-front.rkt`.
 - Don't build or test while an Excise performance test is running.
 
 ## Never

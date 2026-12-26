@@ -4,7 +4,7 @@
 ;; (#886). No window. It reads and writes nothing of the person's when HOME is a folder of its own. Run:
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/key.rkt
 (require racket/file racket/list (only-in "../../rally/rally/main.rkt" call-now signal-peek)
-         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt") "../files.rkt" (only-in "../kinds/markdown.rkt") "../start.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt") "../files.rkt" "../start.rkt" "../workspace.rkt")
 
 (define home (make-temporary-directory))
 

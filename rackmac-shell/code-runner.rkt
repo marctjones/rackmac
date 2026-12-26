@@ -16,7 +16,11 @@
   [gives-away (-> (listof path?) (listof path?) (or/c #f path?))]     ; the first given folder that is or holds a private one, or #f
   [code-runner (-> procedure?)]                      ; run-code, or the stand-in of a test
   [run-code-with! (-> procedure? void?)]
-  [clean-output (-> string? string?)]))              ; without what a text could hide or steer with, and not longer than a note bears
+  ;; without what a text could hide or steer with, and not longer than this, which without the numbers is what a note bears
+  [clean-output (->* (string?) (#:lines exact-positive-integer? #:characters exact-positive-integer?) string?)]
+  [as-module (-> string? string?)]
+  ;; The program that runs a file of this language with the person's own rights, and its arguments before the file; or #f twice when it is not on this computer.
+  [program-in-terminal (-> (apply or/c code-languages) (values (or/c #f path?) (or/c #f (listof string?))))]))
 
 (define code-languages '("racket" "python"))
 (define (language-name l) (if (string=? l "racket") "Racket" "Python"))
@@ -64,6 +68,13 @@
          (values (if (file-exists? inner) inner exe) '("-I" "-B") (append (files-of folder "python") homebrew))
          (values #f #f #f))]))
 
+;; In a terminal the system's own python3 of macOS will do as well.
+(define (program-in-terminal language)
+  (define-values (exe _arguments _read) (program-for language))
+  (cond [(string=? language "racket") (if exe (values exe (if (eq? (system-type) 'windows) '("-t") '())) (values #f #f))]
+        [else (define its (or exe (and (not (eq? (system-type) 'windows)) (first-program '("python3")))))
+              (values its (and its '()))]))
+
 ;; ---- running ----------------------------------------------------------------------------------------
 
 (define (gives-away given private)
@@ -104,8 +115,8 @@
         (dynamic-wind void (lambda () (wait-for w stopped folder)) (lambda () (worker-kill! w))))
       (lambda () (delete-directory/files folder #:must-exist? #f)))]))
 
-;; On the first line, so that a message names the lines as they are in the note.
-(define (as-module text) (if (regexp-match? #px"^\\s*(?:#lang\\s|#!|\\(module\\s)" text) text (string-append "#lang racket " text)))
+;; On the first line, so that a message names the lines as they are in the note. Comments may stand before a text's own #lang.
+(define (as-module text) (if (regexp-match? #px"^(?:\\s|;[^\n]*(?:\n|$)|#[|].*?[|]#)*(?:#lang\\s|#!|\\(module\\s)" text) text (string-append "#lang racket " text)))
 
 (define (wait-for w stopped folder)
   (close-output-port (worker-stdin w))
@@ -131,9 +142,9 @@
 
 ;; ---- what it printed --------------------------------------------------------------------------------
 
-(define most-lines 200)
-(define most-characters 20000)
-(define (clean-output s)
+(define note-lines 200)
+(define note-characters 20000)
+(define (clean-output s #:lines [most-lines note-lines] #:characters [most-characters note-characters])
   (define plain
     (regexp-replaces s '([#px"\e\\[[0-9;?]*[A-Za-z]" ""] [#rx"\r\n?" "\n"] [#px"(?![\n\t])\\p{Cc}" ""] [#px"\\p{Cf}|[\u2028\u2029]" ""] [#px"\\s+$" ""])))
   (define short (if (> (string-length plain) most-characters) (substring plain 0 most-characters) plain))

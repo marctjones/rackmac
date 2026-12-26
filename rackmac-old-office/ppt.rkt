@@ -47,8 +47,8 @@
 ;; ---- the presentation -----------------------------------------------------------------------------------
 
 ;; places: number of a part -> where it is. fonts: number -> name. pictures: number -> bytes, or a sentence that says why it is not shown. links: number -> address.
-;; feet: what the slides say below themselves, unless one says otherwise.
-(struct reading (bs places width height fonts pictures links masters usual feet [frames #:mutable]))
+;; feet: what the slides say below themselves, unless one says otherwise. shape: the settings that a shape of this file has when it does not say.
+(struct reading (bs places width height fonts pictures links masters usual feet shape [frames #:mutable]))
 ;; levels: kind of text -> five levels, by a scheme's colours. shapes: number -> the settings of its shape.
 (struct master (rs scheme styles shapes above))
 
@@ -81,7 +81,7 @@
   (define r
     (reading bs places width height fonts (read-pictures bs rs pictures) (read-links bs rs) (make-hasheqv)
              (lambda (scheme) (let ([s (of-type environment #xFA3 4)]) (if s (levels-in bs s usual-levels scheme fonts) usual-levels)))
-             (feet-in bs rs 3) most-frames))
+             (feet-in bs rs 3) (settings bs (drawing-store bs rs) (hasheqv)) most-frames))
   (define master-parts (for/hasheqv ([p (in-list (persists 1))]) (values (second p) (first p))))
   (define (master-of number [left 3])
     (hash-ref! (reading-masters r) number
@@ -135,7 +135,9 @@
 ;; ---- pictures ---------------------------------------------------------------------------------------------
 
 (define (read-pictures bs rs stream)
-  (stored-pictures bs (inside bs (of-type (inside bs (of-type (inside bs (of-type rs #x40B)) #xF000)) #xF001)) stream))
+  (stored-pictures bs (inside bs (of-type (drawing-store bs rs) #xF001)) stream))
+;; What all drawings of the file have in common.
+(define (drawing-store bs rs) (inside bs (of-type (inside bs (of-type rs #x40B)) #xF000)))
 
 ;; ---- masters and slides -------------------------------------------------------------------------------------
 
@@ -375,10 +377,10 @@
            15 "homePlate" 16 "cube" 19 "arc" 20 "line" 21 "plaque" 22 "can" 23 "donut" 32 "straightConnector1" 33 "bentConnector2" 34 "bentConnector3" 35 "bentConnector4" 36 "bentConnector5"
            37 "curvedConnector2" 38 "curvedConnector3" 39 "curvedConnector4" 40 "curvedConnector5" 55 "chevron" 56 "pentagon" 57 "noSmoking" 58 "star8" 59 "star16" 60 "star32"
            61 "wedgeRectCallout" 62 "wedgeRoundRectCallout" 63 "wedgeEllipseCallout" 65 "foldedCorner" 66 "leftArrow" 67 "downArrow" 68 "upArrow" 69 "leftRightArrow" 70 "upDownArrow" 71 "irregularSeal1"
-           72 "irregularSeal2" 74 "heart" 75 "rect" 84 "bevel" 92 "star24" 93 "stripedRightArrow" 94 "notchedRightArrow" 95 "blockArc" 96 "smileyFace" 106 "cloudCallout" 109 "flowChartProcess"
+           72 "irregularSeal2" 74 "heart" 75 "rect" 84 "bevel" 85 "leftBracket" 86 "rightBracket" 87 "leftBrace" 88 "rightBrace" 92 "star24" 93 "stripedRightArrow" 94 "notchedRightArrow" 95 "blockArc" 96 "smileyFace" 106 "cloudCallout" 109 "flowChartProcess"
            110 "flowChartDecision" 111 "flowChartInputOutput" 114 "flowChartDocument" 116 "flowChartTerminator" 117 "flowChartPreparation" 118 "flowChartManualInput" 119 "flowChartManualOperation"
            120 "flowChartConnector" 127 "flowChartExtract" 128 "flowChartMerge" 132 "flowChartMagneticDisk" 135 "flowChartDelay" 176 "flowChartAlternateProcess" 177 "flowChartOffpageConnector"
-           183 "sun" 184 "moon" 187 "star4" 201 "rect" 202 "rect"))
+           183 "sun" 184 "moon" 185 "bracketPair" 186 "bracePair" 187 "star4" 201 "rect" 202 "rect"))
 
 ;; The kind of frame that a placeholder is, by its number; #f for one of a master, whose words are only hints.
 (define (placeholder-kind n)
@@ -414,7 +416,10 @@
     (define holder (of-type client #xBC3))
     (define ph (and (long? holder 5) (bytes-ref bs (+ (rec-from holder) 4))))
     (define own (settings bs k (hasheqv)))
-    (define h (let ([model (assv (number-of own #x301 -1) models)]) (if model (settings bs k (cdr model)) own)))
+    (define h
+      (cond [(assv (number-of own #x301 -1) models) => (lambda (model) (settings bs k (cdr model)))]
+            [(or ph (hash-has-key? own #x104)) own]      ; the master says how a placeholder looks, and a picture has no line unless it says so
+            [else (settings bs k (reading-shape r))]))
     (cond
       [(or (not (long? anchor 8)) (bitwise-bit-set? flags 3) (switch h #x3BF 1 #f) (and (not slide?) ph (not (= ph 0)) (not (hash-ref feet ph #f)))) '()]
       [(begin (set-reading-frames! r (sub1 (reading-frames r))) (negative? (reading-frames r))) (lose! 'size "There is too much on this slide to be shown whole.") '()]
