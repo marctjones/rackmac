@@ -115,6 +115,11 @@
   (check-equal? (fifth tiled) "ctr")
   (check-equal? (how '("<a:alphaModFix amt=\"40000\"/>" . "<a:stretch><a:fillRect/></a:stretch>")) (hasheq 'opacity 0.4))
   (check-equal? (hash-ref (how (cons (string-append "<a:duotone><a:srgbClr val=\"000000\"/><a:srgbClr val=\"FF0000\"/></a:duotone>") "")) 'colors) '("#000000" "#ff0000"))
+  (define light (hash-ref (how '("<a:lum bright=\"70000\" contrast=\"-70000\"/>" . "")) 'levels))
+  (check-true (near-all? (list (car light) (cdr light)) '(0.35 0.3)))
+  (define (change alpha) (format "<a:clrChange><a:clrFrom><a:srgbClr val=\"FFFFFF\"/></a:clrFrom><a:clrTo><a:srgbClr val=\"FFFFFF\"><a:alpha val=\"~a\"/></a:srgbClr></a:clrTo></a:clrChange>" alpha))
+  (check-equal? (how (cons (change 0) "")) (hasheq 'clear "#ffffff"))
+  (check-equal? (how (cons (change 100000) "")) (hasheq))
   (check-equal? (how '("" . "<a:stretch><a:fillRect t=\"25000\" b=\"-10000\"/></a:stretch>")) (hasheq 'into '(0.0 0.25 0.0 -0.1)))
   (check-true (near-all? (hash-ref (how '("" . "<a:srcRect l=\"-50000\" r=\"-50000\"/><a:stretch><a:fillRect/></a:stretch>")) 'into) '(0.25 0.0 0.25 0.0)) "less than nothing is cut off"))
 
@@ -193,6 +198,24 @@
   (check-equal? (its (second all) 'instead) "A cat")
   (check-equal? (hash-ref (deck-meta (slides-view-deck v)) 'pictures) (hash "ppt/media/a.png" png))
   (check-equal? (losses v) '(picture picture)))
+
+(test-case "the picture of another program's object is in a drawing beside the slide"
+  (define (object id)
+    (format (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"127000\" y=\"0\"/><a:ext cx=\"127000\" cy=\"127000\"/></p:xfrm><a:graphic>"
+                           "<a:graphicData uri=\"http://schemas.openxmlformats.org/presentationml/2006/ole\"><p:oleObj spid=\"~a\" name=\"Chart\"/></a:graphicData></a:graphic></p:graphicFrame>") id))
+  (define drawing
+    (string-append "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><v:group>"
+                   "<v:shape id=\"_x0000_s7\"><v:imagedata o:relid=\"rId1\"/></v:shape></v:group></xml>"))
+  (define v
+    (read-file (deck-file (list (sheet "sld" (string-append (object "_x0000_s7") (object "_x0000_s8"))))
+                          #:rels '(("v" "vmlDrawing" "../drawings/d.vml"))
+                          #:more (list (cons "ppt/drawings/d.vml" drawing) (cons "ppt/media/a.png" png)
+                                       (cons "ppt/drawings/_rels/d.vml.rels" "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/a.png\"/></Relationships>")))))
+  (define all (frames v))
+  (check-equal? (map frame-kind all) '(image shape))
+  (check-equal? (frame-content (first all)) "ppt/media/a.png")
+  (check-true (pair? (its (first all) 'outline)))
+  (check-equal? (its (second all) 'instead) "Object"))
 
 (test-case "a chart is said to be left out, and an older program's version is taken where there is one"
   (define (graphic uri inside) (format "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"127000\" cy=\"127000\"/></p:xfrm><a:graphic><a:graphicData uri=\"~a\">~a</a:graphicData></a:graphic></p:graphicFrame>" uri inside))

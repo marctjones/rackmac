@@ -169,6 +169,12 @@
   (define-values (said _color) (format-number (saying-percent how) 0.25))
   (check-equal? said "25.0%"))
 
+(test-case "where the words of bars are, and what is behind the plot"
+  (define (with place) (chart-of (string-replace (chart-xml (format "<c:barChart>~a~a</c:barChart>~a" (ser 0 "Tea" quarters (numbers 1 2 3) (format "<c:dLbls><c:dLblPos val=\"~a\"/><c:showVal val=\"1\"/></c:dLbls>" place)) ids axes))
+                                                 "</c:plotArea>" (string-append (red solid) "</c:plotArea>"))))
+  (check-equal? (map (lambda (place) (saying-side (series-said-how (only (with place))))) '("inEnd" "ctr" "inBase" "outEnd")) '(end middle base #f))
+  (check-equal? (chart-wall (with "ctr")) "#ff0000"))
+
 (test-case "the lines of a chart: round it, along its axes and across, and the look of an axis' name"
   (define (line ink) (format "<c:spPr><a:ln w=\"12700\">~a</a:ln></c:spPr>" ink))
   (define (with-lines more end)
