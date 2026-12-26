@@ -9,11 +9,11 @@
 ;; The paths are kept for the next start, and each start makes new grants of them. Taking a folder away ends its grant, and with
 ;; it those of its rows.
 (require racket/contract/base racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed document-unsaved document-set-ref set-clipboard-text! setting signal signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed document-unsaved document-set-ref recent-files set-clipboard-text! setting signal signal-observe! signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/platform/files.rkt" file-change-kind reveal! stop-watch! watch-folder)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/kernel.rkt" file-delete! file-facts file-trash! file-write! folder-file) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "file-names.rkt" "files.rkt" "links.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
+         "entries.rkt" "file-names.rkt" "files.rkt" "keys.rkt" "links.rkt" "menus.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide (contract-out
           ;; proc: is given a grant to read each note, by the names of their files, on the window's thread, once the folders were listed.
           [call-with-notes! (-> (-> (listof grant?) any) void?)]
@@ -32,7 +32,7 @@
           [grant-for? (-> symbol? any/c boolean?)]
           [check-name (-> string? any)] [check-free (-> path? any)]          ; for a file; they raise what is for the person
           [with-ending (-> string? string? string?)])
-         add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note open-listed-file delete-file-here show-in-folder copy-path show-all-files show-only-notes
+         add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note open-listed-file delete-file-here show-in-folder copy-path show-all-files show-only-notes show-library
          note-file-type other-file-type listed-file-type folder-with-notes-type)
 
 ;; (list-notes folders whole answer): it calls answer with the rows, from any thread, once it has looked. whole: those of the folders whose other files the
@@ -153,7 +153,8 @@
   (set! listed? #t)
   (define those (reverse waiting))
   (set! waiting '())
-  (for ([proc (in-list those)]) (call-with-notes! proc)))
+  (for ([proc (in-list those)]) (call-with-notes! proc))
+  (read-tags!))
 (define (call-with-notes! proc)
   (cond [listed? (proc (map (lambda (path) (hash-ref notes path)) (sort (hash-keys notes) string<? #:key string-foldcase)))]
         [else (set! waiting (cons proc waiting))
@@ -168,14 +169,50 @@
 ;; and, as not every disk says so, when a note that is not among them has been saved.
 (define provider (following (lambda (chain) (provider-of 'folders chain)) active-view))
 (define listing? #f)
+(define tag-rows (signal '() #:equal? eq?))
+(define tags-asked 0)
+(define (read-tags!)
+  (set! tags-asked (add1 tags-asked))
+  (define this tags-asked)
+  (call-with-notes!
+   (lambda (files)
+     (with-note-texts!
+      files
+      (lambda (notes _left)
+        (define by (make-hash))
+        (for ([n (in-list notes)])
+          (define g (note-text-file n))
+          (for ([tag (in-list (tags-in (note-text-text n)))])
+            (hash-update! by (string-foldcase tag) (lambda (had) (cons (cons tag g) had)) '())))
+        (for/list ([key (in-list (sort (hash-keys by) string<?))])
+          (define rows (reverse (hash-ref by key)))
+          (define name (caar rows))
+          (panel-item (string-append "#" key) (list (string-append "#" name)) #f
+                      (for/list ([row (in-list (sort rows string<? #:key (lambda (r) (request-path (cdr r)))))])
+                        (define g (cdr row))
+                        (panel-item (list key (request-path g)) (list (name-of (string->path (request-path g)))) g '() #f))
+                      #f)))
+      (lambda (rows) (when (= this tags-asked) (signal-set! tag-rows rows)))))))
+(define (recent-rows)
+  (void (listed-notes))
+  (for/list ([p (in-list (signal-ref recent-files))]
+             #:when (hash-has-key? notes (path->string p)))
+    (panel-item (list 'recent (path->string p)) (list (name-of p) "Recent") (hash-ref notes (path->string p)) '() #f)))
 (define (note-items _ctx)
   (unless listing?
     (set! listing? #t)
     (call-soon (lambda ()
                  (list-them!)
                  (void (signal-observe! provider (lambda (_) (call-soon list-them!)))
-                       (signal-observe! open-files (lambda (paths) (when (ormap missing? paths) (call-soon list-them!))))))))
-  (signal-ref items))
+                       (signal-observe! open-files (lambda (paths) (when (ormap missing? paths) (call-soon list-them!))))
+                       (signal-observe! writes (lambda (_) (call-soon read-tags!)))))))
+  (define folders (signal-ref items))
+  (cond [(null? folders) folders]
+        [else
+         (define recent (recent-rows))
+         (append (if (null? recent) '() (list (panel-item 'recent (list "Recent") #f recent #t)))
+                 (list (panel-item 'folders (list "Folders") #f folders #t)
+                       (panel-item 'tags (list "Tags") #f (signal-ref tag-rows) #t)))]))
 (define open-files
   (computed (lambda ()
               (for*/list ([r (in-hash-values (workspace-documents (signal-ref workspace-signal)))]
@@ -343,10 +380,17 @@
                    (ask (format "\u201C~a\u201D cannot be moved to the ~a. Delete it for good?" name trash-name) "It cannot be brought back." delete-for-good!))
                  (delete-with! file-trash! no-trash))))))
 
+(define-command (show-library)
+  #:title "Show &Library" #:help "Shows the Library beside the documents, or hides it." #:repeatable? #f
+  (let ([view (active-view (context-workspace ctx))])
+    (call-soon (lambda () (void (run-from-window! view 'show-panel 'folders))))))
+
 (void
  (register! 'menu-item 'new-note (menu-item 'new-note 'file 20 5))
  (register! 'menu-item 'add-notes-folder (menu-item 'add-notes-folder 'file 20 10))
+ (register! 'menu-item 'show-library (menu-item 'show-library 'view 20 5))
  (register! 'menu-item 'refresh-notes (menu-item 'refresh-notes 'view 20 20))
+ (register! 'key-binding (key-chord "Mod+Alt+S") (invocation-template 'show-library '()))
  (register! 'panel 'folders
             (panel "Notes" 'sidebar note-items #:activate-on 'click #:current note-in-front #:renames '(rename-note rename-file)
                    #:type (lambda (v) (cond [(note? v) 'note-file] [(grant-for? 'file v) 'other-file] [(added? v) 'notes-folder] [(grant-for? 'folder v) 'folder-with-notes] [else #f]))

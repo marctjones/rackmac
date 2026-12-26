@@ -191,6 +191,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 | Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
 | Search All Notes / Quick Open | ⇧⌘F / ⇧⌘O | | Find a Command | ⇧⌘P |
+| Show Library | ⌥⌘S | | | |
 | Capture | ⇧⌘I | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
 | Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
 | Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
@@ -209,6 +210,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
 - **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are.
 - **Links to This Note** is a panel with the other notes that link to the one in front, and the lines that do.
+- **The Library** is the Notes panel (View > Show Library, ⌥⌘S). It shows Recent notes that were opened, the folders, and Tags: each tag once, with the notes that carry it. A tag in a code span or a code block is not one of them.
 - **Renaming a note** in the Notes panel asks whether to change the links to it, when there are any. The note keeps its old name in its front matter, under `aliases`, and a link by an old name opens it, in Rackmac.
 - **`[[Name]]` finds a note by its name**: the one in the same folder, or else in any folder of the Notes panel, the one with the shortest path first. After `[[` all of them are offered.
 - **Move Note** in the Notes panel puts a note in another folder of notes. The links in it, also to pictures and other files, are kept right, and it asks about those to it. A link that finds the note anyway is left as it is.
@@ -279,7 +281,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
 
-- **Library** (#898): folders at any depth, Recent, tags and Show Library ⌥⌘S. Search in every note (⇧⌘F) and Quick Open (⇧⌘O) are there. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
+- **Library** (#898): search in every note can still narrow by `tag:`, `folder:` and `due:`. Folders, Recent, tags, Show Library, search and Quick Open are in the app.
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
