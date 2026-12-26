@@ -160,7 +160,7 @@ what the part offers: commands, keys, settings, kinds of text, or a service. The
 
 ## 8. Where it stands
 
-The state of the work is the GitHub milestones, one for each step of REDESIGN.md §11. The shell as it is now, file by file:
+The state of the work is the GitHub milestones, one for each step of REDESIGN.md §11. `rackmac/shell` and `kernels-own` are a temporary door (#1046): the first asks for no grant, and the second runs a procedure as the kernel. The door ends when each remaining `kernels-own` is named and is either gone or justified as window state. The shell as it is now, file by file:
 
 | Module of `rackmac-shell` | What it does |
 |---|---|

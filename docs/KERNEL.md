@@ -993,6 +993,8 @@ minor collection first. It is not known whether the large one is then avoided or
 
 The kernel has no window. `window.rkt` is for the program that has one; [ELEMENTS.md](ELEMENTS.md) says what Rackmac does with it. No part may call any of it but through a library.
 
+`rackmac/shell` and `kernels-own` are a temporary door (#1046). `rackmac/shell` asks for no grant. `kernels-own` makes a procedure run as the kernel. The door ends when v0.7.0 of the schedule ends: each remaining `kernels-own` is named, and is either gone or justified as window state. A library a part requires may parse bytes. It does not run the window as the kernel.
+
 | Binding | Contract | |
 |---|---|---|
 | `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name. The names a part can write are in `part/language.rkt` |

@@ -131,7 +131,7 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 
 The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
 
-`rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
+`rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. That door is temporary (#1046). A procedure the shell hands through it, and every procedure `kernels-own` wraps, runs as the kernel. The door ends when each remaining `kernels-own` is named and is either gone or justified as window state. Until then a shipped part is not held to its list, and a person's part cannot do what the shell does. It has the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a .docx file's text and its properties, or a sentence that says why it cannot be shown, and
