@@ -1,5 +1,5 @@
 #lang racket/base
-;; A table of a note, shown as a table and edited in place (rackmac-shell/markdown-table.rkt), with the keys as a person presses them.
+;; A table of a note, shown as a table and edited in place, with the keys as a person presses them.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-text clip focus! set-clipboard! window-content window-root)
          "../../rally/rally/editor.rkt"
@@ -7,13 +7,18 @@
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-focused root-pointer! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-change-edits text-change)
-         "../files.rkt" "../markdown-table.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
 (define (frame!) (turns) (window-run-frame! shell) (turns))
-(define (tables) (filter table-in-text? (element-descendants (window-content shell))))
-(define (note-element) (findf text-view? (element-descendants (window-content shell))))
+(define (tables)
+  (filter (lambda (el) (let ([kids (element-children el)]) (and (= 1 (length kids)) (text-view? (first kids)))))
+          (element-descendants (window-content shell))))
+(define (note-element)
+  (define cells (append-map element-children (tables)))
+  (findf (lambda (el) (and (text-view? el) (not (memq el cells))))
+         (element-descendants (window-content shell))))
 (define (cells [n 0]) (first (element-children (list-ref (tables) n))))
 (define (shown? n) (and (= (length (tables)) n) (andmap (lambda (t) (pair? (element-children t))) (tables))))
 (define count 0)

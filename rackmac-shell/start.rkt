@@ -13,7 +13,7 @@
   [shipped-folder path?]
   [parts-in (-> path-string? (listof path?))]))
 
-;; After the views: the Markdown library draws with them, and a part that requires rackmac/markdown gets this copy.
+;; After the views: a part that requires rackmac/markdown gets this copy. The parse reads a string; the Markdown part draws.
 (offer-library! 'rackmac/markdown
                 (resolved-module-path-name
                  (module-path-index-resolve (module-path-index-join "markdown.rkt" (variable-reference->module-path-index (#%variable-reference)))))

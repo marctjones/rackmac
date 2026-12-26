@@ -30,8 +30,8 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
 @bold{What differs from Racket}
 
 @itemlist[
- @item{@tt{require} takes only a library from the table below, or a file of the part's own as a string, such as @tt{"words.rkt"}. It has no
-       @tt{only-in} and no @tt{prefix-in}.}
+ @item{@tt{require} takes only a library from the table below, or a file of the part's own as a string, such as @tt{"words.rkt"}. It may use
+       @tt{only-in}, @tt{prefix-in}, @tt{rename-in} and @tt{except-in} of one of those.}
  @item{Macros are made with @tt{define-syntax-rule}. There is no other kind.}
  @item{There is @racket[start-work] and no @tt{thread}.}
  @item{A @tt{struct} takes no properties and no generic interfaces.}

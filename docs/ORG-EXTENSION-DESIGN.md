@@ -261,7 +261,7 @@ What was missing, besides the list under "Can an outside extension do it":
 - **A question that Rackmac itself asks.** The answer before a block runs is an argument of a command, asked with a fixed sentence. It cannot show the code, and each extension has to get the asking right by itself.
 - **Telling the person why nothing happened** can be done too: a command that ends with `error` shows its words.
 - **Commands that are not for the person.** Work that ends in the background comes back through a command, and I found no way to keep that one out of the list of commands.
-- **Names that clash.** `require` has no `prefix-in` or `only-in`, so a module that defines a name of `rackmac/text` has to rename it.
+- **Names that clash.** A part may write `prefix-in` or `only-in` of a library it may require.
 
 **5. Running.** Run asks first, runs the code, and writes the result under the block, in Emacs's form for short results. A changed block asks again, also when a recording is played on it. The answer is kept in memory, so it asks again after a restart.
 Three hostile files, with code in blocks, links, macros, dates, formulas, includes and local variables, were opened, searched with Search Open Tabs, listed, folded and saved, and each of their links was looked up. No program ran, nothing

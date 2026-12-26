@@ -20,7 +20,8 @@
  decoration-replace decoration-set decoration-set->list decoration-set-add decoration-set-count decoration-set-map
  decoration-set-remove-starting decoration-set? decoration-side decoration-source/c decoration-spec decoration-to
  decoration-widget decoration? decorations-in decorations-on-line editor-state-length editor-state-properties
- editor-state-selection editor-state-string editor-state-text editor-state? effect effect-map effect-of? effect-type?
+ editor-state-selection editor-state-string editor-state-text editor-state? state-rich-text rich-text-transaction rich-text-extension
+ effect effect-map effect-of? effect-type?
  effect-value effect? empty-decoration-set empty-marker-set empty-rangeset ent ent-from ent-to ent-value ent? grapheme-floor
  grapheme-next grapheme-previous group-annotation gutter-mark gutter-mark-column gutter-mark-style gutter-mark-text gutter-mark?
  hide-range history-boundary-transaction history-children history-extension history-field history-limit history-moment-back

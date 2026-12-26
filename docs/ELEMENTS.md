@@ -14,7 +14,7 @@ A part shows something in the window in one of two ways, and each view gets a pl
 A view is shown as a panel that the part registers (§6), or where a service asked for one, such as the picker.
 
 A part that was not given `(view elements)` cannot require the last two: compiling it says why. No two libraries that a part can require give
-different things the same name, since the part language has no `only-in`. Nor does one of these take a name that the part language has from the kernel.
+different things the same name unless the part writes `only-in`, `rename-in`, `except-in` or `prefix-in`. Nor does one of these take a name that the part language has from the kernel.
 
 ## 1. A view as data
 
@@ -166,7 +166,7 @@ of an SVG drawing does not show, and `drawing-things` and what is beside it chan
 opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
-Markdown’s kind, look, and commands belong in `rackmac-parts/markdown`. A copy of that part carries them. The part reads a note and draws its look through the grants it was given. The parse is `rackmac-markdown/`, which reads the note and gives values. On the tree as it is, those modules are still `rackmac-shell/markdown-*.rkt`, and the procedures they register run as the kernel.
+Markdown’s kind, look, and commands are in `rackmac-parts/markdown`. A copy of that part carries them. The part reads a note and draws its look through the grants it was given. The parse is `rackmac/markdown`, which reads the note and gives values.
 
 ### What a part adds to the window (#975)
 

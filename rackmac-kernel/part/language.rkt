@@ -17,7 +17,7 @@
          (all-from-out "../private/part-doors.rkt")
          ;; What is outside Rackmac, each with its grant.
          (all-from-out "../private/doors.rkt")
-         provide struct-out all-defined-out rename-out except-out
+         provide struct-out all-defined-out rename-out except-out prefix-in only-in rename-in except-in
          #%app #%datum quote quasiquote unquote unquote-splicing
          define define-values lambda λ case-lambda let let* letrec let-values let*-values letrec-values
          if cond else => case when unless and or not begin begin0 set! do
@@ -42,7 +42,7 @@
          arithmetic-shift random
          ;; lists
          cons car cdr caar cadr cdar cddr caddr cadddr null list list* length append reverse map for-each andmap ormap filter foldl foldr
-         member memq memv memf findf assoc assq assv assf list-ref list-tail sort remove remq remove* build-list
+         member memq memv memf findf assoc assq assv assf list-ref list-tail sort remove remq remove* build-list make-list
          ;; text
          string string-length string-ref substring string-append string-append-immutable string=? string<? string>? string-ci=? string-ci<?
          string-upcase string-downcase string-titlecase string-foldcase string-normalize-nfc string-normalize-nfd string->list list->string string->symbol symbol->string
@@ -93,6 +93,20 @@
           ;; #%kernel, and a macro can make a require that the loader has not seen.
           [(and (string? name) (regexp-match? #px"^[A-Za-z0-9][A-Za-z0-9_-]*[.]rkt$" name)) (list #'quote (string->symbol name))]
           [else #f])))
+  ;; A library or a file of this part, perhaps with a prefix or with only some names: two libraries may give the same name.
+  (define (resolved spec)
+    (define d (syntax->datum spec))
+    (define (of path)
+      (define got (found (datum->syntax spec path)))
+      (and got (if (syntax? got) (syntax->datum got) got)))
+    (cond [(or (symbol? d) (string? d)) (found spec)]
+          [(and (pair? d) (eq? (car d) 'prefix-in) (= (length d) 3) (symbol? (cadr d)))
+           (let ([inner (of (caddr d))]) (and inner (list 'prefix-in (cadr d) inner)))]
+          [(and (pair? d) (memq (car d) '(only-in except-in)))
+           (let ([inner (of (cadr d))]) (and inner (cons (car d) (cons inner (cddr d)))))]
+          [(and (pair? d) (eq? (car d) 'rename-in))
+           (let ([inner (of (cadr d))]) (and inner (cons 'rename-in (cons inner (cddr d)))))]
+          [else #f])))
 
 (define-syntax (part-require stx)
   (syntax-case stx ()
@@ -100,11 +114,12 @@
      (with-syntax ([(module-path ...)
                     (for/list ([s (in-list (syntax->list #'(spec ...)))])
                       (datum->syntax s
-                                     (or (found s)
+                                     (or (resolved s)
                                          (raise-syntax-error 'require
-                                                             (if (memq (syntax-e s) offered)
-                                                                 "a part has this library only in a program with a window, and when it was given what the library needs"
-                                                                 "a part may require only a library on its list, or a file of its own")
+                                                             (let ([name (syntax-e s)])
+                                                               (if (memq name offered)
+                                                                   "a part has this library only in a program with a window, and when it was given what the library needs"
+                                                                   "a part may require only a library on its list, or a file of its own"))
                                                              stx s))
                                      s))])
        #'(require module-path ...))]))

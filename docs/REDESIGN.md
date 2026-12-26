@@ -898,7 +898,7 @@ cost 0.01 to 0.03 ms a key. That is a floor: the measure had no watcher for the 
 | Tried | Result |
 |---|---|
 | Reader code, `#lang` and compiled code in the source (#851) | Refused when read |
-| Requiring `ffi/unsafe`, `racket/base`, `racket/system`, a file, `for-syntax`, `only-in`; `#%require` directly and from a macro; submodules (#854) | Refused when compiled |
+| Requiring `ffi/unsafe`, `racket/base`, `racket/system`, a file, `for-syntax`, or `only-in` of a library that is not listed; `#%require` directly and from a macro; submodules (#854) | Refused when compiled |
 | `eval`, `dynamic-require`, the namespace, the custodian, the guard, the inspector, files, the environment, `exit`, phase-1 code (#856) | Unbound: the name cannot be written |
 | Structs whose printing, equality or waiting runs their code in the caller | Refused: the language has no struct properties |
 | Endless loops, also ones that catch everything; recursion without end; waiting for ever; a clean-up that never ends | Ended at the deadline or the memory limit; the caller went on |

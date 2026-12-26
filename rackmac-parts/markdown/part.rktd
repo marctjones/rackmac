@@ -1,6 +1,6 @@
 (part 1
  (id markdown)
- (needs (documents read) (documents change)
+ (needs (view elements) (documents read) (documents change)
         (call (command work-out-formulas))
         (replace (command edit-text))
         (replace (key-binding "Mod+B")) (replace (key-binding "Mod+I")) (replace (key-binding "Mod+K"))

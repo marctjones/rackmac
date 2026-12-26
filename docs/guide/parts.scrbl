@@ -192,7 +192,7 @@ new in the list.
 
 For something that takes longer to work out, such as colours for a long text, a part works out a @tt{derived} value when you pause, and
 @tt{text-decorations} show it. The part’s code runs as that part. Both see every document of the kind, so the part has to ask for
-@tt{(documents read)}. Markdown’s kind, look, and commands belong in @tt{rackmac-parts/markdown}, and a copy of that part carries them. On the tree as it is, the Markdown part still calls shell modules, and those procedures still run as the kernel.
+@tt{(documents read)}. Markdown’s kind, look, and commands are in @tt{rackmac-parts/markdown}, they run as that part, and a copy of that part carries them.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "long"]{Work that takes a while}
@@ -375,7 +375,7 @@ Your part writes there too: @racket[(log-info "~a files" n)], and @tt{log-warnin
        @tt{racket/math}, @tt{racket/string}, @tt{racket/match}, @tt{racket/set}, @tt{rackmac/documents}, @tt{rackmac/text},
        @tt{rackmac/undo}, @tt{rackmac/data}, @tt{rackmac/views}, @tt{rackmac/shell}, and with @tt{(view elements)} also
        @tt{rackmac/elements} and @tt{rackmac/editor}. A file of your own in the same folder is written
-       @tt{(require "words.rkt")}.}
+       @tt{(require "words.rkt")}. A library may be required with @tt{only-in}, @tt{prefix-in}, @tt{rename-in} or @tt{except-in}.}
  @item{@italic{expected: ) to close (}: a bracket is missing. It is nearly always at the end of the piece you changed last.}
  @item{Nothing happens: is the part on? Is the command one that applies here? Is the key taken by something else?}]
 

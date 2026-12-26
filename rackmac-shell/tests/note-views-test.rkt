@@ -11,10 +11,10 @@
                        #:watch (lambda (folder deliver!) (hash-set! watched folder deliver!) void))))
 
 (require "isolated.rkt" 'stand-in "support.rkt" rackunit (only-in "../../rally/rally/platform/files.rkt" file-change) racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rackmac-markdown/outline.rkt" date-add-days date-add-months) (only-in "../date-words.rkt" today)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-data element-descendants property) (only-in "../../rackmac-markdown/outline.rkt" date-add-days date-add-months) (only-in "../date-words.rkt" today)
          (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (rename-in (only-in "../../rally/rally/test.rkt" act! click! find find-all type! window-run-frame!) [find find-in] [type! type-in!])
-         "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../markdown-view.rkt" "../markdown-view-commands.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../window.rkt" "../workspace.rkt")
 
 (define notes (build-path test-temp-dir "Views"))
 (make-directory* notes)
@@ -27,7 +27,12 @@
 (define shell (open-shell!))
 (void (choosing notes (run! #f 'add-notes-folder)))
 (define (frame!) (turns) (window-run-frame! shell) (turns))
-(define (the-answer) (let ([els (filter view-in-text? (element-descendants (window-content shell)))]) (and (pair? els) (view-in-text-answer (first els)))))
+(define (view-el? el)
+  (with-handlers ([exn:fail? (lambda (_) #f)])
+    (and (string? (property el 'query)) (hash-ref (element-data el) 'state #f) #t)))
+(define (the-answer)
+  (let ([els (filter view-el? (element-descendants (window-content shell)))])
+    (and (pair? els) (signal-peek (hash-ref (element-data (first els)) 'state)))))
 (define (titles) (let ([a (the-answer)]) (and (answer? a) (for*/list ([g (in-list (answer-groups a))] [r (in-list (group-rows g))]) (first (map value-words (row-cells r)))))))
 (define (shows wanted) (until (format "~s" wanted) (lambda () (frame!) (equal? (titles) wanted))))
 

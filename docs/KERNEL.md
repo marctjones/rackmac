@@ -178,7 +178,7 @@ the scopes it may take) is a registry entry of kind `setting`.
 
 ### 3.7 The text kind
 
-The app registers it (`rackmac-shell/kinds/text.rkt`). Markdown notes belong in `rackmac-parts/markdown`: that part’s kind, look, and commands run as that part, and a copy of the part carries them. On the tree as it is, the Markdown part still calls shell modules, and those procedures still run as the kernel. A part registers one of its own with
+The app registers it (`rackmac-shell/kinds/text.rkt`). Markdown notes are in `rackmac-parts/markdown`: that part’s kind, look, and commands run as that part, and a copy of the part carries them. A part registers one of its own with
 `(make-text-kind name #:doc doc #:parent parent #:files files #:examples strings)`, which is all data: its files are UTF-8, and none of the part's code reads or writes them. A text is `rally-text`'s document: a rope with its properties. Its changes, undo and
 decorations are that package's too, and parts have them as `rackmac/text` and `rackmac/undo`.
 

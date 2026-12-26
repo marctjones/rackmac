@@ -9,7 +9,8 @@
                   rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-line-count rope-ref-string
                   rope-offset->line rope-line->offset rope-line-end rope-line-string
                   property-set? empty-property-set property-set-put property-set-at property-set-in property-set->list property-set-count
-                  property-step rich-text rich-text-change rich-text-change-steps rich-text-change-text
+                  apply-edits property-step rich-text rich-text-change rich-text-change-steps rich-text-change-text
+                  rich-text-extension insert-table table-text
                   text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties
                   text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref
                   text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells
@@ -37,6 +38,7 @@
  rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-line-count rope-ref-string
  rope-offset->line rope-line->offset rope-line-end rope-line-string
  property-set? empty-property-set property-set-at property-set-in property-set->list property-set-count
+ apply-edits property-step rich-text rich-text-change rich-text-extension insert-table table-text
  document? document-text document-properties document-change?
  text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties
  text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref

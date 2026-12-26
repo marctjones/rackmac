@@ -15,7 +15,8 @@
          everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
          (rename-out [part-log-info log-info] [part-log-warning log-warning] [part-log-error log-error])
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
-         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-selection context-focus
+         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-selection context-focus context-record
+         mode-spec mode-spec? mode-spec-name mode-spec-title mode-spec-doc mode-spec-applies-to
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type (rename-out [part-one-of-type one-of-type])
          invocation-template make-setting-spec kind-value? kind-value-data kind-change)
 

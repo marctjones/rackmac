@@ -85,7 +85,7 @@ Take the first line that fits.
  (list (list @bold{You want to} @bold{Look in})
        (list "add a command, a key or a kind of text" @elem{a part; see @tt{docs/guide/parts.scrbl}})
        (list "change how something works that a part does" @elem{that part in @tt{rackmac-parts}})
-       (list "change Markdown: its look, its commands" @elem{@tt{rackmac-parts/markdown}. A copy of that part carries them. On the tree as it is, that look and those commands are still @tt{rackmac-shell/markdown-*.rkt}.})
+       (list "change Markdown: its look, its commands" @elem{@tt{rackmac-parts/markdown}. A copy of that part carries them.})
        (list "read or write a file format" @elem{its library, such as @tt{rackmac-docx}})
        (list "add a panel, a menu item, a button or a line in Settings" @elem{a part, or for the window's own @tt{panel.rkt}, @tt{menus.rkt} and @tt{settings.rkt} in @tt{rackmac-shell}})
        (list "let parts draw with something new" @elem{@tt{rackmac-elements}, and the list in @tt{docs/ELEMENTS.md}})
