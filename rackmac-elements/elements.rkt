@@ -26,7 +26,8 @@
                   wheel-event? wheel-notch wheel-step
                   key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
                   theme-control-rules theme-style-names theme-value
-                  define-element properties element-data run-callback! zoom-behavior takes/c)
+                  define-element properties element-data run-callback! zoom-behavior takes/c
+                  intrinsic-size layout-child! place-child!)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
          "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
 
@@ -271,8 +272,8 @@
 ;; ---- an element of a part's own -------------------------------------------------------------------
 
 ;; Layout and paint are called as a canvas's are (rally #412). The names that reach the whole window stay out.
-(provide define-element properties element-data takes/c)
-(provide-handed run-callback! zoom-behavior)
+(provide define-element properties element-data takes/c intrinsic-size)
+(provide-handed run-callback! zoom-behavior layout-child! place-child!)
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 
