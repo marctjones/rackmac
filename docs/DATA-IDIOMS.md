@@ -1,7 +1,7 @@
 # Data idioms
 
 _Status: signed off by the owner on 2026-12-21 (15:52 UTC). Specification for the new kernel, stage Core 0 (#876). It details §3 of [ARCHITECTURE.md](ARCHITECTURE.md)
-and binds every module of `rackmac-kernel`, `rackmac-services`, the shell, the format libraries and every extension
+and binds every module of `rackmac-kernel`, the shell, the format libraries and every extension
 written against the new API. The frozen old core is not rewritten to it; code ported out of the old core is.
 Binding names in the examples (`note`, `registry-add!`, `present-text`) are illustrative: `KERNEL.md` and
 `PRESENTATIONS.md` own the real ones. Every example was run on Racket 9.3._
@@ -217,7 +217,7 @@ a scope are sets.
 3. A property with no methods (a marker such as "this kind is read-only") is a struct property
    (`make-struct-type-property`), not a generic.
 4. `racket/class` is not used anywhere outside Rally's `host/` folders (ARCHITECTURE.md §3). No `send`, no `new`,
-   no `%` names in the kernel, the services, the shell or an extension. An extension that wraps an outside API
+   no `%` names in the kernel, the parts, the shell or an extension. An extension that wraps an outside API
    built on classes keeps the classes inside one private module and exposes functions over structs.
 
 **Example: a task presents as text.**
@@ -312,7 +312,7 @@ its kind's contract.)
 | The transaction stream and history | the one place change is recorded | owned by the kernel (KERNEL.md) |
 | The kernel loop's own state (queue, Stop, scheduler) | time | threads, channels, `sync` |
 | Caches | speed only: dropping one changes no result | §9.3 |
-| Hosts and FFI | the edge | Rally `host/`, format libraries' FFI modules (PDFium) |
+| Hosts and FFI | the edge | Rally `host/`, format libraries' FFI modules |
 | Inside one function | a local accumulator that never escapes | `make-hash`, `vector`, `set!` on a local |
 
 Anything else that needs `set!` at module level, a mutable struct or a mutable hash is a design question for
@@ -367,7 +367,7 @@ entry 10).
 
 Each rule above is checked by a test that runs in the laptop quick check, or by a tool that reports. Tests are
 written with the first kernel modules (Core 1, #878 onward); each fails on the first offence in the kernel, the
-services and the shell, with the file, line and rule.
+parts and the shell, with the file, line and rule.
 
 | Rule | Check | How |
 |------|-------|-----|

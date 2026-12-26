@@ -41,7 +41,7 @@ The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the ste
 1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
    built-in parts that can be replaced. No .docx files, tables or Library yet.
 2. **A simple word processor**, early after it.
-3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF once Rally has its sandbox (entry 26).
+3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF. PDF waited for Rally's sandbox (entry 26); the sandbox has been out since Rally 0.19 (entry 33).
 4. **The fuller word processor**, with pages.
 
 The rest of this page describes the whole product, not the MVP.
@@ -91,7 +91,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **Modern layout and color, drawn by Rally**, light and dark, with no `racket/gui` (owner, 2026-12-13 and 2026-12-21).
 - **Calm and safe.** Unsaved work is kept and offered back, a file that changed on disk is noticed, and messages do not get in the way of writing ("The interface" has the rules).
 - **Formats are Rackmac's own work.** Every file format is read and written in Racket, and other programs are references for tests only
-  (owner, 2026-12-20). PDF is the exception: PDFium draws it.
+  (owner, 2026-12-20). PDF is read by a program made from Excise, run in the sandbox ([DECISIONS.md](DECISIONS.md), entry 34).
 - **Read well first, then edit what office work needs** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 25). For Word, Excel, PDF and PowerPoint, a file first opens and
   looks very good, though not perfect. Then come the edits that ordinary office professionals make. Matching the other program is not a goal.
   Advanced editing is left out on purpose, because it makes the program harder to use. What Rackmac cannot show or edit stays in the file, and it says so.
@@ -288,7 +288,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
   Paste as Plain Text is ⇧⌥⌘V.
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
-- **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
+- **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
 - **More of the usual menus:** Import, Print, Word Count, About.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.

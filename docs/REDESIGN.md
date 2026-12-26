@@ -1,8 +1,6 @@
 # Rackmac from scratch: parts, grants, compartments and one text
 
-_**Adopted by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entry 22), as written on 2026-12-23 and revised on 2026-12-24. Nothing here is built, run
-or measured yet. It was asked for as a rethink "from scratch", with no backward compatibility and no part of the current design protected. The other
-documents are brought into line as each step of section 11 is built; until then, where they differ from this page, this page holds._
+_**Adopted by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entry 22), as written on 2026-12-23 and revised on 2026-12-24. It was asked for as a rethink "from scratch", with no backward compatibility and no part of the current design protected. Section 11 says what of this has since been built. The other documents are brought into line as each step is built; until then, where they differ from this page, this page holds._
 
 _Revised on 2026-12-24 on Marc's word: **documents and undo are parts, outside the core** (section 3.12), and **what goes into the core for speed is
 decided by measuring while building** (section 3.6). The first version kept both in the kernel and rejected the other way; section 3.12 says what answers
