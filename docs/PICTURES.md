@@ -19,7 +19,7 @@ A `.png`, `.jpg`, `.gif`, `.bmp`, `.svg`, `.emf` or `.wmf` opens as a document t
    The pixels are read in the background and are no part of the document.
 2. **Halves of the picture are kept beside it.** Rally draws a picture smaller by looking at a few pixels for each one it draws, so a large photo in a small pane would look rough. The half nearest above the size it shows
    at is drawn. They take a third more memory.
-3. **The element is Rackmac's own**, `picture-view` in `rackmac-shell/pictures.rkt`, offered to parts as `rackmac/pictures`. A canvas of Rally's that hears the pointer also takes the right click, and then the document's menu would not open.
+3. **The element is the pictures part's own**, `picture-view` in `rackmac-parts/pictures/view.rkt`. A canvas of Rally's that hears the pointer also takes the right click, and then the document's menu would not open. `rackmac/pictures` reads the file and offers the pane's arithmetic; the part draws it.
    It is the one shared element that #746 asks for; notes, .docx files and slides can use it.
 4. **What can be seen through is on white**, as on paper, in a dark window too.
 5. **File names are compared without regard to large and small letters**, for every kind of document. Before, `IMG_1.JPG` or `Budget.XLSX` opened as text.
@@ -65,5 +65,5 @@ GIF and BMP files and very large pictures have no test.
 Crop, turn and resize came the same day, with `rackmac-shell/tests/picture-change-test.rkt` for the arithmetic, the pixels and the files, and `rackmac-shell/tests/picture-edit-test.rkt`, which changes pictures through the
 app, takes that back and saves. **Nobody has cropped a picture by hand in the window.**
 
-Where it is: `rackmac-shell/pictures.rkt` reads, writes and has the element, `rackmac-shell/picture-place.rkt` and `rackmac-shell/picture-frame.rkt` have the arithmetic of the pane and the frame,
-`rackmac-shell/picture-change.rkt` and `rackmac-shell/picture-made.rkt` what a change makes of a picture, and `rackmac-parts/pictures/` is the part.
+Where it is: `rackmac-shell/pictures.rkt` reads and writes, `rackmac-shell/picture-place.rkt` and `rackmac-shell/picture-frame.rkt` have the arithmetic of the pane and the frame,
+`rackmac-shell/picture-change.rkt` and `rackmac-shell/picture-made.rkt` what a change makes of a picture, `rackmac-parts/pictures/view.rkt` the element, and `rackmac-parts/pictures/hold.rkt` what is chosen in a drawing.

@@ -7,7 +7,7 @@
          (only-in "../rally/rally/editor.rkt" decoration-set gutter-mark line-decoration rope->string rope-line->offset rope-line-count rope-offset->line string->rope style-range
                   text-document text-style text-view text-view-scroll-to! text-view-select!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
-         "compare-lines.rkt" (only-in "entries.rkt" menu-item) "files.rkt" (only-in "kinds/code.rkt" colours-in language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" "window.rkt" "workspace.rkt")
+         "compare-lines.rkt" (only-in "entries.rkt" menu-item) "files.rkt" (only-in "code-language.rkt" colours-in language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" "window.rkt" "workspace.rkt")
 (provide compare-documents (contract-out [compare-window (-> (or/c #f window?))]))
 
 (define-command (compare-documents [other file-to-read-type #:prompt "The document to compare with"])

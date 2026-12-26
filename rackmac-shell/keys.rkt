@@ -42,7 +42,7 @@
 
 (define (one key command) (cons (list key) (invocation-template command '())))
 (register! 'key-preset 'rackmac
-           (list (one "Mod+Z" 'undo) (one "Mod+Shift+Z" 'redo) (one "Mod+Alt+U" 'show-markdown-source)))
+           (list (one "Mod+Z" 'undo) (one "Mod+Shift+Z" 'redo) (one "Mod+S" 'save) (one "Mod+Alt+U" 'show-markdown-source)))
 
 ;; ---- which keys are bound here ----------------------------------------------------------------------
 

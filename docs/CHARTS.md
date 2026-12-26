@@ -58,5 +58,5 @@ of the same slides: marks, numbers, colours and places agree. So do the steps of
 
 ## In a note
 
-A block of code named `chart` in a Markdown note is drawn from the pipe table above it (`rackmac-shell/kinds/markdown-chart.rkt`), with the same painter. Its lines are `kind:`, `title:`, `stacked:` and `columns:`. It is worked out with the
+A block of code named `chart` in a Markdown note is drawn from the pipe table above it (`rackmac-shell/markdown-chart.rkt`), with the same painter. Its lines are `kind:`, `title:`, `stacked:` and `columns:`. It is worked out with the
 note's look, so it follows every edit of the table. A CSV file or a sheet as its source, and charts in what a note is exported to, are not made yet (#750).

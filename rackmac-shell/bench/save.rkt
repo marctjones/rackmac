@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! write-file!)
          (only-in "../../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          (only-in "../../rally/rally/test.rkt" current-host-loop)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes) "../files.rkt" "../flush.rkt" "../settings.rkt" "../start.rkt" (only-in "../workspace.rkt" run!) (only-in "../host.rkt") (only-in "../kinds/markdown.rkt") (only-in "../window.rkt"))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes) "../files.rkt" "../flush.rkt" "../settings.rkt" "../start.rkt" (only-in "../workspace.rkt" run!) (only-in "../host.rkt") (only-in "../window.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'save "set RALLY_HOST=headless: this opens no window on the screen"))
 (void (current-host-loop 'stepped))
 

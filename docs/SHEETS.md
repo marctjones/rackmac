@@ -122,7 +122,7 @@ column is one kind as a whole, the one that a person gave it or what its cells a
 day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens a .xlsx file
 with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
 
-**21. Pictures lie beside the table, as charts do** (`pictures.rkt`, `sheet-picture` in `rackmac-shell/sheets.rkt`): Rally's grid can carry nothing over its cells. They take a quarter of the room, or share the charts' part, and Hide Pictures gives it back. A
+**21. Pictures lie beside the table, as charts do** (`pictures.rkt`, `sheet-picture` in `rackmac-parts/sheets/drawings.rkt`): Rally's grid can carry nothing over its cells. They take a quarter of the room, or share the charts' part, and Hide Pictures gives it back. A
 picture that is only linked to is not fetched. The files are kept with the workbook's bytes, since the sheets are made again after every change, and decoded once they show. A picture that is cropped in Excel is shown whole.
 
 **22. What a sort leaves in its place** (`rows-to-order` in `actions.rkt`, `check-headings-stay` in `workbook.rkt`). With one cell chosen, the rows are those of the Excel table that it is in, or those below the headings of the file's filter; otherwise the
@@ -156,7 +156,7 @@ files made up for them and none from Excel. **Nobody has opened a file in the wi
 file behaves is not known. `rackmac-shell/tests/shown-files-test.rkt` opens a CSV file and
 a .xlsx file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.
 
-Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.
+Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part, and draws the grid.
 
 **11. A person can say what a column of a CSV file has** (Table menu, Kind of Column): text, numbers, or dates in one of three orders. Sorting and the filter go by it, and text stands at the left. Otherwise it is worked
 out from the cells, where 3/4/2026 is a day in March. The choice belongs to the open table, by the column's heading: the file does not change, and closing it forgets the choice, as does another heading. Excel's cells say

@@ -47,8 +47,8 @@
 ;; ---- the presentation -----------------------------------------------------------------------------------
 
 ;; places: number of a part -> where it is. fonts: number -> name. pictures: number -> bytes, or a sentence that says why it is not shown. links: number -> address.
-;; feet: what the slides say below themselves, unless one says otherwise.
-(struct reading (bs places width height fonts pictures links masters usual feet [frames #:mutable]))
+;; feet: what the slides say below themselves, unless one says otherwise. shape: the settings that a shape of this file has when it does not say.
+(struct reading (bs places width height fonts pictures links masters usual feet shape [frames #:mutable]))
 ;; levels: kind of text -> five levels, by a scheme's colours. shapes: number -> the settings of its shape.
 (struct master (rs scheme styles shapes above))
 
@@ -81,7 +81,7 @@
   (define r
     (reading bs places width height fonts (read-pictures bs rs pictures) (read-links bs rs) (make-hasheqv)
              (lambda (scheme) (let ([s (of-type environment #xFA3 4)]) (if s (levels-in bs s usual-levels scheme fonts) usual-levels)))
-             (feet-in bs rs 3) most-frames))
+             (feet-in bs rs 3) (settings bs (drawing-store bs rs) (hasheqv)) most-frames))
   (define master-parts (for/hasheqv ([p (in-list (persists 1))]) (values (second p) (first p))))
   (define (master-of number [left 3])
     (hash-ref! (reading-masters r) number
@@ -135,7 +135,9 @@
 ;; ---- pictures ---------------------------------------------------------------------------------------------
 
 (define (read-pictures bs rs stream)
-  (stored-pictures bs (inside bs (of-type (inside bs (of-type (inside bs (of-type rs #x40B)) #xF000)) #xF001)) stream))
+  (stored-pictures bs (inside bs (of-type (drawing-store bs rs) #xF001)) stream))
+;; What all drawings of the file have in common.
+(define (drawing-store bs rs) (inside bs (of-type (inside bs (of-type rs #x40B)) #xF000)))
 
 ;; ---- masters and slides -------------------------------------------------------------------------------------
 
@@ -370,7 +372,6 @@
   (define (squeezed stops from to) (if (= from to) '() (for/list ([s (in-list stops)]) (cons (+ from (* (car s) (- to from))) (cdr s)))))
   (append (squeezed (backwards its) 0.0 at) (squeezed its at 1.0)))
 
-
 ;; The kind of frame that a placeholder is, by its number; #f for one of a master, whose words are only hints.
 (define (placeholder-kind n)
   (case n [(13 15 17) 'title] [(16) 'subtitle] [(14 18 19 20 21 22 23 24 25 26) 'body] [else 'shape]))
@@ -405,7 +406,10 @@
     (define holder (of-type client #xBC3))
     (define ph (and (long? holder 5) (bytes-ref bs (+ (rec-from holder) 4))))
     (define own (settings bs k (hasheqv)))
-    (define h (let ([model (assv (number-of own #x301 -1) models)]) (if model (settings bs k (cdr model)) own)))
+    (define h
+      (cond [(assv (number-of own #x301 -1) models) => (lambda (model) (settings bs k (cdr model)))]
+            [(or ph (hash-has-key? own #x104)) own]      ; the master says how a placeholder looks, and a picture has no line unless it says so
+            [else (settings bs k (reading-shape r))]))
     (cond
       [(or (not (long? anchor 8)) (bitwise-bit-set? flags 3) (switch h #x3BF 1 #f) (and (not slide?) ph (not (= ph 0)) (not (hash-ref feet ph #f)))) '()]
       [(begin (set-reading-frames! r (sub1 (reading-frames r))) (negative? (reading-frames r))) (lose! 'size "There is too much on this slide to be shown whole.") '()]

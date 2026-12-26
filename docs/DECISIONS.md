@@ -135,6 +135,8 @@ issues, 32 moved into a Core milestone and 11 were closed as not planned with th
 two beside them (parts from other people, and before a public release) and a few that begin with "Later". Marc asked for all issues to be brought up to date with the design: those about the old core
 were closed, and what was still wanted in them was carried to the issue named in each closing comment.
 
+**Changed on 2026-12-25.** The open milestones were rewritten to the work `develop` has not finished, because several of the steps named on 2026-12-24 were already built. The table above is the decision of 2026-12-21. The rewrite is not a decision of Marc's. The milestones that are open are the plan.
+
 ## 8. Three corrections to the Rally changes (2026-12-21)
 
 **Decision.** The Rally redesign review corrected three points, and the owner approved them:
@@ -562,6 +564,36 @@ folders and network drives, and saving over a connection that breaks can damage 
 **Replaces or amends.** Nothing. The plan's twelve pieces are being built from the first on.
 
 **Where.** The owner's messages in the project chat, 2026-12-25: "1. yes, 2. yes, 3. yes, 4. yes, 5., yes" at 14:36 UTC, and "leave both out" at 14:37 on the terminal and SSH, which the first answer had left unclear.
+
+## 36. The cut happens now, before the Library (2026-12-26)
+
+**Decision.** The old core is deleted now. The cut does not wait for the Library. Entry 2 and entry 20 said it waited. An extension that is not on the new shell is deleted with the old core and keeps its issue (entry 3).
+
+**Reason.** The owner asked to get rid of the frozen editor now.
+
+**Replaces or amends.** The wait in entry 2, and the sentence in entry 20 that the old core stays until the Library.
+
+**Where.** The owner, 2026-12-26: "prioritize getting rid of the frozen editor now."
+
+## 37. The architecture finish line (2026-12-26)
+
+**Decision.** The finish line of the architecture is an editor that is better than Emacs for design and for writing a part. The only compromises are those that idiomatic Racket requires, together with the safety the design already asks for: grants, a compartment, and a kernel that holds what a replaced part must not lose. A compromise that is neither Racket nor that safety is unfinished work, and the documents say so. This does not answer whether the kernel may read the documents cell (issue 1048) or the open grant questions (issue 1053). Those wait on Marc.
+
+**Reason.** The carried-over priority of 2026-12-20 is an architecture that is a better, more modern Emacs, leaning into Racket. Without a finish line, a grant, a closed kernel, and a shell library that runs as the kernel can all be called a compromise, and the goal cannot be judged.
+
+**Replaces or amends.** Nothing. It names the finish line of the priority carried over from 2026-12-20.
+
+**Where.** The owner's request of 2026-12-26 that the 13 changes toward that goal be done first.
+
+## 38. The design is written again: the kernel holds documents, and a part runs as itself (2026-12-26)
+
+**Decision.** The kernel holds documents, names, and Stop. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants. The shell is the window. A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. A procedure that runs as the kernel, and a door that asks for no grant, are not the design. Whether an edited span applies when it is left stays open.
+
+**Reason.** The earlier rule that a part may not read a document or set the window, so the shell runs the part’s procedures, left a feature’s code in the shell and had that code run as the kernel. That is not the architecture.
+
+**Replaces or amends.** Entry 22, where it said documents are parts and the kernel cannot read them. Entry 37, where it said whether the kernel may read the documents cell waits on Marc: the kernel holds the documents and reads them. The span question in REDESIGN.md §12 stays open. Own code starting without full stands.
+
+**Where.** Marc, 2026-12-26, as passed on: remove those rules and write the design again, in the sentences above. Do not treat a span answer as settled.
 
 ## Carried over from the deleted documents
 

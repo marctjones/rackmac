@@ -42,12 +42,13 @@
 (define scroll-pause 200)   ; ms without scrolling before the place is recorded
 
 (define (editor p)
+  (define own-keys (keymap-of p))
   (define finding? (signal #f))
   (define search (signal (text-search "")))
   (define marks (signal no-marks #:equal? eq?))      ; a signal: the finder's marks, once there is one
   (define forget-scroll! void)
   (define view
-    (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap (keymap-of p)
+    (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap (signal-map (lambda (its) (for/fold ([all own-keys]) ([(key command) (in-hash its)]) (hash-set all key command))) (pane-keys p))
                #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:pages (pane-pages p) #:gutter (pane-gutter p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))
