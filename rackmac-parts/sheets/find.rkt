@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Find and Replace in the sheet that shows: a bar above the table.
-(require rackmac/elements rackmac/sheets)
+(require rackmac/elements rackmac/sheets "grid.rkt")
 (provide (struct-out finder) make-finder)
 
 (struct finder (bar show! next! previous!))
