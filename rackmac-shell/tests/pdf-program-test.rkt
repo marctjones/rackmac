@@ -12,6 +12,9 @@
   (pdf-file-draw! f areas (lambda (_a pixels) (thread (lambda () (channel-put got (and pixels (subbytes pixels 0 4)))))))
   (for/list ([_ (in-list areas)]) (sync/timeout 100 got)))
 
+(test-case "without the program in its folder, that is what is said"
+  (check-equal? (shipped-pdf-program (find-system-path 'temp-dir)) "Rackmac cannot show PDF files yet."))
+
 (cond
   [(sandbox-problem) => (lambda (why) (check-regexp-match #rx"^Rackmac reads PDF files only where" start) (printf "not tried, for there is no sandbox here: ~a\n" why))]
   [else

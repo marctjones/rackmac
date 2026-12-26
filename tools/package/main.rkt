@@ -8,7 +8,7 @@
 ;;    shipped parts, all compiled. Which packages those are is read from the compiled modules, so there is no list to keep.
 ;; 2. Has raco rally-bundle make an application of start.rkt with that folder beside it.
 (require racket/cmdline racket/file racket/list racket/path racket/runtime-path racket/set racket/string racket/system
-         setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" (only-in "../../rackmac/version.rkt" app-version))
+         setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rackmac/version.rkt" app-version))
 
 (define-runtime-path root-given "../..")
 (define-runtime-path start "start.rkt")
@@ -126,6 +126,8 @@
   (copy-native! rally (build-path app "rally"))
   (copy-tls! app)
   (copy-licenses! rally app)
+  (unless (add-pdf-program! app #:licenses (build-path app "licenses"))
+    (printf "No program that reads PDF files is released for this system, so there is none in it.\n"))
   (compile-all! app))
 
 ;; ---- the icon --------------------------------------------------------------------------------------
