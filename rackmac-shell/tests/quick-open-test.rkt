@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
          (only-in "../../rally/rally/test.rkt" accessibility-node-name find-all handle-node press!)
          (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))
-         "../../rackmac-kernel/main.rkt" "../folders.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
