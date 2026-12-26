@@ -2,13 +2,14 @@
 ;; What a person does to a Markdown note beside typing: bold, headings, lists, and Enter, which goes on with a list. Each is one
 ;; step of undo, in both views of the note. rackmac-markdown works out the edits from the note's tree; here they become commands
 ;; with their menu, keys and buttons.
+(provide add-markdown-commands!)
 (require racket/list racket/string
-         (only-in "../../rally/rally/editor.rkt" rope-line-string rope-offset->line rope-ref-string sel-range-from sel-range-to selection-cursor
+         (only-in "../rally/rally/editor.rkt" rope-line-string rope-offset->line rope-ref-string sel-range-from sel-range-to selection-cursor
                   selection-main selection-single)
-         "../../rackmac-kernel/main.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt")
-         (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (only-in "../commands.rkt" edit-document! text-edits-type) "../menus.rkt" "../workspace.rkt" "markdown-parse.rkt"
-         (only-in "../../rackmac-markdown/outline.rkt" builtin-workflow outline-item parse-item-line) (only-in "../date-words.rkt" due-in-numbers today) (only-in "../note-tasks.rkt" line-edits))
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (prefix-in md: "../rackmac-markdown/main.rkt")
+         (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (only-in "commands.rkt" edit-document! text-edits-type) "menus.rkt" "workspace.rkt" "markdown-parse.rkt"
+         (only-in "../rackmac-markdown/outline.rkt" builtin-workflow outline-item parse-item-line) (only-in "date-words.rkt" due-in-numbers today) (only-in "note-tasks.rkt" line-edits))
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -55,6 +56,7 @@
 
 ;; ---- the commands -----------------------------------------------------------------------------------
 
+(define (add-markdown-commands!)
 (void (register! 'menu 'format (menu-title "F&ormat" 25) #:scope here))
 
 ;; A command of the Format menu: its name, the group and place there, its keys or #f, title and help.
@@ -130,3 +132,4 @@
 ;; Where a single line break is put in, when that is all the edits do.
 (define (line-break-place edits)
   (and (= (length edits) 1) (equal? (rest (first edits)) (list (first (first edits)) "\n")) (first (first edits))))
+(void))

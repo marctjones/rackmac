@@ -1,12 +1,13 @@
 #lang racket/base
 ;; Renaming a heading of a note with the links that lead to it, in this note and in others (rackmac #767).
+(provide add-markdown-headings!)
 (require racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" call-soon) (only-in "../../rally/rally/text.rkt" apply-edits edit)
-         (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/index.rkt" document-headings) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../entries.rkt" "../folders.rkt" "../links.rkt" "../menus.rkt" "../note-changes.rkt" "../note-links.rkt" "../note-rename.rkt"
-         "../note-texts.rkt" (only-in "../outline.rkt") "../typing.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../rally/rally/main.rkt" call-soon) (only-in "../rally/rally/text.rkt" apply-edits edit)
+         (only-in "../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-headings) (only-in "../rackmac-markdown/headings.rkt" inlines->text)
+         (only-in "commands.rkt" edit-document! read-only-document?) "entries.rkt" "folders.rkt" "links.rkt" "menus.rkt" "note-changes.rkt" "note-links.rkt" "note-rename.rkt"
+         "note-texts.rkt" (only-in "outline.rkt") "typing.rkt" "workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -34,6 +35,7 @@
   (define h (and (in-note? ctx) (heading-of ctx)))
   (and h (let*-values ([(text) (rope->string (document-text (context-value ctx)))] [(from to) (words-place text h)]) (string-normalize-spaces (substring text from to)))))
 
+(define (add-markdown-headings!)
 (define-command (rename-heading [words string-type #:prompt "New words for the heading" #:default words-now])
   #:title "Rename Headin&g\u2026" #:help "Gives the heading that the caret is under other words, and changes the links to it." #:applies in-note? #:scope here #:repeatable? #f
   (let ()
@@ -93,4 +95,4 @@
   (for/fold ([kept '()] #:result (reverse kept)) ([e (in-list edits)])
     (if (and (pair? kept) (< (first e) (second (first kept)))) kept (cons e kept))))
 
-(void (register! 'menu-item 'rename-heading (menu-item 'rename-heading 'format 25 90) #:scope here))
+(void (register! 'menu-item 'rename-heading (menu-item 'rename-heading 'format 25 90) #:scope here)))

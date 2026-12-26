@@ -10,13 +10,13 @@
 ;; show, with commas; all when it does not say. The first column that is shown has the words along the axis, or the x values of a scatter chart, and each
 ;; other one that has numbers is a series. The chart is worked out from the text alone, with the note's look; what cannot be drawn says why in its place.
 (require racket/contract/base racket/list racket/string
-         (only-in "../../rally/rally/draw.rkt" draw-label! fill-rect! fit-text font stroke-rounded-rect! size)
-         (only-in "../../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
+         (only-in "../rally/rally/draw.rkt" draw-label! fill-rect! fit-text font stroke-rounded-rect! size)
+         (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
                   look-properties pointer-event-button pointer-event? properties property semantics)
-         (only-in "../../rally/rally/editor.rkt" text-view-select! text-view?)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
-         "../../rackmac-sheets/chart.rkt" (only-in "../../rackmac-sheets/kinds.rkt" written-number) (only-in "../../rackmac-sheets/number-format.rkt" general-format parse-number-format)
-         "../chart-paint.rkt")
+         (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
+         "../rackmac-sheets/chart.rkt" (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "../rackmac-sheets/number-format.rkt" general-format parse-number-format)
+         "chart-paint.rkt")
 (provide (contract-out
           [chart-block? (-> any/c boolean?)]                    ; a block of a note that shows as a chart. One without its last line does not yet
           [closed-block-of? (-> md:block? string? boolean?)]    ; a block of code that is called this, with its last line

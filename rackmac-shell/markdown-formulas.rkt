@@ -1,15 +1,16 @@
 #lang racket/base
+(provide add-markdown-formulas!)
 ;; Formulas under a note's tables (docs/OUTLINE-FORMAT.md, section 13; rackmac-notes/table-formulas.rkt), kept up to date while the note is edited.
 ;;
 ;; Opening a note changes nothing. Once somebody has changed it and pauses, the cells that have formulas are worked out again. That is a change in the
 ;; background: Undo takes back what the person did, and the cells follow. A part adds functions (formula-functions.rkt).
 (require racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" call-after call-soon signal-peek)
-         (only-in "../../rally/rally/editor.rkt" decoration-set selection-cursor selection-main sel-range-from style-range text-style)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/documents.rkt" commit-after commit-change commit-document commit-note)
-         (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string text-change)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" "../../rackmac-notes/table-formulas.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../date-words.rkt" today) "../derived.rkt" "../entries.rkt" "../formula-functions.rkt" "../menus.rkt" (only-in "../status.rkt") "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../rally/rally/main.rkt" call-after call-soon signal-peek)
+         (only-in "../rally/rally/editor.rkt" decoration-set selection-cursor selection-main sel-range-from style-range text-style)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/documents.rkt" commit-after commit-change commit-document commit-note)
+         (only-in "../rackmac-kernel/part/text.rkt" document-text rope->string text-change)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt" "../rackmac-notes/table-formulas.rkt"
+         (only-in "commands.rkt" edit-document! read-only-document?) (only-in "date-words.rkt" today) "derived.rkt" "entries.rkt" "formula-functions.rkt" "menus.rkt" (only-in "status.rkt") "workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 
@@ -33,8 +34,6 @@
                                  (when (eq? ask (hash-ref wanted number #f))
                                    (set! wanted (hash-remove wanted number))
                                    (work-out-again! number)))))))))
-(void (register! 'change-listener 'note-formulas changed! #:scope here))
-
 (define (work-out-again! number)
   (define record (workspace-document (signal-peek workspace-signal) number))
   (when (and record (not (read-only-document? record)) (has-formula? (document-record-value record)))
@@ -62,6 +61,8 @@
      (define-values (edits problems) (formula-results (parsed value) #:today (today) #:function (lambda (name) (and (named name) 'later))))
      (state problems (pair? edits))]
     [else #f]))
+(define (add-markdown-formulas!)
+(void (register! 'change-listener 'note-formulas changed! #:scope here))
 (void (register! 'derived 'note-formulas (derived state-of 1200) #:scope here #:doc "What is wrong with the formulas of a note."))
 (define (state-now record) (let ([s (hash-ref (document-record-derived record) 'note-formulas #f)]) (and (state? s) s)))
 
@@ -145,3 +146,4 @@
     (cond [(pair? edits) (edit-document! ctx (for/list ([e (in-list edits)]) (list (md:edit-start e) (md:edit-end e) (md:edit-text e))) #:label "Work Out Formulas")]
           [(pair? problems) (raise-user-error (problem-words (first problems)))]
           [else (void)])))
+(void))

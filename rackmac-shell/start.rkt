@@ -2,7 +2,8 @@
 ;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/path racket/runtime-path
-         "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "kinds/code.rkt") (only-in "session.rkt"))
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" offer-library!) (only-in "views.rkt") (only-in "markdown.rkt")
+         (only-in "picker.rkt") (only-in "files.rkt") (only-in "kinds/code.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
   ;; On the interface thread. Gives a question for each of the person's parts that is not approved.
@@ -12,11 +13,17 @@
   [shipped-folder path?]
   [parts-in (-> path-string? (listof path?))]))
 
+;; After the views: the Markdown library draws with them, and a part that requires rackmac/markdown gets this copy.
+(offer-library! 'rackmac/markdown
+                (resolved-module-path-name
+                 (module-path-index-resolve (module-path-index-join "markdown.rkt" (variable-reference->module-path-index (#%variable-reference)))))
+                (variable-reference->empty-namespace (#%variable-reference))
+                #:needs '(documents read) #:identity (format "~a" (current-inexact-milliseconds)))
 (define-runtime-path shipped "../rackmac-parts")
 (define shipped-folder (simple-form-path shipped))
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
 (define needed '(documents history settings text))
-(define others '(picker files session keys menus panels outline folders editor wordprocessor sheets pictures slides mail pages versions text-tools clipboard-history spelling today))
+(define others '(picker files session keys menus panels outline folders editor markdown wordprocessor sheets pictures slides mail pages versions text-tools clipboard-history spelling today))
 
 (define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
   (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)

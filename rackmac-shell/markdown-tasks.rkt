@@ -1,11 +1,12 @@
 #lang racket/base
+(provide add-markdown-tasks!)
 ;; What is done to the task at the caret of a note (rackmac #899): done, in progress, cancelled, its day and its priority. The line changes as
 ;; docs/OUTLINE-FORMAT.md says, by the workflow of the note, and each is one step of Undo. note-tasks.rkt does the same to a task in the panel Today.
 (require racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" ask-choice call-soon) (only-in "../../rally/rally/editor.rkt" decoration-set decoration-set? decorations-in rope->string style-range text-style sel-range-from selection-cursor selection-main)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: (only-in "../../rackmac-markdown/main.rkt" edit-end edit-start edit-text task-box-at toggle-task-edits)) (only-in "../../rackmac-markdown/main.rkt" document-children front-matter? front-matter-fields) "../../rackmac-markdown/outline.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../date-words.rkt" (only-in "../days.rkt" day-type) "../derived.rkt" "../entries.rkt" "../menus.rkt" "../note-tasks.rkt" (only-in "../status.rkt") "../task-explained.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon) (only-in "../rally/rally/editor.rkt" decoration-set decoration-set? decorations-in rope->string style-range text-style sel-range-from selection-cursor selection-main)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: (only-in "../rackmac-markdown/main.rkt" edit-end edit-start edit-text task-box-at toggle-task-edits)) (only-in "../rackmac-markdown/main.rkt" document-children front-matter? front-matter-fields) "../rackmac-markdown/outline.rkt"
+         (only-in "commands.rkt" edit-document! read-only-document?) "date-words.rkt" (only-in "days.rkt" day-type) "derived.rkt" "entries.rkt" "menus.rkt" "note-tasks.rkt" (only-in "status.rkt") "task-explained.rkt" "workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -26,6 +27,17 @@
 
 ;; position: in the box that was clicked. Without it, it is the item at the caret; an item without a box gets one. The second click of two selects something, and
 ;; what is typed next must not take the box's place: the caret goes after the box.
+(struct task-priority (word)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title p) (if (task-priority-word p) (string-titlecase (symbol->string (task-priority-word p))) "None"))
+   (define (present-text p) (if (task-priority-word p) (symbol->string (task-priority-word p)) "none"))])
+(define all-priorities (append (map task-priority priorities) (list (task-priority #f))))
+(define-presentation-type task-priority
+  #:contract task-priority? #:noun "priority" #:examples (list (first all-priorities)) #:candidates (lambda (_ctx) all-priorities)
+  #:doc "How much a task matters.")
+
+(define (add-markdown-tasks!)
 (define-command (mark-done [position number-type #:optional])
   #:title "Mark &Done" #:help "Checks the box of the task at the caret, with the day, or clears it. One that repeats moves on to its next day." #:applies in-note? #:scope here
   (let ([item (task-of ctx (or position (caret ctx)))] [box (and position (md:task-box-at (parsed (context-value ctx)) position))])
@@ -83,15 +95,6 @@
   (let* ([item (the-task ctx)] [l (outline-item-item item)] [due (due-from day)])
     (change! ctx item (if due (set-item-field l 'due due) (remove-item-field l 'due)) "Due Date")))
 
-(struct task-priority (word)
-  #:transparent
-  #:methods gen:presentable
-  [(define (present-title p) (if (task-priority-word p) (string-titlecase (symbol->string (task-priority-word p))) "None"))
-   (define (present-text p) (if (task-priority-word p) (symbol->string (task-priority-word p)) "none"))])
-(define all-priorities (append (map task-priority priorities) (list (task-priority #f))))
-(define-presentation-type task-priority
-  #:contract task-priority? #:noun "priority" #:examples (list (first all-priorities)) #:candidates (lambda (_ctx) all-priorities)
-  #:doc "How much a task matters.")
 (define-command (priority [priority task-priority-type #:prompt "Priority"])
   #:title "&Priority\u2026" #:help "Says how much the task at the caret matters. In Today, what matters most comes first of each day." #:applies in-note? #:scope here
   (let* ([item (the-task ctx)] [l (outline-item-item item)] [word (task-priority-word priority)])
@@ -99,4 +102,4 @@
 
 (for ([item (in-list '((mark-done 40 10) (start-task 45 10) (cancel-task 45 20) (due-date 45 30) (priority 45 40) (fix-task-line 45 50) (explain-task-line 45 60)))])
   (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here)))
-(void (register! 'key-binding (key-chord "Mod+Shift+U") (invocation-template 'mark-done '()) #:scope here))
+(void (register! 'key-binding (key-chord "Mod+Shift+U") (invocation-template 'mark-done '()) #:scope here)))

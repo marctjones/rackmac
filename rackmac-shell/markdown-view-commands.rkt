@@ -1,10 +1,11 @@
 #lang racket/base
+(provide add-markdown-view-commands!)
 ;; What is done with the views of a note (markdown-view.rkt): a new one, another question, its results as a plain table, and a note of ready-made ones.
 (require racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" call-soon signal-peek) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-notes/view-query.rkt" "../../rackmac-notes/view-table.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../files.rkt" "../folders.rkt" "../menus.rkt" "../note-views.rkt" "../view-asking.rkt" "../workspace.rkt"
+         (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
+         (only-in "commands.rkt" edit-document! read-only-document?) "files.rkt" "folders.rkt" "menus.rkt" "note-views.rkt" "view-asking.rkt" "workspace.rkt"
          (only-in "markdown-table-commands.rkt" put-below!) "markdown-parse.rkt" "markdown-view.rkt")
 
 (define here (in-kind 'markdown))
@@ -23,6 +24,7 @@
   (regexp-replaces (string-normalize-spaces query) (list (list #px"(?i:,?\\s+(?=(?:where|group by|sort by|limit|show|total|order:)(?:\\s|$)))(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)" break))))
 (define (block-of query break) (string-append "```view" break (as-lines query break) break "```"))
 
+(define (add-markdown-view-commands!)
 (define-command (insert-view [question view-question-type #:prompt "Show" #:default (lambda (_) "tasks where not done and not cancelled group by note")])
   #:title "Insert &View\u2026" #:help "Shows tasks, notes or sections from all your notes here. You choose which, and it stays up to date." #:applies in-note? #:scope here
   (put-below! ctx (lambda (break) (block-of question break)) #f "Insert View"))
@@ -69,4 +71,4 @@
 
 (void (register! 'menu-item 'open-views-note (menu-item 'open-views-note 'file 10 16)))
 (for ([item (in-list '((insert-view 50 10) (change-view 50 20) (freeze-view 50 30)))])
-  (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here)))
+  (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here))))

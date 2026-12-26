@@ -2,14 +2,14 @@
 ;; A view in a note (rackmac #769): a block of code that is called view shows what it asks for from all notes, as a list, a table or a board
 ;; (docs/OUTLINE-FORMAT.md, section 14). A click on a row goes to its place, and a task's box ticks it in its note. The note keeps the question alone.
 (require racket/contract/base racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" button call-soon checkbox column first-day-of-week format-date fr grid px row signal signal-observe! signal-peek signal-set! signal-map signal-view text text-link theme-color)
-         (only-in "../../rally/rally/draw.rkt" fill-rounded-rect! size size-h size-w)
-         (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-children element-data element-theme element-type? layout-child! look-properties place-child! properties property
+         (only-in "../rally/rally/main.rkt" button call-soon checkbox column first-day-of-week format-date fr grid px row signal signal-observe! signal-peek signal-set! signal-map signal-view text text-link theme-color)
+         (only-in "../rally/rally/draw.rkt" fill-rounded-rect! size size-h size-w)
+         (only-in "../rally/rally/element.rkt" constraints constraints-max-w define-element element-children element-data element-theme element-type? layout-child! look-properties place-child! properties property
                   set-children! while-attached!)
-         (only-in "../../rally/rally/editor.rkt" selection-cursor)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") (except-in "../../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../../rackmac-notes/habits.rkt" streak) (only-in "../../rackmac-markdown/outline.rkt" date-add-months parse-date)
-         (only-in "../../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
-         "../date-words.rkt" (only-in "../workspace.rkt" chosen-subject) (only-in "../files.rkt" open-file!) "../link-layer.rkt" "../note-tasks.rkt" "../note-views.rkt" "../workspace.rkt")
+         (only-in "../rally/rally/editor.rkt" selection-cursor)
+         (prefix-in md: "../rackmac-markdown/main.rkt") (except-in "../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak) (only-in "../rackmac-markdown/outline.rkt" date-add-months parse-date)
+         (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
+         "date-words.rkt" (only-in "workspace.rkt" chosen-subject) (only-in "files.rkt" open-file!) "link-layer.rkt" "note-tasks.rkt" "note-views.rkt" "workspace.rkt")
 (provide (contract-out
           [view-block? (-> any/c boolean?)]
           [view-words (-> string? md:block? string?)]            ; the note's text and the block: what it asks, on one line

@@ -192,7 +192,7 @@ new in the list.
 
 For something that takes longer to work out, such as colours for a long text, a part registers a @tt{derived} value, which
 Rackmac works out when you pause, and @tt{text-decorations} that show it. Both see every document of the kind, so the part has to ask for
-@tt{(documents read)}. Rackmac's Markdown works this way (@tt{rackmac-shell/kinds/markdown.rkt}).
+@tt{(documents read)}. Rackmac's Markdown works this way (@tt{rackmac-parts/markdown}).
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "long"]{Work that takes a while}

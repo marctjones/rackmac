@@ -2,11 +2,11 @@
 ;; A diagram in a note (rackmac #749): a block of code that is called mermaid and is a simple flowchart shows as a drawing of boxes and arrows. One that
 ;; has anything that rackmac-markdown/flowchart.rkt does not read stays the code it is, so nobody takes half a diagram for all of it.
 (require racket/contract/base racket/list racket/string
-         (only-in "../../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font path size stroke-line! stroke-rounded-rect! text-size)
-         (only-in "../../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
+         (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font path size stroke-line! stroke-rounded-rect! text-size)
+         (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
                   look-properties pointer-event-button pointer-event? properties property semantics)
-         (only-in "../../rally/rally/editor.rkt" text-view-select! text-view?)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/flowchart.rkt" (only-in "markdown-chart.rkt" closed-block-of?))
+         (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/flowchart.rkt" (only-in "markdown-chart.rkt" closed-block-of?))
 (provide (contract-out
           [diagram-of (-> string? md:block? (or/c #f flowchart?))]     ; the note's text and one of its blocks
           [diagram-in-text-type element-type?]

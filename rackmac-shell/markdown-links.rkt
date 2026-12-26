@@ -1,12 +1,13 @@
 #lang racket/base
 ;; Links in a note as a person makes them: Insert Link, Remove Link, and the names of notes and headings that are offered after [[.
+(provide add-markdown-links!)
 (require racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" document-path document-set-ref signal-peek)
-         (only-in "../../rally/rally/editor.rkt" rope-length rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at)
-         (only-in "../../rackmac-markdown/headings.rkt" doc-heading-text document-headings inlines->text)
-         (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../completing.rkt") "../files.rkt" (only-in "../folders.rkt" listed-notes) "../links.rkt" "../menus.rkt" "../typed-address.rkt" "../workspace.rkt"
+         (only-in "../rally/rally/main.rkt" document-path document-set-ref signal-peek)
+         (only-in "../rally/rally/editor.rkt" rope-length rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/links.rkt" link-at)
+         (only-in "../rackmac-markdown/headings.rkt" doc-heading-text document-headings inlines->text)
+         (only-in "commands.rkt" edit-document! read-only-document?) (only-in "completing.rkt") "files.rkt" (only-in "folders.rkt" listed-notes) "links.rkt" "menus.rkt" "typed-address.rkt" "workspace.rkt"
          (only-in "markdown-arrivals.rkt" in-parentheses path->target) (only-in "markdown-look.rkt" link-in-brackets-at?) "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
@@ -60,6 +61,7 @@
            [(string=? name "") (let ([record (view-record (signal-peek workspace-signal) view)]) (and record (offered 3 (headings-of (parsed (document-record-value record))))))]
            [else (define note (and path (findf (lambda (n) (string-ci=? (car n) name)) (notes-to-name path))))
                  (and note (offered 3 (headings-in-file (cdr note))))]))))
+(define (add-markdown-links!)
 (void (register! 'text-completions 'markdown names-after #:scope here))
 
 ;; ---- the link at the caret ----------------------------------------------------------------------------
@@ -177,4 +179,4 @@
   (remove-link! ctx))
 (void (register! 'menu-item 'insert-link (menu-item 'insert-link 'format 50 10) #:scope here)
       (register! 'menu-item 'remove-link (menu-item 'remove-link 'format 50 15) #:scope here)
-      (register! 'key-binding (key-chord "Mod+K") (invocation-template 'insert-link '()) #:scope here))
+      (register! 'key-binding (key-chord "Mod+K") (invocation-template 'insert-link '()) #:scope here)))

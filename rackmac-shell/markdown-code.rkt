@@ -2,12 +2,12 @@
 ;; Runs the block of code at the caret and puts what it prints below it (rackmac #770). A note may come from anybody, so nothing here happens by itself: only the command run-code-block
 ;; runs anything, and it asks before it runs a text that the person has not allowed yet. Opening, showing, changing or saving a note never gets here.
 (require racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt")
-         (only-in "../code-approvals.rkt" forget-allowed-code!) (only-in "../code-question.rkt" ask-to-run) "../code-runner.rkt" (only-in "../commands.rkt" read-only-document?) "../files.rkt" (only-in "../folders.rkt" all-notes-folders) "../menus.rkt" "../workspace.rkt"
+         (only-in "../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!) (only-in "../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../rackmac-markdown/main.rkt")
+         (only-in "code-approvals.rkt" forget-allowed-code!) (only-in "code-question.rkt" ask-to-run) "code-runner.rkt" (only-in "commands.rkt" read-only-document?) "files.rkt" (only-in "folders.rkt" all-notes-folders) "menus.rkt" "workspace.rkt"
          (only-in "markdown-chart.rkt" closed-block-of?) "markdown-parse.rkt")
-(provide run-code-block stop-code-block forget-allowed-code)
+(provide add-markdown-code!)
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -27,6 +27,7 @@
 
 ;; ---- the commands -----------------------------------------------------------------------------------
 
+(define (add-markdown-code!)
 (define-command (run-code-block)
   #:title "&Run Code Block" #:repeatable? #f #:applies in-note? #:scope here
   #:help "Runs the block of Racket or Python at the caret and puts what it prints below it. Rackmac asks before it runs a code for the first time. The code cannot reach your files or the network."
@@ -106,4 +107,4 @@
      (when why (tell! why))]))
 
 (for ([item (in-list '((run-code-block 55 10) (stop-code-block 55 20) (forget-allowed-code 55 30)))])
-  (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here)))
+  (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here))))

@@ -5,13 +5,13 @@
 ;; formatted-look goes through the whole document, so it runs in the background (markdown.rkt). source-look and look-headings
 ;; make nothing anew: they read what formatted-look made, which moves with every edit.
 (require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-normalize-spaces)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
+         (only-in "../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
-         (only-in "../../rackmac-kernel/main.rkt" document-record-derived document-record-value document-record?) (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
-         (only-in "../../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
+         (only-in "../rackmac-kernel/main.rkt" document-record-derived document-record-value document-record?) (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
+         (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
                        [look-at (-> document-record? exact-nonnegative-integer? list?)]

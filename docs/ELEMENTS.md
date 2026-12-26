@@ -166,6 +166,8 @@ of an SVG drawing does not show, and `drawing-things` and what is beside it chan
 opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
+`rackmac/markdown` (`rackmac-shell/markdown.rkt`) needs `(documents read)`: `add-markdown-kind!` and the other `add-markdown-…!` procedures register a note's kind, look and commands as the Markdown part's. The parse is `rackmac-markdown/`. Drawing a table, a chart, a diagram and a view stays in the shell, which has names a part does not.
+
 ### What a part adds to the window (#975)
 
 Every part may add these, with nothing asked for but what the last column says. Each goes when the part does: a panel also leaves the window, unless the part is loaded again.

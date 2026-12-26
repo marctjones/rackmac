@@ -2,12 +2,12 @@
 ;; The Table menu of a note: a new table, its rows and columns, and charts of it. They change the note's text, as what is typed in a cell does (markdown-table.rkt),
 ;; so they work in Source too. For a table that stands alone, not one in a list or a quote.
 (require racket/list racket/match racket/string
-         (only-in "../../rally/rally/element.rkt" inputs-key)
-         (only-in "../../rally/rally/editor.rkt" decoration-kind decoration-spec inline-view-inputs inline-view? rope-length rope-ref-string sel-range-from selection-cursor selection-main shown-as-content shown-as?)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) (only-in "markdown-look.rkt" look-at) "markdown-parse.rkt")
-(provide (struct-out chart-kind) chart-kinds put-below!)
+         (only-in "../rally/rally/element.rkt" inputs-key)
+         (only-in "../rally/rally/editor.rkt" decoration-kind decoration-spec inline-view-inputs inline-view? rope-length rope-ref-string sel-range-from selection-cursor selection-main shown-as-content shown-as?)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt"
+         (only-in "commands.rkt" edit-document! read-only-document?) "menus.rkt" "workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) (only-in "markdown-look.rkt" look-at) "markdown-parse.rkt")
+(provide (struct-out chart-kind) chart-kinds put-below! add-markdown-table-commands!)
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -93,8 +93,18 @@
   (define new (made break))
   (change! ctx (list (list place place (string-append lead new trail))) (+ place (string-length lead) (or within (string-length new))) label))
 
+;; ---- charts (markdown-chart.rkt) ----------------------------------------------------------------------
+
+(struct chart-kind (name title)
+  #:transparent #:methods gen:presentable [(define (present-text k) (chart-kind-title k)) (define (present-title k) (chart-kind-title k))])
+(define chart-kinds
+  (list (chart-kind "column" "Columns") (chart-kind "bar" "Bars that lie") (chart-kind "line" "Lines") (chart-kind "pie" "Pie") (chart-kind "scatter" "Scattered points")))
+(define-presentation-type chart-kind
+  #:contract chart-kind? #:noun "kind of chart" #:candidates (lambda (_ctx) chart-kinds) #:examples (list (first chart-kinds)) #:doc "A kind of chart that a note can have.")
+
 ;; ---- the commands -----------------------------------------------------------------------------------
 
+(define (add-markdown-table-commands!)
 (void (register! 'menu 'note-table (menu-title "T&able" 28) #:scope here))
 (define-syntax-rule (define-table-command (name argument ...) group order applies title help body)
   (begin
@@ -131,15 +141,6 @@
   (change-table! ctx "Delete Column" column-deleted))
 (define-table-command (table-delete) 30 30 in-table? "&Delete Table" "Takes away the table that the caret is in, with what is in it."
   (change-table! ctx "Delete Table" (lambda (_grid alignments row column) (values #f alignments row column))))
-
-;; ---- charts (markdown-chart.rkt) ----------------------------------------------------------------------
-
-(struct chart-kind (name title)
-  #:transparent #:methods gen:presentable [(define (present-text k) (chart-kind-title k)) (define (present-title k) (chart-kind-title k))])
-(define chart-kinds
-  (list (chart-kind "column" "Columns") (chart-kind "bar" "Bars that lie") (chart-kind "line" "Lines") (chart-kind "pie" "Pie") (chart-kind "scatter" "Scattered points")))
-(define-presentation-type chart-kind
-  #:contract chart-kind? #:noun "kind of chart" #:candidates (lambda (_ctx) chart-kinds) #:examples (list (first chart-kinds)) #:doc "A kind of chart that a note can have.")
 
 (define (blocks-of ctx) (md:document-children (parsed (context-value ctx))))
 (define (chart-here ctx)
@@ -180,3 +181,4 @@
 (define-table-command (insert-diagram)
   10 40 in-note? "&Diagram" "Puts a small diagram of boxes and arrows here. Its words and links are changed in Show Markdown Source."
   (put-below! ctx (lambda (break) (string-join '("```mermaid" "flowchart TD" "  A[First step] --> B{Good?}" "  B -- yes --> C[Next step]" "  B -- no --> A" "```") break)) #f "Diagram"))
+(void))

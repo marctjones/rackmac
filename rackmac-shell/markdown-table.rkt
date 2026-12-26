@@ -8,14 +8,14 @@
 ;; While the keyboard is in a cell the commands act on the same place in the note's text (inside.rkt), so Bold and the others need to know nothing of this.
 ;; A cell's words have their marks, hidden as in the rest of the note, since the caret has to have a place on either side of them.
 (require racket/contract/base racket/list racket/match racket/string
-         (only-in "../../rally/rally/main.rkt" call-soon default-text-keymap focus! signal signal-map signal-observe! signal-peek signal-set! )
-         (only-in "../../rally/rally/draw.rkt" rect-h rect-y size size-h size-w text-size)
-         (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-absolute-bounds element-ancestors element-children element-data element-look element-root-of
+         (only-in "../rally/rally/main.rkt" call-soon default-text-keymap focus! signal signal-map signal-observe! signal-peek signal-set! )
+         (only-in "../rally/rally/draw.rkt" rect-h rect-y size size-h size-w text-size)
+         (only-in "../rally/rally/element.rkt" constraints constraints-max-w define-element element-absolute-bounds element-ancestors element-children element-data element-look element-root-of
                   element-type? fire! inputs-key invalidate! layout-child! make-wheel-event look-properties look-ref place-child! properties property root-focused set-children! while-attached!)
-         "../../rally/rally/editor.rkt" (only-in "../../rally/rally/text.rkt" apply-edits edit)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "../commands.rkt" read-only-document?) "../completing.rkt" "../inside.rkt" "../link-layer.rkt" "../look.rkt" (only-in "../menus.rkt" context-menu-for) "../typing.rkt" "../workspace.rkt")
+         "../rally/rally/editor.rkt" (only-in "../rally/rally/text.rkt" apply-edits edit)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
+         (only-in "commands.rkt" read-only-document?) "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" (only-in "menus.rkt" context-menu-for) "typing.rkt" "workspace.rkt")
 (provide (contract-out
           [table-in-text-type element-type?]
           [table-in-text? (-> any/c boolean?)]

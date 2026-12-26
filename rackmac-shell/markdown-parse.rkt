@@ -4,7 +4,7 @@
 ;;
 ;; Only the last few trees are kept. The documents' log keeps the text before and after each of its thousands of commits, so a table from text to tree,
 ;; weak or not, would keep the tree of every text that was ever parsed, and a tree is many times as large as its text.
-(require racket/contract/base racket/list "../../rackmac-kernel/part/text.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt"))
+(require racket/contract/base racket/list "../rackmac-kernel/part/text.rkt" (prefix-in md: "../rackmac-markdown/main.rkt"))
 (provide (contract-out [parsed (-> document? md:document?)]))
 
 (define most-trees 4)       ; the notes that are looked at in turn, side by side

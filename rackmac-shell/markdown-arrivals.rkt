@@ -8,13 +8,14 @@
 ;;
 ;; The file keeps ordinary Markdown with relative targets, so a folder of notes can be moved. Each is one step of Undo, which leaves the picture's file.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" ask-choice call-soon choose-file document-path document-save! document-set-ref signal-peek)
-         (only-in "../../rally/rally/draw.rkt" picture? write-picture)
-         (only-in "../../rally/rally/editor.rkt" rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         "../arrivals.rkt" (only-in "../commands.rkt" edit-document! read-only-document? text-edits-type) "../elsewhere.rkt" "../file-names.rkt" "../files.rkt" "../links.rkt"
-         "../menus.rkt" "../workspace.rkt")
-(provide (contract-out
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-path document-save! document-set-ref signal-peek)
+         (only-in "../rally/rally/draw.rkt" picture? write-picture)
+         (only-in "../rally/rally/editor.rkt" rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
+         (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         "arrivals.rkt" (only-in "commands.rkt" edit-document! read-only-document? text-edits-type) "elsewhere.rkt" "file-names.rkt" "files.rkt" "links.rkt"
+         "menus.rkt" "workspace.rkt")
+(provide add-markdown-arrivals!
+         (contract-out
           ;; What stands for a file in a note that is in the folder. picture?: whether it shows.
           [markdown-for-file (-> path? path? boolean? string?)]
           [path->target (-> path? path? string?)]          ; what a link to the first says in a note that is in the second, a folder
@@ -23,24 +24,7 @@
 (define here (in-kind 'markdown))
 (define picture-name #px"(?i:[.](?:png|jpe?g|jpe|gif|bmp|svg))$")
 
-(define (arrive! view form value from to version)
-  (case form
-    [(text) (link-over! view value from to version)]
-    [(files) (bring! view (map string->path value) from to version) #t]
-    [(picture) (bring! view (list value) from to version) #t]))
-(void (register! 'text-arrivals 'markdown arrive! #:scope here))
-
 ;; The edits are of that version of the text; the documents service moves them past what was typed since.
-(define-command (insert-in-note [edits text-edits-type] [version number-type])
-  #:title "Insert" #:help "Puts a link or a picture in the note."
-  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) #t)) #:scope here
-  (let ([now (document-record-version (context-record ctx))] [view (context-view ctx)])
-    (edit-document! ctx edits #:base version #:label "Insert")
-    (when (= version now)
-      (define end (for/sum ([e (in-list edits)]) (+ (string-length (third e)) (- (first e) (second e)))))
-      (arrange! (lambda (w)
-                  (define its (view-of w view))
-                  (if its ((view-change view (with-view its #:selection (selection-cursor (+ (second (last edits)) end)))) w) w))))))
 (define (insert! view edits version) (void (run-from-window! view 'insert-in-note edits version)))
 
 ;; ---- an address over chosen words -------------------------------------------------------------------
@@ -131,8 +115,26 @@
   (regexp-replace* #px"[ %#?()<>\"\\\\]" (if (eq? (system-type) 'windows) (string-replace way "\\" "/") way)
                    (lambda (c) (string-append "%" (string-upcase (number->string (char->integer (string-ref c 0)) 16))))))
 
-;; ---- the command, for whoever does not drag ----------------------------------------------------------
+(define (arrive! view form value from to version)
+  (case form
+    [(text) (link-over! view value from to version)]
+    [(files) (bring! view (map string->path value) from to version) #t]
+    [(picture) (bring! view (list value) from to version) #t]))
 
+;; ---- the commands -----------------------------------------------------------------------------------
+
+(define (add-markdown-arrivals!)
+(void (register! 'text-arrivals 'markdown arrive! #:scope here))
+(define-command (insert-in-note [edits text-edits-type] [version number-type])
+  #:title "Insert" #:help "Puts a link or a picture in the note."
+  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) #t)) #:scope here
+  (let ([now (document-record-version (context-record ctx))] [view (context-view ctx)])
+    (edit-document! ctx edits #:base version #:label "Insert")
+    (when (= version now)
+      (define end (for/sum ([e (in-list edits)]) (+ (string-length (third e)) (- (first e) (second e)))))
+      (arrange! (lambda (w)
+                  (define its (view-of w view))
+                  (if its ((view-change view (with-view its #:selection (selection-cursor (+ (second (last edits)) end)))) w) w))))))
 (define-command (insert-file)
   #:title "Insert Pictures or &Files\u2026" #:help "Shows pictures in the note, which are kept beside it, and links to other files." #:repeatable? #f
   #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) (not (read-only-document? (context-record ctx))))) #:scope here
@@ -141,4 +143,4 @@
     (call-soon (lambda ()
                  (choose-file #f 'open #:multiple? #t #:title "Insert Pictures or Files"
                               (lambda (paths) (when (pair? paths) (bring! view (map (lambda (p) (if (path? p) p (string->path p))) paths) (sel-range-from at) (sel-range-to at) version))))))))
-(void (register! 'menu-item 'insert-file (menu-item 'insert-file 'format 50 20) #:scope here))
+(void (register! 'menu-item 'insert-file (menu-item 'insert-file 'format 50 20) #:scope here)))
