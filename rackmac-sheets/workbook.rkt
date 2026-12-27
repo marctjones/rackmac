@@ -36,7 +36,8 @@
 (define kept 40)
 (define milestone 25)       ; each such one is kept as long as its workbook is, so that Undo never works out more than so many again
 (define states (make-weak-hasheq))      ; steps, or the file's bytes when there are none -> a weak box or an ephemeron
-(define recent '())
+;; The newest of each workbook that somebody has, by its file's bytes, so that a closed one is not kept: all of a large sheet is in a state.
+(define recent (make-weak-hasheq))      ; the file's bytes -> an ephemeron with up to `kept` states, the newest first
 (define (key-of w) (if (null? (workbook-steps w)) (workbook-file w) (workbook-steps w)))
 (define (kept-state w)
   (define k (hash-ref states (key-of w) #f))
@@ -44,7 +45,9 @@
 (define (keep-state! w st)
   (define k (key-of w))
   (hash-set! states k (if (zero? (remainder (length (workbook-steps w)) milestone)) (make-ephemeron k st) (make-weak-box st)))
-  (set! recent (cons st (if (>= (length recent) kept) (take recent (sub1 kept)) recent)))
+  (define file (workbook-file w))
+  (define its (let ([e (hash-ref recent file #f)]) (or (and e (ephemeron-value e)) '())))
+  (hash-set! recent file (make-ephemeron file (cons st (if (>= (length its) kept) (take its (sub1 kept)) its))))
   st)
 (define (workbook-ready? w) (let ([st (kept-state w)]) (and st (state-shown st) #t)))
 

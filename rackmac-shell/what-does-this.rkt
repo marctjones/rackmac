@@ -16,6 +16,8 @@
           [struct thing ([kind symbol?] [key any/c])]
           [things (-> (listof thing?))]
           [thing-title (-> thing? string?)]
+          [thing-help (-> thing? (or/c #f string?))]      ; what it does, in a sentence or two
+          [thing-lines-in-words (-> thing? (listof string?))]   ; who made it and who changes it
           [explain! (-> thing? any)]))   ; the window about it, which is shown
 
 (struct thing (kind key) #:transparent)
@@ -162,6 +164,9 @@
      [(document) ", in one document"]
      [else (format ", in a ~a" v)])
    kind))
+
+;; The same as text, for the assistant.
+(define (thing-lines-in-words t) (for/list ([l (in-list (thing-lines t))]) (format "~a ~a" (part-name (line-part l)) (line-what l))))
 
 ;; Which of the offers is used in the document in front: whom the person chose, or else Rackmac's own.
 (define (in-use slot offers)

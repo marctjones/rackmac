@@ -136,6 +136,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
+       (list @tt{assistant-listener} "a symbol" "a procedure without arguments that is told, soon after, that the conversation with the assistant has changed" @tt{(call (service assistant))})
        (list @tt{formula-function} "a symbol, the function's name in formulas" "a procedure for the formulas under a note's tables and for views: it is given numbers, texts and booleans, and gives one of them" @tt{(documents read)})
        (list @tt{text-completions} "a symbol" @elem{a procedure of the view and the text before the caret that gives what could be typed there: @tt{#f}, or a pair of where in that text the typed words start and
              a list of pairs, each what the list shows and what is put in. It runs on a thread of its own} @tt{(documents read)})
@@ -211,6 +212,12 @@ sentence and whether the person may change the document all the same.}
 @example|{
 (register! 'document-kind 'log (make-text-kind 'log #:doc "What a program wrote down." #:files '("*.log") #:read-only? #t))
 }|
+@defproc[(document-name [record document-record?]) (or/c #f string?)]{The name of the file that the document is from, or @racket[#f] when it is from none.}
+
+@example|{
+(register! 'text-outline 'log-file (lambda (record) (list (outline-entry 1 (or (document-name record) "Untitled") 0))))
+}|
+
 @defproc[(make-document-kind [name symbol?]
            [#:empty empty any/c]
            [#:apply apply (-> any/c any/c (values any/c any/c))]

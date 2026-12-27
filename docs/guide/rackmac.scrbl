@@ -150,5 +150,6 @@ racket -S . -l- raco scribble ++main-xref-in --dest @italic{folder} rackmac-kern
        (list @tt{docs/KERNEL.md} "how the kernel works, piece by piece")
        (list @tt{docs/SERVICES.md} "each service that can be replaced")
        (list @tt{docs/ELEMENTS.md} "what parts draw with")
+       (list @tt{docs/ASSISTANT.md} "what the assistant may do, and what leaves the computer")
        (list @tt{docs/PRESENTATIONS.md} "how everything has a text form")
        (list @tt{docs/DECISIONS.md} "what Marc decided, when and why"))]
