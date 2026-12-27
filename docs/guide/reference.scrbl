@@ -985,6 +985,7 @@ that name give worked out again in every document, for one that rests on somethi
 @defproc[(document-record-kind [record any/c]) symbol?]{The kind of an open document, for @tt{text-outline} and @tt{text-decorations}, which are given its record.}
 @defproc[(document-record-value [record any/c]) any/c]{Its value.}
 @defproc[(document-record-derived [record any/c]) hash?]{What was worked out from it.}
+@defproc[(document-name [record any/c]) (or/c #f string?)]{What its file is called, without the folder. @racket[#f] when it has no file.}
 @defstruct*[outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
 @defstruct*[panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
 A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is what commands are given for it. @tt{children} are the rows below it, which show at first when it is @tt{open?}.}
