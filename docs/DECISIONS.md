@@ -602,7 +602,8 @@ folders and network drives, and saving over a connection that breaks can damage 
 **Reason.** The owner asked for integration that can reach the whole programmable system, with permissions that decide whether a session is limited to content.
 
 **Replaces or amends.** The place of the assistant in the order of work, where it came later. What is built is in [ASSISTANT.md](ASSISTANT.md). The rest there is the builder's choice, not the owner's word: three levels, a new conversation
-for another level, and approval of every version of code. Whether the owner wants that approval once for each conversation instead was asked on 2026-12-26 and is open.
+for another level, and approval of every version of code. The owner was asked on 2026-12-26 whether one approval should do for a whole conversation, and has not answered. The stricter rule is in place until then, since it can be
+loosened later.
 
 **Where.** Marc, 2026-12-25: "Can you build in deeply integrated llm integration that can have access to the entire dynamic and program able system with permissions controls to determine if an ai session is limited by default to content or if it has access to adjust programming".
 
