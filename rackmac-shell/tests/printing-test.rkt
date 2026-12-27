@@ -1,0 +1,62 @@
+#lang racket/base
+;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
+         (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width)
+         (only-in "../../rally/rally/test.rkt" current-print-answer)
+         (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+(define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
+;; before the shell starts, since a command runs with the parameters there were then
+(current-print-answer (lambda (title pages) (set! printed-so-far (cons (cons title pages) printed-so-far)) #t))
+(start-shell!)
+(void (open-shell!))
+(define (opened name text) (open-file! (put! name text)))
+(define (record view) (view-record (current-workspace) view))
+(define (pages view) (pages-of (record view) (current-workspace) view))
+(define (as-picture page)
+  (render-picture (inexact->exact (ceiling (print-page-width page))) (inexact->exact (ceiling (print-page-height page))) (print-page-draw page) #:scale 2))
+;; how many of the pixels are not white, or see-through
+(define (inked page)
+  (define-values (_across _down pixels) (picture-pixels (as-picture page)))
+  (for/sum ([at (in-range 0 (bytes-length pixels) 4)])
+    (if (and (positive? (bytes-ref pixels (+ at 3))) (for/or ([i 3]) (< (bytes-ref pixels (+ at i)) 200))) 1 0)))
+(define (printed view)
+  (set! printed-so-far '())
+  (run! view 'print-document)
+  (until "the dialog" (lambda () (pair? printed-so-far)))
+  (first printed-so-far))
+
+(test-case "Print gives the system's dialog the pages, under the name of the document"
+  (define view (opened "Letter.md" "# Dear Ann\n\nThank you.\n"))
+  (define its (printed view))
+  (check-equal? (car its) "Letter")
+  (check-equal? (length (cdr its)) 1)
+  (check-true (< 500 (inked (second its)) 60000) "words on white paper, and no dark page"))
+
+(test-case "a long text goes over more pages, and each has something on it"
+  (define its (pages (opened "long.txt" (apply string-append (for/list ([n 200]) (format "Line ~a of the text\n" n))))))
+  (check-true (> (length its) 2))
+  (for ([page (in-list its)]) (check-true (> (inked page) 300))))
+
+(test-case "the size of the text on the screen is not that of the paper"
+  (define view (opened "size.txt" (apply string-append (for/list ([n 120]) "words\n"))))
+  (define before (length (pages view)))
+  (set-setting! 'editor.text-size 300)
+  (check-equal? (length (pages view)) before)
+  (set-setting! 'editor.text-size 100))
+
+(test-case "Export as PDF writes the pages, and leaves the document as it is"
+  (define view (opened "plan.py" "def f():\n    return 1\n"))
+  (choosing (file "plan.pdf")
+    (run! view 'export-as-pdf)
+    (until "the file" (lambda () (file-exists? (file "plan.pdf")))))
+  (check-regexp-match #rx#"^%PDF-" (file->bytes (file "plan.pdf")))
+  (check-equal? (document-record-source (record view)) (file "plan.py")))
+
+(test-case "no PDF takes the place of a document that is open"
+  (define view (opened "kept.txt" "mine"))
+  (choosing (file "kept.txt")
+    (run! view 'export-as-pdf)
+    (until "the message" (lambda () (ormap (lambda (m) (regexp-match? #rx"is open in Rackmac" m)) (messages)))))
+  (check-equal? (file->string (file "kept.txt")) "mine"))
+(close-all!)
