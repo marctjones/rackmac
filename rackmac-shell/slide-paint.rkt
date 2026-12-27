@@ -117,7 +117,18 @@
   (define scale (gfx-backing-scale g))
   (define (pixels v) (/ (max 1 (round (* v scale))) scale))
   (define-values (tw th) (values (pixels wide) (pixels high)))
-  (define p (and (<= (* (+ 2 (/ w tw)) (+ 2 (/ h th))) most-tiles) (colored (picture-of name wide) how)))
+  (define one (colored (picture-of name wide) how))
+  ;; small ones are drawn beside each other once, and that is repeated
+  (define (at-once v) (max 1 (quotient 256 (inexact->exact (round (* v scale))))))
+  (define-values (across down) (values (at-once tw) (at-once th)))
+  (define-values (block-w block-h) (values (* across tw) (* down th)))
+  (define p
+    (cond [(or (not one) (> (* (+ 2 (/ w block-w)) (+ 2 (/ h block-h))) most-tiles)) #f]
+          [(= across down 1) one]
+          [else
+           (define-values (pw ph) (values (inexact->exact (round (* tw scale))) (inexact->exact (round (* th scale)))))
+           (render-picture (* across pw) (* down ph) #:scale 1
+                           (lambda (g) (for* ([i (in-range across)] [j (in-range down)]) (draw-image! g one (* i pw) (* j ph) #:size (cons pw ph)))))]))
   (define (first-one at move one room) (+ move (case at [(before) 0] [(after) (- room one)] [else (/ (- room one) 2)])))
   (define (start v one) (- v (* one (ceiling (/ v one)))))
   (cond
@@ -125,8 +136,13 @@
     [else
      (define left (start (first-one (cond [(regexp-match? #rx"l" align) 'before] [(regexp-match? #rx"r$" align) 'after] [else 'middle]) move-x tw w) tw))
      (define top (start (first-one (cond [(regexp-match? #rx"^t" align) 'before] [(regexp-match? #rx"^b" align) 'after] [else 'middle]) move-y th h) th))
-     (for* ([ty (in-range top h th)] [tx (in-range left w tw)]) (draw-image! g p (+ x tx) (+ y ty) #:size (cons tw th)))]))
-(define (colored p how) (let ([two (and p (hash-ref how 'colors #f))]) (if two (toned-picture p (first two) (second two)) p)))
+     (for* ([ty (in-range top h block-h)] [tx (in-range left w block-w)]) (draw-image! g p (+ x tx) (+ y ty) #:size (cons block-w block-h)))]))
+(define (colored p how)
+  (define (its key change) (lambda (p) (let ([v (and p (hash-ref how key #f))]) (if v (change p v) p))))
+  ((compose1 (its 'colors (lambda (p two) (toned-picture p (first two) (second two))))
+             (its 'levels (lambda (p levels) (leveled-picture p (car levels) (cdr levels))))
+             (its 'clear cleared-picture))
+   p))
 
 (define (dashes-of name)
   (case name

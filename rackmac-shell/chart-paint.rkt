@@ -353,7 +353,7 @@
          (let* ([a (or (group-up (car (first mine))) no-axis)]
                 [all (for*/list ([m (in-list mine)] [r (in-list (cdr m))] [v (in-vector r)] #:when v) (cdr v))]
                 [percent? (for/or ([m (in-list mine)]) (eq? (group-stacked (car m)) 'percent))]
-                [its (scale-for a (if (null? all) '(0) all) (exact-floor (/ high (* (if sideways? 5 2.2) (pen-line (pen-of (axis-look a)))))) (for/or ([m (in-list mine)]) (memq (group-kind (car m)) '(bar area)) #t) percent? #:under? (not scatter?))]
+                [its (scale-for a (if (null? all) '(0) all) (exact-floor (/ high (* (if sideways? 5 2.2) (pen-line (pen-of (axis-look a)))))) (for/or ([m (in-list mine)]) (memq (group-kind (car m)) '(area)) #t) percent? #:under? (not scatter?))]
                 [format (or (axis-format a) (if percent? percent-format (let ([s (append-map (lambda (m) (group-series (car m))) mine)]) (if (null? s) general-format (series-format (first s))))))])
            (list a its (for/list ([t (in-list (scale-ticks its))]) (shown t format))))))
   (define up (or (up-axis #f) (up-axis #t)))
@@ -401,6 +401,7 @@
   (when (and (> (box-w plot) size) (> (box-h plot) size))
     ;; a point by its parts along the two axes, each from 0 to 1
     (define (at a u) (if sideways? (cons (+ (box-x plot) (* u (box-w plot))) (- (box-bottom plot) (* a (box-h plot)))) (cons (+ (box-x plot) (* a (box-w plot))) (- (box-bottom plot) (* u (box-h plot))))))
+    (when (and (chart-wall c) (not (eq? (chart-wall c) 'none))) (fill-rect! g (plain (chart-wall c)) (box-x plot) (box-y plot) (box-w plot) (box-h plot)))
     (define (rule! color a0 u0 a1 u1) (let ([p (at a0 u0)] [q (at a1 u1)]) (stroke-line! g color (max 0.75 (* 0.75 unit)) (car p) (cdr p) (car q) (cdr q))))
     (define (place-of i) (let ([p (if to-ends? (/ i (sub1 count)) (/ (+ i 1/2) count))]) (if (axis-backwards? across) (- 1 p) p)))
 
@@ -604,8 +605,16 @@
          (define-values (a0 a1) (places i k))
          (define middle (/ (+ a0 a1) 2))
          (define-values (u0 u1) (values (inside (scale-part scale (car v))) (inside (scale-part scale (cdr v)))))
-         (define in? (and (group-stacked its) #t))
-         (define p (at middle (if in? (/ (+ u0 u1) 2) u1)))
+         (define side (or (saying-side (series-said-how s)) (and (group-stacked its) 'middle)))
+         (define in? (and side #t))
+         ;; how far along the bar, where its words are in it: from its end or its base by half of what they take
+         (define half (/ (if sideways? (+ wide (/ line 2)) line) 2))
+         (define p
+           (cond [(memq side '(#f middle)) (at middle (if in? (/ (+ u0 u1) 2) u1))]
+                 [else
+                  (define-values (near far) (values (at middle (if (eq? side 'end) u1 u0)) (at middle (if (eq? side 'end) u0 u1))))
+                  (define (toward a b) (+ a (cond [(< a b) half] [(> a b) (- half)] [else 0])))
+                  (if sideways? (cons (toward (car near) (car far)) (cdr near)) (cons (car near) (toward (cdr near) (cdr far))))]))
          (define up? (>= u1 u0))
          (define color (if (and in? (not own-ink)) (if (dark? (part-color s i)) "#ffffff" "#000000") ink))
          (cond [in? (draw-label! g said (- (car p) (/ wide 2)) (- (cdr p) (/ line 2)) f color)]

@@ -4,7 +4,7 @@
 ;; An installed font is never replaced.
 ;;
 ;; A font is read when a text first names it, as each file takes about 12 ms: call office-font before the text is laid out.
-(require racket/contract/base racket/runtime-path
+(require racket/contract/base racket/runtime-path racket/string
          (only-in "../rally/rally/private/drawing/fonts.rkt" register-font-file!)     ; rally #522, and the next two
          (only-in "../rally/rally/private/drawing/current-backend.rkt" current-drawing-backend)
          (only-in "../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-families)
@@ -12,7 +12,7 @@
 (provide
  with-office-font
  (contract-out
-  ;; The name to ask Rally for: the font's own, however it was written.
+  ;; The name to ask Rally for: the font's own, however it was written. Any string will do, as names come from files.
   [office-font (-> string? string?)]
   ;; (list name stand-in) for each font that has one
   [office-fonts (listof (list/c string? string?))]))
@@ -24,7 +24,14 @@
   '(("Calibri" "Carlito") ("Calibri Light" "Carlito") ("Aptos" "Carlito") ("Aptos Display" "Carlito") ("Cambria" "Caladea")
     ("Arial" "LiberationSans") ("Helvetica" "LiberationSans") ("Times New Roman" "LiberationSerif") ("Times" "LiberationSerif")
     ("Courier New" "LiberationMono") ("Courier" "LiberationMono")))
-(define by-name (for/hash ([f (in-list office-fonts)]) (values (string-foldcase (car f)) f)))
+(define (key-of name) (string-foldcase (string-replace name " " "")))
+(define by-name (for/hash ([f (in-list office-fonts)]) (values (key-of (car f)) f)))
+;; Programs that make PDF files leave names such as "TimesNewRoman,Bold" and "ArialMT" behind. Rally takes no name with a comma.
+(define (plain-name name)
+  (define its (string-trim (car (regexp-match #rx"^[^,\u0000]*" (string-trim name #px"[\\s,\u0000]+" #:right? #f)))))
+  (cond [(string=? its "") "Arial"]
+        [(regexp-match #rx"^(Arial|TimesNewRoman|CourierNew)(PS)?MT$" its) => cadr]
+        [else its]))
 (define (files-of stand-in)
   (define folder (cond [(regexp-match? #rx"^Liberation" stand-in) "liberation"] [else (string-downcase stand-in)]))
   (for/list ([style (in-list '("Regular" "Bold" "Italic" "BoldItalic"))]) (build-path fonts folder (string-append stand-in "-" style ".ttf"))))
@@ -38,8 +45,9 @@
 ;; The names that were seen to. Only once their files are read, so that another thread does not lay out a text without them. There is no lock, for a
 ;; part's thread can be ended while it holds one: a font that two threads register is there twice, which does no harm.
 (define ready (make-hash))
-(define (office-font name)
-  (define known (hash-ref by-name (string-foldcase name) #f))
+(define (office-font said)
+  (define name (plain-name said))
+  (define known (hash-ref by-name (key-of name) #f))
   (cond
     [known
      (define its-name (car known))
