@@ -13,6 +13,9 @@ first things the implementing session checks._
 _Amended 2026-10-21: §11 adds several assistants on one document over a local Ollama model (the owner's direction;
 decision 9 reversed). Its issues are drafts awaiting the owner._
 
+_What was built on 2026-12-26 is in [ASSISTANT.md](ASSISTANT.md), and differs from this proposal: it is made for the kernel, the shell and parts, and
+adds a level for changing Rackmac itself. This page stays for the ideas that are not built (#969)._
+
 **Standing rules honored.** No new dependencies: the app talks to `https://api.anthropic.com/v1/messages` with
 `net/http-client` + `openssl`, parses JSON with `json`, serves the automation endpoint with `web-server` and
 `racket/tcp`, and stores the key with `/usr/bin/security`, all in the standard distribution. Native controls only;

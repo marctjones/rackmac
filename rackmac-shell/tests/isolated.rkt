@@ -3,6 +3,7 @@
 ;; deleted when the process ends, and Rally opens no window on the screen. First, because files.rkt asks where they are as it loads.
 ;; RACKMAC_TEST_PERSON: the folder to use instead, for a process that a test starts to be a run of the same person's.
 (require "../../rally/rally-tests/temp.rkt"
+         (only-in "../../rally/rally/platform/credentials.rkt" current-credentials-backend make-test-credentials-backend)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend make-test-files-backend)
          (only-in "../../rally/rally/platform/paths.rkt" current-paths-backend make-test-paths-backend)
          (only-in "../../rally/rally/platform/spelling.rkt" current-spelling-backend make-spelling-backend make-test-spelling-backend check-spelling forget-word! learn-word!))
@@ -18,6 +19,9 @@
 ;; and keeps what the parameter was, so one that is set later in a test is not seen by a command, which reaches the real system.
 (define-values (stand-in system) (make-test-files-backend))
 (void (current-files-backend stand-in))
+
+;; The same for keys: no test reads the person's, or writes one among them.
+(void (current-credentials-backend (make-test-credentials-backend)))
 
 ;; The same for spelling: no test asks the system's checker, or teaches it a word, which would go into the person's own dictionary.
 (define known-words '("one" "two" "three" "the" "cat" "sat" "on" "mat" "and" "a" "is" "here"))
