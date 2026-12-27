@@ -1,7 +1,7 @@
 # What shipping Excise's PDF program asks of Rackmac
 
 Notes for Marc (#1022), read on 2026-12-25 from the licence folder of Excise's trial program for macOS, `excise-pages-3.31.0-trial1`. They quote and point; where a text leaves a question open, the question is
-listed and not answered. The released program has to be read again, since its folder can differ.
+listed and not answered, until someone does. The released program has to be read again, since its folder can differ.
 
 Rackmac ships the program as a file of its own beside its own files, unchanged, starts it as a separate process and talks to it through pipes ([PDF.md](PDF.md)).
 
@@ -28,13 +28,10 @@ and in CoreJ2K's own licence:
 
 **What it plainly asks:** both texts go with every copy of Rackmac that has the program.
 
-**Open questions:**
+**Marc's answer** (2026-12-25), to the limit and the patent warning as quoted above: "The joeg license notice is fine". It is read as: the decoder ships beside Rackmac's MIT licence, with JJ2000's notice in full, and
+Rackmac's notices say that this part is not under MIT and carries the limit. No patent was looked up.
 
-1. The notice is a promise "not to assert" copyright, to "users of the JPEG 2000 Standard", for "products claiming conformance to the JPEG 2000 Standard". Rackmac and Excise read such pictures and claim nothing in
-   so many words. Is that enough, or should the notices say that the decoder conforms to the standard?
-2. "No license or right […] for non JPEG 2000 Standard conforming products" limits what others may do with that code. Does that need a sentence beside Rackmac's MIT licence, so that nobody takes the whole application
-   for MIT?
-3. It names patents and excludes "other intellectual property rights" from the promise. No patent was looked up for these notes.
+**Not put to Marc:** whether "products claiming conformance to the JPEG 2000 Standard" asks for such a claim. Rackmac's notices claim no conformance.
 
 ## 2. The GIF code in Skia's notices
 
@@ -76,9 +73,7 @@ of it, and the macOS file has neither `microhttpd` nor `MHD_` in it. What was in
 
 The macOS file has no `FreeType` in it and uses the system's CoreText. On Linux, and perhaps on Windows, FreeType is to be expected.
 
-**Open question:**
-
-4. For the parts in the list that are not in the program, is it right to pass the list on as it is, as Excise does, or better to say beside it which of them are not there?
+Microsoft's list ships unchanged, with a line in Rackmac's notices on which parts are not in the program (the coordinator's choice, 2026-12-25; easy to change).
 
 **Missing in the trial, and added by Excise for 3.30.0:** the notices of Wuffs (Apache-2.0, copyright 2017 The Wuffs Authors), Vulkan Memory Allocator (MIT; Linux and Windows), D3D12 Memory Allocator (MIT; Windows) and
 SPIRV-Cross (Apache-2.0; Windows). So the trial's folder is not the one to ship.
@@ -86,5 +81,10 @@ SPIRV-Cross (Apache-2.0; Windows). So the trial's folder is not the one to ship.
 ## 4. What Rackmac does about it
 
 - The whole licence folder of the program goes into the application unchanged, as `licenses/excise-pages`. The package cannot be made with the program and without that folder (`tools/package/pdf-program.rkt`).
-- `THIRD-PARTY-NOTICES.md` gets a section for the program when it first ships: Excise under MIT, and what it includes by name, with JJ2000's limit in its own words, the credit to the Independent JPEG Group that
-  LibJpeg.NET's text gives, and the credit to FreeType.
+- `THIRD-PARTY-NOTICES.md` gets a section for the program when it first ships: Excise under MIT, what it includes by name, the credit to the Independent JPEG Group that LibJpeg.NET's text gives, the credit to FreeType where
+  the released files have it, and these two lines:
+
+  > **CoreJ2K**, which reads JPEG 2000 pictures, is not under Rackmac's MIT licence. It is under a BSD licence and the notice of JJ2000, which says: "No license or right to this software module is granted for non
+  > JPEG 2000 Standard conforming products." Both are in full in `licenses/excise-pages`.
+
+  > Microsoft's list of notices for SkiaSharp and HarfBuzzSharp is there unchanged. It also names parts that are not in the program, among them "gif" and "libmicrohttpd".
