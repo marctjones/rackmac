@@ -6,10 +6,12 @@
          (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
-;; before the shell starts, since a command runs with the parameters there were then
-(current-print-answer (lambda (title pages) (set! printed-so-far (cons (cons title pages) printed-so-far)) #t))
+;; By a command, since what a command leaves for later runs with the parameters of the kernel's own thread.
+(define-command (stand-in) #:title "Stand In" #:help "Answers the print dialog."
+  (current-print-answer (lambda (title pages) (set! printed-so-far (cons (cons title pages) printed-so-far)) #t)))
 (start-shell!)
 (void (open-shell!))
+(void (run! #f 'stand-in))
 (define (opened name text) (open-file! (put! name text)))
 (define (record view) (view-record (current-workspace) view))
 (define (pages view) (pages-of (record view) (current-workspace) view))

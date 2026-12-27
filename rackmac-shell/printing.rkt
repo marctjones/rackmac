@@ -28,7 +28,7 @@
   (define value (document-record-value record))
   (define theme (system-theme paper-look))
   (define fixed? (setting-in-view 'editor.fixed-width w view))
-  (define letters (if fixed? (font-with (theme-font theme) #:size code-size #:family 'code) (font-with (theme-font theme) #:size letters-size)))
+  (define letters (if fixed? (font-with (theme-font theme) #:size code-size #:family 'monospace) (font-with (theme-font theme) #:size letters-size)))
   (paginate-text (make-editor-state (document-text value) #:properties (document-properties value))
                  (page-setup #:margins margin #:footer (lambda (n count) (and (> count 1) (number->string n))))
                  #:font letters #:line-spacing (setting-in-view 'editor.line-spacing w view) #:decorations (decorations-for record w view) #:theme theme))
