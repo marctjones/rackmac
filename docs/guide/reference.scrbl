@@ -976,7 +976,7 @@ that name give worked out again in every document, for one that rests on somethi
 (define (long? record)
   (> (hash-ref (document-record-derived record) 'length 0) 1000))
 (define (marks record)
-  (if (long? record) (list) '()))
+  (if (and (long? record) (document-name record)) (list) '()))
 (register! 'text-decorations 'long marks)
 (derive-again! 'length)
 (define lines (derived (lambda (record) 1) 200 #:of 'record))
