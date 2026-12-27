@@ -17,10 +17,10 @@
 (define (pages view) (pages-of (record view) (current-workspace) view))
 (define (as-picture page)
   (render-picture (inexact->exact (ceiling (print-page-width page))) (inexact->exact (ceiling (print-page-height page))) (print-page-draw page) #:scale 2))
-;; how many of the pixels are not white, or see-through
-(define (inked page)
-  (define-values (_across _down pixels) (picture-pixels (as-picture page)))
-  (for/sum ([at (in-range 0 (bytes-length pixels) 4)])
+;; how many of the pixels are not white, or see-through, of those that are at least so far to the right, as a part of the width
+(define (inked page [from 0])
+  (define-values (across _down pixels) (picture-pixels (as-picture page)))
+  (for/sum ([at (in-range 0 (bytes-length pixels) 4)] [n (in-naturals)] #:when (>= (remainder n across) (* from across)))
     (if (and (positive? (bytes-ref pixels (+ at 3))) (for/or ([i 3]) (< (bytes-ref pixels (+ at i)) 200))) 1 0)))
 (define (printed view)
   (set! printed-so-far '())
@@ -38,7 +38,15 @@
 (test-case "a long text goes over more pages, and each has something on it"
   (define its (pages (opened "long.txt" (apply string-append (for/list ([n 200]) (format "Line ~a of the text\n" n))))))
   (check-true (> (length its) 2))
-  (for ([page (in-list its)]) (check-true (> (inked page) 300))))
+  (for ([page (in-list its)])
+    (check-true (> (inked page) 300))
+    (check-equal? (inked page 95/100) 0 "no scroll bar")))
+
+(test-case "a table of a note is on the paper, with what is in its cells"
+  (define (table-of words) (first (pages (opened (string-append words ".md") (format "| ~a | b |\n|---|---|\n| 1 | 2 |\n" words)))))
+  (define-values (short long) (values (inked (table-of "i")) (inked (table-of "mmmmmmmmmmmmmmmm"))))
+  (check-true (> short 1000) "its lines")
+  (check-true (> long (+ short 500))))
 
 (test-case "the size of the text on the screen is not that of the paper"
   (define view (opened "size.txt" (apply string-append (for/list ([n 120]) "words\n"))))

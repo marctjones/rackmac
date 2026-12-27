@@ -15,7 +15,7 @@
          "../rally/rally/editor.rkt" (only-in "../rally/rally/text.rkt" apply-edits edit)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "commands.rkt" read-only-document?) "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" (only-in "menus.rkt" context-menu-for) "typing.rkt" "workspace.rkt")
+         (only-in "commands.rkt" read-only-document?) "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "on-paper.rkt" (only-in "menus.rkt" context-menu-for) "typing.rkt" "workspace.rkt")
 (provide (contract-out
           [table-in-text-type element-type?]
           [table-in-text? (-> any/c boolean?)]
@@ -135,7 +135,7 @@
      ;; Rally's text view has no height of its own that its text decides: with all the room there is it says where the text ends 
      (unless (equal? (its el 'room) (- most beside))
        (put! el 'room (- most beside))
-       (call-soon (lambda () (fit-columns! el))))
+       (if (current-paper) (fit-columns! el) (call-soon (lambda () (fit-columns! el)))))
      (define wide (min most (+ beside (apply + (or (its el 'widths) (list most))))))
      (layout-child! inner (constraints wide wide 100000 100000))
      (place-child! inner 0 0)          ; it answers only once it has a place

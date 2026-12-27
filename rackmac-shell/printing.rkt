@@ -6,11 +6,12 @@
 ;; whose sizes are all multiples of the letters' own.
 (require racket/contract/base racket/path
          (only-in "../rally/rally/main.rkt" call-soon choose-file make-system-look pages->pdf print-page? print-pages! system-theme theme-font)
-         (only-in "../rally/rally/draw.rkt" font-with)
-         (only-in "../rally/rally/editor.rkt" make-editor-state page-setup paginate-text)
+         (only-in "../rally/rally/draw.rkt" font-size font-with rgba)
+         (only-in "../rally/rally/element.rkt" style-rule theme-refine)
+         (only-in "../rally/rally/editor.rkt" make-editor-state page-setup paginate-text text-style)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text [document? text?])
-         "decorations.rkt" "files.rkt" "menus.rkt" "settings.rkt" (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "files.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "settings.rkt" (only-in "window.rkt" open-shell!) "workspace.rkt")
 (provide print-document export-as-pdf
          (contract-out
           [prints? (-> context? boolean?)]
@@ -20,18 +21,23 @@
   (define record (context-record ctx))
   (and (context-view ctx) record (memq (document-record-kind record) '(text code markdown)) (text? (document-record-value record)) #t))
 
-(define paper-look (make-system-look #:scheme 'light))
 (define-values (letters-size code-size) (values 11 9))      ; in points
+(define usual-size (font-size (theme-font (system-theme (make-system-look)))))
+;; Everything in a page follows the size of the theme's letters. Its scroll bar has no colour, since Rally draws one on every page but the last (rally #610).
+(define paper-theme
+  (theme-refine (system-theme (make-system-look #:scheme 'light #:text-scale (/ letters-size usual-size)))
+                'text-view (list (style-rule #:part 'scroll-bar 'background (rgba 0 0 0 0)))))
 (define margin 64)
 
 (define (pages-of record w view)
   (define value (document-record-value record))
-  (define theme (system-theme paper-look))
   (define fixed? (setting-in-view 'editor.fixed-width w view))
-  (define letters (if fixed? (font-with (theme-font theme) #:size code-size #:family 'monospace) (font-with (theme-font theme) #:size letters-size)))
+  (define spacing (setting-in-view 'editor.line-spacing w view))
+  (parameterize ([current-paper (for-paper view (text-look 1 (text-style #:family (and fixed? 'code)) #t spacing #f))])
   (paginate-text (make-editor-state (document-text value) #:properties (document-properties value))
                  (page-setup #:margins margin #:footer (lambda (n count) (and (> count 1) (number->string n))))
-                 #:font letters #:line-spacing (setting-in-view 'editor.line-spacing w view) #:decorations (decorations-for record w view) #:theme theme))
+                 #:font (and fixed? (font-with (theme-font paper-theme) #:size code-size #:family 'monospace))
+                 #:line-spacing spacing #:decorations (decorations-for record w view) #:theme paper-theme)))
 
 (define (tell! level words . more) (change-workspace! (message-change (make-message (apply format words more) #:level level))))
 (define (title-of record) (let ([source (document-record-source record)]) (if (path? source) (path->string (path-replace-extension (file-name-from-path source) #"")) "Untitled")))
