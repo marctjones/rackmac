@@ -5,10 +5,11 @@
 ;;   racket tools/package/main.rkt [-o dist] [--no-installer]
 ;;
 ;; 1. Puts in one folder: Racket's own libraries, and every package of this repository and of Rally that rackmac-shell/main.rkt requires, with the
-;;    shipped parts, all compiled. Which packages those are is read from the compiled modules, so there is no list to keep.
+;;    shipped parts, all compiled. Which packages those are is read from the compiled modules, so there is no list to keep. Of the packages that
+;;    come with Racket and are not among its libraries, such as syntax-color, the modules that are required go in with those libraries.
 ;; 2. Has raco rally-bundle make an application of start.rkt with that folder beside it.
 (require racket/cmdline racket/file racket/list racket/path racket/runtime-path racket/set racket/string racket/system
-         setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rackmac-shell/version.rkt" app-version))
+         (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rackmac-shell/version.rkt" app-version))
 
 (define-runtime-path root-given "../..")
 (define-runtime-path start "start.rkt")
@@ -111,18 +112,25 @@
           #:when (path-has-extension? file #".rkt"))
       (managed-compile-zo file))))
 
+;; Where a module of a package stands among the collections.
+(define (place-in-collections file)
+  (define-values (_package path collection) (path->pkg+subpath+collect file))
+  (if collection (build-path collection path) path))
+
 (define (fill! app)
   (define modules (modules-of main))
   (define rally (build-path root "rally"))
   (define-values (rallys others) (partition (lambda (m) (inside? m rally)) modules))
   (define-values (ours outside) (partition (lambda (m) (inside? m root)) others))
   (define collects (find-collects-dir))
-  (define strangers (filter (lambda (m) (not (inside? m collects))) outside))
-  (unless (null? strangers) (error 'package "Rackmac requires what is neither in it nor in Racket's own libraries: ~a" strangers))
+  (define-values (from-packages strangers) (partition (lambda (m) (inside? m (find-pkgs-dir))) (filter (lambda (m) (not (inside? m collects))) outside)))
+  (unless (null? strangers) (error 'package "Rackmac requires what is neither in it nor comes with Racket: ~a" strangers))
   (make-directory* app)
   (copy-directory/files collects (build-path app "collects") #:keep-modify-seconds? #t)
+  (for ([m (in-list from-packages)]) (copy! m (build-path app "collects" (place-in-collections m))))
   (copy-packages! root (cons (build-path root "rackmac-parts" "info.rkt") ours) app)
   (copy-packages! rally rallys (build-path app "rally"))
+  (copy! (build-path rally "info.rkt") (build-path app "rally" "info.rkt"))   ; Rally reads its version there while it is compiled
   (copy-native! rally (build-path app "rally"))
   (copy-tls! app)
   (copy-licenses! rally app)
