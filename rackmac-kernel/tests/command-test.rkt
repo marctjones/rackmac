@@ -87,7 +87,8 @@
   (define older (second (recent-runs 2)))
   (check-equal? (invocation->step (run-invocation older)) step)
   (define ctx (invocation-context (run-invocation older)))
-  (check-false (document-record-value (workspace-document (context-workspace ctx) ref)))
+  (define kept (workspace-document (context-workspace ctx) ref))
+  (check-equal? (list (document-record-value kept) (document-record-origin kept)) '(#f #f))
   (check-equal? (run-id (last-run)) (run-id (first (recent-runs 2)))))
 
 (test-case "something on screen that is gone stops the command"

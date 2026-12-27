@@ -39,7 +39,7 @@
   (struct-copy run r [invocation (struct-copy invocation inv [context (struct-copy context ctx [workspace w] [scope scope] [subject no-subject])])]))
 (define (without-values w)
   (struct-copy workspace w
-               [documents (for/hasheqv ([(ref d) (in-hash (workspace-documents w))]) (values ref (struct-copy document-record d [value #f] [derived (hasheq)])))]))
+               [documents (for/hasheqv ([(ref d) (in-hash (workspace-documents w))]) (values ref (new-document-record ref (document-record-kind d) #f (document-record-source d) #:version (document-record-version d))))]))
 
 ;; Newest first.
 (define (recent-runs n)

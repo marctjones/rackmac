@@ -86,9 +86,14 @@
   (cond [(eq? new old) old]
         [(box-cas! the-kept old new) new]
         [else (update-kept! f)]))
+;; A tab goes before the service closes its document, so follow does not see that one go. What is left of it here would keep its content in memory.
 (define (of-open-documents k)
-  (define closed (for/list ([number (in-hash-keys (kept-queues k))] #:unless (workspace-document (kept-workspace k) number)) number))
-  (if (null? closed) k (struct-copy kept k [queues (for/fold ([queues (kept-queues k)]) ([number (in-list closed)]) (hash-remove queues number))])))
+  (define open (workspace-documents (kept-workspace k)))
+  (define (of-open h) (for/fold ([h h]) ([number (in-list (hash-keys h))] #:unless (hash-has-key? open number)) (hash-remove h number)))
+  (define-values (queues since runs) (values (of-open (kept-queues k)) (of-open (kept-since k)) (of-open (kept-runs k))))
+  (if (and (eq? queues (kept-queues k)) (eq? since (kept-since k)) (eq? runs (kept-runs k)))
+      k
+      (struct-copy kept k [queues queues] [since since] [runs runs])))
 (define (update! f) (kept-workspace (update-kept! (lambda (k) (struct-copy kept k [workspace (f (kept-workspace k))])))))
 (define (kept-now)
   (define k (unbox the-kept))
