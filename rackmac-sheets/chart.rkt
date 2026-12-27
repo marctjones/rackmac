@@ -7,15 +7,16 @@
 (define ink/c (or/c #f string?))         ; "#rrggbb" or "#aarrggbb"
 (define fill/c any/c)                    ; a colour, a gradient as fill-in gives it, 'none, or #f when the file says nothing
 (define place/c (or/c #f (list/c real? real? (>/c 0) (>/c 0))))
-(define values/c (vectorof (or/c #f real?) #:flat? #t))
+;; Of numbers and #f. What is in it is not looked at, since a chart is drawn by asking for these at each of its points: with 900 of them that took 300 ms.
+(define values/c vector?)
 (provide
  (contract-out
   ;; groups: one for each kind of marks in it, such as columns with a line over them; the first drawn first. categories: words along the axis.
-  ;; blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
-  ;; edge: the line round all of it, as that of a series.
-  [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories (vectorof string? #:flat? #t)] [blanks (or/c 'gap 'zero 'span)]
+  ;; categories: strings. blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
+  ;; edge: the line round all of it, as that of a series. wall: what is behind the plot.
+  [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories vector?] [blanks (or/c 'gap 'zero 'span)]
                  [legend (or/c #f 'right 'left 'top 'bottom)] [ground fill/c] [ink ink/c] [size (>/c 0)]
-                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)] [edge (or/c #f vector?)])]
+                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)] [edge (or/c #f vector?)] [wall fill/c])]
   ;; How words are written that differ from the chart's others. size: in points.
   [struct lettering ([ink ink/c] [size (>/c 0)] [bold? boolean?])]
   ;; Where the file puts what is in the chart, each (list left top width height) in parts of the chart, or #f. The title has only the first two. inner?: whether that
@@ -30,7 +31,7 @@
   ;; xs: of scattered points, or #f. parts: point -> its own fill. line: (vector width fill dash _ _) in points, or #f. mark?: a dot at each point.
   ;; For bars, areas and slices, line is that round each, and #f where the file says nothing. apart: point -> how far its slice stands from the middle, in radii of the pie.
   ;; said: which words stand at a point, of 'value 'percent 'category 'series. format: of the values.
-  [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts (hash/c exact-nonnegative-integer? any/c)] [line (or/c #f vector?)]
+  [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts hash?] [line (or/c #f vector?)]
                   [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?] [said-look (or/c #f lettering?)]
                   [apart (hash/c exact-nonnegative-integer? (>=/c 0))] [said-how saying?] [marker marker?])]
   ;; What is drawn at each point where mark? is so: size: across, in points. edge: the line round it, as that of a series, or #f.
@@ -38,7 +39,8 @@
   [usual-marker marker?]
   ;; How the words at a point are put together and where they stand. between: what is written between them. percent: how a share is written.
   ;; places: point -> where the top left of its words is, as parts of the chart, for those that the file puts somewhere itself.
-  [struct saying ([between string?] [percent number-format?] [places (hash/c exact-nonnegative-integer? (cons/c real? real?))])]
+  ;; side: where the words of a bar are: in it at its 'end, its 'middle or its 'base, or #f for where they usually are.
+  [struct saying ([between string?] [percent number-format?] [places (hash/c exact-nonnegative-integer? (cons/c real? real?))] [side (or/c #f 'end 'middle 'base)])]
   [usual-saying saying?]
   ;; low, high, step: #f where the program chooses. grid: the colour of the lines across, or #f for none. log: its base, or #f. turn: of its words, in degrees
   ;; to the right, and every: 2 for a word at every second category; #f where the program chooses.
@@ -56,15 +58,15 @@
   [chart-of-bytes (-> bytes? (or/c #f bytes?) (or/c #f bytes?) (or/c chart? string?))]
   [chart-words (-> (or/c chart? string?) string?)]))          ; for who cannot see it: its title, its kind and its numbers
 
-(struct chart (title groups categories blanks legend ground ink size title-look legend-look places edge) #:transparent)
+(struct chart (title groups categories blanks legend ground ink size title-look legend-look places edge wall) #:transparent)
 (struct lettering (ink size bold?) #:transparent)
 (struct places (title legend plot inner?) #:transparent)
 (struct group (kind series stacked sideways? gap overlap hole turn across up second? to-ends?) #:transparent)
 (struct series (name values xs fill parts line mark? mark-fill smooth? said format said-look apart said-how marker) #:transparent)
 (struct marker (shape size edge) #:transparent)
 (define usual-marker (marker 'circle 5.5 #f))
-(struct saying (between percent places) #:transparent)
-(define usual-saying (saying ", " (parse-number-format "0%") (hasheqv)))
+(struct saying (between percent places side) #:transparent)
+(define usual-saying (saying ", " (parse-number-format "0%") (hasheqv) #f))
 (struct axis (title hidden? labels? low high step backwards? log grid format turn every look title-look title-turned? line) #:transparent)
 
 (define most-series 256)
@@ -224,7 +226,8 @@
                (let ([title (place-in (first-named its "title"))] [plot (place-in area)] [its-legend (place-in legend)])
                  (define (whole l) (and l (third l) (fourth l) (> (third l) 0) (> (fourth l) 0) l))
                  (places (and title (take title 2)) (whole its-legend) (whole plot) (equal? (val (the area "layout" "manualLayout") "layoutTarget") "inner")))
-               (let ([l (line-of (the root "spPr" "ln") p)]) (and l (string? (vector-ref l 1)) l)))])]))
+               (let ([l (line-of (the root "spPr" "ln") p)]) (and l (string? (vector-ref l 1)) l))
+               (fill-in (first-named area "spPr") p))])]))
 ;; (list left top width height), the last two #f when they are not there; #f for a place that the program chooses, or that is said as a move from there.
 (define (place-in e)
   (define l (the e "layout" "manualLayout"))
@@ -373,7 +376,8 @@
             (or (and (not (memq 'value shown)) said-format (regexp-match? #rx"%" said-format) (format-of said-format)) (saying-percent usual-saying))
             (for*/hasheqv ([l (in-list (named said "dLbl"))] [i (in-value (index-of-point l "idx"))] [at (in-value (the l "layout" "manualLayout"))]
                            #:when (and i (equal? (val at "xMode") "edge") (equal? (val at "yMode") "edge")))
-              (values i (cons (within (number at "x") 0 1 0) (within (number at "y") 0 1 0))))))
+              (values i (cons (within (number at "x") 0 1 0) (within (number at "y") 0 1 0))))
+            (case (val said "dLblPos") [("inEnd") 'end] [("ctr") 'middle] [("inBase") 'base] [else #f])))
   (series (let ([v (or own-name (and names (positive? (vector-length names)) (vector-ref names 0)))]) (if v (format "~a" v) (format "Series ~a" (add1 place))))
           its-values
           (and (eq? kind 'scatter)
