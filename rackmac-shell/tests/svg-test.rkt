@@ -2,10 +2,12 @@
 ;; SVG drawings (docs/SVG.md): what is drawn of small files that are written here, by the colours at some places, and drawings as the person has them, opened
 ;; and in a note. The window is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string net/base64
-         (only-in "../../rally/rally/main.rkt" window-content)
-         (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         (only-in "../../rally/rally/element.rkt" element-descendants)
-         (only-in "../../rally/rally/test.rkt" find-all headless-picture make-headless window-run-frame!)
+         (only-in "../../rally/rally/main.rkt" window-content window-root)
+         (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
+         (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants property)
+         (only-in "../../rally/rally/test.rkt" find-all root-width window-run-frame!)
+         (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
+         (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../pictures.rkt" (only-in "../shown-picture.rkt" draw-shown! read-shown shown-picture-drawing shown-picture-levels) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (define (svg #:attrs [attrs "viewBox='0 0 100 100'"] . inside)
@@ -45,6 +47,11 @@
   (define again (at "<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='20' y2='0' spreadMethod='reflect'>" stops "</linearGradient><rect width='100' height='40' fill='url(#g)'/>"))
   (check-color again 40.5 10 red)
   (check-color again 60.5 10 blue)
+  (for ([y2 '(0.01 0.2)])         ; nearly level, and then many times as wide as what shows
+    (define leaning (at (format "<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='50' y1='0' x2='30' y2='~a' spreadMethod='reflect'>" y2) stops "</linearGradient><rect width='100' height='4' fill='url(#g)'/>"))
+    (check-color leaning 50 1 red)
+    (check-color leaning 70 1 blue)
+    (check-color leaning 10 1 red))
   (define oval (at "<radialGradient id='g'>" stops "</radialGradient><rect y='30' width='100' height='40' fill='url(#g)'/>"))
   (check-color oval 50 50 red)
   (check-color oval 75 50 '(128 0 128))
@@ -166,9 +173,10 @@
   (define view (open-file! (put! "Logo.svg" logo)))
   (check-true (shown-picture? (second (computed view 'picture-shown))))
   (frame!)
+  (define (picture-view? e) (with-handlers ([exn:fail? (lambda (_) #f)]) (property e 'picture-zoom) #t))
   (define el (first (until "the picture" (lambda () (frame!) (let ([all (filter picture-view? (element-descendants (window-content shell)))]) (and (pair? all) all))))))
   (check-true (pair? (find-all shell #:name #rx"40 . 20 pixels[.] Not shown: scripts")))
-  (check-equal? (picture-view-size el) 'fit)
+  (check-equal? (property el 'picture-zoom) 'fit)
   (check-not-equal? (run! view 'crop-picture) 'done)
   (check-equal? (run! view 'zoom-in) 'done)
   (check-false (unsaved? view))
@@ -176,9 +184,18 @@
   (close-all!))
 
 (test-case "the pane is filled, since a drawing is sharp at any size"
-  (define host (make-headless (picture-view (read-shown-picture logo) #:name "Picture") #:width 400 #:height 200))
-  (define-values (wide _high pixels) (picture-pixels (headless-picture host)))
-  (check-equal? (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ 5 (* 5 wide)))))) red))
+  (define view (open-file! (put! "fill.svg" logo)))
+  (define (picture-view? e) (with-handlers ([exn:fail? (lambda (_) #f)]) (property e 'picture-zoom) #t))
+  (define el (first (until "the picture" (lambda () (frame!) (let ([all (filter picture-view? (element-descendants (window-content shell)))]) (and (pair? all) all))))))
+  (frame!)
+  (define b (element-absolute-bounds el))
+  (define frame (native-window-frame shell))
+  (define-values (wide _high pixels) (picture-pixels ((drawing-backend-read-frame (frame-backend frame)) frame)))
+  (define k (/ wide (root-width (window-root shell))))
+  (define x (inexact->exact (floor (* k (+ (rect-x b) (/ (rect-w b) 2))))))
+  (define y (inexact->exact (floor (* k (+ (rect-y b) (/ (rect-h b) 2))))))
+  (check-equal? (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ x (* y wide)))))) red)
+  (close-all!))
 
 (test-case "one with very much in it opens too, its words as well"
   (define view (open-file! (put! "busy.svg" (svg "<radialGradient id='g'>" stops "</radialGradient><text y='90' font-size='40'>HHHH</text>"

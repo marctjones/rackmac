@@ -178,7 +178,7 @@
   (until "it to go" (lambda () (not (row "five.md")))))
 
 (test-case "what the part is given for a folder, and gives on, only reads, and only there"
-  (for ([i (in-list (all (rows)))])
+  (for ([i (in-list (all (rows)))] #:when (grant? (panel-item-value i)))
     (define asked (grant-request (panel-item-value i)))
     (check-eq? (third asked) 'read)
     (check-true (string-prefix? (second asked) (path->string (simple-form-path notes))) (second asked))))
@@ -272,4 +272,6 @@
 (test-case "the folders are there again after a restart"
   (define somebody (build-path test-temp-dir "with-notes"))
   (run-until-ready somebody "add-notes" (path->string notes))
-  (check-equal? (run-until-ready somebody "notes") (append* (map panel-item-cells (all (rows))))))
+  (define folders (for/first ([i (in-list (rows))] #:when (equal? (panel-item-cells i) '("Folders"))) i))
+  (check-equal? (run-until-ready somebody "notes")
+                (append '("Folders") (append* (map panel-item-cells (all (panel-item-children folders)))) '("Tags"))))

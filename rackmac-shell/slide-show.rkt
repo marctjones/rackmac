@@ -18,7 +18,22 @@
   [show? (-> any/c boolean?)]
   [show-at (-> show? any/c)]                       ; a signal of the slide's place, or 'end
   [show-slides-window (-> show? window?)]
-  [show-notes-window (-> show? (or/c #f window?))]))
+  [show-notes-window (-> show? (or/c #f window?))]
+  ;; The slides part says how a slide is drawn. A show uses that.
+  [use-slide-views! (-> procedure? procedure? void?)]))
+
+(define make-view #f)
+(define prepare-view! #f)
+(define (use-slide-views! make prepare!)
+  (set! make-view make)
+  (set! prepare-view! prepare!))
+(define (slide-view shown #:index [index 0] #:name [name "Slide"] #:on-go [on-go #f] #:ground [ground #f])
+  (unless make-view (error 'slide-show "the slides part has not said how a slide is drawn"))
+  (make-view shown #:index index #:name name #:on-go on-go #:ground ground))
+(define (slide-view-prepare! el i)
+  (unless prepare-view! (error 'slide-show "the slides part has not said how a slide is drawn"))
+  (prepare-view! el i))
+
 
 ;; end!: closes its windows, of which one may be closing already.
 (struct show (at slides-window notes-window end!))

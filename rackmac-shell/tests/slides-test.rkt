@@ -12,7 +12,7 @@
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
-         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables slide-view-fit) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
+         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show! use-slide-views!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables shown-slides-width shown-slides-height) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
 
@@ -58,9 +58,9 @@
                #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
   (check-equal? (color-at (drawn file #:picture two) 110 200) '(0 255 0)))
 
-(define (filled form place inside)
+(define (filled form place inside #:changes [changes ""])
   (define file
-    (deck-file (list (sld (shape #:look (string-append place (rect-form form) "<a:blipFill rotWithShape=\"1\"><a:blip r:embed=\"p\"/>" inside "</a:blipFill>"))))
+    (deck-file (list (sld (shape #:look (string-append place (rect-form form) "<a:blipFill rotWithShape=\"1\"><a:blip r:embed=\"p\">" changes "</a:blip>" inside "</a:blipFill>"))))
                #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
   (drawn file #:picture two))
 (define-values (white red green) (values '(255 255 255) '(255 0 0) '(0 255 0)))
@@ -79,9 +79,19 @@
   ;; 75 points wide, as 100 pixels are
   (define tiled (filled "rect" (box 100 100 200 200) "<a:tile tx=\"0\" ty=\"0\" sx=\"100000\" sy=\"100000\" algn=\"tl\"/>"))
   (check-equal? (for/list ([x '(110 160 185 235 260)]) (color-at tiled x 110)) (list red green red green red))
+  ;; 7.5 points wide, so 20 of them go beside each other in 150
+  (define tiny (filled "rect" (box 100 100 200 200) "<a:tile tx=\"0\" ty=\"0\" sx=\"10000\" sy=\"10000\" algn=\"tl\"/>"))
+  (check-equal? (for*/list ([from '(100 250)] [x '(2 6)]) (color-at tiny (+ from x) 290)) (list red green red green))
   (define low (filled "rect" (box 100 100 200 200) "<a:stretch><a:fillRect t=\"50000\"/></a:stretch>"))
   (check-equal? (color-at low 150 150) white)
   (check-equal? (color-at low 150 250) red))
+
+(test-case "a picture is made lighter, and one of its colours is seen through"
+  (define (with changes) (filled "rect" (box 100 100 200 200) "<a:stretch><a:fillRect/></a:stretch>" #:changes changes))
+  (define light (with "<a:lum bright=\"70000\" contrast=\"-70000\"/>"))
+  (check-true (andmap (lambda (a b) (<= (abs (- a b)) 1)) (color-at light 150 200) '(255 179 179)))
+  (define clear (with "<a:clrChange><a:clrFrom><a:srgbClr val=\"FF0000\"/></a:clrFrom><a:clrTo><a:srgbClr val=\"FF0000\"><a:alpha val=\"0\"/></a:srgbClr></a:clrTo></a:clrChange>"))
+  (check-equal? (map (lambda (x) (color-at clear x 200)) '(150 250)) (list white green)))
 
 (test-case "words are turned with their shape, and a first line that hangs out begins at the left"
   (define (text turn look) (shape #:look (box 300 200 300 40 turn) #:body (string-append "<a:bodyPr lIns=\"0\"/><a:p>" look "<a:r><a:rPr sz=\"2400\"/><a:t>Budget for the year</a:t></a:r></a:p>")))
@@ -153,6 +163,13 @@
   (define i (* 4 (+ (pixel (bounds-x at) (bounds-w at) across) (* w (pixel (bounds-y at) (bounds-h at) down)))))
   (equal? (for/list ([k 3]) (bytes-ref pixels (+ i k))) color))
 (define (large) (let ([found (all-of 'slide-canvas)]) (and (pair? found) (car found))))
+(define (slide-view-chosen el) (hash-ref (element-data el) 'chosen #f))
+(define (slide-view-choose! el place) (hash-set! (element-data el) 'chosen place) (hash-set! (element-data el) 'moved #f))
+(define usual-margin 12)
+(define (slide-view-fit el w h)
+  (define v (property el 'shown))
+  (define fit (if v (min (/ (- w (* 2 usual-margin)) (shown-slides-width v)) (/ (- h (* 2 usual-margin)) (shown-slides-height v))) 0))
+  (if (and v (positive? fit)) (values (/ (- w (* fit (shown-slides-width v))) 2) (/ (- h (* fit (shown-slides-height v))) 2) fit) (values #f #f #f)))
 (define (at) (property (large) 'index))
 (define (record view) (view-record (current-workspace) view))
 ;; What failed. That something took long is said too, and depends on what else the computer does.

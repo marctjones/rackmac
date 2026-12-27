@@ -1,12 +1,12 @@
 #lang racket/base
-;; Charts in a note, drawn from the table above them (rackmac-shell/kinds/markdown-chart.rkt, rackmac #750).
+;; Charts in a note, drawn from the table above them (rackmac-shell/markdown-chart.rkt, rackmac #750).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content)
          (only-in "../../rally/rally/editor.rkt" selection-cursor text-view?)
          (only-in "../../rally/rally/element.rkt" element-descendants)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          "../../rackmac-kernel/main.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-sheets/chart.rkt"
-         "../files.rkt" "../kinds/markdown-chart.rkt" "../kinds/markdown-table-commands.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../markdown-chart.rkt" "../markdown-table-commands.rkt" "../window.rkt" "../workspace.rkt")
 
 (define sales "| Month | North | South | Note |\n|---|--:|--:|---|\n| Jan | 1,200 | 90% | a |\n| **Feb** | (3) | | b |\n")
 (define (drawn . lines)

@@ -25,7 +25,7 @@
 ;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited
 ;;
 ;; For changing it a slide has 'things, what stands on it, each (cons place id): its place among the elements there and its id in the file, or #f; 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
-(require racket/contract/base racket/list racket/math racket/string file/zip
+(require racket/contract/base racket/list racket/math racket/promise racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
          "../rackmac-docx/drawing-colors.rkt"  (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "../rackmac-svg/picture-size.rkt" "../rackmac-slides/placing.rkt" "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
@@ -460,12 +460,28 @@
                 [else (lose! 'diagram "A diagram (SmartArt) is not shown.") (list (instead e where "Diagram"))])]
          [(regexp-match? #rx"/ole$" uri)
           (define picture (let find ([k data]) (cond [(not k) #f] [(string=? (local-name k) "pic") k] [else (for/or ([d (in-list (shapes-in k))]) (find d))])))
-          (if picture (read-picture picture to-slide) (begin (lose! 'object "An object from another program is not shown.") (list (instead e where "Object"))))]
+          (define name (and (not picture) (picture-of-object (first-named data "oleObj"))))
+          (cond [picture (read-picture picture to-slide)]
+                [(and name (bytes? (hash-ref (reading-pictures r) name)))
+                 (list (frame-at e 'image where name (hasheq 'outline (outline-steps (preset-outline "rect" (place-w where) (place-h where) (hash))) 'crop #f 'how (hasheq) 'alt (alt-of e))))]
+                [else (lose! 'object (if name (hash-ref (reading-pictures r) name) "An object from another program is not shown.")) (list (instead e where "Object"))])]
          [(regexp-match? #rx"/chart" uri)
           (define c (or (chart-in-frame (reading-file r) data (sheet-relations s) p) "This chart is not shown."))
           (when (string? c) (lose! 'chart c))
           (list (frame-at e 'shape where empty-flow-doc (if (string? c) (hasheq 'instead c) (hasheq 'chart c 'alt (chart-words c)))))]
          [else (lose! 'object "An object that Rackmac does not know is not shown.") (list (instead e where "Object"))])]))
+  ;; PowerPoint 2007 keeps the picture of an object beside the slide, in a drawing of the older kind (VML), which names it as the object does. -> as picture-named
+  (define old-drawing
+    (delay (let* ([part (relation-target (sheet-relations s) "vmlDrawing")] [root (and part (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree (reading-file r) part)))])
+             (and root (sheet part root (office-relations (reading-file r) part))))))
+  (define (picture-of-object object)
+    (define id (and object (x-attr object 'spid)))
+    (define drawing (and id (force old-drawing)))
+    (define shape
+      (and drawing (let find ([e (sheet-root drawing)])
+                     (for/or ([k (in-list (x-elements e))]) (cond [(equal? (x-attr k 'id) id) k] [(string=? (local-name k) "group") (find k)] [else #f])))))
+    (define its (first-named shape "imagedata"))
+    (and its (picture-named r drawing (x-attr its 'o:relid ""))))
   ;; PowerPoint keeps a diagram as it drew it last, in a part that the diagram's data names. -> that part's name, or #f, and the data
   (define (drawing-of e data)
     (define ids (first-named data "relIds"))

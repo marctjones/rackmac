@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
-(require racket/list racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
+(require racket/list racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt" "view.rkt" "edit.rkt")
 (provide slides-in-pane add-show-commands! add-search! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
@@ -181,7 +181,7 @@
 
   (define large
     (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)
-                #:on-delete (if to-read? void (on-thing 'slide-remove-thing))))
+                #:on-delete (if to-read? void (on-thing 'slide-remove-thing)) #:on-copy copy! #:on-cut cut!))
   ((document-pane-attach! p) large)
   (define editor
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))

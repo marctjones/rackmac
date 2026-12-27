@@ -47,11 +47,11 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["undo"] "Histories, for a part that does undo" "nothing")
        (list @secref["data"] "Files that hold one list of plain data" "nothing")
        (list @secref["views"] "Views described as data, and the keys" "nothing")
-       (list @secref["shell"] "What the window's services give and take" "nothing")
+       (list @secref["shell"] "What the window's services give and take. The shell is the window; a part’s look and commands run as that part" "the grants the part was given")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
-and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, and @tt{rackmac/markdown}, which needs @tt{(documents read)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -803,7 +803,7 @@ Rally's are left out, and why.
 @section[#:tag "shell"]{rackmac/shell}
 @declare-exporting[rackmac-shell/entries]
 
-What a part adds to the window with, and what the services of the window are given and give.
+The shell is the window. These are the values a part and the window exchange. A part’s code runs as that part, with the grants it was given. A part reads a document and draws its look through those grants.
 
 @bold{For the window.} Things with the same @tt{group} stand together, and @tt{order} says which comes first.
 
@@ -967,7 +967,7 @@ Something for the status line, by the name it was registered with. What it says 
               @defproc[(derived-of [d derived?]) (or/c 'value 'record)]
               @defproc[(derived-when [d derived?]) (or/c #f symbol?)]
               @defproc[(derive-again! [name symbol?]) void?])]{
-Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @racket[document-record-derived], under the entry's name.
+Something the part that owns the feature works out from a document's value, once nothing has changed for @tt{pause} milliseconds. The part’s code runs as that part. The result is found in @racket[document-record-derived], under the entry's name.
 With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out. @racket[derive-again!] has what the entries of
 that name give worked out again in every document, for one that rests on something else too, such as a list of words that has a new one.}
 
@@ -993,11 +993,11 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
                                              [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
-@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [gutter any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
+@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [gutter any/c] [keys any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
                                     [replace! (-> list? any)] [find-apart! procedure?] [list! (-> string? list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
-@tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none.
+@tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
 @tt{find-apart!} takes a @tt{text-search}, a text, the replacement and a procedure, and looks for a pattern without holding the window up. The procedure gets a list of places, each with from, to and the words to
 put there, or @tt{'stopped}, or @tt{'late} when it took more than ten seconds. The result is a procedure that ends the search.
 @tt{list!} takes what was looked for and the places that have it, pairs of from and to, and lists them in the panel of the searches.

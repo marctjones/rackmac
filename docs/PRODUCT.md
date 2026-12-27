@@ -34,6 +34,18 @@ the handoff to those colleagues painless in both directions.
 6. **Trust the tool:** nothing is lost on a crash, files changed elsewhere are noticed, everything is plain files
    that sync, back up and open anywhere.
 
+## The architecture finish line
+
+Architecture comes first ([DECISIONS.md](DECISIONS.md), entry 37). The finish line is an editor that is better than Emacs for design and for writing a part, with the only compromises those that Racket itself requires, and with the safety the design already asks for: a small kernel, and parts that stay replaceable.
+
+A compromise is one of three kinds, and the pages that judge the goal name which:
+
+- **Racket.** Immutable values, a module language, contracts, and a closed kernel that is changed by building Rackmac again. These follow from writing the editor in Racket rather than in a Lisp that redefines itself.
+- **Safety.** A grant for each power, a compartment, and asking before a new part runs. Emacs asks for none of these. They are kept because the design protects a person from a mistaken part, and later from code they do not vouch for.
+- **Unfinished.** A shipped feature whose body is still shell code, a door that runs a part's work as the kernel, Save that is not yet a command, and live change of one definition inside a part. These are not required by Racket. They are work still to do.
+
+"Rackmac is an improved Emacs used as a platform" below names the product. It does not say the finish line is reached.
+
 ## What comes first
 
 The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the steps are in [REDESIGN.md](REDESIGN.md) §11):
@@ -41,7 +53,7 @@ The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the ste
 1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
    built-in parts that can be replaced. No .docx files, tables or Library yet.
 2. **A simple word processor**, early after it.
-3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF once Rally has its sandbox (entry 26).
+3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF. PDF waited for Rally's sandbox (entry 26); the sandbox has been out since Rally 0.19 (entry 33).
 4. **The fuller word processor**, with pages.
 
 The rest of this page describes the whole product, not the MVP.
@@ -74,7 +86,7 @@ saved as Word (from the simple word processor on); it can also be imported as a 
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
-coloring; the Format group gives way to Run (Racket) or Run in Terminal (Python); "Review (read-only)" locks the
+coloring; the Format group gives way to Run (Racket) and Run in Terminal (Racket and Python); "Review (read-only)" locks the
 text, and "Add Note About This Line" starts a note that links back to the line.
 
 ## Principles
@@ -91,7 +103,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **Modern layout and color, drawn by Rally**, light and dark, with no `racket/gui` (owner, 2026-12-13 and 2026-12-21).
 - **Calm and safe.** Unsaved work is kept and offered back, a file that changed on disk is noticed, and messages do not get in the way of writing ("The interface" has the rules).
 - **Formats are Rackmac's own work.** Every file format is read and written in Racket, and other programs are references for tests only
-  (owner, 2026-12-20). PDF is the exception: PDFium draws it.
+  (owner, 2026-12-20). PDF is read by a program made from Excise, run in the sandbox ([DECISIONS.md](DECISIONS.md), entry 34).
 - **Read well first, then edit what office work needs** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 25). For Word, Excel, PDF and PowerPoint, a file first opens and
   looks very good, though not perfect. Then come the edits that ordinary office professionals make. Matching the other program is not a goal.
   Advanced editing is left out on purpose, because it makes the program harder to use. What Rackmac cannot show or edit stays in the file, and it says so.
@@ -113,10 +125,11 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   attributed revisions and comments.
 - **Not an IDE by default; the IDE is an extension** (owner, 2026-12-20). The default product has coloring, a gutter,
   read-only review, compare and a Run for Racket scripts, and nothing more for programmers. A block of Racket or Python in a
-  note runs too, by a command, after asking once for that exact text, and without reach to files or the network. Developer Tools is an
+  note runs too, by a command, after asking once for that exact text, and without reach to files or the network. A formula under a table, and a view's question, run no code from the note. Run has the same
+  walls; a program that needs files or the network runs in the system's terminal, after a question of its own. Developer Tools is an
   extension, off by default, that makes Rackmac the IDE for writing Rackmac extensions and Racket scripts (Racket-aware
   editing, Explain for everything, a console, reload, tests, tracing). An office worker working with Markdown and Word
-  documents never loads it or sees it, and it costs no start-up time when off. Plan:
+  documents never loads it or sees it, and it costs no start-up time when off. The schedule places that extension with the architecture work (#1051). Plan:
   [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
   and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (A PDF viewer is planned: FORMATS.md.)
@@ -165,7 +178,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
 - **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
-- **The start screen**, when nothing is open: New Markdown Note, Open…, Add Folder… and the last files. No setup and no questions.
+- **The start screen**, when nothing is open: New Markdown Note, Open…, Get Started, Add Folder… and the last files. No setup and no questions.
+- **Help** opens two notes that come with Rackmac, as copies: **Get Started**, to practise in, and **Rackmac Guide**, short answers by task, which can only be read. Their keys are written as this system has them.
 - **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
 - **F6** goes to the next document or panel that shows, and ⇧F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
@@ -189,7 +203,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 |---|---|---|---|---|
 | Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
-| Search All Notes | ⇧⌘F | | Find a Command | ⇧⌘P |
+| Search All Notes / Quick Open | ⇧⌘F / ⇧⌘O | | Find a Command | ⇧⌘P |
+| Show Library | ⌥⌘S | | | |
 | Capture | ⇧⌘I | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
 | Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
 | Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
@@ -206,8 +221,9 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - A Markdown note has two views of the same text: **Formatted**, with headings sized and the marks hidden, and **Markdown Source**, with every character there. ⌥⌘U changes between them. The file is the same in both.
 - The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
 - **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
-- **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are.
+- **Search All Notes (⇧⌘F, everywhere)** looks for words in every note of the folders in the Notes panel, also in what is typed and not saved. A panel lists the notes that have all the words, first those whose name has one, with the lines below each; a click on a line opens the note there. Words "in quotes" stay together. A note over 2 MB, or one that is only in the cloud, is not looked at, and the panel says how many those are. `tag:billing` or `#billing` keeps notes with that tag, `folder:Old` those whose path has that, and `due:week` those with an open task due then.
 - **Links to This Note** is a panel with the other notes that link to the one in front, and the lines that do.
+- **The Library** is the Notes panel (View > Show Library, ⌥⌘S). It shows Recent notes that were opened, the folders, and Tags: each tag once, with the notes that carry it. A tag in a code span or a code block is not one of them.
 - **Renaming a note** in the Notes panel asks whether to change the links to it, when there are any. The note keeps its old name in its front matter, under `aliases`, and a link by an old name opens it, in Rackmac.
 - **`[[Name]]` finds a note by its name**: the one in the same folder, or else in any folder of the Notes panel, the one with the shortest path first. After `[[` all of them are offered.
 - **Move Note** in the Notes panel puts a note in another folder of notes. The links in it, also to pictures and other files, are kept right, and it asks about those to it. A link that finds the note anyway is left as it is.
@@ -278,7 +294,6 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
 
-- **Library** (#898): folders at any depth, Recent, tags, search in every note (⇧⌘F) and Quick Open (⇧⌘O), Show Library ⌥⌘S. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
@@ -287,10 +302,10 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
   Paste as Plain Text is ⇧⌥⌘V.
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
-- **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
+- **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
 - **More of the usual menus:** Import, Print, Word Count, About.
-- **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
+- **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs. The kind left the shell on 2026-12-26 (#1056): it is the part `code`, which a person can copy.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.
   Each change is made at once, is one step of Undo, and can also be made with a command.
