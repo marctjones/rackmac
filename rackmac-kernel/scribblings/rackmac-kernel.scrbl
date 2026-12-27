@@ -1509,7 +1509,21 @@ that is loaded there anyway is reported by name.
 (task? (sync/timeout 1 (task-done-evt later)))
 ]}
 
-@defproc[(place-apply [module (or/c module-path? path?)] [function symbol?] [message place-message-allowed?])
+@deftogether[(
+@defproc[(awake-ms) real?]
+@defproc[(awake-alarm-evt [milliseconds real?]) evt?]
+)]{
+Milliseconds since some moment, by a clock that stands still while the computer sleeps, and an event that is ready once
+the computer was awake for so long. The kernel's time limits go by it, so that closing the lid ends no work. A
+limit of your own should too: on macOS and Windows @racket[current-inexact-monotonic-milliseconds] and @racket[sync/timeout] count the sleep.
+
+@examples[#:eval ev
+(define start (awake-ms))
+(void (sync (awake-alarm-evt 20)))
+(>= (- (awake-ms) start) 20)
+]}
+
+@defproc[(place-apply [module(or/c module-path? path?)] [function symbol?] [message place-message-allowed?])
          any/c]{
 Calls a function of a module in one of the kernel's places, and waits for its answer. For use in a task:
 places run fully beside the loop, and take only messages. Confined code may not use it.

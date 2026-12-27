@@ -9,7 +9,7 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
+  '("awake" "text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
     "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "context" "run-log" "narrow"
     "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "doors" "libraries" "part" "question" "loader" "start"))
