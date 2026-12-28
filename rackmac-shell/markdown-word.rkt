@@ -29,7 +29,8 @@
                    [as-it-is? (regexp-match? #rx#"^(?:\211PNG\r\n\32\n|\377\330\377|GIF8[79]a|BM)" bytes)]
                    [upright (cond [(not as-it-is?) (drawing->png bytes)] [(= (jpeg-turn bytes) 1) (cons bytes #f)] [else (cons (changed-file bytes 'jpeg no-change) #f)])]
                    [extent (or (cdr upright) (picture-extent (car upright)))])
-              (and extent (word-picture (car upright) (car extent) (cdr extent))))))]
+              (and extent (let* ([density (picture-density (car upright))] [on-paper (lambda (n) (max 1 (quotient (+ n density -1) density)))])
+                            (word-picture (car upright) (on-paper (car extent)) (on-paper (cdr extent))))))))]
     [_ #f]))
 (define (drawing->png bytes)       ; and how large it is shown
   (define shown (with-levels (read-shown bytes)))

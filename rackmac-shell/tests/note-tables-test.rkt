@@ -81,6 +81,16 @@
   (check-equal? (length (tables)) 1)
   (close-all!))
 
+(test-case "Shift and Return break the line in a cell, as Markdown writes it (#998)"
+  (define view (open-note! drinks))
+  (into! 1 0)
+  (key! '(shift enter))
+  (keys! "x")
+  (check-true (string-contains? (text-in view) "| Tea<br>x"))
+  (check-equal? (cell-words 1 0) "Tea<br>x")
+  (check-true (in-cells?))
+  (close-all!))
+
 (test-case "Bold is the note's command and works on the cell's words"
   (define view (open-note! "|a|b|\n|-|-|\n|one two|2|\n"))
   (into! 1 0)

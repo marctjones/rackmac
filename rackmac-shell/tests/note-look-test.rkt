@@ -36,3 +36,6 @@
   (check-equal? (map of '("one" "four")) '(0 0))
   (check-true (< 0 (of "two") (of "three")))
   (check-equal? (of "more") (of "two")))
+
+(test-case "a line break in a cell of a table is a sign, and other HTML stays as it is written (#998)"
+  (check-equal? (instead "| a |\n|---|\n| b<br>c<BR />d <b>e</b> |") '(("<br>" . "\u21B5") ("<BR />" . "\u21B5"))))
