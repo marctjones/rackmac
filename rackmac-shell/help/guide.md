@@ -13,6 +13,14 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - **Links:** choose some words and press Cmd+K. Type `[[` to link to another note by its name. Cmd-click a link to open it.
 - **Tables:** the Table menu puts one in. Tab goes to the next cell.
 
+## Make the same kind of note again and again
+
+- **New from Template** in the File menu makes a note of a type, such as Meeting, Project or Matter. It asks for a title and what else belongs to it, and puts the note in the folder for that type.
+- **New Type of Note** makes a type of your own: its name, its folder, what to ask for each time, and its headings. Then it opens the note that new ones begin as, where you can write more. `{{client}}` in it becomes the client that you typed.
+- **Change Type of Note** changes that later. Notes that you have already stay as they are.
+- **Note Fields** in the Format menu shows the status, the client and the other fields of a note, and lets you change them.
+- **List Notes of a Type** makes a note with a table of them all, such as every project with its status and its due date. It stays up to date.
+
 ## Find a note again
 
 - **Show Library** (Option+Cmd+S) shows the notes you opened last, your folders of notes and their tags. Add Notes Folder in the File menu puts a folder there.
@@ -32,6 +40,14 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 - **Today's Note** in the File menu opens a note for today, in the folder Daily Notes. **Template for Today's Note** has what each new one begins with: `{{date}}` in it becomes the day, and `{{day}}` the day as after `due`.
 - **Count Days** in the Tools menu says how many days and working days there are between two days, or which day is `30 days` or `10 working days` from another. For the holidays, choose a calendar file (.ics) that has them.
+
+## Text that you use again
+
+- Select a clause, a signature or a reply, and choose **Edit > Save as Passage**. Give it a name and, if you like, a short name such as `;sig`.
+- **Edit > Insert Passage** puts it in where the caret is, in a note or a Word document. In a note you can also type its short name and press Return.
+- Write `{{client}}` where something else goes each time. You are asked for it once, and it is filled in everywhere. `{{date}}` becomes today.
+- **Edit > Fill In Blanks** does the same in the document that is open.
+- Passages are notes in the folder Passages, so you change one as you change a note. **File > Passages Folder** chooses another folder, such as one that you share.
 
 ## Work with Word, Excel and PowerPoint files
 

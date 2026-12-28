@@ -28,6 +28,8 @@
 (provide text-arrivals-kind text-copies-kind styled-paste-kind arrival-layer
          (contract-out ;; Puts words with their formatting where the selection of that view is, or gives #f where its kind has no way for it. from, to: in the document.
                        [paste-styled! (-> view-id? document? exact-nonnegative-integer? exact-nonnegative-integer? any/c)]
+                       ;; Whether that view's kind has one: it shows formatting, and not the marks of Markdown.
+                       [takes-styled? (-> view-id? boolean?)]
                        ;; What another program copied, as a document with Rally's own names for formatting, or #f.
                        [html->document (-> string? (or/c #f document?))]
                        [rtf->document (-> string? (or/c #f document?))]
@@ -158,6 +160,7 @@
 (define (styled->document st)
   (and st (positive? (string-length (styled-text-string st)))
        (rich-text (string->rope (styled-text-string st)) (property-set-paste empty-property-set 0 (styled-text-properties st)))))
+(define (takes-styled? view) (and (nearest 'styled-paste view) #t))
 (define (paste-styled! view document from to)
   (define command (nearest 'styled-paste view))
   (and command (run-from-window! view command document from to) #t))
