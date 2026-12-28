@@ -2,8 +2,8 @@
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
-(require racket/contract/base (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt"
+(require racket/contract/base (only-in racket/list fourth third) (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-properties [document-text document-rope] property-set->list rope->string) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt"
          (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
@@ -50,6 +50,9 @@
   ;; The document with something done to it in a place of its text, or, in words for the person, why it cannot be. track: (list author time) when it is to be a
   ;; tracked change.
   [reference-added (-> bytes? exact-nonnegative-integer? exact-nonnegative-integer? track/c (or/c string? bytes?))]   ; target: where the break of the paragraph is
+;; The cross-references in a document that say something else than what they are to says now, (list from to words) each: words are what it would say, and #f where
+  ;; what it was to is gone. '() when there is none, or it cannot be known. It takes as long as saving the document does, so it is for a `derived` value.
+  [old-references-in (-> any/c list?)]
   [references-updated (-> bytes? track/c (or/c string? bytes?))]
   [footnote-added (-> bytes? exact-nonnegative-integer? string? track/c (or/c string? bytes?))]
   [note-changed (-> bytes? exact-nonnegative-integer? string? (or/c string? bytes?))]                       ; at: where the mark of the note is
@@ -267,6 +270,25 @@
                                           (sentences shown-only "table of contents can only be brought up to date in Word." "tables of contents can only be brought up to date in Word.")
                                           "Everything else is up to date.")])))
             new)))
+
+;; What the command would do is found in the document as it would be saved, so that a mark never says anything else than the command. Those of the last documents that were
+;; asked about are kept, as the marks and the panel ask for the same ones.
+(define known-old (make-weak-hasheq))
+(define old-references-in
+  (kernels-own
+   (lambda (document)
+     (define settings (property-set->list (document-properties document)))
+     (define (refers? s) (and (eq? (third s) 'word-field) (regexp-match? #px"^\\s*(?i:REF|PAGEREF|SEQ)\\s" (fourth s))))
+     (define file (file-of document))
+     (cond
+       [(hash-ref known-old document #f)]
+       [(not (and file (ormap refers? settings))) '()]
+       [else
+        (define text (word-text (rope->string (document-rope document)) settings))
+        (define its (elsewhere 'old-references (lambda () (old-references (docx-with-text (open-docx file) text)))))
+        (define found (if (string? its) '() its))
+        (hash-set! known-old document found)
+        found]))))
 
 (define (sentences n one several) (cond [(zero? n) ""] [(= n 1) (string-append "One " one " ")] [else (format "~a ~a " n several)]))
 

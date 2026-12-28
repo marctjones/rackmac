@@ -305,8 +305,8 @@
         [(column) (list (put t (x 'w:br '((w:type . "column")) '())))]
         [(page-number) (list (x 'w:fldSimple (append '((w:instr . "PAGE")) (mine t)) (list (run-of (thing-look t) (text "1")))))]
         [(note-number) (list (put t (x 'w:footnoteRef (mine t) '())))]
-        [(bookmark-start) (if locked? '() (list (x 'w:bookmarkStart (list (cons 'w:id (number t)) (cons 'w:name (thing-data t)) (n t)) '())))]
-        [(bookmark-end) (let ([start (bookmark-of t)]) (if (and start (not locked?)) (list (x 'w:bookmarkEnd (list (cons 'w:id (number start)) (n t)) '())) (hidden t)))]
+        [(bookmark-start) (list (x 'w:bookmarkStart (list* (cons 'w:id (number t)) (cons 'w:name (thing-data t)) (mine t)) '()))]          ; also where nothing can be changed, since a field may name it
+        [(bookmark-end) (let ([start (bookmark-of t)]) (if start (list (x 'w:bookmarkEnd (cons (cons 'w:id (number start)) (mine t)) '())) (hidden t)))]
         [(picture) (list (picture t (thing-data t)))]
         [(object)
          (define-values (kind shown) (apply values (thing-data t)))

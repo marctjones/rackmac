@@ -151,7 +151,10 @@ the app without a window and compares each saved file with the screen. Nobody ha
   nothing of it.
 - Cross-references (#439): the References menu puts in the number of a numbered paragraph, with those of the levels above it (`REF … \w \h`), or a heading's words, and brings all of them up
   to date, as tracked changes while tracking is on (`reference-commands.rkt` in the part, `rackmac-docx/references.rkt` and `fields.rkt`). A reference whose paragraph is deleted is never
-  taken for one to the paragraph after it. They are updated by the command alone, and one that is out of date is not marked. A tracked change inside a field can be accepted and rejected.
+  taken for one to the paragraph after it. They are updated by the command alone. One that is out of
+  date, or whose paragraph is gone, is red with a wavy line under it, and the panel Comments says what it would say now. That is found in the background in the document as it would be saved
+  (`old-references-in` in `rackmac-shell/docx.rkt`), so the mark and the command never differ; for 390,000 characters it takes 0.2 s in the cloud container (2026-12-28). One that is itself a tracked insertion
+  is looked at once it is accepted. A bookmark of Word's round a heading stays round that one paragraph when a new one is made after or before it. A tracked change inside a field can be accepted and rejected.
 - The language of text (#1014): Language in the Format menu says which one the selected words are in, or the whole document when nothing is selected, and None leaves them out of the
   spelling check (`language-commands.rkt` in the part, `rackmac-docx/languages.rkt` for the names and numbers). The ones that the document has come first in the list. It is never a tracked
   change, and rejecting a change of formatting does not take a chosen language back. It is written to .docx, .odt and .rtf files.

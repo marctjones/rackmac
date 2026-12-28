@@ -384,7 +384,7 @@
         (list (first from))
         (for/fold ([done (list (typed (first from) (first pieces)))]) ([piece (in-list (rest pieces))])
           (define-values (id paraId) (new-id))
-          (define-values (one two) (split-para (first done) a id paraId #:keep 'second))
+          (define-values (one two) (call-with-values (lambda () (split-para (first done) a id paraId #:keep 'second)) (lambda (one two) (with-whole-marks one two (zero? a)))))
           (list* (typed one piece) two (rest done)))))
   (append before made (rest from)))
 
@@ -392,7 +392,19 @@
 ;; contents that begins there, as it is round the whole paragraph.
 (define (hidden-starts kids)
   (for/fold ([n 0]) ([k (in-list (takef kids x?))] [i (in-naturals 1)])
-    (if (and (eq? (x-name k) 'w:bookmarkStart) (regexp-match? #rx"^_(Ref|Toc)[0-9]" (x-attr k 'w:name ""))) i n)))
+    (if (whole-mark? k) i n)))
+(define (whole-mark? k) (and (x? k) (eq? (x-name k) 'w:bookmarkStart) (regexp-match? #rx"^_(Ref|Toc)[0-9]" (x-attr k 'w:name ""))))
+;; Such a bookmark stays round one paragraph when that is divided, or the words of the new one would be in each reference to it: round the first of the two, and round
+;; the second when nothing is in front of it.
+(define (with-whole-marks one two second?)
+  (define-values (starts ends)
+    (for*/lists (starts ends) ([s (in-list (para-kids one))] #:when (whole-mark? s)
+                               [e (in-list (para-kids two))] #:when (and (x? e) (eq? (x-name e) 'w:bookmarkEnd) (equal? (x-attr e 'w:id) (x-attr s 'w:id))))
+      (values s e)))
+  (define (without-kids p gone) (filter (lambda (k) (not (memq k gone))) (para-kids p)))
+  (cond [(null? starts) (values one two)]
+        [second? (values (struct-copy para one [kids (without-kids one starts)]) (struct-copy para two [kids (append starts (para-kids two))]))]
+        [else (values (struct-copy para one [kids (append (para-kids one) ends)]) (struct-copy para two [kids (without-kids two ends)]))]))
 
 ;; ---- links ------------------------------------------------------------------------------------------
 

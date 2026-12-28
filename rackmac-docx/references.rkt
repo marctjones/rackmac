@@ -10,6 +10,8 @@
           [with-reference (-> docx? exact-nonnegative-integer? exact-nonnegative-integer? track/c docx?)]
           ;; -> the document, how many references were changed, and how many are to places that are gone, or could not be checked or changed
           [with-references-updated (-> docx? track/c (values docx? exact-nonnegative-integer? exact-nonnegative-integer?))]
+          ;; The references that say something else than they would now, (list from to words) each, and #f for the words where what they are to is gone.
+          [old-references (-> docx? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (or/c string? #f))))]
           ;; The changes in these stretches of the text, (from . to) each and each in one paragraph, made final or taken back. For those that are in a field.
           [with-changes-answered (-> docx? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) boolean? docx?)]
           ;; for the other modules that put something at a place of the text
@@ -99,3 +101,24 @@
 (define (with-references-updated d track)
   (define-values (new updated left) (update-fields d #:track (and track (cons (first track) (second track)))))
   (values new (length updated) (+ (length left) (count (lambda (f) (and (equal? (field-type f) "REF") (memq (field-status f) '(missing-target not-checked)))) (docx-fields d)))))
+
+(define (old-references d)
+  (define old (filter (lambda (f) (and (memq (field-status f) '(stale missing-target)) (field-within f))) (docx-fields d)))
+  (define paragraphs (if (null? old) (hash) (for/hash ([p (in-list (all-paragraphs (docx-body d)))]) (values (para-id p) p))))
+  (define starts (if (null? old) (hash) (paragraph-starts (docx->text d))))
+  (for*/list ([f (in-list old)]
+              [start (in-value (hash-ref starts (field-para-id f) #f))] #:when start
+              [widths (in-value (map unit-w (measure-kids (para-kids (hash-ref paragraphs (field-para-id f))) '())))]
+              [from (in-value (+ start (apply + (take widths (car (field-within f))))))]
+              [to (in-value (+ start (apply + (take widths (cdr (field-within f))))))]
+              #:when (< from to))
+    (list from to (and (eq? (field-status f) 'stale) (field-expected f)))))
+;; Where each paragraph begins in the text, by its id.
+(define (paragraph-starts t)
+  (define settings (word-text-settings t))
+  (define (places key) (for*/hasheqv ([s (in-list settings)] #:when (eq? (third s) key) [i (in-range (first s) (second s))]) (values i (fourth s))))
+  (define-values (ids inner) (values (places 'word-paragraph) (places 'word-break)))
+  (for/fold ([starts (hash)] [from 0] #:result starts) ([c (in-string (word-text-string t))] [i (in-naturals)]
+                                                        #:when (and (char=? c #\newline) (not (eq? (hash-ref inner i #f) 'line))))
+    (define id (hash-ref ids i #f))
+    (values (if id (hash-set starts id from) starts) (add1 i))))

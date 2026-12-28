@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Fields: what is found, what is checked, and that only the unambiguous are updated.
 (require racket/list racket/runtime-path racket/string rackunit
-         "../model.rkt" "../revisions.rkt" "../fields.rkt" "build.rkt")
+         "../model.rkt" "../revisions.rkt" "../fields.rkt" "../references.rkt" "../text.rkt" "build.rkt")
 
 (define-runtime-path corpus-dir "corpus")
 
@@ -97,3 +97,24 @@
                                      #:parts (list (cons "word/numbering.xml" plain)))))
   (check-equal? (sort (hash-values (paragraph-references d)) string<?) '("1" "2" "2.a" "2.a(i)" "2.a(ii)"))
   (check-equal? (for/list ([f (docx-fields d)]) (list (field-status f) (field-expected f))) '((stale "2.a(ii)") (not-checked #f))))
+
+(test-case "what a field asks for and Rackmac does not see through is not taken for out of date"
+  (define (statuses body . parts) (map field-status (docx-fields (open-docx (make-package (doc-xml body) #:parts parts)))))
+  (define (marked name . inside) (string-append "<w:bookmarkStart w:id=\"7\" w:name=\"" name "\"/>" (apply string-append inside) "<w:bookmarkEnd w:id=\"7\"/>"))
+  (define (after . fields) (string-append "<w:p>" (marked "Buyer" (r "the buyer")) "</w:p><w:p>" (apply string-append fields) "</w:p>"))
+  (check-equal? (statuses (after (fld "REF Buyer \\* Upper" "THE BUYER") (fld "REF Buyer \\* FirstCap" "The buyer") (fld "REF Buyer \\* Caps \\h" "The Buyer") (fld "REF Buyer \\* MERGEFORMAT" "the buyer")
+                                 (fld "REF \"Buyer\"" "the buyer") (fld "REF buyer" "the buyer")))
+                '(current current current current current current))
+  (check-equal? (statuses (after (fld "REF Buyer \\* Upper" "THE SELLER") (fld "REF Seller" "the seller"))) '(stale missing-target))
+  ;; round a picture, in a content control, in a note, given by another field
+  (check-equal? (statuses (string-append "<w:p>" (marked "Logo") "</w:p><w:sdt><w:sdtContent><w:p>" (marked "Held" (r "x")) "</w:p></w:sdtContent></w:sdt><w:p>"
+                                         (fld "SET Price 12" "12") (fld "REF Logo" "ACME") (fld "REF Held" "y") (fld "REF Price" "12") (fld "REF Noted" "z") "</w:p>")
+                          (cons "word/footnotes.xml" (string-append "<?xml version=\"1.0\"?><w:footnotes " wml-namespaces "><w:footnote w:id=\"2\"><w:p>" (marked "Noted" (r "n")) "</w:p></w:footnote></w:footnotes>")))
+                '(not-checked not-checked not-checked not-checked not-checked)))
+
+(test-case "where the references are that are out of date"
+  (define d (open-docx (make-package (doc-xml (string-append "<w:p><w:bookmarkStart w:id=\"7\" w:name=\"_Ref1\"/>" (r "Payment") "<w:bookmarkEnd w:id=\"7\"/></w:p>"
+                                                             "<w:p>" (r "See ") (fld "REF _Ref1 \\h" "Payment") (r ", ") (fld "REF _Ref1 \\h" "Price") (r " and ") "<w:fldSimple w:instr=\"REF _Ref2\">" (r "Costs") "</w:fldSimple></w:p>"
+                                                             "<w:tbl><w:tr><w:tc><w:p>" (fld "REF _Ref1" "Pay") "</w:p></w:tc></w:tr></w:tbl><w:p/>")))))
+  (define text (word-text-string (docx->text d)))
+  (check-equal? (for/list ([o (in-list (old-references d))]) (cons (substring text (first o) (second o)) (third o))) '(("Price" . "Payment") ("Costs" . #f) ("Pay" . "Payment"))))

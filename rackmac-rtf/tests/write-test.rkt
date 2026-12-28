@@ -184,3 +184,9 @@
   (define changed (edited b (set-to 0 4 'word-language "fr-CH") (set-to 4 8 'word-language "en-US") (set-to 9 12 'word-language 'none) (set-to 13 15 'word-language "cy-GB")))
   (check-equal? (settings-of changed 'word-language) '((0 4 "fr-CH") (4 9 "en-US") (9 12 none) (12 13 "en-US") (13 15 "cy-GB") (15 16 "en-US")))
   (check-false (regexp-match? #rx#"lang65000|langnp1031" changed)))
+
+(test-case "a reference to a place in paragraphs that are only shown is not to nothing"
+  (define b (string->bytes/latin-1 "{\\rtf1\\ansi\\pard See {\\field{\\*\\fldinst REF Here}{\\fldrslt there}} and {\\field{\\*\\fldinst REF Nowhere}{\\fldrslt gone}}\\par{\\field{\\*\\fldinst TOC}{\\fldrslt one\\par{\\*\\bkmkstart Here}there{\\*\\bkmkend Here}\\par two}}\\par}"))
+  (check-equal? (filter (lambda (f) (equal? (first f) "REF")) (map (lambda (f) (list (field-type f) (field-status f))) (docx-fields (open-docx (rtf->word b))))) '(("REF" not-checked) ("REF" missing-target)))
+  (check-equal? (edited b) b)
+  (has? (edited b (typed 0 0 "x")) "xSee" "{\\*\\bkmkstart Here}there{\\*\\bkmkend Here}"))
