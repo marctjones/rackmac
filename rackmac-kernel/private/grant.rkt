@@ -2,15 +2,16 @@
 ;; Grants (docs/REDESIGN.md §3.4): one thing a part may do. A request is plain data, as a manifest writes it; a grant is the
 ;; value that the kernel makes of it once the person approved it. No grant, no access.
 (require racket/list racket/match racket/path "ambient.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt" "presentable.rkt")
-(provide grant? grant-request grant-live? grant-holder grant-custodian grant-within
-         make-grants make-grant narrow-grant revoke-grant! take-back-grant! known-request? provided->request written-path
+(provide grant? grant-request grant-live? grant-holder grant-custodian grant-within grant-program
+         make-grants make-grant narrow-grant revoke-grant! take-back-grant! known-request? approved-request? request-by-name? asked-for chosen-program provided->request written-path
          holds? need! name-request stand-in-request stands-in?
          make-handle handle? handle-service handle-value handle-opens?)
 
 ;; holder: the id of the owner it was made for, for messages; whoever has the value may use it. custodian: the grant's own,
 ;; below the part's. So a grant ends with the part it was given to, whoever holds the value then; and what a door opened with
-;; it ends with the grant. within: the folder that a grant narrowed from a folder's has to stay in, or #f.
-(struct grant (request holder custodian within) #:authentic #:sealed
+;; it ends with the grant. within: the folder that a grant narrowed from a folder's has to stay in, or #f. program: the path of the
+;; program that a grant is for, which the person chose when the request has only its name, or #f.
+(struct grant (request holder custodian within program) #:authentic #:sealed
   #:property prop:custom-write (lambda (g port mode) (fprintf port "#<grant:~s>" (grant-request g)))
   ;; As text a file or a folder is its name, which is what a person sees in a list of them.
   #:methods gen:presentable
@@ -38,7 +39,7 @@
   (match v
     [(list (or 'file 'folder) (? full-path?) (or 'read 'read-write)) #t]
     [(list 'network (? string?) (? exact-positive-integer? port)) (< port 65536)]
-    [(list 'program (? full-path?)) #t]
+    [(list 'program (or (? full-path?) (? program-name?))) #t]
     [(list 'environment (? string?)) #t]
     [(list 'documents (or 'titles 'read 'change)) #t]
     [(list 'notes 'tasks) #t]
@@ -47,6 +48,17 @@
     [(list 'view (or 'data 'elements)) #t]
     [(list (or 'clipboard-read 'open-with-system 'observe-input 'full)) #t]
     [_ #f]))
+
+;; A program that a part asks for by name, such as "git", since it is elsewhere on each computer. The person says which one it is, and what they
+;; approve is (program "git" "/opt/homebrew/bin/git"). The part's grant still goes by the request as it wrote it.
+(define (program-name? v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9][A-Za-z0-9._+-]*$" v)))
+(define (approved-request? v) (match v [(list 'program (? program-name?) (? full-path?)) #t] [_ (and (known-request? v) (not (request-by-name? v)))]))
+(define (request-by-name? q) (match q [(list 'program (? program-name?)) #t] [_ #f]))
+;; The request that an approved one answers.
+(define (asked-for a) (match a [(list 'program (? program-name? name) _) (list 'program name)] [_ a]))
+;; The program, as a string, that was chosen for a request by name, or #f when none was.
+(define (chosen-program q approved)
+  (for/or ([a (in-list approved)]) (match a [(list 'program (? program-name?) path) (and (equal? (asked-for a) q) path)] [_ #f])))
 
 ;; What a manifest's `provides` asks for, or #f.
 (define (provided->request v) (match v [(list 'service (? symbol? name)) (list 'provide name)] [_ #f]))
@@ -66,13 +78,18 @@
 ;; Every part may show a view that it describes as data, so nobody is asked about that.
 (define for-everyone '((view data)))
 
-;; What was asked for and approved. An approval gives nothing that the manifest does not ask for.
+;; What was asked for and approved. An approval gives nothing that the manifest does not ask for, and a program that is asked for by name is
+;; given only when it says which one.
 (define (make-grants asked approved holder custodian)
-  (for/hash ([q (in-list (remove-duplicates (append for-everyone (filter (lambda (q) (member q approved)) asked))))])
-    (values q (make-grant q holder custodian))))
-(define (make-grant q holder custodian) (grant q holder (make-custodian custodian) #f))
+  (define (approved? q) (if (request-by-name? q) (chosen-program q approved) (member q approved)))
+  (for/hash ([q (in-list (remove-duplicates (append for-everyone (filter approved? asked))))])
+    (values q (make-grant q holder custodian #:program (chosen-program q approved)))))
+(define (make-grant q holder custodian #:program [chosen #f])
+  (define its-program (match q [(list 'program written) (written-path (or chosen written))] [_ #f]))
+  (when (and (request-by-name? q) (not its-program)) (raise-refused "it was not said which program ~a is" (cadr q)))
+  (grant q holder (make-custodian custodian) #f its-program))
 ;; One that gives less than g does and ends with it.
-(define (narrow-grant g q within) (grant q (grant-holder g) (make-custodian (grant-custodian g)) within))
+(define (narrow-grant g q within) (grant q (grant-holder g) (make-custodian (grant-custodian g)) within #f))
 
 ;; What was opened with the grant is closed, and no door takes it any more.
 (define (revoke-grant! g) (custodian-shutdown-all (grant-custodian g)))

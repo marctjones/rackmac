@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "language-commands.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -44,19 +44,28 @@
   (add-compare-commands! here)
   (add-layout-commands! here)
   (add-reference-commands! here)
+  (add-language-commands! here)
   (register! 'derived 'wordprocessor-look (derived wordprocessor-look 40) #:scope here #:doc "How a .docx document looks: fonts, sizes, colours, numbers.")
   (register! 'derived 'wordprocessor-breaks (derived break-marks 40) #:scope here #:doc "The page breaks and section breaks of a .docx document, in words.")
   (register! 'derived 'wordprocessor-breaks-on-pages (derived break-marks-on-pages 40) #:scope here #:doc "The same where the document is on pages, which show most of them.")
   (register! 'derived 'wordprocessor-numbers (derived wordprocessor-numbers 40) #:scope here #:doc "The numbers and bullets of a .docx document.")
   (register! 'derived 'wordprocessor-pictures (derived wordprocessor-pictures 40) #:scope here #:doc "The pictures of a .docx document.")
-  (register! 'text-decorations 'wordprocessor (lambda (record) (filter values (list (its 'wordprocessor-look record) (its 'wordprocessor-numbers record) (its 'wordprocessor-pictures record)))) #:scope here)
+  ;; the notes later than the marks, which have found the same by then
+  (register! 'derived 'wordprocessor-old-references (derived old-reference-marks 500) #:scope here #:doc "Marks the cross-references of a .docx document that are out of date.")
+  (register! 'derived 'wordprocessor-old-reference-notes (derived old-reference-notes 1000) #:scope here #:doc "Says of each of them what it would say now.")
+  (register! 'text-decorations 'wordprocessor
+             (lambda (record) (filter values (for/list ([name (in-list '(wordprocessor-look wordprocessor-numbers wordprocessor-pictures wordprocessor-old-references))]) (its name record)))) #:scope here)
   (register! 'page-decorations 'wordprocessor
              (lambda (record pages?) (filter values (list (its (if pages? 'wordprocessor-breaks-on-pages 'wordprocessor-breaks) record)))) #:scope here)
   (register! 'text-pages 'wordprocessor (lambda (record) (pages-in (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
   (register! 'text-outline 'wordprocessor (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
   (register! 'derived 'wordprocessor-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a .docx document.")
-  (register! 'text-notes 'wordprocessor (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'wordprocessor-notes record) '()))) #:scope here)
+  (register! 'text-notes 'wordprocessor
+             (lambda (record)
+               (define all (append (or (its 'wordprocessor-notes record) '()) (or (its 'wordprocessor-old-reference-notes record) '())))
+               (map (lambda (n) (apply margin-note n)) (sort all < #:key third)))
+             #:scope here)
   (register! 'text-links 'wordprocessor link-in #:scope here)
   (for ([kind (in-list '(docx open-text rtf doc))]) (register! 'prose kind (lambda (record from to) (prose (document-record-value record) from to))))
   (add-old-word!)

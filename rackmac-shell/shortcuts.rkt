@@ -61,6 +61,24 @@
   (define names (map (lambda (c) (shortcut->string (chord->shortcut c))) chords))
   (for/first ([f (in-list (fixed))] #:when (member (shortcut->string (cdr f)) names)) (car f)))
 
+;; What the system usually hears before Rackmac does (rackmac #968). It is said and not refused: keys that were heard here may have been changed there.
+(define-values (system-name kept-by-system)
+  (case (system-type)
+    [(macosx)
+     (values "macOS"
+             '(("Spotlight" "Mod+Space" "Mod+Alt+Space") ("the next window of an app" "Mod+`" "Mod+Shift+`")
+               ("pictures of the screen" "Mod+Shift+3" "Mod+Shift+4" "Mod+Shift+5") ("the emoji and symbols" "Mod+Ctrl+Space") ("locking the screen" "Mod+Ctrl+Q")
+               ("logging out" "Mod+Shift+Q") ("hiding the Dock" "Mod+Alt+D") ("hiding the other apps" "Mod+Alt+H")
+               ("full screen" "Mod+Ctrl+F") ("the next keyboard" "Ctrl+Space" "Ctrl+Alt+Space") ("VoiceOver" "Mod+F5")))]
+    [(windows)
+     (values "Windows"
+             '(("the window's menu" "Alt+Space") ("the menu bar" "F10")))]
+    [else
+     (values "the desktop"
+             '(("the window's menu" "Alt+Space") ("running a program" "Alt+F2") ("the menu bar" "F10") ("a terminal" "Mod+Alt+T")
+               ("locking the screen" "Mod+Alt+L")))]))
+(define system-keys (for*/hash ([line (in-list kept-by-system)] [name (in-list (rest line))]) (values (key-chord name) (first line))))
+
 (define moving '("Left" "Right" "Up" "Down" "Home" "End" "PageUp" "PageDown" "Backspace" "Delete" "Tab" "Escape"))
 (define (types? chord)
   (not (or (member "Mod" (key-chord-modifiers chord)) (member "Ctrl" (key-chord-modifiers chord)) (regexp-match? #px"^F\\d" (key-chord-key chord)))))
@@ -78,7 +96,10 @@
     [(types? chord) (offer #f (format "~a types or moves. Hold ~a with it, or use one of F1 to F12." shown (if (eq? (system-type) 'macosx) "\u2318 or \u2303" "Ctrl")) '())]
     [fixed-one (offer #f (format "~a is for \u201C~a\u201D, which cannot be changed." shown fixed-one) '())]
     [(member (key-chord-key chord) moving) (offer #f (format "~a moves through text or between tabs." shown) '())]
-    [else (offer-or-taken name chords chord)]))
+    [else
+     (define o (offer-or-taken name chords chord))
+     (define what (for/or ([c (in-list chords)]) (hash-ref system-keys c #f)))
+     (if what (struct-copy offer o [words (format "~a usually belongs to ~a, for ~a. ~a" shown system-name what (offer-words o))]) o)]))
 (define (offer-or-taken name chords chord)
   (define had (holders name chords))
   (if (null? had)
@@ -123,7 +144,7 @@
                                                 [(null? its) "It has none now."]
                                                 [else (format "Now: ~a" (string-join (map written its) ", "))]))
                               now))
-            (text (signal-map (lambda (o) (if o (offer-words o) "")) now) #:wrap? #t #:foreground 'text-2)
+            (text (signal-map (lambda (o) (if o (offer-words o) (format "When nothing happens here as you press them, ~a or another app keeps those keys." system-name))) now) #:wrap? #t #:foreground 'text-2)
             (column #:grow 1)
             (row #:gap 8
                  (button "Usual Keys" #:enabled? (and (assq name (own-keys-now)) #t) #:action (lambda () (usual-keys! name) (close!)))

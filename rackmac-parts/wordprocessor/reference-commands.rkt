@@ -1,8 +1,8 @@
 #lang rackmac/part
 ;; The References menu of a .docx document: cross-references to headings and numbered paragraphs, a table of contents, and footnotes. In the file the first two are
 ;; fields of Word's, which say again what is in the document when they are brought up to date, here or in Word.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "tracked.rkt" "typing.rkt")
-(provide add-reference-commands!)
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "tracked.rkt" "typing.rkt")
+(provide add-reference-commands! old-reference-marks old-reference-notes)
 
 (define (add-reference-commands! here)
   (register! 'menu 'wordprocessor-references (menu-title "Re&ferences" 27) #:scope here)
@@ -42,6 +42,18 @@
 (define (go-to-entry! ctx position)
   (define heading (or (heading-of-entry (context-value ctx) (or position (first (context-selection ctx)))) (error "This is no entry of a table of contents.")))
   (go-to! ctx (second heading) (third heading)))
+
+;; ---- references that are out of date --------------------------------------------------------------------
+
+(define old-mark (text-style #:color 'error #:underline 'wavy))
+(define (old-reference-marks document) (decoration-set (for/list ([o (in-list (old-references-in document))]) (style-range (first o) (second o) old-mark #:priority 3))))
+;; As `notes` in look.rkt gives them.
+(define (old-reference-notes document)
+  (for/list ([o (in-list (old-references-in document))])
+    (define says (string-append "\u201C" (string-normalize-spaces (rope-ref-string (document-text document) (first o) (second o))) "\u201D"))
+    (if (third o)
+        (list "Reference out of date" (string-append says " would now be \u201C" (third o) "\u201D. Update References changes it.") (first o) #f)
+        (list "Reference to nothing" (string-append says " refers to something that is no longer in this document.") (first o) #f))))
 
 ;; ---- defined terms ---------------------------------------------------------------------------------------
 

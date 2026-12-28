@@ -7,7 +7,7 @@
 ;; its neighbour before it was written anew (`assembled`). What is new in the tables of fonts, colours and lists goes to their ends.
 ;; What an RTF file cannot keep, or what is not written yet, is refused in a sentence. Last the new file is read, and it must show what the document shows.
 (require file/sha1 racket/contract/base racket/list racket/string
-         (only-in "../rackmac-docx/model.rkt" open-docx) (only-in "../rackmac-docx/numbering.rkt" label-text make-numbering) (only-in "../rackmac-docx/objects.rkt" picture-in) "../rackmac-docx/made-of.rkt"
+         (only-in "../rackmac-docx/model.rkt" open-docx) (only-in "../rackmac-docx/numbering.rkt" label-text make-numbering) (only-in "../rackmac-docx/objects.rkt" picture-in) (only-in "../rackmac-docx/languages.rkt" language-number) "../rackmac-docx/made-of.rkt"
          (only-in "../rackmac-docx/package.rkt" package-ref package-set package-xdoc read-package resolve-target) (only-in "../rackmac-docx/sections.rkt" docx-pages page-bottom page-height page-left page-right page-top page-width)
          "../rackmac-docx/sameness.rkt" "../rackmac-docx/xml.rkt" "as-word.rkt" "blocks.rkt" "lex.rkt" "looks.rkt" "raw.rkt" "read.rkt" "tables.rkt" "wanted.rkt" "words.rkt")
 (provide (contract-out
@@ -43,7 +43,7 @@
 (define letters-names
   (hasheq 'font '(f af) 'size '(fs) 'bold '(b) 'italic '(i) 'caps '(caps) 'small-caps '(scaps) 'strike '(strike striked) 'hidden '(v) 'color '(cf) 'fill '(highlight chcbpat chcfpat chshdng cb)
           'underline '(ul uld uldb ulnone ulw ulth uldash uldashd uldashdd ulhwave ulldash ulthd ulthdash ulthdashd ulthdashdd ulthldash ululdbwave ulwave) 'position '(super sub nosupersub up dn)
-          'inserted '(revised revauth revdttm) 'deleted '(deleted revauthdel revdttmdel)))
+          'language '(lang langnp noproof) 'inserted '(revised revauth revdttm) 'deleted '(deleted revauthdel revdttmdel)))
 (define paragraph-names
   (hasheq 'align '(ql qr qc qj qd qk qt) 'left '(li lin culi) 'right '(ri rin curi) 'first '(fi cufi) 'before '(sb sbauto lisb) 'after '(sa saauto lisa) 'line '(sl slmult) 'contextual '(contextualspace)
           'shading '(cbpat cfpat shading bghoriz bgvert bgfdiag bgbdiag bgcross bgdcross bgdkhoriz bgdkvert bgdkfdiag bgdkbdiag bgdkcross bgdkdcross) 'borders '()
@@ -133,17 +133,21 @@
       [(color) (word 'cf (color-number! t v))]
       [(fill) (let ([n (color-number! t v)]) (bytes-append (word 'highlight n) (word 'cb n)))]       ; Word and WordPad know the one, TextEdit the other
       [(position) (word (if (equal? v "superscript") 'super 'sub))]
+      [(language) (if (equal? v "zxx") (bytes-append (word 'lang 1024) (word 'noproof)) (word 'lang (language-number v)))]
       [(inserted) (bytes-append (word 'revised) (word 'revauth (author-number! t (first v))) (word 'revdttm (date->stamp (second v))))]
       [else (bytes-append (word 'deleted) (word 'revauthdel (author-number! t (first v))) (word 'revdttmdel (date->stamp (second v))))]))
-  (define letters-order '(font size bold italic caps small-caps strike hidden underline color fill position inserted deleted))
-  (define plain-look (hash-remove (letters-look r '()) 'language))
+  (define letters-order '(font size bold italic caps small-caps strike hidden underline color fill position language inserted deleted))
+  (define plain-look (letters-look r '()))
+  (define (known-language? v) (and v (or (equal? v "zxx") (language-number v)) #t))
   (define looks-written (make-hash))
   ;; The words for a look, behind a \plain. n: the number of the file's own look that it was, or #f.
   (define (letters n look)
     (hash-ref! looks-written (cons n look)
                (lambda ()
                  (define entries (hash-ref looks n '()))
-                 (define changed (differing look (hash-remove (letters-look r entries) 'language)))
+                 (define differs (differing look (letters-look r entries)))
+                 ;; the file keeps the language that it has where it is none that is known here
+                 (define changed (if (known-language? (hash-ref look 'language #f)) differs (remq 'language differs)))
                  (define left (without-parts entries changed letters-names))
                  (apply bytes-append (entries->bytes bs left)
                         (for/list ([k (in-list (in-order changed letters-order))] #:unless (equal? (hash-ref look k) (hash-ref plain-look k))) (letters-word k (hash-ref look k)))))))

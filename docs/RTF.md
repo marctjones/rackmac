@@ -32,7 +32,7 @@ There is one word processor, and `rackmac-rtf/` stands beside it as `rackmac-odf
 
 | | |
 |---|---|
-| Can be changed | Words, spaces and tabs; styles and headings, by using them; bold, sizes, fonts, colors and the other looks of letters; alignment, space, indents, tab stops, borders and shading of paragraphs; lists and their levels; links; tables, their rows and columns; comments; footnotes and endnotes; page and section breaks; headers and footers; the page's size, direction and margins; new pictures (PNG, JPEG) and the size of those there are; tracked insertions and deletions |
+| Can be changed | Words, spaces and tabs; styles and headings, by using them; bold, sizes, fonts, colors, languages and the other looks of letters; alignment, space, indents, tab stops, borders and shading of paragraphs; lists and their levels; links; tables, their rows and columns; comments; footnotes and endnotes; page and section breaks; headers and footers; the page's size, direction and margins; new pictures (PNG, JPEG) and the size of those there are; tracked insertions and deletions |
 | Stays as it is, and can be taken away with its paragraph | Shapes, text boxes, embedded objects, formulas, form fields, bookmarks, tables of contents, and every word that Rackmac does not know |
 | Is refused | Changing what a style is; two tables without a line between them; answers to comments and marking them as dealt with; GIF and SVG pictures; tracking of formatting and of rows and columns; changes inside a table of contents; new tables of contents |
 

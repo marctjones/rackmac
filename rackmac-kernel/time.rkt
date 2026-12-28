@@ -2,7 +2,7 @@
 ;; Time: the command loop, Stop and tasks (docs/KERNEL.md §10).
 (require racket/contract/base racket/place
          "private/ambient.rkt" "private/awake.rkt" "private/command.rkt" "private/context.rkt" "private/key-chord.rkt" "private/loop.rkt" "private/pool.rkt"
-         "private/run-log.rkt" "private/task.rkt" "private/value.rkt")
+         "private/run-log.rkt" "private/running.rkt" "private/task.rkt" "private/value.rkt")
 
 (define count/c exact-nonnegative-integer?)
 
@@ -14,6 +14,8 @@
    (->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) (or/c 'done cancelled? 'not-applicable 'stopped 'asking))]
   [run-command-evt (->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) evt?)]
   [stop! (-> void?)]
+  [running-programs (-> (listof (cons/c symbol? path?)))]
+  [stop-programs! (-> void?)]
   [struct run ([id count/c] [invocation invocation?] [owner owner?] [started real?] [repeatable? boolean?]) #:omit-constructor]
   [current-run-id (-> (or/c #f count/c))]
   [recent-runs (-> count/c (listof run?))]

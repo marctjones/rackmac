@@ -11,8 +11,9 @@
   [code-languages (listof string?)]                 ; as a block is called
   [language-name (-> string? string?)]
   ;; Starts the text, and returns at once with what stops it. on-end: called on another thread, once, with what it printed and with why it ended early, or #f.
+  ;; on-output: called on that thread too while the text runs, some times a second as long as it prints, with all that it printed so far.
   ;; private: folders that it must not see, beside the home folder and Rackmac's own. When the language cannot be given without one of them, nothing runs.
-  [run-code (->* ((apply or/c code-languages) string? #:on-end (-> string? (or/c #f string?) any)) (#:private (listof path?)) (-> any))]
+  [run-code (->* ((apply or/c code-languages) string? #:on-end (-> string? (or/c #f string?) any)) (#:private (listof path?) #:on-output (-> string? any)) (-> any))]
   [gives-away (-> (listof path?) (listof path?) (or/c #f path?))]     ; the first given folder that is or holds a private one, or #f
   [code-runner (-> procedure?)]                      ; run-code, or the stand-in of a test
   [run-code-with! (-> procedure? void?)]
@@ -65,7 +66,7 @@
      (define inner (and exe (build-path folder "Resources" "Python.app" "Contents" "MacOS" "Python")))
      (define homebrew (if (and exe (regexp-match? #rx"^/opt/homebrew/" (path->string exe))) (there (map string->path '("/opt/homebrew/opt" "/opt/homebrew/Cellar"))) '()))
      (if exe
-         (values (if (file-exists? inner) inner exe) '("-I" "-B") (append (files-of folder "python") homebrew))
+         (values (if (file-exists? inner) inner exe) '("-I" "-B" "-u") (append (files-of folder "python") homebrew))
          (values #f #f #f))]))
 
 ;; In a terminal the system's own python3 of macOS will do as well.
@@ -82,19 +83,19 @@
   (define all (map parts (append private (map followed private))))
   (findf (lambda (g) (for*/or ([mine (in-list (list (parts g) (parts (followed g))))] [p (in-list all)]) (and (<= (length mine) (length p)) (equal? mine (take p (length mine)))))) given))
 
-(define (run-code language text #:private [private '()] #:on-end on-end)
+(define (run-code language text #:private [private '()] #:on-output [on-output void] #:on-end on-end)
   (define stopped (make-semaphore 0))
   (void (thread (lambda ()
                   (define-values (printed why)
                     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a block of code did not run: ~a" (exn-message e)) (values "" "The code could not be started."))])
-                      (run! language text (list* (find-system-path 'home-dir) (data-folder) private) stopped)))
+                      (run! language text (list* (find-system-path 'home-dir) (data-folder) private) stopped on-output)))
                   (on-end printed why))))
   (lambda () (semaphore-post stopped)))
 (define runner run-code)      ; no parameter: the window's callbacks would not see a test's
 (define (code-runner) runner)
 (define (run-code-with! proc) (set! runner proc))
 
-(define (run! language text private stopped)
+(define (run! language text private stopped on-output)
   (define problem (sandbox-problem))
   (define-values (exe arguments read) (if problem (values #f #f #f) (program-for language)))
   (cond
@@ -107,38 +108,78 @@
      (dynamic-wind
       void
       (lambda ()
-        (define file (build-path folder (if (string=? language "racket") "block.rkt" "block.py")))
-        (call-with-output-file file #:permissions #o600 (lambda (out) (write-string (if (string=? language "racket") (as-module text) text) out)))
+        (define racket? (string=? language "racket"))
+        (define (put! name words)
+          (define file (build-path folder name))
+          (call-with-output-file file #:permissions #o600 (lambda (out) (write-string words out)))
+          file)
+        (define file (if racket? (put! "block.rkt" (as-module text)) (put! "block.py" text)))
+        (define before (if racket? (list (put! "start.rkt" (starter file))) '()))
         ;; it ends with Rackmac, too
         (define w (parameterize ([current-subprocess-custodian-mode 'kill])
-                    (launch-sandboxed-worker exe (append arguments (list (path->string file))) #:read (append read (list file)) #:memory-limit most-megabytes)))
-        (dynamic-wind void (lambda () (wait-for w stopped folder)) (lambda () (worker-kill! w))))
+                    (launch-sandboxed-worker exe (append arguments (if racket? (list "-t" (path->string (car before)) "-u") '()) (list (path->string file)))
+                                             #:read (append read before (list file)) #:memory-limit most-megabytes)))
+        (dynamic-wind void (lambda () (wait-for w stopped folder on-output)) (lambda () (worker-kill! w))))
       (lambda () (delete-directory/files folder #:must-exist? #f)))]))
 
 ;; On the first line, so that a message names the lines as they are in the note. Comments may stand before a text's own #lang.
 (define (as-module text) (if (regexp-match? #px"^(?:\\s|;[^\n]*(?:\n|$)|#[|].*?[|]#)*(?:#lang\\s|#!|\\(module\\s)" text) text (string-append "#lang racket " text)))
 
-(define (wait-for w stopped folder)
+;; What runs before a Racket file. Racket keeps back what is printed to a pipe until it has some thousands of characters, and here each comes at once, as
+;; Python's -u has it. What the file's own language sets for printing is set here, since Racket does that only for the first file that it is given.
+(define (starter file)
+  (format "~s\n"
+          `(module start racket/base
+             (file-stream-buffer-mode (current-output-port) 'none)
+             (define its-language (list 'submod (string->path ,(path->string file)) 'configure-runtime))
+             ;; what is wrong with the file is told when it runs
+             (with-handlers ([void void]) (when (module-declared? its-language #t) (dynamic-require its-language #f))))))
+
+(define pause 0.1)      ; seconds from one call of on-output to the next, at least
+(define (wait-for w stopped folder on-output)
   (close-output-port (worker-stdin w))
-  (define too-much (make-semaphore 0))
-  (define (reader port)
-    (define kept (open-output-bytes))
-    (values kept (thread (lambda ()
-                           (copy-port (make-limited-input-port port most-bytes #f) kept)
-                           (unless (eof-object? (peek-byte port)) (semaphore-post too-much))))))
-  (define-values (out out-thread) (reader (worker-stdout w)))
-  (define-values (err err-thread) (reader (worker-stderr w)))
+  (define-values (too-much news kept) (values (make-semaphore 0) (make-semaphore 0) (open-output-bytes)))
+  (define reading (thread (lambda () (keep-printed (worker-stdout w) (worker-stderr w) kept news) (when (> (file-position kept) most-bytes) (semaphore-post too-much)))))
+  ;; Its folder is not named. Racket writes it without the slash at the front too, since the program starts in the disk's outermost folder.
+  (define folders (let ([all (for/list ([f (in-list (list (followed folder) folder))]) (path->string (path->directory-path f)))]) (append all (map (lambda (f) (string-trim f "/" #:right? #f)) all))))
+  (define (words)
+    (for/fold ([s (bytes->string/utf-8 (get-output-bytes kept #f 0 (min most-bytes (file-position kept))) #\?)]) ([f (in-list folders)]) (string-replace s f "")))
+  (define end
+    (choice-evt (wrap-evt (worker-subprocess w) (lambda (_) '(#f)))
+                (wrap-evt stopped (lambda (_) '("Stopped.")))
+                (wrap-evt too-much (lambda (_) '("Stopped, since it printed too much.")))
+                (wrap-evt (awake-alarm-evt (* 1000 most-seconds)) (lambda (_) (list (format "Stopped after ~a seconds." most-seconds))))))
   (define why
-    (sync (wrap-evt (worker-subprocess w) (lambda (_) #f))
-          (wrap-evt stopped (lambda (_) "Stopped."))
-          (wrap-evt too-much (lambda (_) "Stopped, since it printed too much."))
-          (wrap-evt (awake-alarm-evt (* 1000 most-seconds)) (lambda (_) (format "Stopped after ~a seconds." most-seconds)))))
+    (let watch ()
+      (define ended (sync end (wrap-evt news (lambda (_) #f))))
+      (cond [ended (car ended)]
+            [else
+             (let all () (when (semaphore-try-wait? news) (all)))
+             (on-output (words))
+             (define ended (sync/timeout pause end))
+             (if ended (car ended) (watch))])))
   (worker-kill! w)
-  (void (sync/timeout 2 (thread-dead-evt out-thread)) (sync/timeout 2 (thread-dead-evt err-thread)))
-  (define (words port) (let ([s (bytes->string/utf-8 (get-output-bytes port) #\?)]) (for/fold ([s s]) ([f (in-list (list (path->string (path->directory-path (followed folder))) (path->string (path->directory-path folder))))]) (string-replace s f ""))))
-  (define-values (printed errors) (values (words out) (words err)))
-  (values (string-append printed (if (or (string=? printed "") (string=? errors "") (string-suffix? printed "\n")) "" "\n") errors)
-          (or why (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory."))))
+  (void (sync/timeout 2 reading))
+  (values (words) (or why (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory."))))
+
+;; Writes to `kept` what comes from the two ports, in the order that it comes, until both have ended or it is more than is read. What was printed goes before
+;; what was printed as errors when both are there, and each begins on a line of its own. news: a semaphore to post for each piece.
+(define (keep-printed out errors kept news)
+  (define buffer (make-bytes 4096))
+  (let loop ([ports (list out errors)] [last-port out] [at-start? #t])
+    (define p (findf (lambda (p) (sync/timeout 0 p)) ports))
+    (cond
+      [(or (null? ports) (> (file-position kept) most-bytes)) (void)]
+      [(not p) (apply sync ports) (loop ports last-port at-start?)]
+      [else
+       (define n (read-bytes-avail!* buffer p))
+       (cond [(eof-object? n) (loop (remq p ports) last-port at-start?)]
+             [(zero? n) (loop ports last-port at-start?)]
+             [else
+              (unless (or at-start? (eq? p last-port)) (newline kept))
+              (write-bytes buffer kept 0 n)
+              (semaphore-post news)
+              (loop ports p (eqv? (bytes-ref buffer (sub1 n)) 10))])])))
 
 ;; ---- what it printed --------------------------------------------------------------------------------
 

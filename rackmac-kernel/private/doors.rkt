@@ -6,9 +6,9 @@
 ;; The work is the kernel's: it runs outside the part's guard, and Stop ends it. What it opens belongs to the grant's custodian,
 ;; so it is closed when the grant is taken back or its part ends.
 (require racket/async-channel racket/file racket/lazy-require racket/list racket/match racket/port racket/tcp
-         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "whole-file.rkt")
+         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "running.rkt" "whole-file.rkt")
 (provide file-read file-write! file-facts file-trash! file-delete! folder-list folder-file folder-subfolder folder-make! folder-rename!
-         network-connect program-run environment-read clipboard-text open-with-system
+         network-connect program-run program-start program? program-next-evt program-write! program-close-input! program-stop! environment-read clipboard-text open-with-system
          file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
 (lazy-require [openssl (ssl-connect ssl-secure-client-context)])
 
@@ -17,11 +17,14 @@
 ;;   open-url         (-> string? any)
 ;;   open-file        (-> path? any)                       it refuses what would run
 ;;   trash            (-> path? any)                       moves it to the system's trash; raises when it cannot
+;;   limited-program  (-> path? (listof string?) megabytes (values subprocess? input-port? output-port? input-port? (-> (or/c #t #f 'unknown))))
+;;                                                         starts a program that the system ends when it takes more memory; the last tells afterwards
+;;                                                         whether it was that
 ;;   flush-to-disk    (-> (or/c output-port? path?) any)   returns when the disk has the file's content, or the folder's names; raises when it
 ;;                                                         does not take the content (whole-file.rkt)
 (define-registry-kind host-door
-  #:key (lambda (v) (and (memq v '(clipboard-text open-url open-file trash flush-to-disk)) #t)) #:value procedure? #:access 'kernel
-  #:doc "Something outside Rackmac that needs the window's program: the clipboard, opening a link or a file, the trash, or having the disk keep what was written.")
+  #:key (lambda (v) (and (memq v '(clipboard-text open-url open-file trash limited-program flush-to-disk)) #t)) #:value procedure? #:access 'kernel
+  #:doc "Something outside Rackmac that needs the window's program: the clipboard, opening a link or a file, the trash, a program with a limit on its memory, or having the disk keep what was written.")
 (define (host-door name)
   (define e (newest-entry (current-registry) 'host-door name))
   (if e (entry-value e) (raise-refused "~a: there is no window to do it" name)))
@@ -184,32 +187,48 @@
 
 ;; ---- programs and the environment ----------------------------------------------------------------
 
-(define most-output (* 16 1024 1024))
-
-;; Runs the program with these arguments, each passed on as it is: no shell reads them. folder: a grant for the one it starts
-;; in. Gives its exit code, what it wrote, and what it wrote as errors. When its time is over it is ended, and what it started.
-(define (program-run g arguments #:input [input #""] #:in [folder #f] #:within-ms [ms 60000])
-  (define path (written-path (cadr (request-of 'program-run g 'program))))
-  (unless (and (list? arguments) (andmap string? arguments)) (raise-argument-error 'program-run "(listof string?)" arguments))
-  (unless (bytes? input) (raise-argument-error 'program-run "bytes?" input))
-  (unless (and (real? ms) (positive? ms)) (raise-argument-error 'program-run "a positive number of milliseconds" ms))
-  (when folder (request-of 'program-run folder 'folder))
-  (check-own-thread 'program-run)
+;; What both ways to run a program ask first. Gives the program's path.
+(define (check-program who g arguments folder)
+  (request-of who g 'program)
+  (define path (grant-program g))
+  (unless (and (list? arguments) (andmap string? arguments)) (raise-argument-error who "(listof string?)" arguments))
+  (when folder (request-of who folder 'folder))
   ;; Windows hands these to its shell, which reads the arguments again.
   (when (and (eq? (system-type) 'windows) (regexp-match? #rx"[.](?i:bat|cmd)$" (path->string path)))
-    (raise-refused "program-run: ~a is a script of the Windows shell" path))
+    (raise-refused "~a: ~a is a script of the Windows shell" who path))
+  path)
+
+;; Starts it under the current custodian, with which it ends, and what it started too. Each argument is passed on as it is: no shell reads them.
+;; Gives what the door limited-program does.
+(define (spawn g path arguments folder megabytes)
+  (define words (map string->immutable-string arguments))
+  (define-values (process out in errors limited?)
+    (parameterize ([current-subprocess-custodian-mode 'kill]
+                   [subprocess-group-enabled #t]
+                   [current-directory (if folder (grant-place folder) (current-directory))])
+      (cond [megabytes ((host-door 'limited-program) path words megabytes)]
+            [else (define-values (process out in errors) (apply subprocess #f #f #f path words))
+                  (values process out in errors (lambda () #f))])))
+  (watch-program! (grant-holder g) path process (current-custodian))
+  (values process out in errors limited?))
+
+(define most-output (* 16 1024 1024))
+
+;; Runs the program with these arguments. folder: a grant for the one it starts in. Gives its exit code, what it wrote, and what it wrote as
+;; errors. When its time is over it is ended, and what it started.
+(define (program-run g arguments #:input [input #""] #:in [folder #f] #:within-ms [ms 60000])
+  (define path (check-program 'program-run g arguments folder))
+  (unless (bytes? input) (raise-argument-error 'program-run "bytes?" input))
+  (unless (and (real? ms) (positive? ms)) (raise-argument-error 'program-run "a positive number of milliseconds" ms))
+  (check-own-thread 'program-run)
   (outside 'program-run
            (lambda ()
              (with-means g
                (lambda (_keep!)
-                 (define late (awake-alarm-evt ms))
-                 (define (await e)
-                   (sync e (handle-evt late (lambda (_) (raise-refused "program-run: ~a was ended after ~a ms" path ms)))))
-                 (define-values (program out in errors)
-                   (parameterize ([current-subprocess-custodian-mode 'kill]
-                                  [subprocess-group-enabled #t]
-                                  [current-directory (if folder (grant-place folder) (current-directory))])
-                     (apply subprocess #f #f #f path (map string->immutable-string arguments))))
+                 (define late (handle-evt (awake-alarm-evt ms) (lambda (_) (raise-refused "program-run: ~a was ended after ~a ms" path ms))))
+                 (define stopped (handle-evt (make-custodian-box (current-custodian) #t) (lambda (_) (raise-refused "program-run: ~a was stopped" path))))
+                 (define (await e) (sync e late stopped))
+                 (define-values (process out in errors _limited?) (spawn g path arguments folder #f))
                  (thread (lambda ()
                            (with-handlers ([exn:fail? void])   ; it need not read it all
                              (write-bytes input in))
@@ -222,14 +241,96 @@
                    content)
                  (define output (whole written))
                  (define error-output (whole wrong))
-                 (await program)
-                 (values (subprocess-status program) output error-output))))))
+                 (await process)
+                 (values (subprocess-status process) output error-output))))))
 
 ;; Reads the port on a thread of its own. An event: up to one byte more than is allowed.
 (define (collect port)
   (define answer (make-async-channel))
   (thread (lambda () (async-channel-put answer (port->bytes (make-limited-input-port port (add1 most-output) #f)))))
   answer)
+
+;; ---- a program that keeps running ----
+
+;; A program that a part started. news: the channel on which its thread hands out what it writes. in: its input. means: the custodian that has all of
+;; it: shutting that down ends the program, whether the part, Stop, the grant or the end of the part does it. shut-down: an event, that it was.
+(struct program (path news in means shut-down) #:authentic #:sealed
+  #:property prop:custom-write (lambda (p port mode) (fprintf port "#<program:~a>" (program-path p))))
+
+;; Starts the program and returns. It goes on after the call, until it ends by itself, or is ended by program-stop!, by Stop, or with the grant.
+;; megabytes: how much memory it may take, as far as the system can see to it; #f: as much as any program.
+(define (program-start g arguments #:in [folder #f] #:memory-mb [megabytes #f])
+  (define path (check-program 'program-start g arguments folder))
+  (unless (or (not megabytes) (exact-positive-integer? megabytes)) (raise-argument-error 'program-start "(or/c #f exact-positive-integer?)" megabytes))
+  (outside 'program-start
+           (lambda ()
+             (with-means g
+               (lambda (keep!)
+                 (define-values (process out in errors limited?) (spawn g path arguments folder megabytes))
+                 (define news (make-channel))
+                 (thread (lambda () (tell-news process out in errors limited? news)))
+                 (keep!)
+                 (program path news in (current-custodian) (make-custodian-box (current-custodian) #t)))))))
+
+(define largest-piece 65536)
+
+;; Hands out what the program writes, piece by piece, and then its end, as often as it is asked. A piece is read only when the one before was
+;; taken. So nothing is kept here of a program that writes faster than its part reads: the system has the program wait.
+(define (tell-news process out in errors limited? news)
+  (define (piece port)
+    (define buffer (make-bytes largest-piece))
+    (define n (read-bytes-avail!* buffer port))
+    (if (eof-object? n) n (bytes->immutable-bytes (subbytes buffer 0 n))))
+  (define (ready ports) (for/first ([p (in-list ports)] #:when (sync/timeout 0 (cdr p))) p))
+  ;; ports: those that are open. What was written comes before what was written as errors when both are there. After the program's end only what is
+  ;; there already is read: something that it started may hold the ports for ever.
+  (let loop ([ports (list (cons 'output out) (cons 'errors errors))] [ended? #f])
+    (define p (ready ports))
+    (cond
+      [p (define got (piece (cdr p)))
+         (cond [(eof-object? got) (loop (remq p ports) ended?)]
+               [else (unless (equal? got #"") (channel-put news (list (car p) got)))
+                     (loop ports ended?)])]
+      [ended? (void)]
+      [else (apply sync process (map cdr ports))
+            (loop ports (and (sync/timeout 0 process) #t))]))
+  (for-each close-input-port (list out errors))
+  (with-handlers ([exn:fail? void]) (close-output-port in))   ; what it did not read
+  (define end (list 'ended (if (eq? #t (limited?)) 'memory (subprocess-status process))))
+  (let again () (channel-put news end) (again)))
+
+(define (check-started who p) (unless (program? p) (raise-argument-error who "program?" p)))
+(define (check-running who p)
+  (check-started who p)
+  (when (custodian-shut-down? (program-means p)) (raise-refused "~a: ~a was ended" who (program-path p))))
+
+;; An event: the next piece of what it writes, (list 'output bytes) or (list 'errors bytes), or (list 'ended code) once there is no more.
+;; code: its exit code; 'memory when it took more than it may; #f when it was ended from here.
+(define (program-next-evt p)
+  (check-started 'program-next-evt p)
+  (choice-evt (program-news p)
+              (wrap-evt (program-shut-down p) (lambda (_) (list 'ended #f)))))
+
+;; Returns when the program, or the system for it, has taken all of it.
+(define (program-write! p content)
+  (check-running 'program-write! p)
+  (unless (bytes? content) (raise-argument-error 'program-write! "bytes?" content))
+  (check-own-thread 'program-write!)
+  (outside 'program-write!
+           (lambda ()
+             (with-handlers ([exn:fail? (lambda (_) (raise-refused "program-write!: ~a takes no more input" (program-path p)))])
+               (write-bytes content (program-in p))
+               (flush-output (program-in p)))
+             (void))))
+;; Tells the program that no more is coming.
+(define (program-close-input! p)
+  (check-running 'program-close-input! p)
+  (outside 'program-close-input! (lambda () (close-output-port (program-in p)))))
+
+;; Ends it, and what it started. Does nothing when it has ended.
+(define (program-stop! p)
+  (check-started 'program-stop! p)
+  (outside 'program-stop! (lambda () (custodian-shutdown-all (program-means p)))))
 
 ;; The variable's value, or #f.
 (define (environment-read g)

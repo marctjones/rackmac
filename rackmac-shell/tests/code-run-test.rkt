@@ -2,12 +2,15 @@
 ;; Run and Run in Terminal (rackmac #904). A stand-in takes the place of the terminal, so none opens; the script that a real one would be given is run by /bin/sh.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/port racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] window-close! window-closed?)
-         (only-in "../../rally/rally/test.rkt" click! find find-all [press! press-key!] window-run-frame!) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
+         (only-in "../../rally/rally/editor.rkt" editor-state-string text-view-document text-view-position-rect text-view-scroll-to! text-view-select! text-view-selection)
+         (only-in "../../rally/rally/test.rkt" click! find find-all handle-element press! [press! press-key!] window-run-frame!) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          "../../rackmac-kernel/main.rkt" "../code-approvals.rkt" "../code-run.rkt" "../code-runner.rkt" "../files.rkt" "../terminal.rkt" "../window.rkt" "../workspace.rkt")
 (define ran '())
 (define end! #f)      ; what ends the program that runs
 (define stopped 0)
-(run-code-with! (lambda (language code #:private _private #:on-end on-end)
+(define say! void)    ; what the program that runs says so far
+(run-code-with! (lambda (language code #:private _private #:on-output on-output #:on-end on-end)
+                  (set! say! on-output)
                   (set! ran (cons (list language code) ran))
                   (set! end! on-end)
                   (lambda () (set! stopped (add1 stopped)))))
@@ -47,6 +50,43 @@
   (define then stopped)
   (window-close! (output-window)) (turns)
   (check-true (> stopped then)))
+(define (output) (handle-element (find (output-window) #:name "What it printed")))
+(define (printed) (editor-state-string (text-view-document (output))))
+(define (numbered n) (apply string-append (for/list ([i n]) (format "line ~a\n" i))))
+(define (say-and-wait! words) (say! words) (until "the words" (lambda () (string=? (printed) (string-trim words #:left? #f)))) (window-run-frame! (output-window)))
+(define (end-in-view?) (and (text-view-position-rect (output) (string-length (printed))) #t))
+(test-case "what it prints is shown while it runs, with its end in view until the person scrolls away"
+  (run! view 'run-program) (turns)
+  (window-run-frame! (output-window))
+  (say-and-wait! "line 0\n")
+  (check-true (says? (output-window) "Running\u2026"))
+  (say-and-wait! (numbered 200))
+  (check-true (end-in-view?))
+  (say! (numbered 300)) (say! (numbered 400))      ; two before the window is drawn again
+  (say-and-wait! (numbered 500))
+  (check-true (end-in-view?))
+  (text-view-select! (output) 7 13)
+  (text-view-scroll-to! (output) 0)
+  (window-run-frame! (output-window))
+  (say-and-wait! (numbered 600))
+  (check-false (end-in-view?))
+  (check-true (and (text-view-position-rect (output) 0) #t))
+  (check-equal? (call-with-values (lambda () (text-view-selection (output))) list) '(7 13))
+  (end! (numbered 601) #f)
+  (until "the end" (lambda () (says? (output-window) "Ended.")))
+  (check-equal? (printed) (string-trim (numbered 601) #:left? #f)))
+(test-case "the key of Stop ends the program, in either window, and Escape does not"
+  (run! view 'run-program) (turns)
+  (define before stopped)
+  (define (press-in! w . keys) (window-run-frame! w) (press! w (if (null? (rest keys)) (first keys) keys)) (turns))
+  (define mod (if (eq? (system-type) 'macosx) 'meta 'control))
+  (press-in! (output-window) 'escape)
+  (press-in! (open-shell!) 'escape)
+  (check-equal? stopped before)
+  (press-in! (output-window) mod #\.)
+  (check-equal? stopped (add1 before))
+  (press-in! (open-shell!) mod #\.)
+  (check-equal? stopped (+ 2 before)))
 (test-case "Command-Return in the text runs it, and changes nothing there"
   (define shell (open-shell!))
   (window-run-frame! shell)
@@ -114,9 +154,41 @@
       (check-equal? (length (directory-list folder)) 1 name))
     (check-false (file-exists? marker))))
 
+;; What parts get of Rally's workers, here with a program that takes no memory to speak of (rackmac #1021).
+(unless (eq? (system-type) 'windows)
+  (test-case "a part can start a program with a limit on its memory"
+    (define at (part-folder 'limits-a-tool '((needs (program "/bin/echo"))) '(provide start)
+                            '(define (start grants)
+                               (define p (program-start (hash-ref grants '(program "/bin/echo")) '("hello") #:memory-mb 200))
+                               (list (sync (program-next-evt p)) (sync (program-next-evt p))))))
+    (define p (load-approved! at))
+    (check-equal? (part-started p) '((output #"hello\n") (ended 0)))
+    (end-part! p)))
+
 (unless (sandbox-problem)
   (test-case "the real one runs a program with a comment first"
     (define done (make-channel))
     (void (run-code "racket" "; a sum\n#lang racket\n(+ 1 2)\n" #:on-end (lambda (printed why) (channel-put done (list printed why)))))
-    (check-equal? (sync/timeout 60 done) '("3\n" #f))))
+    (check-equal? (sync/timeout 60 done) '("3\n" #f)))
+  (define (all-of language code #:on-output [on-output void])
+    (define done (make-channel))
+    (define stop (run-code language code #:on-output (lambda (s) (on-output s stop-it)) #:on-end (lambda (printed why) (channel-put done (list printed why)))))
+    (define (stop-it) (stop))
+    (sync/timeout 60 done))
+  (test-case "what it prints comes while it runs, also when no line has ended"
+    ;; it would run for ever, so what is heard is heard while it runs
+    (check-equal? (all-of "racket" "(display \"so far\") (sleep 1000)" #:on-output (lambda (s stop) (when (string=? s "so far") (stop)))) '("so far" "Stopped."))
+    (define-values (python _arguments) (program-in-terminal "python"))
+    (when python
+      (check-equal? (all-of "python" "import time\nprint('so far', end='')\ntime.sleep(1000)" #:on-output (lambda (s stop) (when (string=? s "so far") (stop)))) '("so far" "Stopped."))))
+  (test-case "an error comes after what was printed before it, and names the line without the folder"
+    (define said (first (all-of "racket" "(display \"before\")\n(car '())")))
+    (check-regexp-match #rx"^before\ncar: contract violation" said)
+    (check-regexp-match #rx"^block.rkt:2:0: read-syntax: expected a" (first (all-of "racket" "\n(car"))))
+  (test-case "a language's own way to print holds"
+    (check-equal? (all-of "racket" "#lang racket/base\n(module configure-runtime racket/base (print-as-expression #f))\n'(a \"b\")") '("(a \"b\")\n" #f)))
+  (test-case "one that prints without end is stopped"
+    (define said (all-of "racket" "(let loop () (displayln \"y\") (loop))"))
+    (check-equal? (string-length (first said)) 200000)
+    (check-equal? (second said) "Stopped, since it printed too much.")))
 (close-all!)

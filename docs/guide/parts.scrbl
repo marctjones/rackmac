@@ -156,7 +156,7 @@ part can read this file and no other.
        (list @tt{(file "~/Documents/a.txt" read)} "one file; read-write to change it too" @tt{file-read file-write! file-facts file-trash! file-delete!})
        (list @tt{(folder "~/Documents/Notes" read)} "all in a folder; read-write to change it too" @tt{folder-list folder-file folder-subfolder folder-make! folder-rename!})
        (list @tt{(network "example.com" 443)} "one place on the network" @tt{network-connect})
-       (list @tt{(program "/usr/bin/git")} "one program, which can do all that you can" @tt{program-run})
+       (list @tt{(program "/usr/bin/git")} "one program, which can do all that you can. With a name alone, as in (program \"git\"), you are asked where it is" @tt{program-run program-start})
        (list @tt{(environment "HOME")} "one environment variable" @tt{environment-read})
        (list @tt{(clipboard-read)} "what you copied, in any program" @tt{clipboard-text})
        (list @tt{(open-with-system)} "opening links and files in other programs" @tt{open-with-system})
@@ -211,7 +211,7 @@ For something that takes longer to work out, such as colours for a long text, a 
 
 You can go on typing whatever a part does, because a command has to be quick. One that has not ended after two
 seconds is ended by Rackmac, and what it changed is taken back. The network, other programs and the clipboard can take
-longer than that, so @tt{network-connect}, @tt{program-run} and @tt{clipboard-text} are refused in a command itself.
+longer than that, so @tt{network-connect}, @tt{program-run}, @tt{program-write!} and @tt{clipboard-text} are refused in a command itself.
 
 @itemlist[
  @item{@tt{(start-work (lambda () …))} does something beside your typing, and the command goes on at once. A part may have
@@ -219,7 +219,8 @@ longer than that, so @tt{network-connect}, @tt{program-run} and @tt{clipboard-te
  @item{@racket[(ask-for-command 'insert-quotation context document words)] runs a command when the work is done. You have gone on typing in the meantime,
        so that command reads the document again before it changes it.}
  @item{@menu{Help > Stop the Running Command}, or @keys["Cmd+." "Ctrl+."], ends a command while it runs, with the work it
-       started. Work goes on when its command has ended by itself, so give it an end of its own.}]
+       started. Work goes on when its command has ended by itself, so give it an end of its own. The programs that parts have running
+       are ended too, whenever they were started.}]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "window"]{A panel, a menu item and a button}

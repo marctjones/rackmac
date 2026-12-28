@@ -48,7 +48,7 @@
 (define (letters->elements look base)
   (define (its key) (hash-ref look key))
   (for/list ([key (in-list '(font bold italic caps small-caps strike hidden color size underline fill position language))]
-             #:unless (or (equal? (its key) (hash-ref base key)) (and (eq? key 'language) (not (its key)))))
+             #:unless (equal? (its key) (hash-ref base key)))
     (define v (its key))
     (case key
       [(font) (x 'w:rFonts (list (cons 'w:ascii v) (cons 'w:hAnsi v) (cons 'w:cs v)) '())]
@@ -58,7 +58,7 @@
       [(underline) (item 'w:u (if v "single" "none"))]
       [(fill) (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (or v "auto"))) '())]
       [(position) (item 'w:vertAlign (or v "baseline"))]
-      [else (item 'w:lang v)])))
+      [else (item 'w:lang (or v ""))])))        ; one that is not known here is not that of the style either
 
 ;; The same for w:pPr. listed?: whether it is an item, whose list has indents of its own, which it does not follow.
 (define (paragraph->elements look base #:listed? [listed? #f] #:number [number #f])
@@ -305,8 +305,8 @@
         [(column) (list (put t (x 'w:br '((w:type . "column")) '())))]
         [(page-number) (list (x 'w:fldSimple (append '((w:instr . "PAGE")) (mine t)) (list (run-of (thing-look t) (text "1")))))]
         [(note-number) (list (put t (x 'w:footnoteRef (mine t) '())))]
-        [(bookmark-start) (if locked? '() (list (x 'w:bookmarkStart (list (cons 'w:id (number t)) (cons 'w:name (thing-data t)) (n t)) '())))]
-        [(bookmark-end) (let ([start (bookmark-of t)]) (if (and start (not locked?)) (list (x 'w:bookmarkEnd (list (cons 'w:id (number start)) (n t)) '())) (hidden t)))]
+        [(bookmark-start) (list (x 'w:bookmarkStart (list* (cons 'w:id (number t)) (cons 'w:name (thing-data t)) (mine t)) '()))]          ; also where nothing can be changed, since a field may name it
+        [(bookmark-end) (let ([start (bookmark-of t)]) (if start (list (x 'w:bookmarkEnd (cons (cons 'w:id (number start)) (mine t)) '())) (hidden t)))]
         [(picture) (list (picture t (thing-data t)))]
         [(object)
          (define-values (kind shown) (apply values (thing-data t)))

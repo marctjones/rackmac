@@ -16,8 +16,8 @@
 ;;   word-caps                        'all or 'small
 ;;   word-position                    'super or 'sub
 ;;   word-hidden word-moved           #t
-;;   word-language                    the language it is in, such as "en-GB", or 'none where spelling is not to be checked. Read and kept, and not one of letter-keys:
-;;                                    no command changes it, and what is typed gets that of the text beside it, in the file too
+;;   word-language                    the language it is in, such as "en-GB", or 'none where spelling is not to be checked. Not one of letter-keys: a change
+;;                                    of it is no tracked change, and where a text says none the file keeps its own. What is typed gets that of the text beside it
 ;;   word-field                       the field's instruction, on its result
 ;;   inserted deleted                 (list author time); on a paragraph's break, of the break itself; on a row's, of the row
 ;;   word-was                         (list author time changed): a tracked change of the formatting. changed: a list of (key . value) with what each of

@@ -941,6 +941,9 @@ minor collection first. It is not known whether the large one is then avoided or
 | `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
 | `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
 | `(program-run g arguments #:input #:in #:within-ms)` | `(program <path>)` | Exit code, output, errors. No shell. Ended after 60 s unless told otherwise |
+| `(program-start g arguments #:in #:memory-mb)` | `(program <path>)` | A program that goes on after the call. No shell. A part has eight at a time |
+| `(program-next-evt p)` | | An event: `(output <bytes>)` or `(errors <bytes>)` as the program writes, and in the end `(ended <code>)`; `memory` for the code when it took more than it may, `#f` when it was ended from here |
+| `(program-write! p bytes)`, `(program-close-input! p)`, `(program-stop! p)` | | Input to it, the end of the input, and the end of the program with what it started |
 | `(environment-read g)` | `(environment <name>)` | A string or `#f` |
 | `(clipboard-text g)` | `(clipboard-read)` | A string or `#f`. At most 5 s |
 | `(open-with-system g what)` | `(open-with-system)` | An http, https or mailto link, or a file's grant |
@@ -948,10 +951,16 @@ minor collection first. It is not known whether the large one is then avoided or
 - **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
   another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
 - **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
-- **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
+- **A program by its name.** Git and Python are elsewhere on each computer, so a manifest can ask for `(program "git")`. The person points to the program, and what is approved is
+  `(program "git" "/opt/homebrew/bin/git")`; the grant still goes by the request as the part wrote it. Without a path nothing is given. A part cannot write the path itself, and an update of the part offers the one from before.
+- **A program that keeps running** (`program-start`) belongs to its grant. It ends with the grant, with the part, with the run that started it when that is stopped, and with `(stop-programs!)`, which
+  the shell calls for Stop: ⌘. and the menu, but not Escape. `(running-programs)` says whose they are. They are entries of the kind `running-program`, which no part can add or read. `program-run` is ended in the same ways.
+- **What such a program writes is not kept by the kernel.** One piece of at most 64 KB is read, and the next when the part has taken it, so the system has a program wait that writes faster than its part reads.
+  Its memory is limited only when `#:memory-mb` says so, through the host door `limited-program` (Rally's `launch-worker`): on Linux without systemd the system limits addresses and not memory, which some programs do not bear.
+- **`network-connect`, `program-run`, `program-write!` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
 - **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
 - **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
-- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `trash`, `flush-to-disk`.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `trash`, `limited-program`, `flush-to-disk`.
   `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused, except that a file is then written without the flush.
 - **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
   with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.
@@ -965,7 +974,9 @@ minor collection first. It is not known whether the large one is then avoided or
 | `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
 | `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
 | `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
-| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved |
+| `answer-question!` | `(-> question? (listof approved-request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved, and a program that it asks for by name only with its path |
+| `request-by-name?` | `(-> request? boolean?)` | It asks for a program that the person has to point to |
+| `program-from-before` | `(-> symbol? request? (or/c #f string?))` | S: the one that the person chose before for this part |
 | `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |
 | `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start. Turning off a copy of a shipped part has the shipped one back first, and gives the changes that no longer fit |
 | `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
@@ -1072,6 +1083,8 @@ Stop is a person's act to get control back. It always works.
 |---|---|---|
 | `stop!` | `(-> void?)` | S: the host's input path calls it before the key service sees the key, never through the queue |
 | `stopped`, `stopped?` | the value a stopped run returns | E |
+| `running-programs` | `(-> (listof (cons/c symbol? path?)))` | S: the programs that parts have running, each with the part's id, the newest first (§9.5) |
+| `stop-programs!` | `(-> void?)` | S: ends them all. They may have been started by a command that ended long ago, which `stop!` does not reach |
 
 - **What it stops:** the running command, every task that run started, and every thread a part started in it with `start-work`. Queued invocations
   are kept.
