@@ -188,7 +188,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Emacs:** abbreviations that expand as they are typed, templates with fields, a text put into new files by itself, and completing a word from words nearby.
 
-**Rackmac today:** nothing on `develop`. The old core had templates (#902). Names of notes are offered after `[[`.
+**Rackmac today:** passages, since 2026-12-28 (`rackmac-shell/passages.rkt`, `blank-form.rkt`); docs/PRODUCT.md says how they behave. New notes from templates are being built (#692, #902). Names of notes are offered after `[[`.
 
 **Wanted:** very much. It is the feature of this list that saves an office worker the most typing, and Emacs does it in a way that few find.
 The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.md), section 2, is the same idea, and this takes it up again with a short name and Save as Passage added.
@@ -306,7 +306,7 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 | 2 | **All files in the panel, and Rename Several Files** | A folder's files at hand; fifty exhibits renamed in a minute | Shell, `folders` | L | #1017 |
 | 3 | **Code that reads well** | Colours, line numbers, Review, Compare Two Documents, Run for Racket | Built-in part | L | #904 |
 | 4 | **Print and export** | A note leaves as paper, PDF or Word | Shell, parts | L | #777, #902, #613 |
-| 5 | **Passages** | Text used again, with blanks to fill in | Built-in part | M to L | #1018 |
+| 5 | **Passages** (in `develop`) | Text used again, with blanks to fill in | Built-in part | M to L | #1018 |
 | 6 | **Go Back and Go Forward** (in `develop`) | Nobody gets lost after a link | Shell | M | #1019 |
 | 7 | **Fold and focus** | One section at a time | Shell | M | #963 |
 | 8 | **Calendar, Today's Note, Count Days** | Days at a glance, a diary of ordinary notes | Built-in parts | M | #1020 |

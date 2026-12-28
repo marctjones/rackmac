@@ -51,6 +51,7 @@ Keys with a meaning to Rackmac:
 | `workflow` | the note's workflow (section 4) |
 | `created` | the day the note was made |
 | `template` | `true` marks the note as a template: its tasks and days do not count |
+| `short` | In a passage, a text that is used again: what is typed to have it offered, such as `;sig` |
 | `export.*` | export options |
 
 ## 3. Items: headings and list items
