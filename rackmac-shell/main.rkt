@@ -8,7 +8,7 @@
   (require (only-in racket/list partition)
            (only-in "../rally/rally/main.rkt" offer-recovery! run-application)
            "approvals.rkt" "files.rkt" "launch.rkt" "note-reminders.rkt" "recovery.rkt" "session.rkt" "settings-window.rkt" "window.rkt"
-           (only-in "host.rkt") (only-in "copied.rkt") (only-in "assistant.rkt") (only-in "code-run.rkt") (only-in "compare-window.rkt") (only-in "line-note.rkt") (only-in "own-command.rkt") (only-in "part-checks.rkt") (only-in "change-definition.rkt") (only-in "follow-command.rkt") (only-in "parts-window.rkt") (only-in "printing.rkt") (only-in "rename-several.rkt") (only-in "shortcuts.rkt") (only-in "key-hints.rkt") (only-in "what-does-this.rkt") (only-in "command-group.rkt"))   ; which register what they add
+           (only-in "host.rkt") (only-in "copied.rkt") (only-in "assistant.rkt") (only-in "code-names.rkt") (only-in "code-run.rkt") (only-in "compare-window.rkt") (only-in "line-note.rkt") (only-in "own-command.rkt") (only-in "part-checks.rkt") (only-in "change-definition.rkt") (only-in "follow-command.rkt") (only-in "parts-window.rkt") (only-in "printing.rkt") (only-in "rename-several.rkt") (only-in "shortcuts.rkt") (only-in "key-hints.rkt") (only-in "what-does-this.rkt") (only-in "command-group.rkt"))   ; which register what they add
   (define-values (flags paths-given)
     (partition (lambda (a) (equal? a "--safe")) (vector->list (current-command-line-arguments))))
   (define started? #f)

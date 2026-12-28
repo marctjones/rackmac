@@ -142,6 +142,9 @@
   (copy-packages! root (cons (build-path root "rackmac-parts" "info.rkt") ours) app)
   (copy-packages! rally rallys (build-path app "rally"))
   (copy! (build-path rally "info.rkt") (build-path app "rally" "info.rkt"))   ; Rally reads its version there while it is compiled
+  ;; the pages that rackmac-shell/names/manuals.rkt reads while it is compiled
+  (for* ([folder (in-list '("docs/guide" "rally/rally/scribblings" "rally/rally-text/scribblings"))] [file (in-list (directory-list (build-path root folder)))] #:when (path-has-extension? file #".scrbl"))
+    (copy! (build-path root folder file) (build-path app folder file)))
   (copy-native! (build-path app "rally"))
   (copy-tls! app)
   (copy-licenses! rally app)

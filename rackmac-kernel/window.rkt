@@ -1,11 +1,13 @@
 #lang racket/base
 ;; For the program that has the window: the libraries it offers to parts, and a part's code on the window's thread
 ;; (docs/ELEMENTS.md, docs/KERNEL.md §9.7).
-(require racket/contract/base "private/ambient.rkt" "private/compartment.rkt" "private/grant.rkt" "private/invoker.rkt" "private/libraries.rkt" (only-in "private/part.rkt" names-for-parts))
+(require racket/contract/base "private/ambient.rkt" "private/compartment.rkt" "private/grant.rkt" "private/invoker.rkt" "private/libraries.rkt" (only-in "private/part.rkt" every-name-for-parts file-that-defines names-for-parts))
 (provide
  (contract-out
   [offer-library! (->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)]
   [names-for-parts (-> (hash/c symbol? (listof symbol?) #:immutable #t))]
+  [every-name-for-parts (-> (hash/c symbol? (listof symbol?) #:immutable #t))]     ; with those that Racket has too
+  [file-that-defines (-> symbol? symbol? (or/c #f (cons/c path? symbol?)))]        ; a library's name: its file, and its name there
   [hand-over (-> any/c (-> procedure? any/c) any/c)]
   [handed-over? (-> any/c boolean?)]
   [handed-over-ended? (-> any/c boolean?)]
