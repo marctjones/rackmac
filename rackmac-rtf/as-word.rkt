@@ -527,7 +527,9 @@
                    (and (hash-ref notes 'endnote #f) (list "endnotes" (x 'w:endnotes spaces (reverse (hash-ref notes 'endnote)))))
                    (list "settings" (x 'w:settings spaces (append (if (and (hash-has-key? words 'revisions) (not (eqv? (hash-ref words 'revisions) 0))) (list (x 'w:trackRevisions '() '())) '())
                                                                   (if protection (list (x 'w:documentProtection (list (cons 'w:edit protection) '(w:enforcement . "1")) '())) '())
-                                                                  (if facing? (list (x 'w:evenAndOddHeaders '() '())) '()))))
+                                                                  (if facing? (list (x 'w:evenAndOddHeaders '() '())) '())
+                                                                  ;; without the word both the space after a paragraph and the one before the next are left between them
+                                                                  (if (hash-has-key? words 'htmautsp) '() (list (x 'w:compat '() (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '()))))))))
                    (reverse story-parts))))
   (define all-relations
     (for/fold ([all (map (lambda (l) (list* (first l) (regexp-replace #rx"^(header|footer)[0-9]+$" (second l) "\\1") (cddr l))) (unbox document-relations))])

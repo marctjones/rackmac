@@ -16,8 +16,8 @@
 (define noted (make-weak-hasheq))      ; the file's bytes -> (cons look looks), one for the view and one for each section
 (define (note-pages! bytes t)
   (define sections (sections-of-file bytes))
-  (define spacing (usual-spacing t))
-  (hash-set! noted bytes (cons (look-of t sections spacing) (for/list ([s (in-list sections)]) (look-with s s spacing #f)))))
+  (define-values (spacing space) (values (usual-spacing t) (paragraph-space-of-file bytes)))
+  (hash-set! noted bytes (cons (look-of t sections spacing space) (for/list ([s (in-list sections)]) (look-with s s spacing space #f)))))
 (define (pages-in document) (let ([file (file-of document)]) (and file (car (hash-ref noted file '(#f))))))
 
 ;; What breaks there are is asked of the document as it is now, and their paper of the file. One that goes on on the same page is part of what is before it, and one on other paper cannot.
@@ -42,16 +42,16 @@
                    (rest made)))))]))
 
 (define (pixels twips) (max 0 (/ twips 15)))
-(define (look-of t sections spacing)
+(define (look-of t sections spacing space)
   (cond
     [(null? sections) #f]
     [else
      (define which (min (longest t) (sub1 (length sections))))
      (define its (list-ref sections which))
      (define (same? s) (and (equal? (sides s) (sides its)) (equal? (words s) (words its))))
-     (look-with (first sections) its spacing (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which))))]))
+     (look-with (first sections) its spacing space (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which))))]))
 ;; one: the section with the first page; its: the one with the others. #f for paper of no size.
-(define (look-with one its spacing note)
+(define (look-with one its spacing space note)
   (define p (word-section-page its))
   (define-values (width height) (values (pixels (page-width p)) (pixels (page-height p))))
   (define (on-first? s) (eq? (story-type s) 'first))
@@ -62,7 +62,7 @@
                    (word-section-first-page? one) (word-section-even-pages? its)
                    (for/list ([s (in-list (append (filter on-first? (word-section-stories one)) (filter-not on-first? (word-section-stories its))))])
                      (page-edge (story-kind s) (story-type s) (story-lines s)))
-                   note)))
+                   note space)))
 (define (sides s) (let ([p (word-section-page s)]) (list (page-width p) (page-height p) (page-top p) (page-bottom p) (page-left p) (page-right p))))
 (define (words s) (for/list ([o (in-list (word-section-stories s))] #:unless (eq? (story-type o) 'first)) (list (story-kind o) (story-type o) (story-words o))))
 

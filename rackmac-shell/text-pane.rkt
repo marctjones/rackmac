@@ -96,10 +96,17 @@
                 (define r (view-record w view))
                 (and r (paper-in r w view)))
               #:equal? equal?))
-  ;; On paper a text is in the lines of its document, and only its size is the person's.
-  (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (paper-text-size (text-look-larger l) (signal-ref letters))) (text-look-font l)))) #:equal? equal?))
+  ;; On paper a text is in the lines of its document, and only how large the pages are is the person's.
+  (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (paper-text-size (signal-ref letters))) (text-look-font l)))) #:equal? equal?))
   (define spacing (computed (lambda () (let ([p (signal-ref paper)]) (if p (paper-look-line-spacing p) (text-look-line-spacing (signal-ref look)))))))
-  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (text-look-larger (signal-ref look)) (signal-ref letters))))) #:equal? eq?))
+  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters))))) #:equal? eq?))
+  (define zoom (computed (lambda () (if (signal-ref paper) (text-look-larger (signal-ref look)) 1))))
+  (define paragraph-space
+    (computed (lambda ()
+                (signal-ref changes)
+                (define w (signal-ref shown-signal))
+                (define r (view-record w view))
+                (if r (paragraph-space-in r w view) 'both))))
   ;; Room for the numbers of the lines, as wide as the last of them; for three figures at least, so that a text that is begun does not move at its tenth line.
   (define gutter
     (computed (lambda ()
@@ -147,7 +154,7 @@
                       its-own)
                     shown-signal)
         (computed (lambda () (append (if (text-look-line-numbers? (signal-ref look)) numbers '()) (signal-ref looks) (signal-ref selection-looks) (signal-ref folded))))
-        font (signal-map text-look-wrap? look) spacing pages gutter keys read-only?
+        font (signal-map text-look-wrap? look) spacing paragraph-space pages zoom gutter keys read-only?
         (handed (lambda () (let ([place (let ([v (state)]) (and v (view-state-scroll v)))]) (and (exact-nonnegative-integer? place) place))))     ; or it is that of a table (document-pane.rkt)
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))
