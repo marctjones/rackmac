@@ -182,6 +182,8 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `markdown.rkt`, `markdown-parse.rkt`, `note-blocks.rkt`, `in-text.rkt`, `note-drawings.rkt` | What the Markdown part is given: the library `rackmac/markdown`, which reads a note, with the trees of the last ones and what its blocks of code ask for; and the library `rackmac/in-text`, for an element that stands in a text, with the drawing of charts and diagrams, which an export uses too |
 | `markdown-*.rkt`, `markdown-as-shell.rkt` | What of Markdown still runs as the shell, until it is in the part (#1036) |
 | `pdf.rkt`, `pdf-program.rkt` | Reading a PDF. The PDF part is `rackmac-parts/pdf` and is not in the list `start.rkt` loads. No Excise program is in the tree |
+| `follow-command.rkt` | Follow the Next Command: whose code a command calls, how long that took and in which functions, in the panel Followed Command |
+| `change-definition.rkt` | Change This Definition and Use Rackmac's Own Definition: one definition of a shipped part, in a file of the person's |
 | `part-checks.rkt` | Check This Part: what a part says is expected of it (registry kind `part-check`), run, and the panel Checks |
 | `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command and Customize a Copy, What Does This Do? |
 | `derive-again.rkt` | How a part has a `derived` value worked out again |

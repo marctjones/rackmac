@@ -3,6 +3,7 @@
 ;; loading and ending are exact, and a part does nothing that it was not given.
 (require rackunit racket/contract/base racket/file racket/list racket/runtime-path "../main.rkt" "../private/data-reader.rkt" "support.rkt")
 
+(define-runtime-path shipped-parts "../../rackmac-parts")
 (define dir (make-temporary-file "kernel-loader-~a" 'directory))
 (define (write-in folder name . lines)
   (make-directory* (build-path dir folder))
@@ -49,6 +50,38 @@
   (check-equal? (wrong-field '((main "main.rkt") (main "main.rkt"))) 'main)
   (for ([taken '(kernel person)])
     (check-exn exn:fail:rackmac:part? (lambda () (read-part-manifest (part-folder taken '() '(provide start)))))))
+
+;; ---- definitions ----------------------------------------------------------------------------------
+
+(test-case "a module's definitions are found where they stand, whatever its letters and line ends"
+  (define module #"#lang rackmac/part\r\n;; \303\251\r\n(define ((twice n) m) (* 2 n))\r\n(provide twice)\r\n(define-values (a b) (values 1 2)) (define two \"\303\251\")")
+  (define ds (module-definitions module))
+  (check-equal? (map module-definition-name ds) '(twice a two))
+  (check-equal? (map module-definition-text ds) '(#"(define ((twice n) m) (* 2 n))" #"(define-values (a b) (values 1 2))" #"(define two \"\303\251\")"))
+  (for ([d (in-list ds)]) (check-equal? (subbytes module (module-definition-from d) (module-definition-to d)) (module-definition-text d)))
+  (check-equal? (module-definitions #"#lang rackmac/part") '()))
+
+(test-case "a shipped part with some definitions of the person's: the rest is as shipped, and what cannot be put together says why"
+  (define shipped (file->bytes (build-path shipped-parts "text" "main.rkt")))
+  (define original (findf (lambda (d) (eq? 'replace (module-definition-name d))) (module-definitions shipped)))
+  (define (changed changes text)
+    (write-in "changed-text" "part.rktd" (format "~s" `(part 1 (id text) (changes ,@changes))))
+    (write-in "changed-text" "main.rkt" "#lang rackmac/part" text)
+    (build-path dir "changed-text"))
+  (define its-hash (module-definition-hash original))
+  (define-values (whole _) (read-part-manifest (build-path shipped-parts "text")))
+  (define-values (manifest hash) (read-part-manifest (changed `(("main.rkt" replace ,its-hash)) "(define (replace d from to new note) (void))")))
+  (check-equal? (part-manifest-needs manifest) (part-manifest-needs whole))
+  (check-equal? (part-manifest-changes manifest) `(("main.rkt" replace ,its-hash)))
+  (check-true (string? (part-manifest-copy-of manifest)))
+  (define-values (_again other) (read-part-manifest (changed `(("main.rkt" replace ,its-hash)) "(define (replace d from to new note) 1)")))
+  (check-not-equal? hash other)
+  (refused #rx"is another than the one you changed" (read-part-manifest (changed `(("main.rkt" replace "0")) "(define (replace) 1)")))
+  (refused #rx"not defined in both" (read-part-manifest (changed `(("main.rkt" replace ,its-hash)) "(define (other) 1)")))
+  (refused #rx"no file" (read-part-manifest (changed `(("gone.rkt" replace ,its-hash)) "")))
+  (refused #rx"is not .file name hash." (read-part-manifest (changed '(("main.rkt" replace)) "")))
+  (write-in "changed-text" "part.rktd" "(part 1 (id text) (needs) (changes))")
+  (refused #rx"beside it stands only the id" (read-part-manifest (build-path dir "changed-text"))))
 
 ;; ---- loading and ending ---------------------------------------------------------------------------
 
