@@ -104,10 +104,8 @@ jobs:
           architecture: arm64
           variant: CS
           distribution: full
-      # The application takes the library from where cargo builds it (tools/package/main.rkt)
-      - name: Rally, with its library for macOS
+      - name: Rally, with its libraries as people install them
         run: |
-          cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml
           raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - name: Make the application
         run: |
