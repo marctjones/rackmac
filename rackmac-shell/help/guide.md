@@ -75,7 +75,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Make it yours
 
-- **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set.
+- **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set. The choice at its top says for what: all documents, one kind of document, or one folder and the folders in it.
 - **Change Shortcut** gives a command other keys. Keyboard Shortcuts in the View menu lists them all.
 - When you run a command from Find a Command or the toolbar, its shortcut is said once at the bottom of the window. Remind me of shortcuts in Settings turns that off.
 - **Add to Toolbar** gives any command a button.
