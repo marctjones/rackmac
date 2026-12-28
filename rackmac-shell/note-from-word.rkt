@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" call-soon choose-file) (only-in "../rally/rally/draw.rkt" write-picture)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/files.rkt" write-whole-file!)
          (only-in "../rackmac-docx/main.rkt" docx? open-docx) "../rackmac-notes/from-word.rkt"
-         (only-in "docx.rkt" chart-shown drawing-shown format-of-file other-format->docx) "elsewhere.rkt" "exporting.rkt" "files.rkt" (only-in "markdown-arrivals.rkt" assets-folder path->target)
+         (only-in "docx.rkt" chart-shown drawing-shown format-of-file other-format->docx) "elsewhere.rkt" "exporting.rkt" "files.rkt" (only-in "brought-in.rkt" assets-folder path->target)
          "menus.rkt" (only-in "old-office.rkt" old-doc->docx) (only-in "shown-picture.rkt" read-shown shown-picture-levels with-levels) "workspace.rkt")
 (provide add-note-from-word!
          (contract-out

@@ -17,7 +17,7 @@
 ;;   open-url         (-> string? any)
 ;;   open-file        (-> path? any)                       it refuses what would run
 ;;   trash            (-> path? any)                       moves it to the system's trash; raises when it cannot
-;;   limited-program  (-> path? (listof string?) megabytes (values subprocess? input-port? output-port? input-port? (-> (or/c #t #f 'unknown))))
+;;   limited-program  (-> path? (listof string?) (or/c #f megabytes) (values subprocess? input-port? output-port? input-port? (-> (or/c #t #f 'unknown))))
 ;;                                                         starts a program that the system ends when it takes more memory; the last tells afterwards
 ;;                                                         whether it was that
 ;;   flush-to-disk    (-> (or/c output-port? path?) any)   returns when the disk has the file's content, or the folder's names; raises when it
@@ -198,6 +198,9 @@
     (raise-refused "~a: ~a is a script of the Windows shell" who path))
   path)
 
+;; On Windows a custodian ends a program and not what that started; the program with the window can end both.
+(define (ends-by-host?) (and (eq? (system-type) 'windows) (newest-entry (current-registry) 'host-door 'limited-program) #t))
+
 ;; Starts it under the current custodian, with which it ends, and what it started too. Each argument is passed on as it is: no shell reads them.
 ;; Gives what the door limited-program does.
 (define (spawn g path arguments folder megabytes)
@@ -206,7 +209,7 @@
     (parameterize ([current-subprocess-custodian-mode 'kill]
                    [subprocess-group-enabled #t]
                    [current-directory (if folder (grant-place folder) (current-directory))])
-      (cond [megabytes ((host-door 'limited-program) path words megabytes)]
+      (cond [(or megabytes (ends-by-host?)) ((host-door 'limited-program) path words megabytes)]
             [else (define-values (process out in errors) (apply subprocess #f #f #f path words))
                   (values process out in errors (lambda () #f))])))
   (watch-program! (grant-holder g) path process (current-custodian))

@@ -47,7 +47,7 @@ different things the same name, since the part language has no `only-in`. Nor do
 - **Everything but one thing runs on the window's thread**, since Rally takes changes there alone. The exception is what a text view asks for completions, which Rally runs on a thread of its own.
   It has the same limit, and is not among the part's four threads or its share of the processor. From a command or `start-work`, use `signal-post!` or `call-soon`.
 - **Each procedure a part gives runs as that part**, wherever Rally calls it: with its guard, its grants and its name on a failure. What such a procedure returns is wrapped in its turn.
-- **Each such call has a price**, some hundredths of a millisecond, and a grid asks thousands of times to draw one page. `kept-while` and `cell-by-block` (`rackmac-elements/blocks.rkt`) keep a part's answers outside the part while a signal has the same value,
+- **Each such call has a price**, some hundredths of a millisecond, and a grid asks thousands of times to draw one page. `kept-while` and `cell-by-block` (`rackmac-elements/blocks.rkt`) keep a part's answers outside the part while a signal has the same value (`#:merges` too),
   and ask for the cells of a block in one call. The sheets part's grid uses both: without them Page Down in a sheet takes twice as long.
 - **It has the limit of a callback, and one that hangs is ended.** A call that took too long is reported when it returns. One that has run for 2 seconds is broken off and fails, as if it had raised; making the view has 10. After three in a minute, or three that failed, the part is turned off. What Rally or the kernel does for the part in between is not counted. Stop does not reach such a call, since the window's own thread reads the key. What it allocates is not charged to the part (#940).
   The memory it takes is not charged to the part.
@@ -156,9 +156,11 @@ and `(new-docling)` an empty one. `docling-mark` finds what every such file has 
 
 `rackmac/spelling` (`rackmac-shell/spelling.rkt`) needs `(documents read)`: `misspellings-of` gives the words in a document, by its record, that the system's checker does not know, each a `misspelled` with its place, the word, the stretches that its letters are in, its language and suggestions, `misspellings-in` those of a context's document, `misspellings` those of a text by itself, and `misspelled-at` the one at its caret, `prose-kind?` says whether its kind is checked at all, `correction-type` is for an argument that is a suggestion, `ignore-word!` takes a word for right while Rackmac runs, and `spelling-problem` says why nothing can be checked, or is `#f`. The command `learn-word` teaches the system a word, with its language or `#f`, and `select-range` selects a place; a part needs the grant to call them.
 
-`rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of a .xlsx file, and `sheet-selection` and `sheet-search` are for Copy and Find. The sheets part draws the grid ([SHEETS.md](SHEETS.md)).
+`rackmac/sheets` (`rackmac-shell/sheets.rkt`) needs none: it is given data and gives data, and has no window. `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of a .xlsx file, `area-text` and `area-html` are the words of some cells for Copy, and `sheet-search` is for Find. The sheets part has the kinds of document, draws the grid, and says which cells are chosen (`chosen-value`, [SHEETS.md](SHEETS.md)). Reading or changing a whole sheet takes as long as its file is large, so that work has not the limit of a callback.
 
-`rackmac/sheets` also has `sheet-drawings`, the charts and pictures that lie on a sheet, `paint-chart!` to draw a chart ([CHARTS.md](CHARTS.md)), and what decodes a picture as it shows. The sheets part draws them.
+`rackmac/sheets` also has `sheet-drawings`, the charts and pictures that lie on a sheet.
+
+`rackmac/drawings` (`rackmac-shell/drawings.rkt`) needs `(view elements)`: `paint-chart!` draws a chart ([CHARTS.md](CHARTS.md)), and `make-slide-pictures` decodes pictures as they show. A part calls them from a canvas of its own, as the part.
 
 `rackmac/pictures` (`rackmac-shell/pictures.rkt`) is a seventh, with the same grant: `read-shown-picture` makes a picture of a file's bytes, or a sentence that says why it cannot, `shown-picture-missing` says what
 of an SVG drawing does not show, and `drawing-things` and what is beside it change what is in one. The pictures part draws it ([PICTURES.md](PICTURES.md)). A part with a type of element of its own has `define-element`, `properties`, `element-data`, `run-callback!`, `zoom-behavior`, `takes/c`, `intrinsic-size`, `layout-child!` and `place-child!`.
@@ -181,9 +183,19 @@ for what `rackmac/markdown` read. `(text-round-of element)` is the text that the
 back to it, `round-focused?` and `hear-round!` say that it has it, `show-in-round!` scrolls it, and `complete-as-round!` and `menu-of-round` give a text view inside the element the text's completions and its menu. A table of a note is made with these
 (`rackmac-parts/markdown/table.rkt`).
 
-`rackmac/notes` (`rackmac-shell/notes.rkt`) needs `(notes tasks)`: what a question finds in all notes of the person's folders ([OUTLINE-FORMAT.md](OUTLINE-FORMAT.md), section 14). `(answer-element! element question take!)` gives `take!` the answer, and
+`rackmac/note-questions` (`rackmac-shell/note-questions.rkt`) needs `(notes tasks)`: what a question finds in all notes of the person's folders ([OUTLINE-FORMAT.md](OUTLINE-FORMAT.md), section 14). `(answer-element! element question take!)` gives `take!` the answer, and
 the next one when the notes change, while the element is in the window. An `answer` has `group`s of rows, each with its `found-kind`, `found-fields`, `found-cells` and `found-days`; `cell-words` says a value as a person reads it. `go-to-found!` shows
 one in its note, `finish-found!` ticks a task there, and `change-question!` asks the person for another question. The part opens no file and is given no path.
+
+`rackmac/notes` (`rackmac-shell/note-names.rkt`) needs `(notes names)`. For a view of a document it gives `note-names`, which `[[ ]]` can name, `note-headings` of one of them, `file-target`, what a link to a file beside the
+document says, and `link-refusal`, why Rackmac would not open a link. It gives names and never a path.
+
+What is pasted or dropped into a text comes to its kind through `text-arrivals` (`rackmac-shell/brought-in.rkt`): Rackmac reads the clipboard and keeps the files beside the text, and the part says which words stand for them. The commands `bring-files`,
+which asks for files, and `paste-as-markdown` do the same for a command of a part's, with the grants to call them. `select-range` can say that it is a jump, so that Go Back leads to where the caret was.
+
+`rackmac/markdown` also has what the commands for tables, formulas and views need: the names of `rackmac-markdown/tables.rkt`, `(note-formulas value)`, which gives the edits that the formulas under a note's tables come to and what is wrong with them,
+with the functions of all parts, and `view-question-type`, for an argument that is the question of a view. What needs the files of the notes is a command of the shell (`rackmac-shell/note-doors.rkt`), which a part is given to call:
+`put-answer` puts what a view finds now into the note as a table, and `open-or-make-note` opens a note in the first folder of notes, and makes it when it is not there.
 
 A part turns a mode of its own on and off with the command `switch-mode`, with the grant `(call (command switch-mode))`: `(run-named-command 'switch-mode ctx 'markdown-source)`.
 

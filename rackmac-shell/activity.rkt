@@ -6,7 +6,7 @@
 ;; It holds what the messages say and is not kept when Rackmac ends: a message can have words of a document in it.
 (require racket/contract/base racket/list racket/string racket/treelist
          (only-in "../rally/rally/main.rkt" ask-choice call-soon signal signal-observe! signal-peek signal-ref signal-set!)
-         "../rackmac-kernel/main.rkt" "panel.rkt" "part-name.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "error-place.rkt" "panel.rkt" "part-name.rkt" "workspace.rkt")
 (provide activity-details clear-activity
          (contract-out
           ;; What the kernel reported. words: the message that the person is told of it, or #f. From any thread.
@@ -15,8 +15,9 @@
           [logged-level (-> report? (or/c #f 'info 'warning 'error))]))
 
 ;; at: seconds. what: a level of a message or of a report. part: the id of whose it is, or #f for Rackmac. own?: whether that part is the
-;; person's. source: 'message or 'report. times: how often it happened in a row.
-(struct happening (id at what part own? text source times)
+;; person's. source: 'message or 'report. times: how often it happened in a row. place: the file and
+;; the line where it went wrong, or #f.
+(struct happening (id at what part own? text source times place)
   #:transparent
   #:methods gen:presentable
   [(define (present-text h) (string-join (list (clock (happening-at h)) (kind h) (whose h) (happening-text h)) "\t"))
@@ -41,7 +42,7 @@
 (define happenings (signal '()))   ; newest first; only the interface thread changes it
 (define last-id 0)
 
-(define (happened! what owner text source)
+(define (happened! what owner text source [place #f])
   (define own? (and (memq (owner-from owner) '(person installed)) #t))
   (define part (and (not (eq? (owner-from owner) 'kernel)) (or own? (eq? source 'report)) (owner-id owner)))
   (define all (signal-peek happenings))
@@ -50,10 +51,10 @@
   (define again (and (pair? all) (let ([h (first all)]) (and (eq? (happening-source h) source) (or (not part) (eq? (happening-part h) part)) (equal? (happening-text h) text) h))))
   (cond
     [twin (when (and part (not (happening-part twin)))
-            (signal-set! happenings (for/list ([h (in-list all)]) (if (eq? h twin) (struct-copy happening h [part part] [own? own?]) h))))]
-    [again (signal-set! happenings (cons (struct-copy happening again [at now] [times (add1 (happening-times again))]) (rest all)))]
+            (signal-set! happenings (for/list ([h (in-list all)]) (if (eq? h twin) (struct-copy happening h [part part] [own? own?] [place place]) h))))]
+    [again (signal-set! happenings (cons (struct-copy happening again [at now] [times (add1 (happening-times again))] [place place]) (rest all)))]
     [else (set! last-id (add1 last-id))
-          (define new (cons (happening last-id now what part own? text source 1) all))
+          (define new (cons (happening last-id now what part own? text source 1 place) all))
           (signal-set! happenings (if (> (length new) most) (take new most) new))])
   (void))
 ;; A command that fails is reported by the kernel, and the person is told of it: that is one row.
@@ -70,7 +71,8 @@
             (and (memq level '(slow refused)) (memq (owner-from owner) '(person installed))))
     (define at (report-subject r))
     (define text (or words (if (and at (eq? level 'slow)) (format "~a ~a" at (report-message r)) (report-message r))))
-    (call-soon (lambda () (happened! level owner text 'report))))
+    (define place (report-place r))
+    (call-soon (lambda () (happened! level owner text 'report place))))
   (void))
 
 (define heard #f)     ; the newest message that is in the log
@@ -85,7 +87,7 @@
 ;; ---- the panel --------------------------------------------------------------------------------------
 
 (define-presentation-type happening
-  #:contract happening? #:noun "entry" #:default 'activity-details #:examples (list (happening 0 0 'warning #f #f "The file was not saved." 'message 1))
+  #:contract happening? #:noun "entry" #:default 'activity-details #:examples (list (happening 0 0 'warning #f #f "The file was not saved." 'message 1 #f))
   #:doc "Something that Rackmac told the person, or that went wrong in a part.")
 (void
  (register! 'panel 'activity
@@ -99,13 +101,15 @@
 (define (show-details h)
   (define part (and (happening-own? h) (happening-part h)))
   (define can-go? (and part (not (part-off? part))))
+  (define place (happening-place h))
   (define answers `(("OK" . ,void)
-                    ,@(if part `(("Show Parts" . ,(lambda () (void (run-from-window! (active-view (signal-peek workspace-signal)) 'show-parts))))) '())
+                    ,@(if place `((,(place-button place) . ,(lambda () (show-error-place! place)))) '())
+                    ,@(if (and part (not place)) `(("Show Parts" . ,(lambda () (void (run-from-window! (active-view (signal-peek workspace-signal)) 'show-parts))))) '())
                     ,@(if can-go? `(("Turn Off Part" . ,(lambda () (turn-off-part! part)))) '())))
   (ask-choice #f
               (if (happening-part h) (format "~a in \u201C~a\u201D at ~a" (kind h) (whose h) (clock (happening-at h))) (format "~a at ~a" (kind h) (clock (happening-at h))))
               (map car answers) (lambda (answer) (when answer ((cdr (list-ref answers answer)))))
-              #:detail (string-append (happening-text h) (count-words h)) #:default 0))
+              #:detail (string-append (happening-text h) (count-words h) (if place (format "\n~a" (place-words place)) "")) #:default 0))
 
 (define-command (clear-activity)
   #:title "Clear Activity Log" #:help "Takes everything out of the Activity Log." #:repeatable? #f

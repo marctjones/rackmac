@@ -21,6 +21,7 @@
 (define not-prose '(code code-block link-dest wiki-link tag html front-matter markup footnote))
 
 (define (add-kind!)
+  (register! 'kind-words 'markdown (kind-words (lambda (modes) (if (memq 'markdown-source modes) "Markdown Source" "Markdown")) "Markdown notes" #f 10))
   (register! 'document-kind 'markdown
              (make-text-kind 'markdown #:parent 'text #:files '("*.md" "*.markdown")
                              #:examples '("" "# A heading\n\n- **bold** and *italic*\n- [a link](notes.md)\n")

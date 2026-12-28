@@ -1,5 +1,5 @@
 #lang racket/base
-;; `(require rackmac/notes)` in a part with (notes tasks): what a question, such as that of a view in a note, finds in all the notes of the person's folders, and what is done with
+;; `(require rackmac/note-questions)` in a part with (notes tasks): what a question, such as that of a view in a note, finds in all the notes of the person's folders, and what is done with
 ;; what was found. The notes are read and written here, so the part opens no file (docs/OUTLINE-FORMAT.md, section 14).
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-soon format-date signal-map signal-observe! signal-peek while-attached!)

@@ -3,8 +3,8 @@
 ;; limits, its clock, its settings), and for a page of a sheet the grid asks thousands of times: how many rows there are, and each cell's text, place and look.
 (require racket/contract/base (only-in "../rally/rally/main.rkt" signal-peek signal?) "handed.rkt")
 (provide (contract-out
-          ;; For the #:rows, #:columns, #:row-label and #:column-label of a grid-source: proc is given the signal's value, and the row or column where there
-          ;; is one. What it gives is kept while the signal has that value.
+          ;; For the #:rows, #:columns, #:row-label, #:column-label and #:merges of a grid-source: proc is given the signal's value, and the row, column or
+          ;; range where there is one. What it gives is kept while the signal has that value.
           [kept-while (-> signal? (or/c (procedure-arity-includes/c 1) (procedure-arity-includes/c 2)) procedure?)]
           ;; For its #:cell, #:align, #:editable? and #:cell-style: the same with the value, a row and a column. The part is asked for a block of cells at a
           ;; time, so also for some beside those that show, and past the last row or column.

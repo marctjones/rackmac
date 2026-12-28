@@ -4,7 +4,7 @@
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
          (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-root)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
-         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../../rally/rally/editor.rkt" selection-cursor text-view-completions text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
@@ -269,6 +269,17 @@
   (check "the file has the text" (equal? (file->string path) "**Word**")))
 
 ;; The system's own checker marks a word that it does not know, and has another for it. Not "teh", which macOS lets pass (rally #528).
+;; The names of the program are offered while it is typed, and Return takes the choice (rackmac #681).
+(scene names
+  (define before "#lang racket/base\n(define greeting-words 1)\n(")
+  (define-values (_path view) (open-text! "Names.rkt" (string-append before ")\n")))
+  (call-now (lambda () (update-view! view #:selection (selection-cursor (string-length before)))))
+  (type! "greet")
+  (until "the list of names" (lambda () (text-view-completions (root-focused (window-root shell)))))
+  (look! "names")
+  (key! 'enter)
+  (text-is! view (string-append before "greeting-words)\n")))
+
 (scene spelling
   (define-values (_path view) (open-text! "Spelling.md" "The gardn opens at nine, and the wrng gate is shut."))
   (define (words) (map misspelled-word (misspellings-of (view-record (current-workspace) view))))

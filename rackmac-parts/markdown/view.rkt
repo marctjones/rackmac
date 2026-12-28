@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; A view in a note (rackmac #769): a block of code that is called view shows what it asks for from all notes, as a list, a table or a board
 ;; (docs/OUTLINE-FORMAT.md, section 14). A click on a row goes to its place, and a task's box ticks it in its note. The note keeps the question alone.
-(require racket/list racket/string rackmac/elements rackmac/in-text rackmac/notes)
+(require racket/list racket/string rackmac/elements rackmac/in-text rackmac/note-questions)
 (provide view-in-text-type)
 
 ;; ---- the element ------------------------------------------------------------------------------------

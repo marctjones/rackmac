@@ -1,10 +1,11 @@
 #lang rackmac/part
 ;; CSV and .xlsx files (docs/SHEETS.md) as tables. A CSV file is a text: what is changed in the table is an edit of that text, and Show as Text shows it as one.
 ;; A .xlsx file is a workbook, and a change to it is the workbook of after.
-(require racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell rackmac/text "commands.rkt" "table.rkt" "to-read.rkt")
+(require racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell rackmac/text "chosen.rkt" "commands.rkt" "table.rkt" "to-read.rkt")
 (provide start)
 
 (define (start _grants)
+  (register! 'kind-words 'csv (kind-words "CSV" #f #f 0))
   (register! 'document-kind 'csv
              (make-text-kind 'csv #:files '("*.csv" "*.tsv" "*.tab") #:examples '("Name,Price\nTea,3.50\n")
                              #:doc "Rows of values with commas, semicolons or tabs between them."
@@ -22,6 +23,7 @@
              #:scope (in-kind 'csv))
   (register! 'menu-item 'csv-to-xlsx (menu-item 'csv-to-xlsx 'sheet-table 40 40) #:scope (in-kind 'csv))
 
+  (register! 'kind-words 'xlsx (kind-words ".xlsx" #f "New .&xlsx File" 30))
   (register! 'document-kind 'xlsx
              (make-document-kind 'xlsx #:files '("*.xlsx" "*.xlsm") #:doc "A .xlsx workbook: sheets of cells."
                                  #:keeps-file? #t #:round-trip 'lossy
@@ -43,7 +45,7 @@
 
 ;; By the kinds that the person gave the columns, which the table that shows has.
 (define (csv-to-xlsx! ctx)
-  (define chosen (selection-in (context-subject ctx)))
+  (define chosen (selection-in ctx))
   (define name (regexp-replace #rx"[.][^.]*$" (copy-name ctx "") ""))
   (open-xlsx! ctx (csv->xlsx (document-text (context-value ctx)) (and chosen (selection-sheet chosen)) name)))
 
