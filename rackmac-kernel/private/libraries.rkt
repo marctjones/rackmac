@@ -2,7 +2,7 @@
 ;; Libraries that the program with the window offers to parts (docs/ELEMENTS.md): the kernel requires nothing of Rally's window,
 ;; so what a part draws with comes from outside it. A part gets the program's own copy, and only when its source names it.
 (require racket/list "ambient.rkt" "errors.rkt" "register.rkt" "registry.rkt")
-(provide offer-library! offered-for library-identities attach-libraries! alias-module offered-names exported)
+(provide offer-library! offered-for library-identities attach-libraries! alias-module offered-names offered? offered-file exported defined-in)
 
 ;; path: the module's file, declared and running in the namespace. needs: the request that a part has to have been given, or #f.
 ;; identity: which build it is, for the forms of parts that are kept compiled. alias: a compiled module with the library's name
@@ -46,6 +46,30 @@
 (define (exported path)
   (define-values (variables syntaxes) (module->exports path))
   (for*/list ([group (in-list (append variables syntaxes))] #:when (eqv? (car group) 0) [e (in-list (cdr group))]) (car e)))
+
+;; Where a name that a module exports is defined: (cons file name), or #f. A module says for each which one it has it from, and that one again.
+(define (defined-in path name)
+  (let from ([place path] [name name] [more 20])
+    (define-values (variables syntaxes) (module->exports (make-resolved-module-path place)))
+    (define its
+      (for*/first ([group (in-list (append variables syntaxes))] #:when (eqv? (car group) 0) [e (in-list (cdr group))] #:when (eq? (car e) name)) e))
+    (define origin (and its (pair? (cadr its)) (car (cadr its))))
+    (define file (if (pair? place) (car place) place))
+    (cond [(or (not its) (zero? more)) #f]
+          [origin (from (place-of (if (pair? origin) (car origin) origin) place) (if (pair? origin) (caddr origin) name) (sub1 more))]
+          [(path? file) (cons file name)]
+          [else #f])))
+;; What an index in a module's exports stands for.
+(define (place-of index from)
+  (define-values (name base) (module-path-index-split index))
+  (if name
+      (resolved-module-path-name (module-path-index-resolve (module-path-index-join name (make-resolved-module-path (if (module-path-index? base) (place-of base from) from)))))
+      from))
+(define (offer-of library) (findf (lambda (e) (eq? (entry-key e) library)) (entries-of (current-registry) 'part-library)))
+(define (offered? library) (and (offer-of library) #t))
+(define (offered-file library name)
+  (define l (entry-value (offer-of library)))
+  (parameterize ([current-namespace (library-namespace l)]) (defined-in (library-path l) name)))
 
 (define (attach-libraries! libraries fresh)
   (for ([l (in-hash-values libraries)])

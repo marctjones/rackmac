@@ -33,6 +33,11 @@ Authors. <https://www.openssl.org>
 `rackmac-markdown/entities.rktd` is the table `entities.json` of the HTML Living Standard, written as Racket data and otherwise unchanged. Copyright (c) WHATWG (Apple, Google, Mozilla, Microsoft).
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). <https://html.spec.whatwg.org/entities.json>
 
+### How Racket's names are used
+
+`rackmac-shell/names/racket.rktd` has the names that Racket's usual libraries export, and for each the lines of Racket's documentation that say how it is used. It is made by `tools/racket-names.rkt`.
+Copyright (c) the Racket documentation's authors. MIT or Apache-2.0, like Racket. <https://docs.racket-lang.org>
+
 ### Fonts that stand in for Office's
 
 In `rackmac-elements/fonts`, unmodified, each family in a folder with its licence, and used only where the font that a document names is missing. SIL Open Font License 1.1.

@@ -1,0 +1,485 @@
+Speed and memory of Rackmac on Rally 0.31 and on 0.32, 2026-12-28, 19:27 to 20:36 UTC, in a cloud container: Linux x86_64, 4 processors, 15 GB, Racket 9.3, no window.
+These are to be compared with one another, and not with other files here. Timings ran one at a time, with nothing else of ours running. The two memory runs ran beside one another and beside the timings of tables at the end.
+
+  before   f90f069, on Rally 8a28f5e7 (0.31)
+  now      5d53f56, the same with Rally 2c6a9c73 (0.32), two small changes of others, and no code of Rackmac's own for the move
+  clean    9f2baec, develop after the ways round Rally's old limits went (#981), for the Word document only
+
+  Two passes, the order turned round in the second; typing.rkt and memory.rkt one. The second pass of slides.rkt was stopped, so its last run is not whole.
+
+WHAT STANDS OUT (medians in ms, before / now)
+- A key in a Word document of 200 pages   12.0 / 13.1     six runs of 200 keys each: 11.1 to 13.2 before, 12.8 to 13.6 now. About 1 ms more, which may be real: the runs differ by up to 2 ms. Clean 13.2 to 17.9, beside 12.5 to 18.6 of now
+                                                          in the same quarter of an hour, when the machine was less even.
+- A key in a note of 100 KB               8.0 / 7.9
+- A key in a text of 200 pages            6.2 / 6.4
+- Page Down, the wheel, start, picker, decks and sheets are as they were, within what two passes differ.
+- Memory is level in both. The process has 863 to 865 MB after rounds 10 to 12 before, and 877 to 884 now. Racket's own is 502 to 506, and 493 to 504 now.
+- A letter in a table of 1,200 cells in a note takes 342 ms now and 818 before, one of 300 cells 114 and 131. These ran beside the memory runs, one run each. So Rally #615 helps, and the limit of 1,200 cells stays: 3,000 take 1,037 ms.
+
+
+
+==== wordprocessor.rkt
+-- before
+Racket 9.3. Milliseconds.
+  opening the first 252.
+  opening another    lowest 230.573  50% 251.484  99% 258.121  of 5
+  432736 characters
+  a key in its middle lowest 10.463  50% 12.339  99% 73.508  of 200
+  a key in its middle lowest 10.146  50% 12.660  99% 29.763  of 200
+  a key in its middle lowest 9.516  50% 11.322  99% 54.866  of 200
+  a letter in Find   lowest 7.045  50% 8.825  99% 39.919  of 17
+  Save after a key   lowest 505.414  50% 517.632  99% 584.345  of 7
+-- now
+Racket 9.3. Milliseconds.
+  opening the first 245.
+  opening another    lowest 209.566  50% 245.955  99% 260.962  of 5
+  432736 characters
+  a key in its middle lowest 10.606  50% 13.004  99% 87.980  of 200
+  a key in its middle lowest 11.413  50% 13.010  99% 29.888  of 200
+  a key in its middle lowest 11.812  50% 13.649  99% 73.209  of 200
+  a letter in Find   lowest 8.224  50% 15.095  99% 45.354  of 17
+  Save after a key   lowest 507.737  50% 522.569  99% 552.301  of 7
+-- now
+Racket 9.3. Milliseconds.
+  opening the first 259.
+  opening another    lowest 236.922  50% 249.242  99% 254.145  of 5
+  432736 characters
+  a key in its middle lowest 10.032  50% 12.803  99% 72.552  of 200
+  a key in its middle lowest 11.026  50% 13.350  99% 30.762  of 200
+  a key in its middle lowest 11.617  50% 13.111  99% 59.692  of 200
+  a letter in Find   lowest 7.558  50% 12.063  99% 36.529  of 17
+  Save after a key   lowest 503.105  50% 527.045  99% 531.300  of 7
+-- before
+Racket 9.3. Milliseconds.
+  opening the first 251.
+  opening another    lowest 229.002  50% 250.242  99% 254.843  of 5
+  432736 characters
+  a key in its middle lowest 9.197  50% 11.755  99% 74.132  of 200
+  a key in its middle lowest 9.255  50% 11.140  99% 28.383  of 200
+  a key in its middle lowest 10.800  50% 13.201  99% 69.375  of 200
+  a letter in Find   lowest 6.955  50% 11.096  99% 51.740  of 17
+  Save after a key   lowest 479.421  50% 512.580  99% 523.588  of 7
+
+==== editor.rkt
+-- before
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.492  99% 6.928
+  an empty text         50% 4.965  99% 8.795
+  an empty text         50% 4.483  99% 7.660
+  a text of 200 pages   50% 5.782  99% 16.276
+  a text of 200 pages   50% 6.456  99% 20.706
+  a text of 200 pages   50% 6.411  99% 18.978
+  a note of 100 KB      50% 7.498  99% 13.871
+  a note of 100 KB      50% 8.165  99% 17.863
+  a note of 100 KB      50% 8.362  99% 22.247
+-- now
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.159  99% 6.994
+  an empty text         50% 4.902  99% 8.812
+  an empty text         50% 4.943  99% 9.062
+  a text of 200 pages   50% 6.406  99% 17.957
+  a text of 200 pages   50% 6.313  99% 21.125
+  a text of 200 pages   50% 6.458  99% 20.021
+  a note of 100 KB      50% 7.855  99% 14.438
+  a note of 100 KB      50% 8.740  99% 24.074
+  a note of 100 KB      50% 7.523  99% 13.754
+-- now
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.370  99% 7.784
+  an empty text         50% 4.785  99% 8.885
+  an empty text         50% 4.557  99% 7.633
+  a text of 200 pages   50% 5.946  99% 17.070
+  a text of 200 pages   50% 6.281  99% 25.106
+  a text of 200 pages   50% 7.246  99% 18.341
+  a note of 100 KB      50% 7.669  99% 15.465
+  a note of 100 KB      50% 8.010  99% 24.577
+  a note of 100 KB      50% 8.081  99% 19.987
+-- before
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 3.745  99% 6.976
+  an empty text         50% 4.606  99% 11.187
+  an empty text         50% 4.675  99% 8.178
+  a text of 200 pages   50% 6.023  99% 12.137
+  a text of 200 pages   50% 6.177  99% 19.866
+  a text of 200 pages   50% 6.221  99% 17.481
+  a note of 100 KB      50% 7.387  99% 13.414
+  a note of 100 KB      50% 8.269  99% 19.239
+  a note of 100 KB      50% 7.776  99% 24.254
+
+==== scrolling.rkt
+-- before
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 2.46  50% 3.66  99% 5.03  of 60
+  a note, Page Down                  lowest 6.63  50% 11.25  99% 22.04  of 20
+  a Word document, the wheel         lowest 3.93  50% 19.19  99% 40.49  of 60
+  a Word document, Page Down         lowest 19.51  50% 38.16  99% 82.01  of 20
+  a sheet, the wheel                 lowest 0.37  50% 0.64  99% 5.75  of 60
+  a sheet, Page Down                 lowest 10.75  50% 21.73  99% 31.09  of 20
+-- now
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 2.99  50% 4.54  99% 5.78  of 60
+  a note, Page Down                  lowest 8.01  50% 13.22  99% 17.21  of 20
+  a Word document, the wheel         lowest 5.50  50% 17.55  99% 47.64  of 60
+  a Word document, Page Down         lowest 24.03  50% 39.00  99% 61.96  of 20
+  a sheet, the wheel                 lowest 0.37  50% 0.63  99% 1.38  of 60
+  a sheet, Page Down                 lowest 12.21  50% 20.65  99% 34.12  of 20
+-- now
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 3.03  50% 4.37  99% 9.05  of 60
+  a note, Page Down                  lowest 7.62  50% 14.25  99% 18.75  of 20
+  a Word document, the wheel         lowest 4.02  50% 19.34  99% 36.12  of 60
+  a Word document, Page Down         lowest 23.77  50% 37.30  99% 66.98  of 20
+  a sheet, the wheel                 lowest 0.41  50% 0.66  99% 1.49  of 60
+  a sheet, Page Down                 lowest 10.24  50% 20.42  99% 31.52  of 20
+-- before
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 2.85  50% 4.27  99% 6.63  of 60
+  a note, Page Down                  lowest 7.62  50% 14.67  99% 18.32  of 20
+  a Word document, the wheel         lowest 3.70  50% 18.50  99% 52.88  of 60
+  a Word document, Page Down         lowest 20.59  50% 42.12  99% 74.28  of 20
+  a sheet, the wheel                 lowest 0.40  50% 0.67  99% 1.79  of 60
+  a sheet, Page Down                 lowest 13.98  50% 20.70  99% 32.22  of 20
+
+==== start.rkt
+-- before
+  modules, parts, window, all        (4340.563 9392.753 33.555 13766.871)
+  picker, first: open, key, Return   (49.563 10.562 3.791)
+  picker, median of 11               (26.774 9.329 3.622)
+  a key in the document: 50%, 99%    (5.377 9.727)
+  Undo or Redo by its key: 50%, 99%  (4.673 7.505)
+-- now
+  modules, parts, window, all        (4162.138 8760.508 33.394 12956.041)
+  picker, first: open, key, Return   (29.218 5.829 2.571)
+  picker, median of 11               (15.007 5.077 2.394)
+  a key in the document: 50%, 99%    (4.221 7.707)
+  Undo or Redo by its key: 50%, 99%  (4.914 8.05)
+-- before
+  modules, parts, window, all        (4534.086 902.583 36.495 5473.163)
+  picker, first: open, key, Return   (110.001 6.946 2.427)
+  picker, median of 11               (16.296 5.881 2.325)
+  a key in the document: 50%, 99%    (4.582 9.497)
+  Undo or Redo by its key: 50%, 99%  (5.865 11.241)
+-- now
+  modules, parts, window, all        (5279.62 1089.025 51.99 6420.635)
+  picker, first: open, key, Return   (131.869 9.266 3.462)
+  picker, median of 11               (23.924 7.813 3.27)
+  a key in the document: 50%, 99%    (4.168 9.843)
+  Undo or Redo by its key: 50%, 99%  (4.508 6.91)
+-- before
+  modules, parts, window, all        (4240.308 858.778 37.405 5136.491)
+  picker, first: open, key, Return   (112.655 6.965 2.635)
+  picker, median of 11               (25.229 8.326 3.66)
+  a key in the document: 50%, 99%    (4.214 7.257)
+  Undo or Redo by its key: 50%, 99%  (6.532 9.771)
+-- now
+  modules, parts, window, all        (4109.098 980.583 35.058 5124.74)
+  picker, first: open, key, Return   (91.274 7.844 3.133)
+  picker, median of 11               (14.448 4.942 2.392)
+  a key in the document: 50%, 99%    (4.665 9.443)
+  Undo or Redo by its key: 50%, 99%  (5.11 8.365)
+-- before
+  modules, parts, window, all        (5320.086 1013.085 46.206 6379.377)
+  picker, first: open, key, Return   (128.859 10.409 3.629)
+  picker, median of 11               (25.11 8.332 3.236)
+  a key in the document: 50%, 99%    (6.039 9.633)
+  Undo or Redo by its key: 50%, 99%  (6.625 8.803)
+-- now
+  modules, parts, window, all        (5367.603 1029.455 41.219 6438.276)
+  picker, first: open, key, Return   (120.553 8.894 3.106)
+  picker, median of 11               (21.618 7.881 2.931)
+  a key in the document: 50%, 99%    (5.072 9.021)
+  Undo or Redo by its key: 50%, 99%  (5.462 9.766)
+
+==== key.rkt
+-- before
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.841  99% 2.818  slowest 11.263, number 27, collecting 10
+  a key at a random place  median 0.800  99% 2.813  slowest 5.907, number 1452, collecting 5
+  undo of one step         median 0.685  99% 2.721  slowest 3.028, number 21, collecting 2
+  a key                    median 0.686  99% 2.542  slowest 3.971, number 1315, collecting 3
+  a key at a random place  median 0.788  99% 2.910  slowest 10.687, number 1330, collecting 0
+  undo of one step         median 1.004  99% 4.623  slowest 5.092, number 22, collecting 4
+  a key                    median 0.686  99% 2.554  slowest 4.273, number 1301, collecting 4
+  a key at a random place  median 0.639  99% 2.731  slowest 5.099, number 966, collecting 4
+  undo of one step         median 0.803  99% 3.440  slowest 4.154, number 22, collecting 3
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.945  99% 3.636  slowest 26.360, number 1394, collecting 22
+  a key at a random place  median 1.029  99% 3.945  slowest 11.833, number 757, collecting 10
+  undo of one step         median 0.843  99% 4.287  slowest 4.729, number 150, collecting 3
+  a key                    median 0.926  99% 3.794  slowest 32.874, number 1398, collecting 31
+  a key at a random place  median 0.795  99% 3.424  slowest 9.212, number 1139, collecting 8
+  undo of one step         median 0.833  99% 3.672  slowest 5.442, number 150, collecting 3
+  a key                    median 0.869  99% 3.736  slowest 25.650, number 1392, collecting 24
+  a key at a random place  median 0.855  99% 3.545  slowest 10.597, number 759, collecting 9
+  undo of one step         median 0.936  99% 4.686  slowest 4.764, number 150, collecting 3
+  computed in the background: ()
+-- now
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.696  99% 2.360  slowest 9.416, number 27, collecting 9
+  a key at a random place  median 0.686  99% 2.692  slowest 5.760, number 965, collecting 4
+  undo of one step         median 0.798  99% 3.090  slowest 3.617, number 177, collecting 2
+  a key                    median 0.673  99% 2.605  slowest 4.372, number 1200, collecting 2
+  a key at a random place  median 0.608  99% 2.595  slowest 4.992, number 964, collecting 4
+  undo of one step         median 0.719  99% 3.266  slowest 4.677, number 178, collecting 2
+  a key                    median 0.684  99% 2.568  slowest 4.219, number 868, collecting 3
+  a key at a random place  median 0.593  99% 2.555  slowest 4.915, number 963, collecting 5
+  undo of one step         median 0.733  99% 2.915  slowest 2.944, number 156, collecting 1
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.873  99% 3.621  slowest 25.818, number 1390, collecting 25
+  a key at a random place  median 0.779  99% 3.982  slowest 9.644, number 755, collecting 8
+  undo of one step         median 0.839  99% 3.487  slowest 3.631, number 18, collecting 2
+  a key                    median 0.785  99% 3.451  slowest 13.047, number 1048, collecting 11
+  a key at a random place  median 0.765  99% 3.338  slowest 12.004, number 756, collecting 11
+  undo of one step         median 0.885  99% 3.572  slowest 5.171, number 74, collecting 3
+  a key                    median 0.829  99% 3.557  slowest 27.214, number 1394, collecting 26
+  a key at a random place  median 0.722  99% 3.443  slowest 8.576, number 1135, collecting 8
+  undo of one step         median 0.919  99% 3.795  slowest 4.052, number 74, collecting 3
+  computed in the background: ()
+-- now
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.687  99% 2.596  slowest 10.417, number 27, collecting 9
+  a key at a random place  median 0.599  99% 2.536  slowest 6.351, number 965, collecting 6
+  undo of one step         median 0.768  99% 3.086  slowest 3.216, number 21, collecting 2
+  a key                    median 0.808  99% 2.906  slowest 6.109, number 27, collecting 5
+  a key at a random place  median 0.740  99% 2.889  slowest 8.098, number 1445, collecting 6
+  undo of one step         median 0.845  99% 3.626  slowest 3.954, number 22, collecting 3
+  a key                    median 0.772  99% 2.630  slowest 4.211, number 862, collecting 4
+  a key at a random place  median 0.646  99% 2.740  slowest 5.898, number 964, collecting 5
+  undo of one step         median 1.088  99% 3.487  slowest 8.694, number 89, collecting 5
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 1.066  99% 4.012  slowest 22.934, number 1391, collecting 21
+  a key at a random place  median 0.924  99% 3.827  slowest 11.418, number 755, collecting 10
+  undo of one step         median 0.953  99% 3.348  slowest 3.960, number 18, collecting 3
+  a key                    median 0.996  99% 4.166  slowest 26.889, number 1399, collecting 24
+  a key at a random place  median 0.915  99% 3.770  slowest 12.253, number 757, collecting 11
+  undo of one step         median 1.104  99% 4.448  slowest 4.591, number 18, collecting 2
+  a key                    median 1.066  99% 4.073  slowest 24.683, number 1391, collecting 23
+  a key at a random place  median 0.942  99% 3.892  slowest 13.661, number 1135, collecting 9
+  undo of one step         median 1.026  99% 3.729  slowest 4.033, number 74, collecting 3
+  computed in the background: ()
+reports: ((slow hear "took 2 ms") (slow hear "took 23 ms") (slow hear "took 3 ms") (slow hear "took 10 ms") (slow hear "took 11 ms") (slow hear "took 4 ms") (slow hear "took 5 ms"))
+-- before
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.716  99% 2.587  slowest 7.686, number 27, collecting 7
+  a key at a random place  median 0.776  99% 2.965  slowest 5.851, number 968, collecting 5
+  undo of one step         median 0.829  99% 2.770  slowest 3.829, number 178, collecting 2
+  a key                    median 0.772  99% 2.861  slowest 4.478, number 872, collecting 4
+  a key at a random place  median 0.761  99% 3.035  slowest 8.261, number 30, collecting 7
+  undo of one step         median 0.724  99% 2.599  slowest 3.462, number 89, collecting 2
+  a key                    median 0.727  99% 2.617  slowest 4.147, number 877, collecting 3
+  a key at a random place  median 0.636  99% 2.720  slowest 6.760, number 1450, collecting 5
+  undo of one step         median 0.807  99% 2.758  slowest 3.624, number 89, collecting 2
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.899  99% 3.707  slowest 23.730, number 1393, collecting 22
+  a key at a random place  median 0.844  99% 3.935  slowest 13.140, number 378, collecting 12
+  undo of one step         median 0.792  99% 3.630  slowest 5.539, number 150, collecting 4
+  a key                    median 0.894  99% 3.763  slowest 28.735, number 1401, collecting 27
+  a key at a random place  median 0.776  99% 3.703  slowest 9.912, number 379, collecting 8
+  undo of one step         median 0.837  99% 3.546  slowest 9.888, number 150, collecting 6
+  a key                    median 0.978  99% 3.923  slowest 25.284, number 1388, collecting 24
+  a key at a random place  median 0.907  99% 3.903  slowest 12.809, number 1138, collecting 11
+  undo of one step         median 0.944  99% 5.291  slowest 5.517, number 150, collecting 4
+  computed in the background: ()
+reports: ((slow hear "took 3 ms") (slow hear "took 11 ms") (slow hear "took 2 ms") (slow hear "took 24 ms") (slow hear "took 7 ms") (slow main.rkt:66:2 "took 3 ms") (slow main.rkt:66:2 "took 4 ms") (slow hear "took 9 ms") (slow hear "took 22 ms") (slow hear "took 4 ms") (slow hear "took 5 ms"))
+
+==== typing.rkt
+-- before
+Racket 9.3. Milliseconds. A text of 200 pages.
+nothing else runs
+  the window stands still          median 1.285  99% 3.144  slowest 9.291
+  until it is in the document      median 0.702  99% 2.018  slowest 8.527
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.672  99% 18.478  slowest 18.478
+  until it is in the document      median 683.044  99% 900.963  slowest 900.963
+nothing else runs
+  the window stands still          median 1.338  99% 3.600  slowest 5.730
+  until it is in the document      median 0.729  99% 2.331  slowest 4.362
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.691  99% 17.180  slowest 17.180
+  until it is in the document      median 684.309  99% 901.080  slowest 901.080
+nothing else runs
+  the window stands still          median 1.289  99% 3.344  slowest 5.661
+  until it is in the document      median 0.698  99% 2.132  slowest 4.840
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.644  99% 18.166  slowest 18.166
+  until it is in the document      median 683.791  99% 901.115  slowest 901.115
+-- now
+Racket 9.3. Milliseconds. A text of 200 pages.
+nothing else runs
+  the window stands still          median 1.320  99% 3.090  slowest 10.422
+  until it is in the document      median 0.719  99% 2.231  slowest 9.578
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.666  99% 17.478  slowest 17.478
+  until it is in the document      median 684.766  99% 901.042  slowest 901.042
+nothing else runs
+  the window stands still          median 1.265  99% 3.213  slowest 5.254
+  until it is in the document      median 0.687  99% 2.258  slowest 4.606
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.642  99% 17.177  slowest 17.177
+  until it is in the document      median 683.846  99% 900.988  slowest 900.988
+nothing else runs
+  the window stands still          median 1.343  99% 3.440  slowest 5.999
+  until it is in the document      median 0.728  99% 2.101  slowest 5.281
+a command holds the loop for a second, ten keys meanwhile
+  the window stands still          median 0.617  99% 17.348  slowest 17.348
+  until it is in the document      median 684.546  99% 901.080  slowest 901.080
+
+==== slides.rkt
+-- before
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1402.64  50% 1402.64  99% 1402.64  of 1
+  opening another                    lowest 1175.62  50% 1222.90  99% 1306.76  of 3
+  the next slide                     lowest 23.28  50% 39.82  99% 64.75  of 40
+  a letter in a title                lowest 4.94  50% 6.98  99% 11.21  of 21
+  until the slide has it             lowest 2479.20  50% 2676.97  99% 2817.32  of 21
+  Save                               lowest 95.62  50% 138.14  99% 167.09  of 5
+-- now
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1303.80  50% 1303.80  99% 1303.80  of 1
+  opening another                    lowest 1120.32  50% 1282.13  99% 1331.07  of 3
+  the next slide                     lowest 20.29  50% 38.33  99% 81.86  of 40
+  a letter in a title                lowest 6.20  50% 7.60  99% 9.53  of 21
+  until the slide has it             lowest 2631.72  50% 2752.13  99% 3286.11  of 21
+  Save                               lowest 105.38  50% 133.53  99% 176.32  of 5
+-- now
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1244.90  50% 1244.90  99% 1244.90  of 1
+  opening another                    lowest 1141.56  50% 1162.61  99% 1297.31  of 3
+  the next slide                     lowest 23.49  50% 37.23  99% 63.20  of 40
+  a letter in a title                lowest 5.05  50% 6.62  99% 9.62  of 21
+  until the slide has it             lowest 2374.21  50% 2604.71  99% 2884.44  of 21
+  Save                               lowest 95.08  50% 108.47  99% 114.27  of 5
+-- before
+user break
+  context...:
+   /home/user/before/rally/rally/private/host/native/driver/loop.rkt:92:0: turn!
+   /usr/local/racket/collects/racket/contract/private/arrow-val-first.rkt:587:3
+   /home/user/before/rackmac-shell/bench/headless.rkt:17:0: soon
+   /home/user/before/rackmac-shell/bench/slides.rkt:43:0: letter!
+   body of "/home/user/before/rackmac-shell/bench/slides.rkt"
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1245.11  50% 1245.11  99% 1245.11  of 1
+  opening another                    lowest 1195.87  50% 1265.16  99% 1312.19  of 3
+  the next slide                     lowest 22.72  50% 37.02  99% 54.09  of 40
+
+(the sheets again from here, after a pause)
+
+==== sheets.rkt
+-- before
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 3398.15  50% 3398.15  99% 3398.15  of 1
+  opening another                    lowest 3335.21  50% 3378.31  99% 3522.97  of 3
+  the first change                   lowest 1361.29  50% 1361.29  99% 1361.29  of 1
+  a later change                     lowest 216.76  50% 239.09  99% 348.02  of 10
+  Save                               lowest 803.39  50% 848.08  99% 865.13  of 5
+  a row put in at the top            lowest 3143.12  50% 3259.73  99% 3340.59  of 3
+  Undo of it                         lowest 29.44  50% 30.42  99% 33.09  of 3
+-- now
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 3122.40  50% 3122.40  99% 3122.40  of 1
+  opening another                    lowest 2688.85  50% 3321.18  99% 3609.62  of 3
+  the first change                   lowest 1556.60  50% 1556.60  99% 1556.60  of 1
+  a later change                     lowest 219.02  50% 263.56  99% 499.36  of 10
+  Save                               lowest 828.71  50% 875.72  99% 1389.71  of 5
+  a row put in at the top            lowest 3125.90  50% 3333.02  99% 4147.95  of 3
+  Undo of it                         lowest 18.55  50% 18.66  99% 20.11  of 3
+-- now
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 3160.05  50% 3160.05  99% 3160.05  of 1
+  opening another                    lowest 2643.34  50% 3045.70  99% 3418.94  of 3
+  the first change                   lowest 1593.33  50% 1593.33  99% 1593.33  of 1
+  a later change                     lowest 204.46  50% 251.68  99% 516.31  of 10
+  Save                               lowest 863.55  50% 1015.49  99% 1386.33  of 5
+  a row put in at the top            lowest 3516.54  50% 3551.32  99% 3615.89  of 3
+  Undo of it                         lowest 23.28  50% 25.59  99% 28.48  of 3
+-- before
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 2988.51  50% 2988.51  99% 2988.51  of 1
+  opening another                    lowest 2511.33  50% 2604.33  99% 2628.95  of 3
+  the first change                   lowest 1504.39  50% 1504.39  99% 1504.39  of 1
+  a later change                     lowest 237.61  50% 357.57  99% 832.88  of 10
+  Save                               lowest 830.36  50% 922.43  99% 1307.85  of 5
+  a row put in at the top            lowest 3148.12  50% 3175.90  99% 3244.46  of 3
+  Undo of it                         lowest 52.23  50% 90.57  99% 91.53  of 3
+
+==== wordprocessor.rkt, clean: develop after the clean-up
+-- clean
+Racket 9.3. Milliseconds.
+  opening the first 288.
+  opening another    lowest 247.170  50% 402.857  99% 420.245  of 5
+  432736 characters
+  a key in its middle lowest 11.803  50% 17.884  99% 83.461  of 200
+  a key in its middle lowest 10.892  50% 13.582  99% 85.779  of 200
+  a key in its middle lowest 10.451  50% 13.621  99% 34.829  of 200
+  a letter in Find   lowest 7.029  50% 11.854  99% 83.484  of 17
+  Save after a key   lowest 436.430  50% 533.644  99% 973.786  of 7
+-- now
+Racket 9.3. Milliseconds.
+  opening the first 398.
+  opening another    lowest 248.062  50% 279.415  99% 369.789  of 5
+  432736 characters
+  a key in its middle lowest 10.720  50% 12.623  99% 96.552  of 200
+  a key in its middle lowest 9.326  50% 12.472  99% 27.561  of 200
+  a key in its middle lowest 11.910  50% 18.566  99% 135.632  of 200
+  a letter in Find   lowest 8.833  50% 12.139  99% 70.816  of 17
+  Save after a key   lowest 511.800  50% 535.727  99% 780.795  of 7
+-- clean
+Racket 9.3. Milliseconds.
+  opening the first 304.
+  opening another    lowest 209.034  50% 251.668  99% 382.809  of 5
+  432736 characters
+  a key in its middle lowest 11.139  50% 13.157  99% 72.975  of 200
+  a key in its middle lowest 10.282  50% 13.209  99% 31.921  of 200
+  a key in its middle lowest 12.658  50% 15.132  99% 87.606  of 200
+  a letter in Find   lowest 8.047  50% 12.457  99% 60.976  of 17
+  Save after a key   lowest 532.903  50% 552.544  99% 743.274  of 7
+timings done Mon Dec 28 20:27:50 UTC 2026
+
+==== memory.rkt
+-- before
+Racket 9.3. Megabytes after a collection.
+  at the start  Racket 404  the process 539
+  after round 1  Racket 512  the process 765
+  after round 2  Racket 502  the process 844
+  after round 3  Racket 502  the process 850
+  after round 4  Racket 492  the process 859
+  after round 5  Racket 514  the process 866
+  after round 6  Racket 492  the process 859
+  after round 7  Racket 503  the process 863
+  after round 8  Racket 514  the process 870
+  after round 9  Racket 514  the process 870
+  after round 10  Racket 502  the process 863
+  after round 11  Racket 506  the process 863
+  after round 12  Racket 502  the process 865
+-- now
+Racket 9.3. Megabytes after a collection.
+  at the start  Racket 405  the process 547
+  after round 1  Racket 514  the process 775
+  after round 2  Racket 508  the process 852
+  after round 3  Racket 504  the process 855
+  after round 4  Racket 503  the process 863
+  after round 5  Racket 515  the process 870
+  after round 6  Racket 503  the process 867
+  after round 7  Racket 503  the process 894
+  after round 8  Racket 507  the process 890
+  after round 9  Racket 504  the process 884
+  after round 10  Racket 504  the process 884
+  after round 11  Racket 493  the process 880
+  after round 12  Racket 503  the process 877
+
+==== table.rkt
+-- before
+  a letter, 300 cells                lowest 110.39  50% 131.21  99% 172.38  of 30
+  a letter, 1200 cells               lowest 448.39  50% 818.29  99% 1088.69  of 30
+-- clean, shown as a table whatever its size
+  a letter, 300 cells                lowest 80.30  50% 113.99  99% 161.13  of 30
+  a letter, 1200 cells               lowest 282.05  50% 341.64  99% 549.81  of 30
+  a letter, 3000 cells               lowest 806.89  50% 1037.10  99% 1720.10  of 30

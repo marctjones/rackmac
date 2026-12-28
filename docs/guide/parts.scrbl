@@ -43,6 +43,9 @@ You only need to understand three lines to make it yours.
        empty and the command puts in @tt{Hello!}. Otherwise @tt{(string-upcase words)} makes capitals of them.}
  @item{@tt{#:title "Capitals"} is the name you see when you look for the command.}]
 
+Rackmac helps with the names. From the second letter on it offers those that fit: Return or Tab puts in the one that is marked, and Escape closes the list. With the caret in a name,
+@menu{Format > Show Documentation}, or F1, says how it is used and what it does, and @menu{Format > Show Definition}, or F12, goes to where it is defined.
+
 @subsection{Change it}
 
 In the tab with the program, replace @tt{(string-upcase words)} with this:
