@@ -47,6 +47,8 @@ different things the same name, since the part language has no `only-in`. Nor do
 - **Everything but one thing runs on the window's thread**, since Rally takes changes there alone. The exception is what a text view asks for completions, which Rally runs on a thread of its own.
   It has the same limit, and is not among the part's four threads or its share of the processor. From a command or `start-work`, use `signal-post!` or `call-soon`.
 - **Each procedure a part gives runs as that part**, wherever Rally calls it: with its guard, its grants and its name on a failure. What such a procedure returns is wrapped in its turn.
+- **Each such call has a price**, some hundredths of a millisecond, and a grid asks thousands of times to draw one page. `kept-while` and `cell-by-block` (`rackmac-elements/blocks.rkt`) keep a part's answers outside the part while a signal has the same value,
+  and ask for the cells of a block in one call. The sheets part's grid uses both: without them Page Down in a sheet takes twice as long.
 - **It has the limit of a callback, and one that hangs is ended.** A call that took too long is reported when it returns. One that has run for 2 seconds is broken off and fails, as if it had raised; making the view has 10. After three in a minute, or three that failed, the part is turned off. What Rally or the kernel does for the part in between is not counted. Stop does not reach such a call, since the window's own thread reads the key. What it allocates is not charged to the part (#940).
   The memory it takes is not charged to the part.
 - **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.

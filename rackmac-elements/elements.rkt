@@ -29,7 +29,7 @@
                   define-element properties element-data run-callback! zoom-behavior takes/c
                   intrinsic-size layout-child! place-child!)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
-         "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
+         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 
@@ -160,7 +160,7 @@
          grid-selection grid-selection? grid-selection-row grid-selection-column grid-selection-end-row grid-selection-end-column
          grid-selection-clamp grid-selection-contains? grid-selection-range grid-selection-single?
          grid-source? grid-source-rows grid-source-columns grid-source-cell grid-source-cell-kind grid-source-align grid-source-column-label
-         grid-source-row-label grid-source-editable? grid-source-presents grid-source-revision)
+         grid-source-row-label grid-source-editable? grid-source-presents grid-source-revision cell-by-block kept-while)
 (provide-handed list-view list-view-expand! list-view-scroll-to! list-view-select! row-drop tree list-source tree-source
                 mutable-items items-append! items-insert! items-move! items-remove! items-reset! items-set! items-touch!
                 items-filter items-map items-sort

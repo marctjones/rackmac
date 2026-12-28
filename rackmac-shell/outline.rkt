@@ -61,7 +61,19 @@
 
 (define (headings-of record chain)
   (define readers (if record (resolve-every 'text-outline chain) '()))
-  (if (pair? readers) ((entry-value (first readers)) record) '()))
+  (cond
+    [(null? readers) '()]
+    [else
+     (define reader (entry-value (first readers)))
+     (define last-read (hash-ref read-headings record #f))
+     (cond
+       [(and last-read (eq? (car last-read) reader)) (cdr last-read)]
+       [else
+        (define headings (reader record))
+        (hash-set! read-headings record (cons reader headings))
+        headings])]))
+;; The menus and the toolbar ask at every move of the caret whether there are any, and the document is the same then: record -> (cons reader headings)
+(define read-headings (make-weak-hasheq))
 (define (headings-in w view) (headings-of (view-record w view) (chain-at w view)))
 
 (define (rows ctx)
