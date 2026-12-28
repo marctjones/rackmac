@@ -31,7 +31,8 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 **6. The numbers in a CSV file are shown as they are written.** Nothing is turned into a date or loses its zeros. What looks like a number stands to the right.
 
-**7. Widths are a little larger than in Excel**, since Rackmac's font is wider than Calibri and a number that does not fit would be cut.
+**7. A cell has the font that the file names**, or the one that stands in for it (`rackmac-elements/office-fonts.rkt`), as large as in Excel. Where neither is there, it has Rackmac's own, a little smaller. That one is wider, so widths and heights are
+about an eighth and a fifth larger than in Excel: a number that does not fit would be cut. A CSV file has Rackmac's own font.
 
 ## 3. What of a .xlsx file is shown
 

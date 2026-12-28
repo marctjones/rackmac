@@ -66,7 +66,7 @@
 
 (struct tab (name place shown?))
 (struct globals (tabs texts looks date1904? names pictures))      ; pictures: number -> bytes, or a sentence that says why it is not shown
-(struct font (size bold? italic? underline? strike? color))
+(struct font (size bold? italic? underline? strike? color name))
 
 (define (read-globals bs)
   (define-values (tabs texts fonts formats styles palette date1904?) (values '() (vector) '() (hasheqv) '() usual-palette #f))
@@ -86,7 +86,9 @@
         [(#xFC) (set! texts (read-texts bs at long))]
         [(#x31) (when (>= long 14)
                   (define flags (u16 bs (+ at 2)))
-                  (set! fonts (cons (font (/ (u16 bs at) 20) (>= (u16 bs (+ at 6)) 600) (bitwise-bit-set? flags 1) (not (zero? (bytes-ref bs (+ at 10)))) (bitwise-bit-set? flags 3) (u16 bs (+ at 4))) fonts)))]
+                  (set! fonts (cons (font (/ (u16 bs at) 20) (>= (u16 bs (+ at 6)) 600) (bitwise-bit-set? flags 1) (not (zero? (bytes-ref bs (+ at 10)))) (bitwise-bit-set? flags 3) (u16 bs (+ at 4))
+                                          (if (> long 16) (text (+ at 15) (bytes-ref bs (+ at 14))) ""))
+                                    fonts)))]
         [(#x41E) (when (> long 5) (set! formats (hash-set formats (u16 bs at) (text (+ at 4) (u16 bs (+ at 2))))))]
         [(#xE0) (when (>= long 20) (set! styles (cons (subbytes bs at (+ at 20)) styles)))]
         [(#x92) (set! palette (let ([v (vector-copy* usual-palette)])
@@ -233,7 +235,8 @@
             (for/list ([side '(left right top bottom)] [style (list (bitwise-and lines 15) (bitwise-and (quotient lines 16) 15) (bitwise-and (quotient lines 256) 15) (quotient lines 4096))]
                        [c (list (bitwise-and side-colors 127) (bitwise-and (quotient side-colors 128) 127) (bitwise-and more 127) (bitwise-and (quotient more 128) 127))]
                        #:unless (zero? style))
-              (cons side (color c))))))
+              (cons side (color c)))
+            (and f (not (string=? (font-name f) "")) (<= 1 (font-size f) 409) (cons (font-name f) (font-size f))))))
   (list->vector (if (null? all) (list plain-look) all)))
 (define (seen? l) (or (look-fill l) (pair? (look-borders l))))
 
