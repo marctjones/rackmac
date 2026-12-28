@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set racket/string
          (only-in "../../rally/rally/main.rkt" focus! grid-view-select! grid-view? signal-peek window-close! window-content)
          (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../approvals.rkt" "../commands.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt"
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes) "../approvals.rkt" "../commands.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt"
          "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -195,3 +195,25 @@
     (check-equal? (let loop () (define m (sync/timeout 0 logged)) (cond [(not m) '()]
                                                                      [(regexp-match? #rx"has not taken a turn" (vector-ref m 1)) (loop)]   ; a large part is compiled meanwhile
                                                                      [else (cons (vector-ref m 1) (loop))])) '())))
+
+(test-case "a copy of the word processor carries all of it: the kind, its look, its commands and what the window says of it"
+  (customize! 'wordprocessor)
+  (change! 'wordprocessor "main.rkt" "(kind-words \".docx\"" "(kind-words \"my .docx\"")
+  (change! 'wordprocessor "main.rkt" "New .&docx Document" "New Le&tter")
+  (on! 'wordprocessor)
+  (check-equal? (kind-shown-as 'docx '()) "my .docx")
+  (check-equal? (cdr (assq 'docx (kinds-to-make))) "New Le&tter")
+  (define (owners-in kind) (remove-duplicates (for/list ([e (in-list (registry-entries kind))] #:when (eq? (owner-id (entry-owner e)) 'wordprocessor)) (owner-from (entry-owner e)))))
+  (for ([kind (in-list '(document-kind text-decorations command menu-item text-pages paper-sections change-filter))])
+    (check-equal? (owners-in kind) '(person) (symbol->string kind)))
+  (define path (file "letter.docx"))
+  (call-with-output-file path (lambda (out) (write-bytes (plain-docx-bytes "Dear Jo") out)))
+  (define view (open-file! path))
+  (run! view 'edit-text '((0 0 "My ")))
+  (check-equal? (run! view 'save) 'done)
+  (turns)
+  (close-all!)
+  (check-equal? (text-in (open-file! path)) "My Dear Jo\n")
+  (discard! 'wordprocessor)
+  (check-equal? (kind-shown-as 'docx '()) ".docx")
+  (close-all!))
