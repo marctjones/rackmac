@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The open tasks of a file for Rackmac's panel Today, and what becomes of one there. A task is a heading with a state that means open. One in an archived tree or under a
 ;; heading that is commented out is left out, as Org's agenda does.
-(require racket/list racket/string rackmac/shell "parser.rkt" "edits.rkt" "dates.rkt" "links.rkt")
+(require racket/list racket/string rackmac/shell "parser.rkt" "edits.rkt" "dates.rkt" "links.rkt" "clocks.rkt")
 (provide tasks-in task-change task-added dates-in)
 
 (define usual-warning 14)              ; days before a deadline, when it does not say how many
@@ -82,7 +82,7 @@
   (define words (settings-states (org-text-settings d)))
   (define word (state-at d place))
   (define its (or (findf (lambda (q) (member word (append* q))) words) (first words)))       ; the states that go with the one it has
-  (define (change-to word none) (if word (change-state d place word today now) none))
+  (define (change-to word none) (if word (state-changed d place word today now) none))
   (cond
     [(pair? what)
      (define scheduled-only? (and (planned-at d place "SCHEDULED") (not (planned-at d place "DEADLINE"))))
