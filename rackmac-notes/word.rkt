@@ -6,7 +6,7 @@
 ;; the top of the note and hidden comments (<!-- -->) are not in it; other HTML is there as it is written, as the note shows it.
 (require racket/contract/base racket/list racket/string net/url-string net/url-structs
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
-         (only-in "../rackmac-docx/main.rkt" docx-main docx-pkg open-docx plain-docx-bytes run-items struct:docx docx)
+         (only-in "../rackmac-docx/main.rkt" docx docx? docx-body docx-main docx-pkg open-docx plain-docx-bytes run-items struct:docx) (only-in "../rackmac-docx/leftovers.rkt" without-leftovers)
          (only-in "../rackmac-docx/ops.rkt" call-with-id-source) "../rackmac-docx/package.rkt" (only-in "../rackmac-docx/pictures.rkt" picture-run with-picture-part) "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
@@ -14,8 +14,10 @@
   [web-address (-> string? (or/c #f string?))]         ; a link's target as Word takes it, or #f for one that is not of the web or of mail
   ;; paper: how wide and how high, in points. picture: what a picture's target names, or #f when it is not there. drawn: what stands for a block that is in no other, such as a
   ;; chart: a picture and what it shows, a sentence that says why there is none, or #f for the block itself. Also gives the targets of the pictures that are not there.
+  ;; template: a document whose styles, page, headers and footers this one gets, as an organization has one. Its paper goes before paper, and its own text is not there.
+  [template-refused (-> docx? any)]     ; fails, in words for the person, for a document that cannot be a template
   [note->docx (->* (md:document? #:picture (-> string? (or/c #f word-picture?)))
-                   (#:title (or/c #f string?) #:paper (cons/c (>/c 0) (>/c 0)) #:drawn (-> md:block? (or/c #f string? (cons/c word-picture? string?))))
+                   (#:title (or/c #f string?) #:paper (cons/c (>/c 0) (>/c 0)) #:template (or/c #f docx?) #:drawn (-> md:block? (or/c #f string? (cons/c word-picture? string?))))
                    (values bytes? (listof string?)))]))
 (struct word-picture (bytes width height))
 
@@ -79,9 +81,10 @@
           (list (cons "." (lambda (level) (format "%~a." (add1 level)))) (cons ")" (lambda (level) (format "%~a)" (add1 level)))))))
 (define (mark-number kind) (index-where marks (lambda (m) (equal? (car m) kind))))
 ;; numbered: (list id mark level start), of each numbered list. The bullets have the numbers from 1 on, as in marks.
-(define (numbering numbered)
-  (e 'w:numbering #:at (list (cons 'xmlns:w word-space))
-     (for/list ([m (in-list marks)] [i (in-naturals)])
+;; first-kind first-list: the numbers from which on these are free, where a template has lists of its own. -> how the lists look, and the lists.
+(define (numbering numbered first-kind first-list)
+  (values
+     (for/list ([m (in-list marks)] [i (in-naturals first-kind)])
        (e 'w:abstractNum #:at (list (cons 'w:abstractNumId i))
           (val 'w:multiLevelType "hybridMultilevel")
           (for/list ([level (in-range (add1 last-level))])
@@ -89,10 +92,48 @@
                (val 'w:start 1) (val 'w:numFmt (if (string? (car m)) "decimal" "bullet")) (val 'w:lvlText ((cdr m) level)) (val 'w:lvlJc "left")
                (e 'w:pPr (e 'w:ind #:at (list (cons 'w:left (* step (add1 level))) (cons 'w:hanging step))))
                (and (not (memv (car m) '(bullet "." ")"))) (e 'w:rPr (e 'w:rFonts #:at '((w:ascii . "Segoe UI Symbol") (w:hAnsi . "Segoe UI Symbol") (w:eastAsia . "Segoe UI Symbol"))))))))) 
-     (for/list ([m (in-list marks)] [i (in-naturals)]) (e 'w:num #:at (list (cons 'w:numId (add1 i))) (val 'w:abstractNumId i)))
-     (for/list ([n (in-list numbered)])
+     (append
+      (for/list ([_ (in-list marks)] [i (in-naturals)]) (e 'w:num #:at (list (cons 'w:numId (+ first-list i))) (val 'w:abstractNumId (+ first-kind i))))
+      (for/list ([n (in-list numbered)])
        (define-values (id mark level start) (apply values n))
-       (e 'w:num #:at (list (cons 'w:numId id)) (val 'w:abstractNumId (mark-number mark)) (e 'w:lvlOverride #:at (list (cons 'w:ilvl level)) (val 'w:startOverride start))))))
+       (e 'w:num #:at (list (cons 'w:numId id)) (val 'w:abstractNumId (+ first-kind (mark-number mark))) (e 'w:lvlOverride #:at (list (cons 'w:ilvl level)) (val 'w:startOverride start)))))))
+
+;; ---- a template -------------------------------------------------------------------------------------
+
+;; Its styles with those of ours that it has not got, and where each of ours is: our id -> its id. They are the same by their names, which are English in the file whatever Word speaks.
+(define (styles-with-ours theirs)
+  (define all (x-kids-named theirs 'w:style))
+  (define (its-type s) (x-attr s 'w:type))
+  (define (its-name s) (string-downcase (or (its-val s 'w:name) "")))
+  (define taken (map (lambda (s) (x-attr s 'w:styleId)) all))
+  (define ours (x-kids-named styles 'w:style))
+  (define found
+    (for/hash ([o (in-list ours)])
+      (define its (findf (lambda (s) (and (equal? (its-type s) (its-type o)) (if (x-attr o 'w:default) (member (x-attr s 'w:default) '("1" "true" "on")) (string=? (its-name s) (its-name o))))) all))
+      (define id (x-attr o 'w:styleId))
+      (values id (if its (x-attr its 'w:styleId) (let free ([id id]) (if (member id taken) (free (string-append id "N")) id))))))
+  (define new (filter (lambda (o) (not (member (hash-ref found (x-attr o 'w:styleId)) taken))) ours))
+  (define (renamed o)
+    (x 'w:style (map (lambda (a) (if (eq? (car a) 'w:styleId) (cons 'w:styleId (hash-ref found (cdr a))) a)) (x-attrs o))
+       (map (lambda (k) (if (memq (x-name k) '(w:basedOn w:next)) (val (x-name k) (hash-ref found (x-attr k 'w:val))) k)) (x-kids o))))
+  (values (struct-copy x theirs [kids (append (x-kids theirs) (map renamed new))]) found))
+(define (its-val e name) (let ([k (x-kid e name)]) (and k (x-attr k 'w:val))))
+(define (numbers-of root name attribute) (if root (filter values (map (lambda (k) (string->number (or (x-attr k attribute) ""))) (x-kids-named root name))) '()))
+;; In a w:numbering all looks of lists come before the lists.
+(define (numbering-with theirs looks lists)
+  (define-values (before after) (splitf-at (if theirs (x-kids theirs) '()) (lambda (k) (not (and (x? k) (memq (x-name k) '(w:num w:numIdMacAtCleanup)))))))
+  (define-values (last-things nums) (partition (lambda (k) (and (x? k) (eq? (x-name k) 'w:numIdMacAtCleanup))) after))
+  (x 'w:numbering (if theirs (x-attrs theirs) (list (cons 'xmlns:w word-space))) (append before looks nums lists last-things)))
+(define main-type (string-append content-space "document.main+xml"))
+(define (template-refused d)
+  (when (regexp-match? #rx"(?i:macroenabled)" (or (content-type (docx-pkg d) (docx-main d)) ""))
+    (raise-user-error "The template has macros, which a .docx file cannot have. Save it in Word as a template without macros, .dotx.")))
+;; A document made of a template is a document.
+(define (as-document p main)
+  (define types "[Content_Types].xml")
+  (define xd (package-xdoc p types))
+  (define (its k) (if (and (x? k) (x-attr k 'PartName) (string-ci=? (x-attr k 'PartName) (string-append "/" main))) (struct-copy x k [attrs (map (lambda (a) (if (eq? (car a) 'ContentType) (cons 'ContentType main-type) a)) (x-attrs k))]) k))
+  (package-set p types (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids (map its (x-kids (xdoc-root xd)))])])))
 
 ;; ---- addresses --------------------------------------------------------------------------------------
 
@@ -118,31 +159,45 @@
 ;; Letters: bold? italic? struck? code? link?
 (struct letters (bold? italic? struck? code? link?))
 (define plain (letters #f #f #f #f #f))
-(define (letters->x l)
+(define (letters->x l styled)
   (define its
     (filter values
-            (list (cond [(letters-link? l) (val 'w:rStyle "Hyperlink")] [(letters-code? l) (val 'w:rStyle "CodeLetters")] [else #f])
+            (list (cond [(letters-link? l) (val 'w:rStyle (styled "Hyperlink"))] [(letters-code? l) (val 'w:rStyle (styled "CodeLetters"))] [else #f])
                   (and (letters-link? l) (letters-code? l) (e 'w:rFonts #:at code-font))
                   (and (letters-bold? l) (e 'w:b)) (and (letters-italic? l) (e 'w:i)) (and (letters-struck? l) (e 'w:strike)))))
   (and (pair? its) (e 'w:rPr its)))
 (define line-break (e 'w:br))
-;; Words with their tabs and line breaks.
-(define (words->run s [l plain])
-  (e 'w:r (letters->x l)
-     (for/list ([piece (in-list (regexp-match* #rx"[\t\n]|[^\t\n]+" s))])
-       (cond [(string=? piece "\t") (e 'w:tab)] [(string=? piece "\n") line-break] [else (e 'w:t #:at '((xml:space . "preserve")) (writable piece))]))))
 (define (comment? html) (regexp-match? #px"^\\s*(?:<!--.*?-->\\s*)+$" html))
 
-(define (note->docx doc #:picture picture #:title [title #f] #:paper [paper '(612 . 792)] #:drawn [drawn (lambda (_b) #f)])
-  (define new (open-docx (plain-docx-bytes "")))
-  (call-with-id-source new (lambda () (write-note doc picture title paper drawn new))))
+(define (note->docx doc #:picture picture #:title [title #f] #:paper [paper '(612 . 792)] #:template [template #f] #:drawn [drawn (lambda (_b) #f)])
+  (when template (template-refused template))
+  (define new (or template (open-docx (plain-docx-bytes ""))))
+  (call-with-id-source new (lambda () (write-note doc picture title paper drawn new (and template #t)))))
 
-(define (write-note doc picture title paper drawn new)
+;; new: the document to begin with.
+(define (write-note doc picture title paper drawn new template?)
   (define source (md:document-text doc))
   (define (twips points) (inexact->exact (round (* 20 points))))
-  (define-values (paper-wide paper-high) (values (twips (car paper)) (twips (cdr paper))))
-  (define most-wide (max least-wide (- paper-wide (* 2 margin))))
-  (define most-high (max least-wide (- paper-high (* 2 margin) 720)))         ; with a line of words above or below it
+  (define section                 ; the paper, its margins, and what is above and below on each page
+    (or (and template? (for/last ([b (in-list (docx-body new))] #:when (and (x? b) (eq? (x-name b) 'w:sectPr))) (struct-copy x b [kids (filter (lambda (k) (not (and (x? k) (eq? (x-name k) 'w:sectPrChange)))) (x-kids b))])))
+        (let-values ([(wide high) (values (twips (car paper)) (twips (cdr paper)))])
+          (e 'w:sectPr (e 'w:pgSz #:at (append (list (cons 'w:w wide) (cons 'w:h high)) (if (> wide high) '((w:orient . "landscape")) '())))
+             (e 'w:pgMar #:at (append (for/list ([side '(w:top w:right w:bottom w:left)]) (cons side margin)) '((w:header . 720) (w:footer . 720) (w:gutter . 0))))))))
+  (define (measure of side usual) (let ([k (x-kid section of)]) (or (and k (string->number (or (x-attr k side) ""))) usual)))
+  (define most-wide (max least-wide (- (measure 'w:pgSz 'w:w 12240) (measure 'w:pgMar 'w:left margin) (measure 'w:pgMar 'w:right margin))))
+  ;; a margin below zero is one that a header may not move
+  (define most-high (max least-wide (- (measure 'w:pgSz 'w:h 15840) (abs (measure 'w:pgMar 'w:top margin)) (abs (measure 'w:pgMar 'w:bottom margin)) 720)))         ; with a line of words above or below it
+
+  (define (part-named name)       ; of the template, or #f
+    (define r (findf (lambda (r) (equal? (rel-type r) (string-append relation-space "/" name))) (part-rels (docx-pkg new) (docx-main new))))
+    (and r (resolve-target (docx-main new) (rel-target r))))
+  (define (part-root name) (let* ([its (part-named name)] [xd (and its (package-xdoc (docx-pkg new) its))]) (and xd (xdoc-root xd))))
+  (define its-styles (and template? (part-root "styles")))
+  (define its-numbering (and template? (part-root "numbering")))
+  (define-values (all-styles style-ids) (if its-styles (styles-with-ours its-styles) (values styles (hash))))
+  (define (styled id) (hash-ref style-ids id id))
+  (define first-kind (add1 (apply max -1 (numbers-of its-numbering 'w:abstractNum 'w:abstractNumId))))
+  (define first-list (add1 (apply max 0 (numbers-of its-numbering 'w:num 'w:numId))))
 
   ;; What the text leads to: the document so far, with its pictures, each once, and the addresses.
   (define so-far new)
@@ -154,9 +209,15 @@
   (define missing '())
   (define numbered '())
   (define (new-list! mark level start)
-    (define id (+ 1 (length marks) (length numbered)))
+    (define id (+ first-list (length marks) (length numbered)))
     (set! numbered (cons (list id mark level start) numbered))
     id)
+
+  ;; Words with their tabs and line breaks.
+  (define (words->run s [l plain])
+    (e 'w:r (letters->x l styled)
+       (for/list ([piece (in-list (regexp-match* #rx"[\t\n]|[^\t\n]+" s))])
+         (cond [(string=? piece "\t") (e 'w:tab)] [(string=? piece "\n") line-break] [else (e 'w:t #:at '((xml:space . "preserve")) (writable piece))]))))
 
   ;; ---- headings, which links lead to: the first with a name has it
   (define bookmarks (make-hash))         ; name -> (cons number heading)
@@ -226,7 +287,7 @@
     (define quote-line? (and (place-quoted? at) (or its-style in-list?)))
     (define its
       (filter values
-              (list (let ([s (or its-style (cond [in-list? "ListParagraph"] [(place-quoted? at) "Quote"] [else #f]))]) (and s (val 'w:pStyle s)))
+              (list (let ([s (or its-style (cond [in-list? "ListParagraph"] [(place-quoted? at) "Quote"] [else #f]))]) (and s (val 'w:pStyle (styled s))))
                     (and mark (e 'w:numPr (val 'w:ilvl (cdr mark)) (val 'w:numId (car mark))))
                     (or (findf (lambda (s) (eq? (x-name s) 'w:pBdr)) settings) (and quote-line? (e 'w:pBdr (line 'w:left "BFBFBF" 18 8))))
                     (findf (lambda (s) (eq? (x-name s) 'w:spacing)) settings)
@@ -270,7 +331,7 @@
     (define number (and ordered? (new-list! (if (equal? (format "~a" (md:list-block-delimiter b)) ")") ")" ".") level (md:list-block-start-number b))))
     (for/list ([i (in-list (md:list-block-children b))])
       (define task (md:list-item-task i))
-      (define its (place (deeper at) (add1 (place-levels at)) (place-quoted? at) (not (md:list-block-tight? b)) (cons (or number (add1 (mark-number (or task 'bullet)))) level)))
+      (define its (place (deeper at) (add1 (place-levels at)) (place-quoted? at) (not (md:list-block-tight? b)) (cons (or number (+ first-list (mark-number (or task 'bullet)))) level)))
       (define its-blocks (blocks (md:list-item-children i) its))
       (define all (if (null? its-blocks) (list (paragraph its '())) its-blocks))
       (if (and number task) (with-words-first (string-append (box-of task) " ") all) all)))
@@ -279,7 +340,7 @@
     (define all (flatten its))
     (define (open-up p)
       (struct-copy x p [kids (for/list ([k (in-list (x-kids p))])
-                               (if (and (eq? (x-name k) 'w:pPr) (not (x-kid k 'w:contextualSpacing)) (equal? "ListParagraph" (let ([s (x-kid k 'w:pStyle)]) (and s (x-attr s 'w:val)))))
+                               (if (and (eq? (x-name k) 'w:pPr) (not (x-kid k 'w:contextualSpacing)) (equal? (styled "ListParagraph") (let ([s (x-kid k 'w:pStyle)]) (and s (x-attr s 'w:val)))))
                                    (struct-copy x k [kids (append (x-kids k) (list (val 'w:contextualSpacing 0)))])
                                    k))]))
     (append (drop-right all 1) (list (open-up (last all)))))
@@ -295,18 +356,23 @@
     (cond
       [(> (length head) most-columns) (code-paragraph at (regexp-split #rx"\r?\n" (string-trim (substring source (md:block-start b) (md:block-end b)) #:left? #f)))]
       [else
-       ;; as wide as what is in it where there is room, and else each column by how much it has
-       (define wanted
-         (for/list ([i (in-range (length head))])
-           (+ 216 (* 135 (for/fold ([most 3]) ([row (in-list rows)]) (max most (min 60 (string-length (inlines->text (md:block-inlines (list-ref row i)))))))))))
-       (define by (min 1 (/ (room at) (apply + wanted))))
-       (define widths (for/list ([w (in-list wanted)]) (max 1 (floor (* w by)))))
+       ;; as wide as what is in it where there is room, and else each column by how much it has, but no word is broken for it when there is room for all of them. A template's letters
+       ;; can be of any width
+       (define letter-wide (if template? 160 135))
+       (define (wide-by lengths) (for/list ([i (in-range (length head))]) (+ 216 (* letter-wide (for/fold ([most 3]) ([row (in-list rows)]) (max most (lengths (inlines->text (md:block-inlines (list-ref row i))))))))))
+       (define wanted (wide-by (lambda (words) (min 60 (string-length words)))))
+       (define least (for/list ([w (in-list wanted)] [l (in-list (wide-by (lambda (words) (apply max 0 (map string-length (string-split words))))))]) (min w l)))
+       (define-values (space all-wanted all-least) (values (room at) (apply + wanted) (apply + least)))
+       (define widths
+         (cond [(<= all-wanted space) wanted]
+               [(< all-least space) (for/list ([w (in-list wanted)] [l (in-list least)]) (floor (+ l (* (- w l) (/ (- space all-least) (- all-wanted all-least))))))]
+               [else (for/list ([w (in-list wanted)]) (max 1 (floor (* w (/ space all-wanted)))))]))
        (define (cell c wide align head?)
          (e 'w:tc (e 'w:tcPr (e 'w:tcW #:at (list (cons 'w:w wide) '(w:type . "dxa"))) (and head? shade))
             (paragraph outermost (inlines (md:block-inlines c) (if head? (struct-copy letters plain [bold? #t]) plain) (max 360 (- wide 216))) #:style "TableText" #:align align)))
        (list
         (e 'w:tbl
-           (e 'w:tblPr (val 'w:tblStyle "TableGrid") (e 'w:tblW #:at (list (cons 'w:w (apply + widths)) '(w:type . "dxa")))
+           (e 'w:tblPr (val 'w:tblStyle (styled "TableGrid")) (e 'w:tblW #:at (list (cons 'w:w (apply + widths)) '(w:type . "dxa")))
               (and (> (place-left at) 0) (e 'w:tblInd #:at (list (cons 'w:w (place-left at)) '(w:type . "dxa")))))
            (e 'w:tblGrid (for/list ([w (in-list widths)]) (e 'w:gridCol #:at (list (cons 'w:w w)))))
            (for/list ([row (in-list rows)] [n (in-naturals)])
@@ -324,27 +390,36 @@
        (cond [(pair? its) (paragraph outermost (picture->run (car its) (cdr its) most-wide))]
              [(string? its) (paragraph outermost (words->run its (struct-copy letters plain [italic? #t])))]
              [else (block b outermost)]))))
+  (define usual-spaces (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space)))
+  (define its-root (and template? (xdoc-root (package-xdoc (docx-pkg new) (docx-main new)))))
+  (define spaces                  ; the section is a template's, and may use its names
+    (let ([theirs (if its-root (x-attrs its-root) '())]) (append (filter (lambda (a) (not (assq (car a) theirs))) usual-spaces) theirs)))
   (define document
-    (e 'w:document #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space))
-       (e 'w:body (if (null? body) (e 'w:p) body)
-          (e 'w:sectPr (e 'w:pgSz #:at (append (list (cons 'w:w paper-wide) (cons 'w:h paper-high)) (if (> paper-wide paper-high) '((w:orient . "landscape")) '())))
-             (e 'w:pgMar #:at (append (for/list ([side '(w:top w:right w:bottom w:left)]) (cons side margin)) '((w:header . 720) (w:footer . 720) (w:gutter . 0))))))))
+    (e 'w:document #:at spaces
+       (and its-root (x-kid its-root 'w:background))
+       (e 'w:body (if (null? body) (e 'w:p) body) section)))
   (define its-title (or (let ([fields (findf md:front-matter? (md:document-children doc))])
                           (define t (and fields (assoc "title" (filter pair? (md:front-matter-fields fields)))))
                           (and t (string? (cdr t)) (cdr t)))
                         title))
   (define main (docx-main so-far))
   (define (root r) (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '() r '()))
-  (define (add p name r) (package-with-part p main (string-append "word/" name ".xml") (root r) (string-append relation-space "/" name) (string-append content-space name "+xml")))
-  (define with-parts (add (add (add (package-set (docx-pkg so-far) main (root document)) "styles" styles) "numbering" (numbering (reverse numbered))) "settings" settings))
+  (define (add p name r) (package-with-part p main (or (part-named name) (string-append "word/" name ".xml")) (root r) (string-append relation-space "/" name) (string-append content-space name "+xml")))
+  (define-values (looks lists) (numbering (reverse numbered) first-kind first-list))
+  (define with-text (let ([p (package-set (docx-pkg so-far) main (root document))]) (if template? (as-document p main) p)))
+  (define with-styles (add with-text "styles" all-styles))
+  (define with-lists (add with-styles "numbering" (numbering-with its-numbering looks lists)))
+  (define with-parts (if (part-root "settings") with-lists (add with-lists "settings" settings)))
   (define with-title
-    (if its-title
+    (if (or its-title template?)      ; not the title and the author of the template
         (package-with-part with-parts "" "docProps/core.xml"
                            (root (e 'cp:coreProperties #:at '((xmlns:cp . "http://schemas.openxmlformats.org/package/2006/metadata/core-properties") (xmlns:dc . "http://purl.org/dc/elements/1.1/"))
-                                    (e 'dc:title (writable its-title))))
+                                    (and its-title (e 'dc:title (writable its-title)))))
                            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" "application/vnd.openxmlformats-package.core-properties+xml")
         with-parts))
-  (values (package->bytes (with-addresses with-title main addresses)) (remove-duplicates (reverse missing))))
+  (define all-of-it (with-addresses with-title main addresses))
+  ;; without what only the text of the template used, such as its pictures
+  (values (package->bytes (if template? (docx-pkg (without-leftovers (open-docx all-of-it))) all-of-it)) (remove-duplicates (reverse missing))))
 
 (define (with-addresses p main addresses)
   (define name (rels-name main))
