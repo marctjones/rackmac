@@ -4,14 +4,14 @@
 ;;
 ;; A document whose sizes are in pixels, such as Word's, has to be drawn smaller on paper than in the window, which Rally cannot do yet (rally #524). So these are for the kinds
 ;; whose sizes are all multiples of the letters' own.
-(require racket/contract/base racket/path
-         (only-in "../rally/rally/main.rkt" call-soon choose-file make-system-look pages->pdf print-page? print-pages! system-theme theme-font)
+(require racket/contract/base
+         (only-in "../rally/rally/main.rkt" call-soon make-system-look pages->pdf print-page? print-pages! system-theme theme-font)
          (only-in "../rally/rally/draw.rkt" font-size font-with rgba)
          (only-in "../rally/rally/element.rkt" style-rule theme-refine)
          (only-in "../rally/rally/editor.rkt" make-editor-state page-setup paginate-text text-style)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!)
+         "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text [document? text?])
-         "decorations.rkt" "files.rkt" "derived.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "settings.rkt" (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "derived.rkt" "exporting.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "settings.rkt" (only-in "window.rkt" open-shell!) "workspace.rkt")
 (provide print-document export-as-pdf
          (contract-out
           [prints? (-> context? boolean?)]
@@ -51,44 +51,32 @@
       (unless (find-answers! paper again) (done pages))))
   (void))
 
-(define (tell! level words . more) (change-workspace! (message-change (make-message (apply format words more) #:level level))))
-(define (title-of record) (let ([source (document-record-source record)]) (if (path? source) (path->string (path-replace-extension (file-name-from-path source) #"")) "Untitled")))
-
 ;; What a person asked for with ctx is made of the text as it was then. making: pages -> any, on the window's thread.
 (define (with-pages ctx making)
   (define-values (record w view) (values (context-record ctx) (context-workspace ctx) (context-view ctx)))
   (call-soon
    (lambda ()
      (pages-of record w view (lambda (pages) (making record pages))
-               (lambda (e) (tell! 'warning "The pages of \u201C~a\u201D could not be made. ~a" (title-of record) (exn-message e)))))))
+               (lambda (e) (tell-export! (format "The pages of \u201C~a\u201D could not be made. ~a" (title-of record) (exn-message e))))))))
 
 (define-command (export-as-pdf)
   #:title "Export as P&DF\u2026" #:help "Saves the document as a PDF file, which looks the same on every computer." #:repeatable? #f #:applies prints?
   (let ([record (context-record ctx)])
     (call-soon
      (lambda ()
-       (choose-file #f 'save #:name (string-append (title-of record) ".pdf") #:title "Export as PDF"
-                    (lambda (paths) (when paths (export! ctx (simple-form-path (car paths))))))))))
-(define (export! ctx path)
-  (define name (path->string (file-name-from-path path)))
-  (cond
-    ;; a PDF in the place of a document that is open would take its text away
-    [(view-of-file path) (tell! 'warning "\u201C~a\u201D is open in Rackmac. Choose another name for the PDF." name)]
-    [(not (may-be-granted? path)) (tell! 'warning "The PDF cannot be written there.")]
-    [else
-     (with-pages ctx
-       (lambda (record pages)
-         (define made (pages->pdf pages #:title (title-of record)))
-         (with-handlers ([exn:fail? (lambda (e) (tell! 'warning "The PDF was not written. ~a" (exn-message e)))])
-           (write-whole-file! path made)
-           (tell! 'info "\u201C~a\u201D is written, with ~a." name (if (null? (cdr pages)) "one page" (format "~a pages" (length pages)))))))]))
+       (choose-export! record "PDF" ".pdf"
+         (lambda (path)
+           (with-pages ctx
+             (lambda (record pages)
+               (write-export! path "PDF" (pages->pdf pages #:title (title-of record))
+                              (if (null? (cdr pages)) ", with one page" (format ", with ~a pages" (length pages))))))))))))
 
 (define-command (print-document)
   #:title "&Print\u2026" #:help "Prints the document. The system's own dialog has the printers, the copies and the pages." #:repeatable? #f #:applies prints?
   (with-pages ctx
     (lambda (record pages)
       (unless (print-pages! (open-shell!) pages #:title (title-of record))
-        (tell! 'warning "This system has no print dialog for Rackmac. Choose Export as PDF, and print that file.")))))
+        (tell-export! "This system has no print dialog for Rackmac. Choose Export as PDF, and print that file.")))))
 
 (for ([command (in-list '(export-as-pdf print-document))] [order (in-list '(10 20))])
   (void (register! 'menu-item command (menu-item command 'file 40 order))))

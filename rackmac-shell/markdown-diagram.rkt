@@ -2,13 +2,17 @@
 ;; A diagram in a note (rackmac #749): a block of code that is called mermaid and is a simple flowchart shows as a drawing of boxes and arrows. One that
 ;; has anything that rackmac-markdown/flowchart.rkt does not read stays the code it is, so nobody takes half a diagram for all of it.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font path size stroke-line! stroke-rounded-rect! text-size)
+         (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font gfx? path size stroke-line! stroke-rounded-rect! text-size)
          (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
                   look-properties pointer-event-button pointer-event? properties property semantics)
          (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
          (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/flowchart.rkt" (only-in "markdown-chart.rkt" closed-block-of?))
 (provide (contract-out
           [diagram-of (-> string? md:block? (or/c #f flowchart?))]     ; the note's text and one of its blocks
+          ;; For what is not a window: how large one is there, drawing it so wide, and what it shows in words.
+          [diagram-extent (-> flowchart? (values real? real?))]
+          [draw-diagram! (-> gfx? flowchart? (>/c 0) any)]
+          [diagram-says (-> flowchart? string?)]
           [diagram-in-text-type element-type?]
           [diagram-in-text? (-> any/c boolean?)]))
 
@@ -25,12 +29,16 @@
     (define-values (its high) (text-size (if (string=? l "") " " l) f))
     (values (max w its) (+ h high))))
 
+(define (laid-out f) (lay-out-flowchart f (size-in (words-font 1))))
+(define (diagram-extent f) (let ([d (laid-out f)]) (values (drawing-w d) (drawing-h d))))
+(define (diagram-says f) (flowchart-words f))
+(define (draw-diagram! g f w) (draw-whole! g (laid-out f) w))
 ;; The drawing of what is shown now: measured once for each flowchart.
 (define (its-drawing el)
   (define f (property el 'flowchart))
   (define kept (hash-ref (element-data el) 'drawing #f))
   (cond [(and kept (eq? (car kept) f)) (cdr kept)]
-        [else (define d (lay-out-flowchart f (size-in (words-font 1))))
+        [else (define d (laid-out f))
               (hash-set! (element-data el) 'drawing (cons f d))
               d]))
 (define (scale-for d most) (min 1 (/ (max 1 most) (drawing-w d))))      ; a wide one is made smaller, and none larger
@@ -98,12 +106,13 @@
                [routes (for/list ([r (in-list (drawing-routes d))])
                          (route (route-edge r) (for/list ([p (in-list (route-points r))]) (cons (* k (car p)) (* k (cdr p))))))]))
 (define (paint el g w h)
-  (define whole (its-drawing el))
+  (fill-rect! g paper 0 0 w h)
+  (stroke-rounded-rect! g "#d0d0d0" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)
+  (draw-whole! g (its-drawing el) w))
+(define (draw-whole! g whole w)
   (define k (scale-for whole w))
   (define d (if (= k 1) whole (scaled whole k)))
   (define f (words-font k))
-  (fill-rect! g paper 0 0 w h)
-  (stroke-rounded-rect! g "#d0d0d0" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)
   (for ([r (in-list (drawing-routes d))]) (draw-route! g r))
   (for ([p (in-list (drawing-nodes d))]) (draw-node! g p f))
   (for ([r (in-list (drawing-routes d))]) (draw-words! g r f)))

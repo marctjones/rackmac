@@ -79,8 +79,7 @@ switches this document to plain source and back, and it remembers which you pref
 Folders, Tags, the note's Outline and what links here. ⇧⌘F searches every note in the Library. The file on disk is
 ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would show the same words.
 
-**Sharing with a Word user.** File > Export > Word… writes a `.docx` (with the organization's template if one is set) and
-reveals it; File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
+**Sharing with a Word user.** File > Export as Word… writes a `.docx` (with the organization's template if one is set, once there are templates: #902); File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
 system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
 saved as Word (from the simple word processor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
@@ -296,7 +295,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
-- **Export as Word** (#613), and Print and Export as PDF for .docx, .odt and .rtf documents, which wait for Rally (rally #524). Notes, texts and programs have both, always in the light look.
+- **The organization's template for Export as Word** (#902), and Print and Export as PDF for .docx, .odt and .rtf documents, which wait for Rally (rally #524). Notes, texts and programs have both, always in the light look, and notes have Export as Word.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
 - **The "+" at the end of the tabs** (owner, 2026-09-25).
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
