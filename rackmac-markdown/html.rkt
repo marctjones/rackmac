@@ -104,6 +104,7 @@
      (write-string "\">" out) (write-escaped (wiki-link-text x) out) (write-string "</a>" out)]
     [(tag? x)
      (write-string "<span class=\"tag\">#" out) (write-escaped (tag-name x) out) (write-string "</span>" out)]
+    [(footnote-ref? x) (write-string "<sup>" out) (write-escaped (footnote-ref-label x) out) (write-string "</sup>" out)]
     [(date-ref? x)
      (write-string "<time datetime=\"" out) (write-string (date-ref-date x) out) (write-string "\">" out)
      (write-escaped (substring content (inline-start x) (inline-end x)) out) (write-string "</time>" out)]
@@ -148,7 +149,7 @@
       [(strong? x) (plain-text (strong-children x) content out)]
       [(strike? x) (plain-text (strike-children x) content out)]
       [(wiki-link? x) (write-string (wiki-link-text x) out)]
-      [(or (tag? x) (date-ref? x) (state-keyword? x))
+      [(or (tag? x) (date-ref? x) (state-keyword? x) (footnote-ref? x))
        (write-string (substring content (inline-start x) (inline-end x)) out)]
       [(link? x) (plain-text (link-children x) content out)]
       [(image? x) (plain-text (image-children x) content out)]

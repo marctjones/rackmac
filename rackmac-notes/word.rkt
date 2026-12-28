@@ -5,7 +5,7 @@
 ;; What only means something beside the note's other files is there as its words alone: a link to another note or to a file. A link to a heading of the note leads there. The fields at
 ;; the top of the note and hidden comments (<!-- -->) are not in it; other HTML is there as it is written, as the note shows it.
 (require racket/contract/base racket/list racket/string net/url-string net/url-structs
-         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
          (only-in "../rackmac-docx/main.rkt" docx docx? docx-body docx-main docx-pkg open-docx plain-docx-bytes run-items struct:docx) (only-in "../rackmac-docx/leftovers.rkt" without-leftovers)
          (only-in "../rackmac-docx/ops.rkt" call-with-id-source) "../rackmac-docx/package.rkt" (only-in "../rackmac-docx/pictures.rkt" picture-run with-picture-part) "../rackmac-docx/xml.rkt")
 (provide
@@ -64,6 +64,8 @@
      (style "paragraph" "TableText" "Table Text" (e 'w:pPr (e 'w:spacing #:at '((w:before . 40) (w:after . 40) (w:line . 240) (w:lineRule . "auto")))))
      (style "character" "CodeLetters" "Code Letters" (e 'w:rPr (e 'w:rFonts #:at code-font) shade))
      (style "character" "Hyperlink" "Hyperlink" (e 'w:rPr (val 'w:color "0563C1") (val 'w:u "single")))
+     (style "paragraph" "FootnoteText" "footnote text" (e 'w:pPr (e 'w:spacing #:at '((w:after . 0) (w:line . 240) (w:lineRule . "auto")))) (e 'w:rPr (val 'w:sz 20) (val 'w:szCs 20)))
+     (style "character" "FootnoteReference" "footnote reference" (e 'w:rPr (val 'w:vertAlign "superscript")))
      (e 'w:style #:at '((w:type . "table") (w:default . "1") (w:styleId . "TableNormal")) (val 'w:name "Normal Table")
         (e 'w:tblPr (e 'w:tblInd #:at '((w:w . 0) (w:type . "dxa")))
            (e 'w:tblCellMar (for/list ([side '(w:top w:left w:bottom w:right)] [wide '(0 108 0 108)]) (e side #:at (list (cons 'w:w wide) '(w:type . "dxa")))))))
@@ -230,6 +232,42 @@
   (define (bookmark-name number) (format "_Heading~a" number))
   (define (heading-named name) (let ([its (hash-ref bookmarks (slug name) #f)]) (and its (bookmark-name (car its)))))
 
+  ;; ---- footnotes, which are Word's own: at the first mark of each, and any other mark of it is its number
+  (define notes (document-footnotes doc))
+  (define cited '())                     ; those that are at the foot of a page, the last first. Word has their numbers from 1, in the order of the marks
+  (define in-footnote? #f)
+  (define (raised-number f) (e 'w:r (e 'w:rPr (val 'w:vertAlign "superscript")) (e 'w:t (number->string (footnote-number f)))))
+  (define (mark->run i l)
+    (define its (footnote-of notes i))
+    (cond
+      [(not its) (words->run (written i) l)]
+      [(or in-footnote? (memq its cited)) (raised-number its)]
+      [else (set! cited (cons its cited))
+            (e 'w:r (e 'w:rPr (val 'w:rStyle (styled "FootnoteReference"))) (e 'w:footnoteReference #:at (list (cons 'w:id (+ first-note (length cited) -1)))))]))
+  ;; What of a paragraph stands there: without the words of its footnotes, but for those that no mark leads to.
+  (define (paragraphs is at)
+    (define-values (before its-notes) (paragraph-parts is))
+    (define others (filter (lambda (n) (let ([f (footnote-of notes (car n))]) (or (not f) (not (eq? (footnote-mark f) (car n))) (not (footnote-cited f))))) its-notes))
+    (define all (append (if (and (null? before) (pair? its-notes)) '() (list (inlines before plain (room at))))
+                        (for/list ([n (in-list others)])
+                          (define f (footnote-of notes (car n)))
+                          (list (if f (raised-number f) (words->run (written (car n)))) (words->run " ") (inlines (cdr n) plain (room at))))))
+    (for/list ([content (in-list all)] [i (in-naturals)]) (paragraph (if (zero? i) at (without-mark at)) content)))
+  (define their-notes (and template? (part-root "footnotes")))        ; the lines above the notes are in it, too
+  (define first-note (add1 (apply max 0 (numbers-of their-notes 'w:footnote 'w:id))))
+  (define (notes-part)
+    (define (line-of id kind mark) (e 'w:footnote #:at (list (cons 'w:type kind) (cons 'w:id id)) (e 'w:p (e 'w:r (e mark)))))
+    (set! in-footnote? #t)
+    (define new
+      (for/list ([f (in-list (reverse cited))] [id (in-naturals first-note)])
+        (e 'w:footnote #:at (list (cons 'w:id id))
+           (e 'w:p (e 'w:pPr (val 'w:pStyle (styled "FootnoteText")))
+              (e 'w:r (e 'w:rPr (val 'w:rStyle (styled "FootnoteReference"))) (e 'w:footnoteRef))
+              (words->run " ") (inlines (footnote-words f) plain most-wide)))))
+    (if their-notes
+        (struct-copy x their-notes [kids (append (x-kids their-notes) new)])
+        (e 'w:footnotes #:at (list (cons 'xmlns:w word-space)) (line-of -1 "separator" 'w:separator) (line-of 0 "continuationSeparator" 'w:continuationSeparator) new)))
+
   ;; ---- inlines
   (define (written i) (substring source (md:inline-start i) (md:inline-end i)))
   (define (linked target l make)         ; make: letters -> runs
@@ -237,6 +275,9 @@
     (define heading (and (not address) (regexp-match? #rx"^#." target) (heading-named (with-handlers ([exn:fail? (lambda (_) "")]) (percent-decoded (substring target 1))))))
     (define blue (struct-copy letters l [link? #t]))
     (cond [(letters-link? l) (make l)]             ; a link has no other in it
+          [(and in-footnote? address)              ; a footnote's links would need a list of addresses of their own
+           (define its (make blue))
+           (list its (if (equal? (string-append* (map x-text (filter x? (flatten (list its))))) target) '() (words->run (format " (~a)" target) l)))]
           [address (e 'w:hyperlink #:at (list (cons 'r:id (address-id address)) '(w:history . "1")) (make blue))]
           [heading (e 'w:hyperlink #:at (list (cons 'w:anchor heading) '(w:history . "1")) (make blue))]
           [else (make l)]))
@@ -265,10 +306,12 @@
          (define words (if (string=? about "") target about))
          (cond
            [(regexp-match? #px"^(?i:https?:)" target) (linked target l (lambda (l) (words->run words l)))]        ; nothing is fetched
+           [in-footnote? (words->run (format "[Picture: ~a]" words) l)]
            [(picture target) => (lambda (its) (picture->run its about wide))]
            [else (set! missing (cons target missing))
                  (words->run (format "[Picture: ~a]" words) l)])]
         [(md:state-keyword? i) (words->run (md:state-keyword-keyword i) (struct-copy letters l [bold? #t]))]
+        [(md:footnote-ref? i) (mark->run i l)]
         [(md:raw-html? i)
          (define its (written i))
          (cond [(regexp-match? #px"^<(?i:br)\\s*/?>$" its) (words->run "\n" l)] [(comment? its) #f] [else (words->run its l)])]
@@ -314,7 +357,7 @@
                   (if (and its (eq? (cdr its) b))
                       (list (e 'w:bookmarkStart #:at (list (cons 'w:id (car its)) (cons 'w:name (bookmark-name (car its))))) words (e 'w:bookmarkEnd #:at (list (cons 'w:id (car its)))))
                       words))]
-      [(md:paragraph? b) (paragraph at (inlines (md:block-inlines b) plain (room at)))]
+      [(md:paragraph? b) (paragraphs (md:block-inlines b) at)]
       [(md:code-block? b) (code-paragraph at (lines-of (md:code-block-lines b)))]
       [(md:html-block? b)
        (define its (lines-of (md:html-block-lines b)))
@@ -409,7 +452,8 @@
   (define with-text (let ([p (package-set (docx-pkg so-far) main (root document))]) (if template? (as-document p main) p)))
   (define with-styles (add with-text "styles" all-styles))
   (define with-lists (add with-styles "numbering" (numbering-with its-numbering looks lists)))
-  (define with-parts (if (part-root "settings") with-lists (add with-lists "settings" settings)))
+  (define with-notes (if (null? cited) with-lists (add with-lists "footnotes" (notes-part))))
+  (define with-parts (if (part-root "settings") with-notes (add with-notes "settings" settings)))
   (define with-title
     (if (or its-title template?)      ; not the title and the author of the template
         (package-with-part with-parts "" "docProps/core.xml"

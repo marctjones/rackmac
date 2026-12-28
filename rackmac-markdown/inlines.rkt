@@ -84,6 +84,7 @@
   (define ext (inline-options-extensions opts))
   (define strike? (extension-set-strike ext))
   (define wiki? (extension-set-wiki ext))
+  (define footnotes? (extension-set-footnotes ext))
   (define (special? c)
     (case c [(#\newline #\\ #\` #\* #\_ #\[ #\] #\! #\< #\&) #t] [(#\~) strike?] [else #f]))
   (define root (mk 'root 0 n))
@@ -290,6 +291,7 @@
   (define (handle-open-bracket pos)
     (cond
       [(and wiki? (try-wiki pos)) => values]
+      [(and footnotes? (try-footnote pos)) => values]
       [else (push-bracket! (add-text! pos (add1 pos)) pos #f)
             (add1 pos)]))
 
@@ -317,6 +319,17 @@
                                    (vector target (and heading (> (string-length heading) 0) heading)
                                            (and alias (> (string-length alias) 0) alias))))
                          end)))))))
+
+  ;; `[^label]`, the label without spaces and brackets. With a target after it, it is a link.
+  (define (try-footnote pos)
+    (define from (+ pos 2))
+    (and (< from n) (eqv? (string-ref s (add1 pos)) #\^)
+         (let ([stop (let loop ([i from]) (if (and (< i n) (not (memv (string-ref s i) '(#\[ #\] #\newline #\space #\tab)))) (loop (add1 i)) i))])
+           (and (< from stop n) (<= (- stop from) max-label-length) (eqv? (string-ref s stop) #\])
+                (let ([end (add1 stop)])
+                  (and (not (and (< end n) (eqv? (string-ref s end) #\()))
+                       (begin (add! (mk 'footnote pos end #f (list (token 'footnote-open pos from) (token 'footnote-close stop end)) (substring s from stop)))
+                              end)))))))
 
   (define (handle-bang pos)
     (cond
@@ -545,6 +558,7 @@
     [(wiki)
      (define d (nd-data c))
      (wiki-link st e (nd-tokens c) (vector-ref d 0) (vector-ref d 1) (vector-ref d 2))]
+    [(footnote) (footnote-ref st e (nd-tokens c) (nd-data c))]
     [(link image)
      (define d (nd-data c))
      ((if (eq? (nd-kind c) 'link) link image)
@@ -803,6 +817,7 @@
       [(strike? x) (strike s e ts (map reloc (strike-children x)))]
       [(wiki-link? x) (wiki-link s e ts (wiki-link-target x) (wiki-link-heading x) (wiki-link-alias x))]
       [(tag? x) (tag s e ts (tag-name x))]
+      [(footnote-ref? x) (footnote-ref s e ts (footnote-ref-label x))]
       [(date-ref? x) (date-ref s e ts (date-ref-date x) (date-ref-keyword x))]
       [(state-keyword? x) (state-keyword s e ts (state-keyword-keyword x))]
       [(link? x) (link s e ts (link-kind x) (link-dest x) (link-title x) (map reloc (link-children x)) (link-label x))]

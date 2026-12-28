@@ -30,7 +30,7 @@
   (if (decoration-set? look) (list (look->source look)) '()))
 
 ;; What spelling does not look at: code, where links go, tags, HTML, front matter and the marks themselves, and an address that stands as it is.
-(define not-prose '(code code-block link-dest wiki-link tag html front-matter markup))
+(define not-prose '(code code-block link-dest wiki-link tag html front-matter markup footnote))
 
 (define (add-markdown-kind!)
   (register! 'document-kind 'markdown markdown-kind)

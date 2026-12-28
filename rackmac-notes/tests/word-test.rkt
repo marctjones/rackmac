@@ -155,3 +155,15 @@
 
 (test-case "a template with macros is refused in words"
   (check-exn #rx"macros" (lambda () (with-template "a" (its-template some-styles #:type "template.macroEnabledTemplate.main")))))
+
+(test-case "footnotes are Word's own (#963)"
+  (define d (word "One[^b] and[^a] again[^b], [^none].\n\n[^a]: See *here* [the page](https://example.com/x)\n[^b]: First, and[^a]\n\n[^c]: Nobody asks\n"))
+  (define body (part-tree d "word/document.xml"))
+  (define notes (part-tree d "word/footnotes.xml"))
+  (define (ids e name) (map (lambda (n) (x-attr n 'w:id)) (all-named e name)))
+  (check-equal? (ids body 'w:footnoteReference) '("1" "2"))
+  (check-equal? (ids notes 'w:footnote) '("-1" "0" "1" "2"))
+  (check-equal? (map (lambda (n) (string-append* (map x-text (all-named n 'w:t)))) (all-named notes 'w:footnote)) '("" "" " First, and2" " See here the page (https://example.com/x)"))
+  (check-equal? (map x-text (all-named body 'w:p)) '("One and again1, [^none]." "3 Nobody asks"))
+  (check-true (regexp-match? #rx#"footnotes[+]xml" (package-ref (docx-pkg d) "[Content_Types].xml")))
+  (check-false (package-ref (docx-pkg (word "None\n")) "word/footnotes.xml")))

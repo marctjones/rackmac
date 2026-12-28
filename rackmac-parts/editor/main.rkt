@@ -25,9 +25,9 @@
 ;; ---- the text ---------------------------------------------------------------------------------------
 
 ;; Undo is the history part's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
-;; names in its keys the view leaves them to the menu. So is a page break, which a file has its own way to say. Paste is left to the shell, which asks the document's kind first and then has the view do it.
+;; names in its keys the view leaves them to the menu. So is a page break, which a file has its own way to say. Copy, Cut and Paste are left to the shell, which asks the document's kind first and then has the view do it.
 (define keymap
-  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic paste page-break))) (values key command)))
+  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic copy cut paste page-break))) (values key command)))
 (define moves '(left right up down page-up page-down word-back word-forward row-start row-end text-start text-end
                 caret-above caret-below select-next-match select-all-matches one-selection))
 (define deletions '(delete-back delete-forward delete-word-back delete-word-forward delete-to-row-start))

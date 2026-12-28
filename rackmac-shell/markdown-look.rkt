@@ -12,7 +12,7 @@
          (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text])
-         (only-in "../rackmac-markdown/entities.rkt" match-entity) (only-in "../rackmac-markdown/tables.rkt" blocks-in))
+         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/tables.rkt" blocks-in))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
                        [look-at (-> document-record? exact-nonnegative-integer? list?)]
@@ -53,13 +53,20 @@
 
 (define (formatted-look doc)
   (define blocks (md:document-children doc))
-  (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! blocks)) blocks))
-;; That of inlines alone, in a text that has their places: the cells of a table (markdown-table.rkt).
+  (define notes (document-footnotes doc))
+  (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! blocks)) blocks
+           (lambda (mark) (let ([its (footnote-of notes mark)]) (values (and its (raised (footnote-number its))) (footnote-start? notes mark))))))
+;; That of inlines alone, in a text that has their places: the cells of a table (markdown-table.rkt). A footnote's mark has the number there that it is written with.
 (define (inlines-look text inlines)
   (look-of text (lambda (_block! inline!) (for-each inline! inlines))))
 
+(define (as-written mark)
+  (define label (md:footnote-ref-label mark))
+  (values (and (regexp-match? #px"^[1-9][0-9]*$" label) (raised (string->number label))) #f))
+
 ;; go: is given what notes how a block looks, and an inline. its-blocks: those of the note; a table or a chart that is one of them, or in a list or a quote, shows as such.
-(define (look-of text go [its-blocks '()])
+;; number-of: the mark of a footnote -> what shows for it, or #f where it shows as typed, and whether the footnote's words begin there.
+(define (look-of text go [its-blocks '()] [number-of as-written])
   (define blocks (blocks-in its-blocks))
   (define n (string-length text))
   (define made '())           ; styles, in any order
@@ -134,6 +141,9 @@
        (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
       [(md:state-keyword? x) (style! from to 'keyword)]
       [(or (md:tag? x) (md:date-ref? x)) (style! from to reference)]
+      [(md:footnote-ref? x)
+       (define-values (number words-here?) (number-of x))
+       (when number (replace! from (if words-here? (add1 to) to) number reference))]      ; with the colon
       ;; a line break in the cell of a table can only be typed so; it is one sign there, and takes no line of its own
       [(and (md:raw-html? x) (regexp-match? #px"^<(?i:br)\\s*/?>$" (substring text from to))) (replace! from to "\u21B5")]
       [(md:raw-html? x) (style! from to 'dim)]

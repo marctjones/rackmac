@@ -4,17 +4,22 @@
 ;;
 ;;   (register! 'text-arrivals 'markdown (lambda (view form value from to version) (and (eq? form 'picture) (keep-it! ...) #t)) #:scope (in-kind 'markdown))
 ;;
-;; Paste goes from what has the keyboard outwards, so the layer hears it when the editor's own keys leave it alone, as those of rackmac-parts/editor do.
+;; And what goes out: Copy and Cut put the words in the clipboard as they always do, and with them the forms that the kind makes of the place, such as HTML, which
+;; other programs take instead when they can show it.
+;;
+;;   (register! 'text-copies 'markdown (lambda (view from to) (list (as-html (lambda () ...)))) #:scope (in-kind 'markdown))
+;;
+;; All three go from what has the keyboard outwards, so the layer hears them when the editor's own keys leave them alone, as those of rackmac-parts/editor do.
 (require racket/contract/base racket/file racket/list
-         (only-in "../rally/rally/main.rkt" request-clipboard signal-peek theme-color)
+         (only-in "../rally/rally/main.rkt" as-text clip request-clipboard set-clipboard! signal-peek theme-color)
          (only-in "../rally/rally/element.rkt" define-element drag-data-files drag-data-forms drop-event-actions drop-event-data drop-event-x drop-event-y drop-target
                   element-absolute-bounds element-children element-data element-root-of element-theme element? event-type intrinsic-size invalidate! key-event-key key-event-mods layout-child! place-child!
                   properties property request-drag-data root-focused shortcut? takes/c)
          (only-in "../rally/rally/draw.rkt" fill-rect! rect-h rect-w rect-x rect-y)
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-position-rect text-view-run! text-view-state-of
-                  text-view-state-selection text-view?)
+                  editor-state-text rope-ref-string text-view-document text-view-state-selection text-view?)
          "../rackmac-kernel/main.rkt" "inside.rkt" "workspace.rkt")
-(provide text-arrivals-kind arrival-layer
+(provide text-arrivals-kind text-copies-kind arrival-layer
          (contract-out [taker-in (-> view-id? (or/c #f procedure?))]))
 
 ;; 'promised: files too, which another program, such as Mail or Photos, had only promised and wrote for this into a new folder. Who takes them has to keep them
@@ -28,13 +33,22 @@
   #:access '(documents change)
   #:doc "What a kind of document does with files, pictures and words that are pasted or dropped into it.")
 
-(define (taker-in view)
+(define-registry-kind text-copies
+  #:key symbol?
+  ;; Of the stretch from and to, which has something in it: what as-html and the like of rally give, the best first. On the window's thread.
+  #:value (-> view-id? exact-nonnegative-integer? exact-nonnegative-integer? list?)
+  #:access '(documents read)
+  #:doc "The further forms, such as HTML, in which a kind of document gives other programs what is copied from it.")
+
+;; The nearest of that kind of entry, or #f.
+(define (nearest kind view)
   (define w (signal-peek workspace-signal))
-  (define record (view-record w view))
-  (define all (if record (resolve-every 'text-arrivals (scope-chain w (current-registry) view)) '()))
-  (and (pair? all)
-       (let ([version (document-record-version record)] [take (entry-value (first all))])
-         (lambda (form value from to) (take view form value from to version)))))
+  (define all (if (view-record w view) (resolve-every kind (scope-chain w (current-registry) view)) '()))
+  (and (pair? all) (entry-value (first all))))
+(define (taker-in view)
+  (define take (nearest 'text-arrivals view))
+  (define version (and take (document-record-version (view-record (signal-peek workspace-signal) view))))
+  (and take (lambda (form value from to) (take view form value from to version))))
 
 ;; The first of these that there is. A program that copies words may give a picture of them too, and one that copies a file its name.
 (define in-order '(files text picture))
@@ -48,12 +62,24 @@
              (define its (layout-child! inside c))
              (place-child! inside 0 0)
              its)
-  #:edits (lambda (el) (if (typed-in el) (hasheq 'paste #t) (hasheq)))
+  #:edits (lambda (el)
+            (define text (with-keyboard el))
+            (define some? (and text (ormap (lambda (r) (< (sel-range-from r) (sel-range-to r))) (selection-ranges (selected text)))))
+            (define writable? (and (typed-in el) #t))
+            (if text (hasheq 'copy some? 'cut (and some? writable?) 'paste writable?) (hasheq)))
   #:on-event (lambda (el e)
                (case (event-type e)
                  [(focus) (heard-focus el) #f]
+                 [(copy) (and (with-keyboard el) (copy! el 'copy))]
+                 [(cut) (and (typed-in el) (copy! el 'cut))]
                  [(paste) (and (typed-in el) (paste! el))]
-                 [(key-down) (and (memv (key-event-key e) '(#\v #\V)) (shortcut? e) (null? (remq* '(meta control) (key-event-mods e))) (typed-in el) (paste! el))]
+                 [(key-down)
+                  (define key (and (shortcut? e) (null? (remq* '(meta control) (key-event-mods e))) (key-event-key e)))
+                  (case key
+                    [(#\c #\C) (and (with-keyboard el) (copy! el 'copy))]
+                    [(#\x #\X) (and (typed-in el) (copy! el 'cut))]
+                    [(#\v #\V) (and (typed-in el) (paste! el))]
+                    [else #f])]
                  [else #f]))
   #:paint-over (lambda (el g _w _h) (paint-mark el g))
   #:drop (lambda (el) (drop-target #:over (lambda (e) (define place (drop-place el e)) (mark! el place) (and place 'copy))
@@ -63,28 +89,41 @@
 (define (writable el)
   (define text (property el 'text-element))
   (and text (text-view? text) (not (property text 'read-only?)) text))
-;; The text, while it is what has the keyboard, and not a field beside it or something in it.
-(define (typed-in el)
-  (define text (writable el))
-  (and text (eq? (root-focused (element-root-of el)) text) text))
+;; The text, while it is what has the keyboard, and not a field beside it or something in it. typed-in: when it can be changed, too.
+(define (with-keyboard el)
+  (define text (property el 'text-element))
+  (and text (text-view? text) (eq? (root-focused (element-root-of el)) text) text))
+(define (typed-in el) (and (writable el) (with-keyboard el)))
+(define (selected text) (text-view-state-selection (text-view-state-of text)))
 
 ;; The text has the keyboard again, and not something in it.
 (define (heard-focus el)
   (define text (property el 'text-element))
   (when (and text (property el 'view) (eq? (root-focused (element-root-of el)) text))
-    (back-outside! (property el 'view) (text-view-state-selection (text-view-state-of text)))
+    (back-outside! (property el 'view) (selected text))
     (outside-focused! (property el 'view))))
+
+;; how: 'copy or 'cut. Several places at once are their words alone.
+(define (copy! el how)
+  (define text (with-keyboard el))
+  (define at (selection-main (selected text)))
+  (define-values (from to) (values (sel-range-from at) (sel-range-to at)))
+  (define words (and (< from to) (null? (rest (selection-ranges (selected text)))) (rope-ref-string (editor-state-text (text-view-document text)) from to)))
+  (define forms-of (and words (property el 'view) (nearest 'text-copies (property el 'view))))
+  (define forms (if forms-of (forms-of (property el 'view) from to) '()))      ; before the words are cut
+  (text-view-run! text how)
+  (when (pair? forms) (set-clipboard! (apply clip (append forms (list (as-text words))))))
+  #t)
 
 (define (paste! el)
   (define text (typed-in el))
   (define (plainly!) (void (text-view-run! text 'paste)))
-  (define (selected) (text-view-state-selection (text-view-state-of text)))
-  (if (and (property el 'view) (taker-in (property el 'view)) (null? (rest (selection-ranges (selected)))))
+  (if (and (property el 'view) (taker-in (property el 'view)) (null? (rest (selection-ranges (selected text)))))
       (request-clipboard in-order
                          (lambda (form value)
                            (when (and form (eq? (writable el) text) (element-root-of text))
                              (define take (taker-in (property el 'view)))   ; the document may have changed while the clipboard's owner took its time
-                             (define at (selection-main (selected)))
+                             (define at (selection-main (selected text)))
                              (unless (and take (take form value (sel-range-from at) (sel-range-to at))) (plainly!)))))
       (plainly!))
   #t)

@@ -8,15 +8,18 @@
 ;; - Paste with Formatting puts what another program copied there as Markdown, with its headings, lists, tables and links (#613). Paste puts its words alone, as the owner
 ;;   decided (docs/DECISIONS.md, 2026-12-18). Nothing is fetched for either.
 ;;
+;; Copy and Cut give other programs the place as HTML too, so that Word and Outlook show it with its headings, lists and tables. Where the note shows its marks, and in the words
+;; that go with it always, it is Markdown.
+;;
 ;; The file keeps ordinary Markdown with relative targets, so a folder of notes can be moved. Each is one step of Undo, which leaves the picture's file.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-path document-save! document-set-ref request-clipboard signal-peek)
-         (only-in "../rally/rally/text.rkt" html->styled-text rtf->styled-text styled-text-string) "../rackmac-notes/from-copied.rkt"
+         (only-in "../rally/rally/main.rkt" as-html ask-choice call-soon choose-file document-path document-save! document-set-ref request-clipboard signal-peek)
+         (only-in "../rally/rally/text.rkt" html->styled-text rtf->styled-text styled-text-string) "../rackmac-notes/from-copied.rkt" "../rackmac-notes/to-copied.rkt"
          (only-in "../rally/rally/draw.rkt" picture? write-picture)
          (only-in "../rally/rally/editor.rkt" rope->string rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          "arrivals.rkt" (only-in "commands.rkt" edit-document! read-only-document? text-edits-type) "elsewhere.rkt" "file-names.rkt" "files.rkt" "links.rkt"
-         "menus.rkt" "workspace.rkt")
+         "markdown-parse.rkt" "menus.rkt" "workspace.rkt")
 (provide add-markdown-arrivals!
          (contract-out
           ;; What stands for a file in a note that is in the folder. picture?: whether it shows.
@@ -29,7 +32,7 @@
 (define picture-name #px"(?i:[.](?:png|jpe?g|jpe|gif|bmp|svg))$")
 
 ;; The edits are of that version of the text; the documents service moves them past what was typed since.
-(define (insert! view edits version) (void (run-from-window! view 'insert-in-note edits version)))
+(define (insert! view edits version) (when (view-record (signal-peek workspace-signal) view) (void (run-from-window! view 'insert-in-note edits version))))       ; it may be closed by now
 
 ;; ---- an address over chosen words -------------------------------------------------------------------
 
@@ -135,6 +138,12 @@
 
 (define (add-markdown-arrivals!)
 (void (register! 'text-arrivals 'markdown arrive! #:scope here))
+(void (register! 'text-copies 'markdown
+                 (lambda (view from to)
+                   (define value (document-record-value (view-record (signal-peek workspace-signal) view)))
+                   (list (as-html (lambda () (copied-html (parsed value) from to)))))
+                 #:scope here))
+(void (register! 'text-copies 'markdown (lambda (_view _from _to) '()) #:scope (in-mode 'markdown-source #:kind 'markdown)))
 (define-command (insert-in-note [edits text-edits-type] [version number-type])
   #:title "Insert" #:help "Puts a link or a picture in the note."
   #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) #t)) #:scope here

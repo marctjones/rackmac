@@ -2,7 +2,7 @@
 ;; What is pasted or dropped into a note (rackmac #963), in the window without one on the screen: pictures are kept beside it, other files and addresses
 ;; become links, and words are pasted as in any text.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/rally/main.rkt" as-files as-html as-picture as-text clip [document-save! save!] drag-data focus! set-clipboard! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" as-files as-html as-picture as-text clip [document-save! save!] drag-data focus! request-clipboard set-clipboard! signal-peek window-content window-root)
          (only-in "../../rally/rally/draw.rkt" fill-rect! read-picture render-picture write-picture picture-size)
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main selection-ranges selection-single sel-range sel-range-from text-view? text-view-range-rects)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
@@ -206,4 +206,38 @@
   (select! view 0 12)
   (apply paste! both)
   (becomes view "Head\none\nAfter\n")
+  (close-all!))
+
+(define (copied form) (let ([got #f]) (request-clipboard (list form) (lambda (_ value) (set! got value))) got))
+(define (starts html) (regexp-replace* #rx"<meta[^>]*>| style=\"[^\"]*\"" html ""))
+
+(test-case "what is copied from a note has its formatting for other programs, and is Markdown as text"
+  (define view (open-note! "# Plan\n\nSome **bold** words\n\n- one\n- two\n"))
+  (select! view 0 28)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (copied 'text) "# Plan\n\nSome **bold** words\n")
+  (check-equal? (starts (copied 'html)) "<h1>Plan</h1><p>Some <b>bold</b> words</p>")
+  (select! view 15 19)
+  (press! shell '(meta #\x)) (turns)
+  (check-equal? (list (copied 'text) (starts (copied 'html))) '("bold" "<span><b>bold</b></span>"))
+  (becomes view "# Plan\n\nSome **** words\n\n- one\n- two\n")
+  (check-equal? (run! view 'undo) 'done)
+  (becomes view "# Plan\n\nSome **bold** words\n\n- one\n- two\n")
+  ;; nothing is chosen: what is there stays
+  (select! view 3 3)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (copied 'text) "bold")
+  (close-all!))
+
+(test-case "where a note shows its marks, and in a text, only the words are copied"
+  (define view (open-note! "Some **bold** words\n"))
+  (check-equal? (run! view 'show-markdown-source) 'done)
+  (frame!)
+  (select! view 5 13)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (list (copied 'text) (copied 'html)) '("**bold**" #f))
+  (define plain (open-note! "a **b**\n" "plain.txt"))
+  (select! plain 2 7)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (list (copied 'text) (copied 'html)) '("**b**" #f))
   (close-all!))
