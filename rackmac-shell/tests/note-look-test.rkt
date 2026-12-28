@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the formatted view of a note hides and shows for the marks of Markdown (rackmac #963), from the decorations alone.
 (require "isolated.rkt" rackunit racket/list
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-spec decoration-to line-look-indent-start line-look? shown-as-content)
+         (only-in "../../rally/rally/editor.rkt" changes decoration-from decoration-kind decoration-set->list decoration-set-map decoration-spec decoration-to line-look-indent-start line-look? shown-as-content)
          (only-in "../../rally/rally/text.rkt" string->rope)
          (only-in "../../rackmac-markdown/main.rkt" all-extensions parse-document) "../markdown-look.rkt")
 
@@ -28,6 +28,17 @@
   (check-equal? (instead "`&amp;`") '(("`" . #f) ("`" . #f)) "code is as it is written")
   (check-equal? (instead "a&#10;b") '() "one that would break the line stays as it is written")
   (check-equal? (names "# Q &amp; A") '((1 "Q & A"))))
+
+(test-case "the headings' marks alone give the same headings, also after an edit"
+  (define text (string-append "# *One* &amp; [two](x.md)\n\n**words** &copy;\n\nTitle\n-----\n\n" "> ## In a quote\n\n### Last ###\n"))
+  (define look (formatted-look (parse-document text)))
+  (define marks (heading-marks look))
+  (check-equal? (look-headings marks (string->rope text)) (look-headings look (string->rope text)))
+  (check-equal? (map second (look-headings marks (string->rope text))) '("One & two" "Title" "In a quote" "Last"))
+  (check-true (< (length (decoration-set->list marks)) (length (decoration-set->list look))))
+  (define edit (changes (string-length text) (list (list 0 0 "Before\n\n"))))
+  (define after (string->rope (string-append "Before\n\n" text)))
+  (check-equal? (look-headings (decoration-set-map marks edit) after) (look-headings (decoration-set-map look edit) after)))
 
 (test-case "each list in a list stands further in, with all lines of its items"
   (define text "- one\n  - two\n    more\n    - three\n- four\n")
