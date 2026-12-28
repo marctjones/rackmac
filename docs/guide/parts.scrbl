@@ -309,9 +309,25 @@ You can have the first version of a command written for you.
 Change what you like, and choose @menu{Tools > Load This Part}. A line that is commented out gives it a key, and another a button in the toolbar. Any part can use
 @tt{type-at-caret}, @tt{move-caret} and @tt{delete-at-caret} when its manifest asks for them, as the saved one does.
 
-@subsection[#:tag "copy"]{Changing one of Rackmac's own parts}
+@subsection[#:tag "one-definition"]{Changing one definition of Rackmac's own}
 
-To change something small in a part of Rackmac's own, change a copy of it. This works for every part that Rackmac is made of, also for those that
+To change something small in a part of Rackmac's own, change the one definition that does it. All else of the part stays Rackmac's own, and is updated with Rackmac.
+
+@itemlist[#:style 'ordered
+ @item{Find the definition. @menu{Tools > What Does This Do?} shows the source of a command or a key, and the Parts window has @menu{Show Program} for each of Rackmac's own parts. F12 goes from a
+  name to its definition.}
+ @item{Put the caret in it, and choose @menu{Tools > Change This Definition}. A file of your own opens, with the definition as it is. Nothing has changed yet.}
+ @item{Change it, and choose @menu{Tools > Load This Part}. The question says that your version takes the place of Rackmac's own part.}]
+
+The definition can use every name that the program has which it comes from, and you may put a helper or a @tt{(require ...)} beside it. It has to define the same name. You can change several definitions
+of a part, each in its own file.
+
+The Parts window lists what you changed. @menu{Compare} shows your version beside Rackmac's own, and @menu{Take Back} has Rackmac's own again. When a new Rackmac changed the same definition,
+Rackmac's own part is used and a message says so: compare the two there, and then choose @menu{Keep Mine} or @menu{Take Back}. In safe mode none of your changes is used.
+
+@subsection[#:tag "copy"]{Changing a copy of a whole part}
+
+To change much of a part, change a copy of it. This works for every part that Rackmac is made of, also for those that
 only add commands.
 
 @itemlist[#:style 'ordered

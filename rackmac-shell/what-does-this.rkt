@@ -9,7 +9,7 @@
                   signal-ref signal-set! signal-view text window-closed? window-to-front!)
          (only-in "../rally/rally/element.rkt" menu-label-text) (only-in "../rally/rally/editor.rkt" rope->string selection-single)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts)
-         (only-in "../rackmac-kernel/part/text.rkt" document? document-text) "entries.rkt" "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" "own-keys.rkt" "part-name.rkt" "parts.rkt" "picker.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/part/text.rkt" document? document-text) "entries.rkt" "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" "own-keys.rkt" "part-name.rkt" "parts.rkt" "picker.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
 (provide what-does-this-do
          (contract-out
           ;; kind: a kind of the registry's, or 'key, 'part or 'name. key: what it is registered under; for a key, the chords in a row.
@@ -191,11 +191,13 @@
       (define name (if (symbol? named) (symbol->string named) named))
       (cond [(not (path-string? name)) #f]
             [(absolute-path? name) (simple-form-path name)]
-            [(path? folder) (build-path folder name)]
+            ;; what the person did not change of one of Rackmac's own is not in their folder
+            [(path? folder) (let ([its (build-path folder name)])
+                              (if (file-exists? its) its (build-path shipped-folder (symbol->string (owner-id (entry-owner e))) name)))]
             [else #f])))
   (and file (file-exists? file) (cons file (or (srcloc-line site) 1))))
 (define (open-source! place)
-  (define view (open-file! (car place)))
+  (define view (if (shipped-module (car place)) (let ([its (source-view! (car place))]) (when its (show-view! its)) its) (open-file! (car place))))
   (define record (and view (view-record (signal-peek workspace-signal) view)))
   (when (and record (document? (document-record-value record)))
     (define text (rope->string (document-text (document-record-value record))))

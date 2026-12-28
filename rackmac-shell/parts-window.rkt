@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed focus! has-the-words? list-source list-view open-window row scroll-area signal signal-peek signal-ref
                   signal-map signal-set! signal-view text text-field window-closed? window-content window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "own-definitions.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -90,7 +90,8 @@
   (define (on!) (load-with-approval! path #:owner shown #:on-allowed (lambda (_id) (done!))))
   (column #:gap 6 #:align 'stretch
           (text (format "~a \u2014 ~a" id (state-words state)))
-          (case (own-part-copy p)
+          (case (if (null? (own-part-patches p)) (own-part-copy p) 'patched)
+            [(patched) (note "Rackmac's own, with the definitions below as you changed them. While it is on, it is used in place of Rackmac's own.")]
             [(current) (note "Your copy of Rackmac's own. While it is on, it is used in its place. Turn it off to have Rackmac's own back.")]
             [(older) (note "Your copy of Rackmac's own, which has changed since you made it: what is new there is not in yours.")]
             [else #f])
@@ -104,11 +105,27 @@
                     [(on changed) (list (act "Load Again" on!) (act "Turn Off" (lambda () (turn-off-part! id))))]
                     [(safe-mode) (if (part-off? id) '() (list (act "Turn Off" (lambda () (turn-off-part! id)))))]
                     [else (list (act (if (eq? state 'not-allowed) "Turn On\u2026" "Turn On") on!))])
-                  (list (act "Edit" (lambda () (edit! path))))
+                  (if (null? (own-part-patches p)) (list (act "Edit" (lambda () (edit! path)))) '())
                   (if (memq state '(on changed)) (list (act "What It Adds" (lambda () (explain! (thing 'part id))))) '())
                   (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
                       (list (act "Withdraw Approval" (lambda () (withdraw! id))))
-                      '())))))
+                      '())))
+          (apply column #:gap 8 #:align 'stretch (map (lambda (its) (definition-line p (car its) (cdr its))) (own-part-patches p)))))
+;; now: the definition as Rackmac's own has it now, or #f.
+(define (definition-line part p now)
+  (define name (patch-name p))
+  (define (act label thunk) (button label #:name (format "~a: ~a" label name) #:action (doing thunk)))
+  (define same? (and now (equal? (part-definition-hash now) (patch-replaces p))))
+  (column #:gap 6 #:align 'stretch
+          (text (format "~a, in ~a" name (patch-module p)))
+          (cond [same? #f]
+                [now (note "Rackmac's own has changed since you changed it, so yours is not used. Compare the two, and then keep yours or take it back.")]
+                [else (note "Rackmac's own part does not have it any more, so yours is not used.")])
+          (row #:gap 8
+               (act "Edit" (lambda () (edit-mine! part p)))
+               (and now (act "Compare" (lambda () (compare-with-own! part p))))
+               (and now (not same?) (act "Keep Mine" (lambda () (keep-mine! part p shown done!))))
+               (act "Take Back" (lambda () (take-back! part p shown done!))))))
 (define (state-words state)
   (case state
     [(on) "on"]
@@ -171,11 +188,13 @@
 
 (define (shipped-section ids)
   (section "Rackmac's Own Parts"
-           (note "These are always there: when no part of yours does their work, or one of yours fails, they do it. To change one, change a copy of it: yours is then used in its place.")
+           (note "These are always there: when no part of yours does their work, or one of yours fails, they do it. To change one, open its program and choose Tools > Change This Definition, or change a copy of all of it: yours is then used in its place.")
            (apply column #:gap 4 #:align 'stretch
                   (for/list ([id (in-list ids)])
                     (row #:gap 16 #:align 'center
                          (text (part-name id) #:grow 1)
                          (button "What It Adds" #:name (format "What It Adds: ~a" (part-name id)) #:action (doing (lambda () (explain! (thing 'part id)))))
+                         (button "Show Program" #:name (format "Show Program: ~a" (part-name id))
+                                 #:action (doing (lambda () (show-source-at! (build-path shipped-folder (symbol->string id) "main.rkt") 0 0))))
                          (button "Customize a Copy" #:name (format "Customize a Copy: ~a" (part-name id))
                                  #:action (doing (lambda () (customize! id) (void (open-shell!))))))))))

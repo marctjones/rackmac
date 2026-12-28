@@ -10,6 +10,7 @@
   [make-own-command! (->* (string?) (#:steps (or/c #f list?)) path?)]
           ;; The folder of the person's copy of the part of Rackmac's own with this name: a new one, or the one that is there.
           [copy-of-shipped! (-> symbol? path?)]
+          [free-folder (-> string? path?)]                    ; in the parts folder, with this name or one like it
           [its-part (-> context? (or/c #f path?))]            ; the folder of the person's part whose file is in front
           [customize! (-> symbol? void?)]))           ; makes it and opens it
 
@@ -91,6 +92,11 @@
     (if (or (directory-exists? folder) (file-exists? folder)) (try (add1 n)) folder)))
 
 (define (customize! id)
+  (if (for/or ([p (in-list (own-parts))]) (and (eq? (own-part-id p) id) (pair? (own-part-patches p))))
+      (change-workspace!
+       (message-change (make-message (format "You have changed single definitions of \u201c~a\u201d. Take them back in Tools > Parts before you change a copy of all of it." (part-name id)) #:level 'warning)))
+      (customize-copy! id)))
+(define (customize-copy! id)
   (define folder (copy-of-shipped! id))
   (define-values (manifest _hash) (read-part-manifest folder))
   (void (open-file! (build-path folder (part-manifest-main manifest))))

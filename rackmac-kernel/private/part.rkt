@@ -2,9 +2,9 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/file racket/list racket/match racket/path
-         "data-reader.rkt" "grant.rkt" "libraries.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
+         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" "part-forms.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
-         (struct-out part-source) read-part-source
+         (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
          part-libraries names-for-parts every-name-for-parts file-that-defines part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
          ordinary-part? ordinary-namespace start-of-ordinary)
 
@@ -12,7 +12,11 @@
 
 ;; provides: services, as (service <name>). needs: requests (grant.rkt), as data. Nothing is granted here. main: the name of a module of the part.
 ;; copy-of: for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Else #f.
-(struct part-manifest (id provides needs compartment main copy-of) #:transparent)
+;; patches: when the person changed single definitions of the shipped part with that id, and has no other files of it; else none.
+(struct part-manifest (id provides needs compartment main copy-of patches) #:transparent)
+;; One definition of a shipped part that the person changed (docs/REDESIGN.md §3.10). file: the one that has theirs. module and name: which one it
+;; takes the place of. replaces: the hash of what Rackmac's own said then.
+(struct patch (file module name replaces) #:transparent)
 ;; field: the manifest's field that is wrong, or 'file.
 (struct exn:fail:rackmac:part exn:fail (field))
 (define (bad field fmt . args)
@@ -36,7 +40,7 @@
       [(list 'part (? exact-integer? version) _ ...) (bad 'file "it is written for version ~a, and this Rackmac reads version 1" version)]
       [_ (bad 'file "it is not (part 1 (field value ...) ...)")]))
   (for ([f (in-list fields)])
-    (unless (memq (car f) '(id provides needs compartment main copy-of)) (bad (car f) "there is no such field")))
+    (unless (memq (car f) '(id provides needs compartment main copy-of patches)) (bad (car f) "there is no such field")))
   (define twice (check-duplicates (map car fields)))
   (when twice (bad twice "it is given twice"))
   (define (one name ok? expected default)
@@ -48,17 +52,27 @@
     (define all (cdr (or (assq name fields) '(none))))
     (for ([q (in-list all)] #:unless (ok? q)) (bad name "~s is not ~a" q what))
     all)
+  (define patches
+    (for/list ([p (in-list (all-of 'patches patch-datum? "a changed definition, such as (\"main-pasted.rkt\" \"main.rkt\" pasted \"<hash>\")"))]) (apply patch p)))
+  (when (pair? patches)
+    (for ([name (in-list '(provides needs compartment main copy-of))] #:when (assq name fields))
+      (bad name "a part of Rackmac's own with changed definitions has this from Rackmac's own")))
   (part-manifest (one 'id part-id? "small letters, digits and hyphens" (lambda () (bad 'id "it is missing")))
                  (all-of 'provides provided->request "a service, such as (service picker)")
                  (all-of 'needs request? "something that Rackmac can give a part")
                  (one 'compartment (lambda (v) (memq v '(language place process))) "language, place or process" (lambda () 'language))
                  (one 'main module-name? "the name of a file of the part, such as main.rkt" (lambda () "main.rkt"))
-                 (one 'copy-of (lambda (v) (and (string? v) (regexp-match? #px"^[0-9a-f]{64}$" v))) "the SHA-256 of a part of Rackmac's own" (lambda () #f))))
+                 (one 'copy-of hash? "the SHA-256 of a part of Rackmac's own" (lambda () #f))
+                 patches))
+(define (hash? v) (and (string? v) (regexp-match? #px"^[0-9a-f]{64}$" v)))
+(define (patch-datum? v) (match v [(list (? module-name?) (? module-name?) (? symbol?) (? hash?)) #t] [_ #f]))
 
 ;; ---- its source -----------------------------------------------------------------------------------
 
 ;; modules: file name -> bytes. hash: SHA-256 of the manifest and the modules, in hex; approvals are for this content.
-(struct part-source (manifest modules hash))
+;; new: of a shipped part with changed definitions, module -> name -> (cons file bytes); its modules are then the shipped ones as they are now. on: the hash
+;; of those, or #f.
+(struct part-source (manifest modules hash new on))
 
 (define largest-module (* 1024 1024))
 ;; The size is asked first: read-bytes makes room for all it is allowed, and a megabyte for each small file costs collections.
@@ -74,11 +88,9 @@
   (define-values (manifest-bytes manifest modules)
     (cond
       [(directory-exists? path)
-       (define written (read-file (build-path path "part.rktd")))
-       (define datum (with-handlers ([exn:fail? (lambda (e) (bad 'file "it cannot be read: ~a" (exn-message e)))])
-                       (read-data (open-input-bytes written))))
+       (define-values (written manifest) (read-manifest path))
        (values written
-               (parse-part-manifest datum)
+               manifest
                (for*/hash ([f (in-list (directory-list path))] [name (in-value (path->string f))] #:when (module-name? name))
                  (values name (read-file (build-path path f)))))]
       [else
@@ -86,9 +98,63 @@
        (unless (module-name? name) (bad 'file "~a is not a name for a part's module" name))
        (define id (string->symbol (string-downcase (path->string (path-replace-extension name #"")))))
        (values #"" (parse-part-manifest `(part 1 (id ,id) (main ,name))) (hash name (read-file path)))]))
-  (unless (hash-has-key? modules (part-manifest-main manifest))
-    (bad 'main "the part has no file ~a" (part-manifest-main manifest)))
-  (part-source manifest modules (content-hash (cons (cons "part.rktd" manifest-bytes) (sort (hash->list modules) string<? #:key car)))))
+  (define its-hash (content-hash (cons (cons "part.rktd" manifest-bytes) (sort (hash->list modules) string<? #:key car))))
+  (cond
+    [(pair? (part-manifest-patches manifest)) (patched manifest modules its-hash)]
+    [(hash-has-key? modules (part-manifest-main manifest)) (part-source manifest modules its-hash #hash() #f)]
+    [else (bad 'main "the part has no file ~a" (part-manifest-main manifest))]))
+(define (read-manifest folder)
+  (define written (read-file (build-path folder "part.rktd")))
+  (define datum (with-handlers ([exn:fail? (lambda (e) (bad 'file "it cannot be read: ~a" (exn-message e)))])
+                  (read-data (open-input-bytes written))))
+  (values written (parse-part-manifest datum)))
+
+;; ---- changed definitions --------------------------------------------------------------------------
+
+;; Of the shipped part as it is now, with the person's definitions in place of its own: a copy of it, which takes its place. What the person allowed is
+;; their files, and what the part asks for: so an update of the shipped part reaches this one, and is asked about only when it asks for more.
+;; When it changed one of these definitions too, none is put in its place: the person has to see both.
+(define (patched manifest files files-hash)
+  (define id (part-manifest-id manifest))
+  (define folder (shipped-part-folder id))
+  (unless folder (bad 'patches "~a is not a part of Rackmac's own" id))
+  (define shipped (read-part-source folder))
+  (when (ordinary-part? shipped) (bad 'patches "~a is not written in the language of parts" id))
+  (define modules (part-source-modules shipped))
+  (define new
+    (for/fold ([new (hash)]) ([p (in-list (part-manifest-patches manifest))])
+      (define-values (file module name) (values (patch-file p) (patch-module p) (patch-name p)))
+      (define content (hash-ref files file (lambda () (bad 'patches "there is no file ~a" file))))
+      (define now (definition-now modules p))
+      (unless (equal? (and now (part-definition-hash now)) (patch-replaces p))
+        (raise (exn:fail:rackmac:part (format (if now "Rackmac's own ~a, in ~a, has changed since you changed it. Rackmac's own is used until you have chosen one." "Rackmac's own part has no ~a in ~a any more, which you changed. Rackmac's own is used.") name module)
+                                      (current-continuation-marks) 'patches)))
+      (unless (memq name (map form-name (read-forms file content))) (error 'part "~a does not define ~a" file name))
+      (when (hash-has-key? (hash-ref new module #hasheq()) name) (bad 'patches "~a is changed twice" name))
+      (hash-update new module (lambda (its) (hash-set its name (cons file content))) (hasheq))))
+  (define its (part-source-manifest shipped))
+  (define whole (struct-copy part-manifest its [copy-of (part-source-hash shipped)] [patches (part-manifest-patches manifest)]))
+  (part-source whole modules (content-hash (list (cons "patches" (string->bytes/utf-8 files-hash)) (cons "requests" (string->bytes/utf-8 (format "~s" (requests-of whole))))))
+               new (part-source-hash shipped)))
+(define (shipped-part-folder id)
+  (define h (current-home))
+  (define folder (and h (build-path (home-shipped h) (symbol->string id))))
+  (and folder (directory-exists? folder) folder))
+(define (definition-now modules p)
+  (define content (hash-ref modules (patch-module p) #f))
+  (and content (findf (lambda (d) (eq? (part-definition-name d) (patch-name p))) (definitions-in-module (patch-module p) content))))
+
+;; For the list of parts: the shipped part whose definitions a folder changes, and each with what Rackmac's own says now, a part-definition or #f. No
+;; matter whether it can be loaded. #f for any other folder.
+(define (patches-of folder)
+  (define-values (_written manifest) (read-manifest folder))
+  (define patches (part-manifest-patches manifest))
+  (and (pair? patches)
+       (let* ([shipped (shipped-part-folder (part-manifest-id manifest))]
+              [modules (if shipped (part-source-modules (read-part-source shipped)) (hash))])
+         (cons (part-manifest-id manifest) (for/list ([p (in-list patches)]) (cons p (definition-now modules p)))))))
+;; The definitions in one module of a part.
+(define (module-definitions file) (definitions-in-module (path->string (file-name-from-path file)) (read-file file)))
 
 ;; Each piece goes in with its name and its length, so no two different parts read alike.
 (define (content-hash files)
@@ -116,7 +182,9 @@
   (attach-libraries! libraries fresh)
   fresh)
 ;; What this part may require of what the window's program offers, given these requests.
-(define (part-libraries source requests) (offered-for (hash-values (part-source-modules source)) requests))
+(define (part-libraries source requests)
+  (offered-for (append (hash-values (part-source-modules source)) (for*/list ([its (in-hash-values (part-source-new source))] [new (in-hash-values its)]) (cdr new)))
+               requests))
 
 ;; Library -> the names that a part can write once it requires that, without Racket's own. The language's stand under rackmac/part.
 (define (names-for-parts)
@@ -148,17 +216,6 @@
              (defined-in (resolved-module-path-name (resolve-library library)) name)))]))
 (define (resolve-library m) ((current-module-name-resolver) m #f #f #t))
 
-;; The forms after the first line, which must name the language. Every reader extension is off, so nothing of the file runs
-;; while it is read (#851).
-(define (read-forms name content)
-  (define in (open-input-bytes content))
-  (port-count-lines! in)
-  (unless (equal? (read-line in 'any) "#lang rackmac/part")
-    (error 'part "~a does not begin with the line #lang rackmac/part" name))
-  (parameterize ([read-accept-reader #f] [read-accept-lang #f] [read-accept-compiled #f] [read-accept-graph #f]
-                 [read-accept-infix-dot #f] [read-case-sensitive #t] [current-readtable #f])
-    (for/list ([form (in-port (lambda (in) (read-syntax name in)) in)]) form)))
-
 ;; The part's own modules that the forms require by name.
 (define (own-requires forms)
   (for*/list ([form (in-list forms)]
@@ -178,7 +235,9 @@
       [(member name above) (error 'part "~a requires itself, by way of ~a" name (car above))]
       [(not (hash-has-key? modules name)) (error 'part "~a requires ~a, which the part does not have" (car above) name)]
       [else
-       (define forms (read-forms name (hash-ref modules name)))
+       (define new (for/hasheq ([(its-name file+content) (in-hash (hash-ref (part-source-new source) name (hasheq)))])
+                     (values its-name (read-forms (car file+content) (cdr file+content)))))
+       (define forms (replace-definitions (read-forms name (hash-ref modules name)) new))
        (define before (for/fold ([done done]) ([r (in-list (own-requires forms))]) (add r (cons name above) done)))
        (define form (compile-module name forms namespace))
        (declare-part! (list form) namespace)
@@ -264,7 +323,7 @@
 ;; are the libraries the part was given: without one of them the form would load a copy of it.
 (define (key-of source libraries)
   (string->bytes/utf-8
-   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) language-identity (path->string language-name) (library-identities libraries)
+   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) (part-source-on source) language-identity (path->string language-name) (library-identities libraries)
                                                               (version) (system-type 'vm) (system-library-subpath #f))))))))
 ;; A copy of a shipped part and that part are both loaded at a start, so each has its file.
 (define (kept-file folder source)

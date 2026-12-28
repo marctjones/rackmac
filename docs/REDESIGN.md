@@ -429,6 +429,11 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 A part that the person is working on is compiled so that its definitions can be given new values (Rally does this for a program being written; its loader is
 private, and the technique is copied). Shipped parts are compiled closed, for speed, until the person opens one.
 
+**As built (#1060).** Tools > Change This Definition, with the caret in a program of Rackmac's own, makes the patch. A folder in the person's parts has all patches of one part, each in a file of its
+own ([KERNEL.md](KERNEL.md) 9.6). The Parts window lists them, compares each with Rackmac's own, and takes it back. When an update changed a patched definition, no patch of that part is used until
+the person keeps theirs or takes it back. A definition is one at the start of a module's forms; one inside another is changed with that. What is not built is giving a definition a new value in a part
+that goes on: Load This Part replaces the part.
+
 ### 3.11 What Racket gives that Emacs Lisp cannot
 
 - **Immutable data**: a snapshot is free, a background reader needs no lock, and a value can cross between compartments without a copy.
