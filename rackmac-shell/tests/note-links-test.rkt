@@ -1,5 +1,5 @@
 #lang racket/base
-;; Links as a person makes them in a note (rackmac-shell/markdown-links.rkt): Insert Link, Remove Link, and the names offered after [[.
+;; Links as a person makes them in a note (rackmac-parts/markdown/links.rkt): Insert Link, Remove Link, and the names offered after [[.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content window-root)
          "../../rally/rally/editor.rkt"
