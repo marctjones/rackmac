@@ -1647,7 +1647,8 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 @deftogether[(
 @defstruct*[part-manifest ([id symbol?] [provides (listof list?)] [needs (listof request?)]
                            [compartment (or/c 'language 'place 'process)] [main string?]
-                           [copy-of (or/c #f string?)])
+                           [copy-of (or/c #f string?)]
+                           [changes (or/c #f (listof (list/c string? symbol? string?)))])
             #:omit-constructor]
 @defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
@@ -1656,12 +1657,29 @@ What a manifest says. What it asks for is not granted by being asked. Only the @
 wrong in a manifest is an exception that names the field.
 
 @racket[part-manifest-copy-of] is for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Such a part asks, besides what it
-needs, to take that part's place.
+needs, to take that part's place. @racket[part-manifest-changes] is for one that is the shipped part but for some definitions: for each the file, the name, and the
+@racket[definition-hash] of the shipped one that it is in place of.
 
 @examples[#:eval ev
 (part-manifest-compartment (part-declaration adder))
 (part-manifest-needs (part-declaration adder))
 (part-manifest-copy-of (part-declaration adder))
+]}
+
+@deftogether[(
+@defstruct*[definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text bytes?])
+            #:omit-constructor]
+@defproc[(definitions-in [module bytes?]) (listof definition?)]
+@defproc[(definition-hash [d definition?]) string?]
+)]{
+The definitions in the text of a module of a part's, in their order, without running or expanding it: the forms after the first line whose head begins with @tt{define}. Places are
+counted in bytes. The hash is of the definition's text as it stands.
+
+@examples[#:eval ev
+(define ds (definitions-in #"#lang rackmac/part\n(define (twice n) (* 2 n))\n(define two 2)\n"))
+(map definition-name ds)
+(definition-text (car ds))
+(string-length (definition-hash (car ds)))
 ]}
 
 @deftogether[(

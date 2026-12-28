@@ -422,7 +422,7 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 | **Redefine a command or a named function** | Register it again. The name is looked up at each call, so the next call gets the new one |
 | **Go round one** | A wrap is an entry with its own name and part, shown in Explain, removed with its part. It needs `wrap` |
 | **Replace a whole part** | Give another part its names. The person chooses, and the shipped one stays as the fallback |
-| **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both |
+| **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both. Built: Tools > Change This Definition (KERNEL.md §9.6) |
 | **Load a changed part again** | The steps of replacing. The kernel holds the documents, so ending the part that shows them loses nothing |
 | **Run Selection** | Runs in the person's own live part, with that part's grants. Selecting and running stays the approval (entry 11); what changes is that it gets the live part's list, and `full` only if the person gave that part `full`. A list shows what it changed, with Keep and Undo All |
 

@@ -308,8 +308,21 @@ Change what you like, and choose @menu{Tools > Load This Part}. A line that is c
 
 @subsection[#:tag "copy"]{Changing one of Rackmac's own parts}
 
-To change something small in a part of Rackmac's own, change a copy of it. This works for every part that Rackmac is made of, also for those that
-only add commands.
+You can change one definition of a part of Rackmac's own, or a copy of the whole part. Both work for every part that Rackmac is made of, also for those that only add commands.
+
+For something small, change the one definition. The rest of the part stays Rackmac's, with all that a new Rackmac brings to it.
+
+@itemlist[#:style 'ordered
+ @item{Open the part's program: @menu{Tools > What Does This Do?} shows a command, and @menu{Show Source} goes to where it is written.}
+ @item{Put the caret into the definition, and choose @menu{Tools > Change This Definition}. It is copied to a file of yours, which opens.}
+ @item{Change it, and choose @menu{Tools > Load This Part}. The question says that yours takes the place of Rackmac's own part.}
+ @item{To go back, choose @menu{Tools > Use Rackmac's Own Definition} with the caret in yours, or turn all of your changes to that part off in the Parts window.}]
+
+You can change several definitions of a part this way. What else you write in your file, such as a function that yours needs, is added to the part. When a new Rackmac has another
+version of what you changed, your changes are not used, and the Parts window says which definition it is. Choose @menu{Change This Definition} there once more: your file then has
+Rackmac's new one below yours, as a comment, and yours counts again once you load it.
+
+For more than that, change a copy of the whole part.
 
 @itemlist[#:style 'ordered
  @item{Choose @menu{Tools > Customize a Copy…} and pick the part. Its files are copied to your parts folder, and the main one opens. Nothing has changed yet.}

@@ -992,6 +992,10 @@ minor collection first. It is not known whether the large one is then avoided or
   shipped part are its own. That it may take the place is one request more, `(replace (part <id>))`, which the person approves like any other; without it the copy is not loaded.
   The copy is loaded before the shipped part ends, and the other way round, so there is no moment without either, and when the copy does not load the shipped part goes on. Turning the copy off,
   withdrawing its approval, or the kernel's ending it brings the shipped part back; the kind `shipped-part` has how. A copy that was on trial and not kept is not used at the next start.
+- **Some definitions of a shipped part** (#1060): a folder whose manifest is `(part 1 (id <id>) (changes ("main.rkt" name "<hash>") ...))` is that shipped part, with the person's definitions
+  of these names, from their file `main.rkt`, in place of its own (`private/definitions.rkt`). What else their file has comes at the end of the module. It is put together anew each time it is read, so what an
+  update brings to the rest is there, and it is approved and loaded as a copy is: the hash that an approval names is of the whole, so after an update it is asked about again.
+  The hash in the manifest is of Rackmac's own definition. When that is another now, the part is not loaded and says so. No position in such a module is that of the person's file.
 - **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
