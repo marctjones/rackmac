@@ -1,10 +1,13 @@
 #lang racket/base
 ;; Today's Note (rackmac #1020): an ordinary note for each day, in the folder Daily Notes of the person's first folder of notes. It is made the first time that it is
 ;; opened, from the note Template there when there is one. In a template {{date}} stands for the day in words and {{day}} for 2027-01-08, as after "due".
-(require racket/list racket/string (only-in "../rally/rally/main.rkt" call-soon)
+(require racket/contract/base racket/list racket/string (only-in "../rally/rally/main.rkt" call-soon)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file folder-make! folder-subfolder)
-         "count-days.rkt" "date-words.rkt" "files.rkt" "folders.rkt" "menus.rkt" (only-in "note-changes.rkt" text-now))
-(provide todays-note day-note-template)
+         (only-in "../rackmac-markdown/outline.rkt" date/c) "../rackmac-notes/blanks.rkt" "count-days.rkt" "date-words.rkt" "files.rkt" "folders.rkt" "menus.rkt" (only-in "note-changes.rkt" text-now))
+(provide todays-note day-note-template
+         (contract-out
+          [usual-blanks (-> date/c (-> string? (or/c #f string?)))]     ; for fill-blanks: {{date}} and {{day}}
+          [as-a-note (-> string? string?)]))
 
 (define its-folder "Daily Notes")
 (define (its-path name) (build-path (first-notes-folder) its-folder name))
@@ -12,7 +15,9 @@
 (define usual "# {{date}}\n\n")
 (define ready-made (string-append "---\ntemplate: true\n---\n" usual "## Plan\n\n\n## Notes\n\n"))
 
-(define (filled template day) (string-replace (string-replace (as-a-note template) "{{date}}" (whole-day day)) "{{day}}" day))
+(define (filled template day) (fill-blanks (as-a-note template) (usual-blanks day)))
+;; What fills itself in any text that is used again.
+(define ((usual-blanks day) key) (case key [("date") (whole-day day)] [("day") day] [else #f]))
 ;; Without the line that says that it is a template, and without its front matter when that was all.
 (define (as-a-note text)
   (define m (regexp-match #px"^(---[ \t]*\r?\n)(.*?\r?\n)??((?:---|[.]{3})[ \t]*\r?\n)(.*)$" text))
