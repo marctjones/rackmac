@@ -183,6 +183,8 @@
           (define at (selection-active chosen))
           (commit! ctx (its-sheet ctx) (typed (selection-sheet chosen) (area (car at) (cdr at) (car at) (cdr at)) (typed-for (sheet-cell-choices (selection-sheet chosen) (car at) (cdr at)) value)) "Choose"))
         listed? 'edit 40 40 #:keys "Mod+Alt+L" #:arguments (list (make-argument 'value (one-of-type "value" listed) #:prompt "Value")))
+  ;; as in Excel
+  (register! 'key-binding (key-chord "Alt+Down") (invocation-template 'sheet-choose '()) #:scope here)
   (add! 'sheet-comment "New Co&mment or Answer\u2026" "Says something at the chosen cell, or answers what is said there."
         (lambda (ctx typed)
           (define chosen (selection-in ctx))
