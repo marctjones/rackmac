@@ -431,7 +431,7 @@
 (test-case "the pictures of a .doc file show, also where their size is no whole number of pixels"
   (define view (opened "Pages.doc" (file->bytes old-pages-file)))
   (define all (map decoration-spec (decoration-set->list (computed view 'wordprocessor-pictures))))
-  (check-equal? (length all) 2)
+  (check-equal? (length all) 3)      ; and a text box
   (for ([its (in-list all)]) (check-true (inline-image? (if (shown-as? its) (shown-as-content its) its)) (format "~a" its)))
   (close-all!))
 

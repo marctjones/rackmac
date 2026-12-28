@@ -25,7 +25,8 @@
 ;;   (comment . id)                   (list author time words parent done?); parent: the id of the comment that it answers, or #f
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
 ;;                                    description bytes), the bytes its file's, in whatever format that is; a chart's the same and two more, the bytes of the
-;;                                    theme and of the colours that the chart brought with it, each #f for none; a note's (list number words)
+;;                                    theme and of the colours that the chart brought with it, each #f for none; a note's (list number words). Of shapes and
+;;                                    text boxes that can be drawn it is (list name width height name drawing 'drawing), a drawing of drawings.rkt as data
 ;;   word-break                       'page, on one U+000C
 ;; On all of a document whose changes are to be tracked: word-tracking, #t, or 'always when its author restricted it to that.
 ;; On all of one that is to be read and not changed until the person says so: only-to-read, as protection-only-to-read gives it. The program that shows it keeps
@@ -60,7 +61,7 @@
 ;; On a row's:
 ;;   word-row                         (list table row), with 'new at the end for one made since beside that one; '(new) in a new table
 (require racket/contract/base racket/list racket/string
-         "xml.rkt" "package.rkt" "model.rkt" "grid.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "ops.rkt" paragraph-length)
+         "xml.rkt" "package.rkt" "model.rkt" "grid.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "drawings.rkt" drawing->data drawing-height drawing-width drawings-of) (only-in "ops.rkt" paragraph-length)
          "protection.rkt")
 (provide (contract-out
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
@@ -355,6 +356,10 @@
     (define part (and found (hash-ref targets (first found) #f)))
     (define its-bytes (bytes-of part))
     (and its-bytes (append (list part) (rest found) (list its-bytes (bytes-of (part-of-type (docx-main d) "/theme")) (bytes-of (part-of-type part "/themeOverride"))))))
+  (define drawing-of (drawings-of d (lambda (blocks) (let ([t (docx->text (docx-with-body d blocks))]) (cons (word-text-string t) (word-text-settings t))))))
+  (define (drawing-detail name e)
+    (define its (drawing-of e))
+    (and its (list name (* 4/3 (drawing-width its)) (* 4/3 (drawing-height its)) name (drawing->data its) 'drawing)))
   ;; One copy of a part, however often it is shown.
   (define (bytes-of part) (and part (hash-ref! pictures part (lambda () (let ([b (package-ref (docx-pkg d) part)]) (and b (bytes->immutable-bytes b)))))))
   ;; The first part of this type that a part leads to.
@@ -467,7 +472,9 @@
         [(w:endnoteReference) (object! '(endnote . #f) (note-detail 'endnote (x-attr e 'w:id)) properties around)]
         [else
          (define c (classify-run-item e))
-         (when c (object! c (or (case (car c) [(image) (picture-detail e)] [(chart) (chart-detail e)] [else #f]) (cdr c)) properties around))]))
+         (when c (object! c (or (case (car c) [(image) (picture-detail e)] [(chart) (chart-detail e)]
+                                    [(shape group canvas drawing vml-shape text-box embedded) (drawing-detail (cdr c) e)] [else #f])
+                                  (cdr c)) properties around))]))
 
     (define (inlines! kids around)
       (for ([i (in-list kids)])
