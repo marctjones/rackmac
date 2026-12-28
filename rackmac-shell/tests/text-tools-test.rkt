@@ -2,7 +2,7 @@
 ;; The part text-tools: case, order, width and ends of the selected lines (rackmac #901).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/editor.rkt" selection-main selection-single sel-range-from sel-range-to)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes) (only-in "../../rackmac-kernel/part/text.rkt" text-change)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes) (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set-in text-change)
          "../files.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 
 (start-shell!)
@@ -43,6 +43,19 @@
   (check-equal? (selected-now) "STRASSE")
   (check-equal? (after 'change-case "same" "same" "lowercase") "same")
   (check-false (changed?)))
+
+(test-case "in a letter each letter keeps its look, and it is one step of Undo (#1012)"
+  (set! view (open-file! (put! "case.docx" (docx-bytes "<w:p><w:r><w:t xml:space=\"preserve\">the of</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>fice</w:t></w:r><w:r><w:t xml:space=\"preserve\"> is</w:t></w:r></w:p>"))))
+  (define (bold) (for/list ([r (in-list (property-set-in (document-properties (document-record-value (view-record (current-workspace) view))) 0 12))] #:when (eq? (third r) 'bold)) (take r 2)))
+  (define was (bold))
+  (check-equal? was '((6 10)))
+  (check-equal? (string-trim (again 'change-case '(0 13) "UPPERCASE")) "THE OFFICE IS")
+  (check-equal? (bold) was)
+  (check-equal? (string-trim (again 'change-case "OFFICE" "Title Case")) "THE Office IS")
+  (check-equal? (bold) was)
+  (run! view 'undo)
+  (check-equal? (string-trim (text-in view)) "THE OFFICE IS")
+  (check-equal? (bold) was))
 
 (test-case "sorting"
   (check-equal? (after 'sort-lines "x\nPear\napple\nZoe\nend" "Pear\napple\nZoe\n" "A to Z") (lines "x" "apple" "Pear" "Zoe" "end"))
@@ -87,7 +100,7 @@
 
 (test-case "a letter has none of them, since its words and paragraphs have a look of their own"
   (set! view (open-file! (put! "letter.docx" (docx-bytes "<w:p><w:r><w:t>The office</w:t></w:r></w:p>"))))
-  (check-equal? (offered) '())
+  (check-equal? (offered) '(change-case))
   (set! view (open-file! (put! "list.md" "b\na")))
   (check-equal? (offered) '(change-case sort-lines)))
 

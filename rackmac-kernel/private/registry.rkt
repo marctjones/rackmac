@@ -20,7 +20,7 @@
 ;; which it may not replace: it is refused, or only the entry is left out and the reporter told.
 (struct registry-kind (name key/c value/c combine doc role prepare access shared? taken)
   #:transparent
-  #:guard (struct-guard/c symbol? contract? contract? (or/c 'resolve 'all) string? (or/c 'callback 'command 'service 'data 'task) (or/c #f procedure?)
+  #:guard (struct-guard/c symbol? contract? contract? (or/c 'resolve 'all) string? (or/c 'callback 'commit 'command 'service 'data 'task) (or/c #f procedure?)
                           (or/c 'anyone 'kernel list? procedure?) boolean? (or/c 'refuse 'leave-out)))
 
 ;; entries: eid -> entry. index: kind -> (key -> entries, newest first). changed: posted when this value is replaced.

@@ -322,7 +322,7 @@ The registry is one immutable value in one box. Every extension point is an entr
   (name key/c value/c combine doc role prepare)
   #:transparent)
 ;; combine: 'resolve (one entry wins by scope, §8), or 'all (every entry applies, e.g. listeners, menu items)
-;; role: 'callback, 'command, 'service, 'data or 'task: the budget the procedures in its values run under (§10.2)
+;; role: 'callback, 'commit, 'command, 'service, 'data or 'task: the budget the procedures in its values run under (§10.2)
 ;; prepare: #f, or (key value) -> value, run by register! after the contract: what a kind checks or completes
 ```
 
@@ -1050,8 +1050,8 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | Budget | Default | On overrun |
 |---|---|---|
 | A command body (the shell's or the kernel's) | not timed | Stop ends it |
-| A part's callback (listener, filter, hook, provider) | 100 ms of its own work, from its limits; 1 s when it waits (§9.2) | its thread is ended, and it is reported |
-| What a part does as a service, such as an edit of a document | 2 s of its own work, from its limits; 10 s when it waits | as for a callback. It is a part of the command that asked, and grows with the document |
+| A part's callback (hook, predicate, provider) | 100 ms of its own work, from its limits; 1 s when it waits (§9.2) | its thread is ended, and it is reported |
+| What a part does as a service, such as an edit of a document, and what filters or hears a change of one | 2 s of its own work, from its limits; 10 s when it waits | as for a callback. It is a part of the command that asked, and grows with the document |
 | A part's command body | 50 ms soft, 2 s of its own work hard, 10 s when it waits | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
 | A part's memory: what it keeps, and what a call or a thread of its own uses, looked at after each large collection | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |

@@ -1,7 +1,8 @@
 #lang rackmac/part
 ;; Changes to the words and lines that are selected: their case, their order, their width, and the spaces at their ends. Each is one step of Undo,
-;; and none when there is nothing to change. The edits are as small as they can be, so that a caret elsewhere stays where it was. They are for
-;; text without formatting, a note's too: the word processor gives new words the look of what is before them (rackmac #1012).
+;; and none when there is nothing to change. The edits are as small as they can be, so that a caret elsewhere stays where it was. But for the
+;; case they are for text without formatting, a note's too: the word processor gives new words the look of what is before them. The note 'each-letter
+;; says that each new letter takes the place of an old one, whose look it then has (rackmac #1012).
 (require rackmac/documents rackmac/shell rackmac/text racket/list racket/string)
 (provide start)
 
@@ -10,9 +11,9 @@
 
 (define (start _grants)
   (define document (make-argument 'document document-handle-type))
-  (define (add! name title help proc . arguments)
-    (register! 'command name (make-command name (changing (string-trim title "\u2026") proc) #:title title #:help help #:applies plain? #:arguments (cons document arguments))))
-  (add! 'change-case "Change Case\u2026" "Writes the selected words, or the word at the caret, in capitals or small letters." case-edits
+  (define (add! name title help proc #:applies [applies? plain?] . arguments)
+    (register! 'command name (make-command name (changing (string-trim title "\u2026") proc) #:title title #:help help #:applies applies? #:arguments (cons document arguments))))
+  (add! 'change-case "Change Case\u2026" "Writes the selected words, or the word at the caret, in capitals or small letters." case-edits #:applies (lambda (ctx) (or (plain? ctx) (letter? ctx)))
         (make-argument 'case (one-of-type "case" cases) #:prompt "How to write it"))
   (add! 'sort-lines "Sort Lines\u2026" "Puts the selected lines in the order of the alphabet." sort-edits
         (make-argument 'order (one-of-type "order" orders) #:prompt "In which order"))
@@ -33,13 +34,20 @@
 
 (define (plain? ctx) (and (document? (context-value ctx)) (zero? (property-set-count (document-properties (context-value ctx))))))
 
+;; Whether the caret is in a paragraph of a letter, such as a .docx document, that can be changed.
+(define (letter? ctx)
+  (define d (context-value ctx))
+  (define place (and (document? d) (context-selection ctx)))
+  (define end (and place (rope-line-end (document-text d) (rope-offset->line (document-text d) (first place)))))
+  (and end (hash-ref (property-set-at (document-properties d) end) 'word-paragraph #f) #t))
+
 ;; edits-of: from a snapshot, where the selection starts and ends, and the command's other arguments -> edits.
 (define ((changing label edits-of) ctx document . arguments)
   (define now (call-service 'documents 'read document))
   (define place (or (context-selection ctx) '(0 0)))
   (define edits (filter (lambda (e) (not (string=? (third e) (part-of now (first e) (second e))))) (apply edits-of now (first place) (second place) arguments)))
   (unless (null? edits)
-    (unless (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) edits) (hasheq 'label label))
+    (unless (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) edits) (hasheq 'label label 'each-letter (eq? edits-of case-edits)))
       (error "The text cannot be changed here.")))
   (void))
 
@@ -62,7 +70,8 @@
     (if (= from to)
         (filter (lambda (w) (<= (car w) from (cdr w))) (words-around now from))
         (words-in now from to)))
-  (for/list ([w (in-list words)] [before (in-list (cons #f words))])
+  (append*
+   (for/list ([w (in-list words)] [before (in-list (cons #f words))])
     (define old (part-of now (car w) (cdr w)))
     (define first? (or (not before) (regexp-match? #rx"[.!?\u2026\n]" (part-of now (cdr before) (car w)))))
     (define new
@@ -71,7 +80,18 @@
         [("lowercase") (string-downcase old)]
         [("Title Case") (capitalized old)]
         [else (if first? (capitalized old) (string-downcase old))]))
-    (list (car w) (cdr w) new)))
+    (letter-edits (car w) old new))))
+;; Only the letters that become others.
+(define (letter-edits from old new)
+  (define n (string-length old))
+  (define (same? i) (char=? (string-ref old i) (string-ref new i)))
+  (if (= n (string-length new))
+      (let loop ([i 0])
+        (cond [(= i n) '()]
+              [(same? i) (loop (add1 i))]
+              [else (define end (or (for/first ([k (in-range (add1 i) n)] #:when (same? k)) k) n))
+                    (cons (list (+ from i) (+ from end) (substring new i end)) (loop end))]))
+      (list (list from (+ from n) new))))
 (define (capitalized s) (string-append (string-titlecase (substring s 0 1)) (string-downcase (substring s 1))))
 
 ;; The word before the caret with the one after it. A caret in a word is after it.

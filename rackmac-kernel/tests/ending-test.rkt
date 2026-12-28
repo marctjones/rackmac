@@ -24,6 +24,17 @@
     (for ([_ 4]) (undo! d))
     (check-equal? (text-now d) "text")))
 
+;; Its limits are 200 ms for a callback and 400 for a command. It grows with the document, and Undo is kept by such a part (rackmac #1015).
+(test-case "what hears a change has a command's time for it"
+  (define d (open! "text"))
+  (void (load-made! 'thorough #:needs '((documents read))
+                    '(define (work until) (when (< (current-inexact-milliseconds) until) (work until)))
+                    '(define (start _grants)
+                       (register! 'change-listener 'thorough (lambda (_) (work (+ 250 (current-inexact-milliseconds))))))))
+  (for ([n '(1 2 3)]) (insert! d 0 (number->string n)))
+  (check-equal? (stops 'thorough) 0)
+  (check-false (turned-off? 'thorough)))
+
 ;; ---- whose time it is -----------------------------------------------------------------------------------
 
 (register! 'service-slot 'errand (make-service-slot 'errand (-> any) void #:deadline 60000 #:doc "Does something."))
