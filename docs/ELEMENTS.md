@@ -178,6 +178,12 @@ made once for each text. `link-at`, `document-footnotes` and `outline-items` fin
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
 for what `rackmac/markdown` read.
 
+`rackmac/notes` (`rackmac-shell/note-names.rkt`) needs `(notes names)`. For a view of a document it gives `note-names`, which `[[ ]]` can name, `note-headings` of one of them, `file-target`, what a link to a file beside the
+document says, and `link-refusal`, why Rackmac would not open a link. It gives names and never a path.
+
+What is pasted or dropped into a text comes to its kind through `text-arrivals` (`rackmac-shell/brought-in.rkt`): Rackmac reads the clipboard and keeps the files beside the text, and the part says which words stand for them. The commands `bring-files`,
+which asks for files, and `paste-as-markdown` do the same for a command of a part's, with the grants to call them. `select-range` can say that it is a jump, so that Go Back leads to where the caret was.
+
 A part turns a mode of its own on and off with the command `switch-mode`, with the grant `(call (command switch-mode))`: `(run-named-command 'switch-mode ctx 'markdown-source)`.
 
 ### What a part adds to the window (#975)

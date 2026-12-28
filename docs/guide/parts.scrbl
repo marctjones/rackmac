@@ -161,6 +161,7 @@ part can read this file and no other.
        (list @tt{(clipboard-read)} "what you copied, in any program" @tt{clipboard-text})
        (list @tt{(open-with-system)} "opening links and files in other programs" @tt{open-with-system})
        (list @tt{(notes tasks)} "the files of the part's own kinds in your folders of notes, to show and change their tasks in Today, remind of times and move headings" @tt{text-tasks text-sections text-archives})
+       (list @tt{(notes names)} "the names of your notes and of the headings in them, for a link that leads there" @tt{rackmac/notes})
        (list @tt{(documents titles)} "the names of the open documents; read or change for what is in them" @tt{call-service})
        (list @tt{(call (command undo))} "running a command that is not the part's own" @tt{run-named-command ask-for-command})
        (list @tt{(view elements)} "drawing its own controls" @secref{showing})
