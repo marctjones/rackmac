@@ -21,6 +21,8 @@
           [link-to-heading (-> string? note-link? string? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]
           ;; -> (list from to words), for a link to have this file name in place of the one it has, in the same folder
           [renamed-link (-> string? note-link? string? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]
+          ;; -> (list from to words), for a link to lead to this note from the note `own`, with the heading and the words that it has
+          [link-to-note (-> note-index? string? note-link? path? path? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]
           [file-key (-> path? string?)]                        ; the same for the same file
           [same-file? (-> path? path? boolean?)]               ; by their names, as the system's disks usually compare them
           [wiki-target (-> md:wiki-link? string?)]))           ; as the target of an ordinary link
@@ -92,6 +94,12 @@
       (and (pair? again) (right? (first again) goal) e))
     (or (tried (renamed-link text l (path->string (file-name-from-path goal))))
         (relocated-link text l (relative goal its)))))
+(define (link-to-note index text l goal own)
+  (define node (note-link-node l))
+  (define (by-name) (wiki-to l node "" (path->string (file-name-from-path goal))))
+  (define (right? e) (let ([again (links-in (third e) own)]) (and (pair? again) (let ([to (link-note index (first again))]) (and to (same-file? to goal))))))
+  (define named (and (md:wiki-link? node) (by-name)))
+  (if (and named (right? named)) named (relocated-link text l (relative goal own))))
 (define (relative goal from)
   (define way (path->string (find-relative-path (path-only from) goal)))
   (if (eq? (system-type) 'windows) (string-replace way "\\" "/") way))

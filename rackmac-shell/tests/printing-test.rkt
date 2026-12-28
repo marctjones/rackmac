@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
          (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width)
-         (only-in "../../rally/rally/test.rkt" current-print-answer)
+         (only-in "../../rally/rally/test.rkt" current-print-answer) (only-in "../../rally/rally/editor.rkt" selection-cursor)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../../rackmac-docx/tests/build.rkt" "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
 ;; By a command, since what a command leaves for later runs with the parameters of the kernel's own thread.
 (define-command (stand-in) #:title "Stand In" #:help "Answers the print dialog."
@@ -101,4 +101,78 @@
     (run! view 'export-as-pdf)
     (until "the message" (lambda () (ormap (lambda (m) (regexp-match? #rx"is open in Rackmac" m)) (messages)))))
   (check-equal? (file->string (file "kept.txt")) "mine"))
+
+;; ---- word processor documents -----------------------------------------------------------------------------
+(define (p s [properties ""]) (format "<w:p><w:pPr>~a</w:pPr><w:r><w:t xml:space=\"preserve\">~a</w:t></w:r></w:p>" properties s))
+(define (section width height margin . more) (format "<w:sectPr>~a<w:pgSz w:w=\"~a\" w:h=\"~a\"/><w:pgMar w:top=\"~a\" w:right=\"~a\" w:bottom=\"~a\" w:left=\"~a\"/></w:sectPr>" (string-append* more) width height margin margin margin margin))
+(define (docx name body #:parts [parts '()]) (open-file! (put! name (docx-bytes body #:parts parts))))
+(define (sizes its) (for/list ([page (in-list its)]) (cons (round (print-page-width page)) (round (print-page-height page)))))
+;; a paragraph all of whose letters are on a ground of this colour, and where that is on the paper, in points
+(define (coloured colour) (format "<w:p><w:r><w:rPr><w:highlight w:val=\"~a\"/><w:sz w:val=\"40\"/></w:rPr><w:t>MMMMMM</w:t></w:r></w:p>" colour))
+(define (where-coloured page ok?)
+  (define-values (across _down pixels) (picture-pixels (as-picture page)))
+  (define found (for/list ([at (in-range 0 (bytes-length pixels) 4)] [n (in-naturals)] #:when (ok? (bytes-ref pixels at) (bytes-ref pixels (+ at 1)) (bytes-ref pixels (+ at 2)))) (cons (/ (remainder n across) 2) (/ (quotient n across) 2))))
+  (and (pair? found) (list (apply min (map car found)) (apply min (map cdr found)) (apply max (map car found)) (apply max (map cdr found)))))
+(define (red? r g b) (and (> r 200) (< g 60) (< b 60)))
+
+(test-case "a Word document is printed at the true size of its paper, margins and letters"
+  (define view (docx "size.docx" (string-append (coloured "red") (section 11906 16838 1440))))
+  (define its (pages view))
+  (check-equal? (sizes its) '((595 . 842)))
+  (define place (where-coloured (first its) red?))
+  (check-= (first place) 72 1 "an inch from the left")
+  (check-= (second place) 72 3 "and from the top")
+  (check-= (- (fourth place) (second place)) 24 5 "a line of letters of 20 points")
+  ;; whether the window has pages or not
+  (check-equal? (run! view 'show-continuous) 'done)
+  (check-equal? (where-coloured (first (pages view)) red?) place))
+
+(define sheets
+  (string-append (p "One") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 11906 16838 1440)) (p "Two") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 16838 11906 1440))
+                 (p "Three") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 12240 15840 1440 "<w:type w:val=\"oddPage\"/>"))
+                 (p "Four") (section 12240 15840 1440 "<w:type w:val=\"continuous\"/>")))
+(test-case "each section has its own paper, one on the same page goes on there, and an odd page is one"
+  (define view (docx "sections.docx" sheets))
+  (check-equal? (sizes (pages view)) '((595 . 842) (842 . 595) (612 . 792)))
+  (define two (docx "odd.docx" (string-append (p "One") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 11906 16838 1440)) (p "Three") (section 12240 15840 1440 "<w:type w:val=\"oddPage\"/>"))))
+  (define its (pages two))
+  (check-equal? (sizes its) '((595 . 842) (612 . 792) (612 . 792)))
+  (check-equal? (inked (second its)) 0 "the back of the first sheet"))
+
+(test-case "the numbers of pages go on from section to section, and say how many there are of all"
+  (define (field code) (format "<w:fldSimple w:instr=\"~a\"><w:r><w:t>9</w:t></w:r></w:fldSimple>" code))
+  (define (numbered text)
+    (docx-bytes
+     (string-append (p "One") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 11906 16838 1440 "<w:headerReference w:type=\"default\" r:id=\"rId14\"/>")) (p "Two") (section 11906 16838 1440))
+     #:parts (list (cons "word/header1.xml" (format "<w:hdr ~a>~a</w:hdr>" wml-namespaces text)))))
+  (define (heads name text)
+    (for/list ([page (in-list (pages (open-file! (put! name (numbered text)))))])
+      (define-values (across _down pixels) (picture-pixels (as-picture page)))
+      (subbytes pixels 0 (* 4 across 2 70))))
+  (define its (heads "fields.docx" (string-append "<w:p>" (field "PAGE") "<w:r><w:t xml:space=\"preserve\"> of </w:t></w:r>" (field "NUMPAGES") "</w:p>")))
+  (check-equal? (second its) (second (heads "words.docx" "<w:p><w:r><w:t>2 of 2</w:t></w:r></w:p>")))
+  (check-equal? (first its) (first (heads "words1.docx" "<w:p><w:r><w:t>1 of 2</w:t></w:r></w:p>"))))
+
+(test-case "footnotes are on the paper, after the text, and the person is told so"
+  (define view (docx "notes.docx" (string-append (p "Held") (section 11906 16838 1440))))
+  (define without (inked (first (pages view))))
+  (update-view! view #:selection (selection-cursor 4))
+  (check-equal? (run! view 'wordprocessor-footnote "As the court said in the case of the lost umbrella") 'done)
+  (check-true (> (inked (first (pages view))) (+ without 1500)))
+  (choosing (file "notes.pdf")
+    (run! view 'export-as-pdf)
+    (void (until "the message" (lambda () (ormap (lambda (m) (regexp-match? #rx"with one page. Its footnotes are after the text" m)) (messages)))))))
+
+(test-case "what only concerns whoever writes the text is not on the paper"
+  (define (said name before after) (inked (first (pages (docx name (string-append "<w:p>" before "<w:r><w:t>Held words</w:t></w:r>" after "</w:p>" (section 11906 16838 1440))
+                                                              #:parts (list (cons "word/comments.xml" (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces "><w:comment w:id=\"3\" w:author=\"Ann\"><w:p><w:r><w:t>Why?</w:t></w:r></w:p></w:comment></w:comments>"))))))))
+  (check-equal? (said "commented.docx" "<w:commentRangeStart w:id=\"3\"/>" "<w:commentRangeEnd w:id=\"3\"/><w:r><w:commentReference w:id=\"3\"/></w:r>") (said "plain.docx" "" "")))
+
+(test-case "OpenDocument texts and .rtf files are printed too"
+  (for ([name '("a.odt" "a.rtf")] [empty (list (empty-odf-bytes 'text) (empty-rtf-bytes))])
+    (define view (open-file! (put! name empty)))
+    (type! view "Dear Ann" 0)
+    (define its (printed view))
+    (check-equal? (length (cdr its)) 1 name)
+    (check-true (> (inked (second its)) 100) name)))
 (close-all!)

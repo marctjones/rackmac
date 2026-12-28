@@ -41,6 +41,17 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - **Today's Note** in the File menu opens a note for today, in the folder Daily Notes. **Template for Today's Note** has what each new one begins with: `{{date}}` in it becomes the day, and `{{day}}` the day as after `due`.
 - **Count Days** in the Tools menu says how many days and working days there are between two days, or which day is `30 days` or `10 working days` from another. For the holidays, choose a calendar file (.ics) that has them.
 
+## See how long something took
+
+- **Start Timing** in the Tools menu notes when you began to work on the task or the heading at the caret. **Stop Timing** notes when you stopped. Starting something else stops it too, and so does marking the task done.
+- The line at the bottom of the window says what is being timed. Click it to go there.
+- The times are in the note Time Log, in your first folder of notes. Forgot to stop? Change the time there.
+- **Table of Time** in the Format menu puts a table into a note that says how long you worked on what is in it. **Insert View** shows the time for all your notes: choose Time Spent.
+
+## Move a part of a note
+
+- **Move Heading To** in the Edit menu moves the heading at the caret, with everything under it, to another place in the note or to another note. Links to it still work.
+
 ## Text that you use again
 
 - Select a clause, a signature or a reply, and choose **Edit > Save as Passage**. Give it a name and, if you like, a short name such as `;sig`.
@@ -60,7 +71,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Print, or send a PDF or a Word file
 
-**File > Print** prints a note, a text or a program. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always black on white, whatever the window looks like.
+**File > Print** prints a note, a text, a program or a Word document. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always on white, whatever the window looks like. A Word document is printed on its own paper, with its headers and footers, and its footnotes come after the text.
 
 **File > Export as Word** saves a note as a Word document. Headings, lists and tables are Word's own there, a list of other notes is a table with what it shows now, and charts are pictures. Links to your other notes are only their words, and hidden comments are left out. If your organization has a Word template, choose it in Settings, under Notes: the file then has its styles, page, headers and footers.
 

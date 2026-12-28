@@ -107,7 +107,7 @@
   (check-equal? (text-in view) "#+TODO: NEXT WAIT | DONE\n* WAIT Rent\n")
   (close-all!))
 (test-case "it applies only in a kind that has sections"
-  (define view (open-file! (note "Home.md")))
+  (define view (open-file! (put! "words.txt" "* A\n")))
   (check-equal? (run! view 'move-section) 'not-applicable)
   (close-all!))
 (test-case "how a heading reads elsewhere: line ends, levels, blank lines"

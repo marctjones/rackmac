@@ -84,6 +84,7 @@
   (define (whole-now) (signal-peek (list-ref whole (number))))
   (define (sheet-now) (signal-peek (list-ref showing (number))))
   (define grids (make-hasheqv))       ; made when their sheet is first chosen, and kept
+  (define finishers (make-hasheqv))   ; for each of them, what puts into the file what is not there yet
   (define (grid-now) (grid-of (number)))
 
   ;; ---- changes: made by the command change-sheet, for the sheet that shows
@@ -98,20 +99,22 @@
   (define last-answer #f)
   (define (finish-typing!)
     (set! last-answer #f)
-    (for ([grid (in-hash-values grids)]) (sheet-grid-finish! grid))
+    (for ([finish! (in-list (hash-values finishers))]) (finish!))
     (and (memq last-answer '(#f done)) #t))
   (define (grid-of i)
     (or (hash-ref grids i #f)
-        (let* ([now (list-ref showing i)] [s (signal-peek now)]
-               [grid (sheet-grid now #:name (if (string=? (sheet-name s) "") "Table" (sheet-name s)) #:on-select tell! #:changes? changes?
-                                 #:on-type (lambda (where text) (change! (typed (sheet-now) where text) "Typing"))
-                                 #:on-clear (lambda (where) (change! (cleared (sheet-now) where) "Clear"))
-                                 #:on-add (and adds? (lambda (c text) (let ([r (sheet-rows (whole-now))]) (change! (typed (whole-now) (area r c r c) text) "New Row"))))
-                                 #:on-move (lambda (first last before) (change! (columns-put (sheet-now) first last before) "Move Columns") #t)
-                                 #:on-width (and (not adds?) (lambda (column width) (not (string? (change! (list 'widths (list (cons column width))) "Column Width")))))
-                                 #:column-menu column-menu
-                                 #:on-copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen))))
-                                 #:on-cut cut!)])
+        (let* ([now (list-ref showing i)] [s (signal-peek now)])
+          (define-values (grid finish!)
+            (sheet-grid now #:name (if (string=? (sheet-name s) "") "Table" (sheet-name s)) #:on-select tell! #:changes? changes?
+                        #:on-type (lambda (where text) (change! (typed (sheet-now) where text) "Typing"))
+                        #:on-clear (lambda (where) (change! (cleared (sheet-now) where) "Clear"))
+                        #:on-add (and adds? (lambda (c text) (let ([r (sheet-rows (whole-now))]) (change! (typed (whole-now) (area r c r c) text) "New Row"))))
+                        #:on-move (lambda (first last before) (change! (columns-put (sheet-now) first last before) "Move Columns") #t)
+                        #:on-width (and (not adds?) (lambda (column width) (not (string? (change! (list 'widths (list (cons column width))) "Column Width")))))
+                        #:column-menu column-menu
+                        #:on-copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen))))
+                        #:on-cut cut!))
+          (hash-set! finishers i finish!)
           (hash-set! grids i grid)
           ((document-pane-attach! p) grid)
           (define before (hash-ref places (sheet-name s) #f))

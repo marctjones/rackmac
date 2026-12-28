@@ -470,7 +470,16 @@ every line (decision 11).
   date, local time, the new keyword (or `DONE`, `DOING`, `CANCELLED`, `OPEN` for a checkbox without
   one), a link to the note, the task's title and its id when it has one. A completed repeat logs
   `DONE` and the line keeps its open state with its dates advanced.
-- **Time log** (`Time Log.md`): Time Tracking's lines, each with a `[[Note]]` link to the task's note.
+- **Time log** (`Time Log.md` in the same folder): one line per stretch of work, with a link to the note and what it was for, a task with its
+  id, a heading, or nothing for the note itself:
+
+      - 2027-01-08 09:15-10:00 (0:45) [[Lease]] Read the draft ^read
+      - 2027-01-08 23:30-2027-01-09 00:15 (0:45) [[Lease]] Call Bob
+      - 2027-01-09 10:05-running [[Lease]] Budget
+
+  The end has its day when that is another one. `running` stands in the place of the end while the work goes on, so the log alone says what is
+  timed now, and one thing is timed at a time. The link and the words may be missing in a line that a person writes, and so may the
+  length, which is only there to be read: the times count. The lines are built and wait for Marc's word.
 
 When a sync program leaves a conflict copy of a log, Rackmac makes one of the two by itself, with each line of both, by their
 time. Of any other note the person chooses what stays where the two differ.
@@ -635,7 +644,7 @@ show as table with title, due, priority
 | Call Bob | 2027-01-08 | high |
 ````
 
-A view starts with `tasks`, `notes` or `sections`. Any of these may follow, each once and in any order, on
+A view starts with `tasks`, `notes`, `sections` or `time`. Any of these may follow, each once and in any order, on
 lines of their own or on one line:
 
 | Words | What they do |
@@ -648,11 +657,12 @@ lines of their own or on one line:
 | `show as calendar`, `show as calendar by start` | a month with each on its day: `on` or else `due`, a note's `date` or else `modified`, or the field after `by` |
 | `show as timeline` | a bar for each from `start` to `due`, or a day where there is one of the two; `group by` puts headings between |
 | `show as habits` | tasks that repeat, with the days of the last four weeks that they were done and how many times in a row, from the activity log |
-| `total field, field` | the sum of a column under a table, of all that were found, also those past the limit |
+| `total field, field` | the sum of a column under a table, of all that were found, also those past the limit; with `group by`, each group has its own beside its name |
 | `order: ^one ^two` | the tasks with these names first, in this order, before `sort by` |
 
 Without them, tasks are a list with title, due and note, sorted by due and then priority; notes are a list with title,
-folder and modified, sorted by title; sections are a list with title and note, sorted by note.
+folder and modified, sorted by title; sections are a list with title and note, sorted by note; time is a list with title, note, day and hours,
+sorted by day.
 
 ### Conditions
 
@@ -700,6 +710,7 @@ total estimate
 | tasks | `title`, `note`, `folder`, `heading`, `state`, `keyword`, `due`, `start`, `on`, `at`, `closed`, `created`, `every`, `estimate` (in hours), `priority`, `tag`, `person`, `id`, `waits for`, `done days` (of one that repeats, from the activity log), and what stands in the task's braces |
 | notes | `title`, `folder`, `modified`, `tag`, and what stands in the front matter |
 | sections | `title`, `note`, `folder`, `level`, `tag`, `person`, and what stands in the heading's braces |
+| time | of the time log (section 8), one for all that was spent on the same thing on one day: `title`, `note`, `folder`, `day`, `hours`, `times`, `month` (such as `2027-01`), and `this week`, `last week`, `this month` and `last month`, which stand alone. Weeks begin on Monday. What is still running does not count |
 | notes and sections | of the tasks in them: `open tasks`, `done tasks`, `overdue tasks`, and `estimate`, the hours that are left |
 
 `note.` before a name is that field of the note that a task or a section is in: `tasks where note.type is Project`.

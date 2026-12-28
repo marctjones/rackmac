@@ -49,7 +49,7 @@
   (define shorter (min (length as) (length bs)))
   (and (positive? shorter) (>= (* 2 both) shorter)))
 
-(define entry #px"^- ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}) ")
+(define entry #px"^- ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})[ -]")       ; a time log has the end right after it
 (define (when-of line) (cond [(regexp-match entry line) => second] [else #f]))
 ;; The lines before the first entry, which have to be front matter, a heading and blank ones, and the entries.
 (define (log-parts text)

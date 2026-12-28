@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/promise racket/string
          (only-in "../rally/rally/main.rkt" call-soon computed signal signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-markdown/outline.rkt" item-line-field outline-item-item outline-item-pos)
-         "../rackmac-notes/habits.rkt" "../rackmac-notes/note-types.rkt" "../rackmac-notes/records.rkt" "../rackmac-notes/view-query.rkt"
+         "../rackmac-notes/habits.rkt" "../rackmac-notes/note-types.rkt" "../rackmac-notes/records.rkt" "../rackmac-notes/time-log.rkt" "../rackmac-notes/view-query.rkt"
          "date-words.rkt" "entries.rkt" "folders.rkt" "formula-functions.rkt" "note-tasks.rkt" "note-texts.rkt" "note-waits.rkt" "workspace.rkt")
 (provide (contract-out
           ;; A record's source: a note-task, or where in a note: (cons path position).
@@ -39,16 +39,24 @@
 (define kept-log (make-weak-hasheq))
 (define (log-of n) (or (hash-ref kept-log n #f) (let ([l (log-entries (note-text-text n))]) (hash-set! kept-log n l) l)))
 
+(define (named notes name) (findf (lambda (n) (string=? name (stem-of-path (note-text-path n)))) notes))
+(define kept-times (make-weak-hasheq))
+(define (times-of n) (or (hash-ref kept-times n #f) (let ([its (stretches (note-text-text n))]) (hash-set! kept-times n its) its)))
+(define (time-in log notes now)
+  (define folders (for/hash ([n (in-list notes)]) (values (stem-of-path (note-text-path n)) (folder-of (note-text-path n)))))
+  (time-records (times-of log) #:today now #:folder-of (lambda (name) (hash-ref folders name #f)) #:source (lambda (place) (cons (note-text-path log) place))))
+
 (define (records-of notes left-out)
   (define now (today))
   ;; the names of all notes are only looked at when some task waits
   (define all-waits (delay (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n))))))
   (define (waits path item) (if (item-line-field (outline-item-item item) 'after) ((force all-waits) path item) '()))
-  (define log (or (for/first ([n (in-list notes)] #:when (string=? "Activity" (stem-of-path (note-text-path n)))) (log-of n)) (hash)))
+  (define log (let ([its (named notes "Activity")]) (if its (log-of its) (hash))))
   ;; what is in a template does not count (docs/OUTLINE-FORMAT.md, 2), but a view may ask for its fields before there is a note of the type
   (define-values (templates others) (partition (lambda (n) (equal? (assoc "template" (read-note-front (read-of n))) '("template" . "true"))) notes))
   (define texts (append (map (lambda (e) (note-template-text (entry-value e))) (registry-entries 'note-type)) (map note-text-text templates)))
   (append*
+   (let ([its (named notes "Time Log")]) (if its (time-in its notes now) '()))
    (for/list ([text (in-list texts)]) (record 'template (for/hash ([name (in-list (field-names-in text))]) (values name #f)) #f #f))
    (for/list ([n (in-list others)])
      (define path (note-text-path n))
