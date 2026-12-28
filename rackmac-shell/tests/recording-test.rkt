@@ -54,6 +54,8 @@
   (choose! view 'start-recording)
   (text-view-run! (pane) 'select-all) (frame!)
   (keys! "new")
+  (check-equal? (text-in view) "new")
+  (check-equal? (selected view) '(3 3))
   (note-typed! '((1 3 "ever")) (view-state-selection (view-of (current-workspace) view)))
   (choose! view 'stop-recording)
   (check-equal? (recorded-steps) '((run move-caret select-all) (run type-at-caret "new") (run type-at-caret "ever" 2 0)))

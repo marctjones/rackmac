@@ -14,7 +14,8 @@
 (require racket/async-channel racket/contract/base racket/list racket/treelist
          (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction
                   dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
-         (only-in "../rally/rally/editor.rkt" change-map-selection changes changes-map-pos sel-range-from sel-range-head sel-range-to selection-ranges
+         (only-in "../rally/rally/editor.rkt" caret change-map-selection changes changes-map-pos make-selection sel-range-empty? sel-range-from sel-range-head sel-range-to
+                  selection-main-index selection-ranges
                   decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" change? change-apply document-change? document-change-edits document-text document? rope-length)
@@ -249,6 +250,13 @@
   (cond [(not selection) #f]
         [(and (memq (purpose-of c) '(undo redo)) (pair? edits)) (selection-cursor (end-of edits))]
         [else (change-map-selection change selection)]))
+;; What a command puts in place of what is selected is selected then, but what a person types there leaves the caret after it.
+(define (selection-after-typing change selection)
+  (define edits (document-change-edits change))
+  (define (replaced? r)
+    (and (not (sel-range-empty? r)) (for/or ([e (in-list edits)]) (<= (first e) (sel-range-from r) (sel-range-to r) (second e)))))
+  (change-map-selection change (make-selection (for/list ([r (in-list (selection-ranges selection))]) (if (replaced? r) (caret (sel-range-to r)) r))
+                                               (selection-main-index selection))))
 ;; Where the last of the edits ends in the text they give.
 (define (end-of edits)
   (for/fold ([place 0] [shift 0] #:result place) ([e (in-list edits)])
@@ -357,7 +365,7 @@
   (define r (view-record w view))
   (define number (and r (document-record-ref r)))
   ;; The caret stays the person's, wherever a command that still runs has its own.
-  (define selection (and r (let ([s (view-state-selection (view-of w view))]) (and s (change-map-selection change s)))))
+  (define selection (and r (let ([s (view-state-selection (view-of w view))]) (and s (selection-after-typing change s)))))
   (define k
     (and r (update-kept! (lambda (k)
                            (define overs (hash-ref (kept-since k) number '()))
