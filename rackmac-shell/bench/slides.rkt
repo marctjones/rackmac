@@ -5,7 +5,8 @@
 (require "headless.rkt" "made.rkt" racket/list racket/match racket/string
          (only-in "../../rally/rally/element.rkt" element-data element-type element-type-name property)
          (only-in "../../rally/rally/test.rkt" click! find press! type!)
-         "../slides.rkt")
+         "../tests/part-code.rkt")
+(part-names 'slides "shown.rkt" shown-slide-title)
 (define count (match (current-command-line-arguments) [(vector n) (string->number n)] [_ 100]))
 (define deck (large-deck count))
 (define (large) (the-shown (lambda (e) (eq? (element-type-name (element-type e)) 'slide-canvas))))

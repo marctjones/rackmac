@@ -71,7 +71,7 @@ a pixel at a time. Tab goes to the next one, Enter or a double click changes wor
 6. **What is attached to what stands in the file**, as `data-rackmac`, `data-from` and `data-to` on the line and the ids of the shapes, and words in a shape are a group of the two. Any other program draws both as they are, since the line has its own path; one that moves the shape leaves the line behind until something is changed here.
 7. A group is taken apart only when that changes nothing of its look; one with an opacity, a clip or an effect of its own says so.
 
-In `rackmac-svg`, `things.rkt` finds the things, `changes.rkt` changes them, `arrange.rkt` is for several, `paste.rkt` for what comes from another drawing, and `edit.rkt` is what others use of all this. `rackmac-parts/pictures/hold.rkt` is the pointer and the keys, `snap.rkt` the edges and middles, `drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
+In `rackmac-svg`, `things.rkt` finds the things, `changes.rkt` changes them, `arrange.rkt` is for several, `paste.rkt` for what comes from another drawing, and `edit.rkt` is what others use of all this. `rackmac-parts/pictures/hold.rkt` is the pointer and the keys, `snap.rkt` beside it the edges and middles, `rackmac-shell/drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
 
 ## 6. Windows' own drawings: EMF and WMF
 

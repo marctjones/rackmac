@@ -65,5 +65,5 @@ GIF and BMP files and very large pictures have no test.
 Crop, turn and resize came the same day, with `rackmac-shell/tests/picture-change-test.rkt` for the arithmetic, the pixels and the files, and `rackmac-shell/tests/picture-edit-test.rkt`, which changes pictures through the
 app, takes that back and saves. **Nobody has cropped a picture by hand in the window.**
 
-Where it is: `rackmac-shell/pictures.rkt` reads and writes, `rackmac-shell/picture-place.rkt` and `rackmac-shell/picture-frame.rkt` have the arithmetic of the pane and the frame,
-`rackmac-shell/picture-change.rkt` and `rackmac-shell/picture-made.rkt` what a change makes of a picture, `rackmac-parts/pictures/view.rkt` the element, and `rackmac-parts/pictures/hold.rkt` what is chosen in a drawing.
+Where it is: `rackmac-shell/pictures.rkt` is the library `rackmac/pictures`, which reads, draws and writes, with `rackmac-shell/picture-made.rkt` for what a change makes of a picture. `rackmac-parts/pictures/` is the part: `place.rkt` and `crop.rkt`
+have the arithmetic of the pane and the frame, `change.rkt` turning, cropping and resizing, `view.rkt` the element, and `hold.rkt` with `chosen-things.rkt` what is chosen in a drawing.
