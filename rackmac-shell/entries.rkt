@@ -50,6 +50,15 @@
   [derived-compute (-> derived? (-> any/c any/c))]
   [derived-pause (-> derived? exact-nonnegative-integer?)]
   [derive-again! (-> symbol? void?)]
+  ;; What a part is expected to do (part-checks.rkt).
+  [part-check (-> (-> any) (-> (or/c #f string?)))]
+  [expect (-> any/c any/c void?)]
+  [not-as-expected (-> any/c any/c (or/c #f string?))]
+  [rename make-command-check command-check
+          (->* (symbol? string? string?) (#:select (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?)) #:kind symbol? #:arguments list?) command-check?)]
+  [command-check? (-> any/c boolean?)]
+  [command-check-command (-> command-check? symbol?)] [command-check-before (-> command-check? string?)] [command-check-after (-> command-check? string?)]
+  [command-check-select (-> command-check? (or/c #f list?))] [command-check-kind (-> command-check? symbol?)] [command-check-arguments (-> command-check? list?)]
   [derived-of (-> derived? (or/c 'value 'record))]
   [derived-when (-> derived? (or/c #f symbol?))]
   ;; What an entry of the kind `text-pages` gives for a document, to have it shown on paper (paper.rkt).
@@ -277,6 +286,18 @@
 ;; derive-again!: for one that rests on something beside the document, such as a dictionary, when that is another. What the entries of this name
 ;; give is worked out again in every document.
 (define (make-derived compute pause #:of [of 'value] #:when [when #f]) (derived compute pause of when))
+
+;; ---- the checks of a part ------------------------------------------------------------------------------
+
+;; What went wrong is given and not raised, since a part that fails too often is turned off.
+(define ((part-check proc)) (with-handlers ([exn:fail? exn-message]) (proc) #f))
+(define (expect is wanted) (let ([problem (not-as-expected is wanted)]) (when problem (raise-user-error problem))))
+(define (not-as-expected is wanted) (and (not (equal? is wanted)) (format "It is ~s and should be ~s." is wanted)))
+;; before: the text of a document of that kind. select: what is selected in it, from and to, or #f for the caret at the start. after: its text when the command has run.
+(struct command-check (command before after select kind arguments) #:transparent)
+(define (make-command-check command before after #:select [select #f] #:kind [kind 'text] #:arguments [arguments '()])
+  (when (and select (not (<= (car select) (cadr select) (string-length before)))) (raise-argument-error 'command-check "a place in the text" select))
+  (command-check command before after select kind arguments))
 
 ;; ---- the session --------------------------------------------------------------------------------------
 

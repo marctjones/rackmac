@@ -138,6 +138,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
        (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in} "nothing")
+       (list @tt{part-check} "words that say what is checked" @elem{a @racket[part-check] or a @racket[command-check], which @tt{Check This Part} runs} "nothing")
        (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
              edited all the same, or @tt{#f}} "nothing")
        (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where} "nothing")
@@ -933,6 +934,15 @@ A command with an argument of the type @tt{margin-note-type} that comes from the
 An earlier version of a document, as the service @tt{versions} lists it. @tt{time} is when it was saved, in seconds, @tt{name} what the person called it, and
 @tt{original?} whether it is what the file was before Rackmac first wrote it. The rows of the panel Version History are such values.}
 @defthing[kept-version-type presentation-type?]{The type of a @racket[kept-version], for an argument.}
+@defproc[(part-check [check (-> any)]) (-> (or/c #f string?))]{A check that calls the procedure. It is wrong when that raises, as @racket[expect] does.}
+@defproc[(expect [is any/c] [wanted any/c]) void?]{Raises, in words, when the first is not @racket[equal?] to the second. For a @racket[part-check].}
+@defproc[(not-as-expected [is any/c] [wanted any/c]) (or/c #f string?)]{The same words, or @racket[#f] when they are equal.}
+@defproc[(command-check [command symbol?] [before string?] [after string?] [#:select select (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
+                        [#:kind kind symbol? 'text] [#:arguments arguments list? '()]) command-check?]{
+A check that runs a command in a document of the kind with the text @tt{before}, and looks whether its text is @tt{after} then. The document shows in no tab. Without
+@tt{select} the caret is at its start. The kind has to be one of text.}
+@defproc*[([(command-check? [v any/c]) boolean?] [(command-check-command [check command-check?]) symbol?] [(command-check-before [check command-check?]) string?] [(command-check-after [check command-check?]) string?]
+           [(command-check-select [check command-check?]) (or/c #f list?)] [(command-check-kind [check command-check?]) symbol?] [(command-check-arguments [check command-check?]) list?])]{What was said of it.}
 @defproc[(time-in-words [seconds exact-integer?] [now exact-integer? (current-seconds)]) string?]{A time as the person reads it, such as "Yesterday, 14:05".}
 @defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
                            [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
@@ -980,6 +990,12 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (margin-note-words remark)
 (define sent (kept-version 3 1790000000 5120 "Sent to the client" #f))
 (list (kept-version-name sent) (string? (time-in-words (kept-version-time sent))))
+(define sum (part-check (lambda () (expect (+ 1 1) 2))))
+(register! 'part-check "adds" sum)
+(list (sum) (not-as-expected 1 2))
+(define tidies (command-check 'tidy-lines "b\na" "a\nb" #:select '(0 3)))
+(register! 'part-check "puts lines in order" tidies)
+(list (command-check? tidies) (command-check-command tidies) (command-check-before tidies) (command-check-after tidies) (command-check-select tidies) (command-check-kind tidies) (command-check-arguments tidies))
 }|
 
 @defstruct*[paper-look ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
