@@ -51,7 +51,7 @@ different things the same name, since the part language has no `only-in`. Nor do
   and ask for the cells of a block in one call. The sheets part's grid uses both: without them Page Down in a sheet takes twice as long.
 - **It has the limit of a callback, and one that hangs is ended.** A call that took too long is reported when it returns. One that has run for 2 seconds is broken off and fails, as if it had raised; making the view has 10. After three in a minute, or three that failed, the part is turned off. What Rally or the kernel does for the part in between is not counted. Stop does not reach such a call, since the window's own thread reads the key. What it allocates is not charged to the part (#940).
   The memory it takes is not charged to the part.
-- **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.
+- **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends, and what was put off with `call-soon` or `call-after` is then not done.
 
 ## 3. The keys
 
@@ -178,7 +178,14 @@ made once for each text. `link-at`, `document-footnotes` and `outline-items` fin
 
 `rackmac/in-text` (`rackmac-shell/in-text.rkt`) needs `(view elements)`. It is for an element of a part's own that stands in a text, in an `inline-view` of its decorations, and gives what a part has no name of Rally's for (section 5), as narrow as it can be:
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
-for what `rackmac/markdown` read.
+for what `rackmac/markdown` read. `(text-round-of element)` is the text that the element stands in, for one that is laid out: `text-round-record`, `text-round-selection`, `text-round-modes`, `text-round-marks`, `text-round-font` and
+`text-round-line-spacing` are signals of what shows there, and `text-round-paper?` says whether it is laid out for paper. `edit-round!` types in it, `select-round!` says where in it the commands act while the element has the keyboard, `focus-round!` gives the keyboard
+back to it, `round-focused?` and `hear-round!` say that it has it, `show-in-round!` scrolls it, and `complete-as-round!` and `menu-of-round` give a text view inside the element the text's completions and its menu. A table of a note is made with these
+(`rackmac-parts/markdown/table.rkt`).
+
+`rackmac/note-questions` (`rackmac-shell/note-questions.rkt`) needs `(notes tasks)`: what a question finds in all notes of the person's folders ([OUTLINE-FORMAT.md](OUTLINE-FORMAT.md), section 14). `(answer-element! element question take!)` gives `take!` the answer, and
+the next one when the notes change, while the element is in the window. An `answer` has `group`s of rows, each with its `found-kind`, `found-fields`, `found-cells` and `found-days`; `cell-words` says a value as a person reads it. `go-to-found!` shows
+one in its note, `finish-found!` ticks a task there, and `change-question!` asks the person for another question. The part opens no file and is given no path.
 
 `rackmac/notes` (`rackmac-shell/note-names.rkt`) needs `(notes names)`. For a view of a document it gives `note-names`, which `[[ ]]` can name, `note-headings` of one of them, `file-target`, what a link to a file beside the
 document says, and `link-refusal`, why Rackmac would not open a link. It gives names and never a path.

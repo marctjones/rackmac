@@ -45,6 +45,21 @@
   (unregister! entry)
   (close-all!))
 
+;; Print would wait for it, and in a long text that was most of the wait (#1061).
+(test-case "what only marks the screen is not worked out for paper"
+  (define view (open-file! (put! "paper.txt" "abc")))
+  (define asked '())
+  (define ((noted name) _v) (set! asked (cons name asked)) name)
+  (define entries (list (register! 'derived 'on-paper (derived (noted 'on-paper) 600000))
+                        (register! 'derived 'on-screen (derived (noted 'on-screen) 600000 #:paper? #f))))
+  (define record #f)
+  (with-derived-for-paper! (view-record (current-workspace) view) (current-workspace) (lambda (its) (set! record its)))
+  (until "the record" (lambda () record))
+  (check-equal? asked '(on-paper))
+  (check-equal? (hash-ref (document-record-derived record) 'on-paper) 'on-paper)
+  (for-each unregister! entries)
+  (close-all!))
+
 (define-command (type-and-hang) #:title "Hang" #:help "Types, then never ends."
   (edit-document! ctx '((0 0 "half ")) #:label "Half")
   (let loop () (sleep 0.01) (loop)))

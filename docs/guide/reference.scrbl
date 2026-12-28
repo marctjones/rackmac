@@ -51,7 +51,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
-and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, and @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}, and @tt{rackmac/note-questions}, for what a view finds in all notes, which needs @tt{(notes tasks)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -1112,16 +1112,18 @@ Something for a menu or the toolbar. @tt{menu} is the one it asks to be in. Thos
 @defstruct*[offered-segment ([name symbol?] [clicks? boolean?])]{
 Something for the status line, by the name it was registered with. What it says is not told. @tt{clicks?} says whether a click runs something.}
 @defstruct*[menu-section ([title string?] [entries list?])]{A menu with its entries.}
-@deftogether[(@defproc[(derived [compute (-> any/c any/c)] [pause exact-nonnegative-integer?] [#:of of (or/c 'value 'record) 'value] [#:when when (or/c #f symbol?) #f]) derived?]
+@deftogether[(@defproc[(derived [compute (-> any/c any/c)] [pause exact-nonnegative-integer?] [#:of of (or/c 'value 'record) 'value] [#:when when (or/c #f symbol?) #f] [#:paper? paper? boolean? #t]) derived?]
               @defproc[(derived? [v any/c]) boolean?]
               @defproc[(derived-compute [d derived?]) (-> any/c any/c)]
               @defproc[(derived-pause [d derived?]) exact-nonnegative-integer?]
               @defproc[(derived-of [d derived?]) (or/c 'value 'record)]
               @defproc[(derived-when [d derived?]) (or/c #f symbol?)]
+              @defproc[(derived-paper? [d derived?]) boolean?]
               @defproc[(derive-again! [name symbol?]) void?])]{
 Something the part that owns the feature works out from a document's value, once nothing has changed for @tt{pause} milliseconds. The part’s code runs as that part. The result is found in @racket[document-record-derived], under the entry's name, and by a command or the status line with @racket[context-derived].
 With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out. @racket[derive-again!] has what the entries of
-that name give worked out again in every document, for one that rests on something else too, such as a list of words that has a new one.}
+that name give worked out again in every document, for one that rests on something else too, such as a list of words that has a new one.
+Print and Export as PDF wait for all that can show on paper. Say @racket[#:paper?] @racket[#f] for what only marks something on the screen, such as misspelled words.}
 
 @example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
 (register! 'derived 'length (derived (lambda (document) (rope-length (document-text document))) 200))
@@ -1136,7 +1138,7 @@ that name give worked out again in every document, for one that rests on somethi
 (register! 'status-segment 'length (status-segment length-in-words #f 60))
 (derive-again! 'length)
 (define lines (derived (lambda (record) 1) 200 #:of 'record))
-(list (derived? lines) (derived-of lines) (derived-when lines) (derived-pause lines) ((derived-compute lines) (hash)))
+(list (derived? lines) (derived-of lines) (derived-when lines) (derived-paper? lines) (derived-pause lines) ((derived-compute lines) (hash)))
 }|
 @defproc[(document-record-kind [record any/c]) symbol?]{The kind of an open document, for @tt{text-outline} and @tt{text-decorations}, which are given its record.}
 @defproc[(document-record-value [record any/c]) any/c]{Its value.}

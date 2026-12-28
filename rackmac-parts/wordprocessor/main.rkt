@@ -54,11 +54,11 @@
   (register! 'derived 'wordprocessor-numbers (derived wordprocessor-numbers 40) #:scope here #:doc "The numbers and bullets of a .docx document.")
   (register! 'derived 'wordprocessor-pictures (derived wordprocessor-pictures 40) #:scope here #:doc "The pictures of a .docx document.")
   ;; the notes later than the marks, which have found the same by then
-  (register! 'derived 'wordprocessor-old-references (derived old-reference-marks 500) #:scope here #:doc "Marks the cross-references of a .docx document that are out of date.")
-  (register! 'derived 'wordprocessor-old-reference-notes (derived old-reference-notes 1000) #:scope here #:doc "Says of each of them what it would say now.")
+  (register! 'derived 'wordprocessor-old-references (derived old-reference-marks 500 #:paper? #f) #:scope here #:doc "Marks the cross-references of a .docx document that are out of date.")
+  (register! 'derived 'wordprocessor-old-reference-notes (derived old-reference-notes 1000 #:paper? #f) #:scope here #:doc "Says of each of them what it would say now.")
   (register! 'text-decorations 'wordprocessor
              (lambda (record) (filter values (for/list ([name (in-list '(wordprocessor-look wordprocessor-numbers wordprocessor-pictures))]) (its name record)))) #:scope here)
-  (register! 'derived 'wordprocessor-comment-marks (derived comment-marks 40) #:scope here #:doc "Marks the words that have a comment.")
+  (register! 'derived 'wordprocessor-comment-marks (derived comment-marks 40 #:paper? #f) #:scope here #:doc "Marks the words that have a comment.")
   (register! 'selection-decorations 'wordprocessor
              (lambda (record _selection) (filter values (list (its 'wordprocessor-comment-marks record) (its 'wordprocessor-old-references record)))) #:scope here)
   (register! 'page-decorations 'wordprocessor

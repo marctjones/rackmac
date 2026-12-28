@@ -45,7 +45,7 @@
                    [group real?])]
   [struct menu-section ([title string?] [entries list?])]
   [struct offered-segment ([name symbol?] [clicks? boolean?])]
-  [rename make-derived derived (->* ((-> any/c any/c) exact-nonnegative-integer?) (#:of (or/c 'value 'record) #:when (or/c #f symbol?)) derived?)]
+  [rename make-derived derived (->* ((-> any/c any/c) exact-nonnegative-integer?) (#:of (or/c 'value 'record) #:when (or/c #f symbol?) #:paper? boolean?) derived?)]
   [derived? (-> any/c boolean?)]
   [derived-compute (-> derived? (-> any/c any/c))]
   [derived-pause (-> derived? exact-nonnegative-integer?)]
@@ -61,6 +61,7 @@
   [command-check-select (-> command-check? (or/c #f list?))] [command-check-kind (-> command-check? symbol?)] [command-check-arguments (-> command-check? list?)]
   [derived-of (-> derived? (or/c 'value 'record))]
   [derived-when (-> derived? (or/c #f symbol?))]
+  [derived-paper? (-> derived? boolean?)]
   ;; What the window says of a kind of document (`kind-words`, files.rkt).
   [struct kind-words ([name (or/c string? (-> (listof symbol?) string?))] [several (or/c #f string?)] [new (or/c #f string?)] [order real?])]
   ;; What an entry of the kind `text-pages` gives for a document, to have it shown on paper (paper.rkt).
@@ -298,11 +299,11 @@
 ;; once nothing has changed it for `pause` milliseconds. An entry of `text-decorations` is given the document's record, and finds
 ;; what was computed in its document-record-derived, under the entry's name.
 ;; of: 'record for one that is given the document's record instead, which also says its kind and its file. when: a setting that is on or off, and
-;; where it is off nothing is computed or kept.
-(struct derived (compute pause of when) #:transparent)
+;; where it is off nothing is computed or kept. paper?: whether what is printed can show it. Print waits for all that can, so say #f for what only marks something on the screen.
+(struct derived (compute pause of when paper?) #:transparent)
 ;; derive-again!: for one that rests on something beside the document, such as a dictionary, when that is another. What the entries of this name
 ;; give is worked out again in every document.
-(define (make-derived compute pause #:of [of 'value] #:when [when #f]) (derived compute pause of when))
+(define (make-derived compute pause #:of [of 'value] #:when [when #f] #:paper? [paper? #t]) (derived compute pause of when paper?))
 
 ;; ---- the checks of a part ------------------------------------------------------------------------------
 
