@@ -24,10 +24,17 @@
   (regexp-replaces (string-normalize-spaces query) (list (list #px"(?i:,?\\s+(?=(?:where|group by|sort by|limit|show|total|order:)(?:\\s|$)))(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)" break))))
 (define (block-of query break) (string-append "```view" break (as-lines query break) break "```"))
 
+;; What the time of a table is from, and how a view says so.
+(define periods '(("Everything" . "") ("Today" . " and day = today") ("This Week" . " and this week") ("Last Week" . " and last week") ("This Month" . " and this month") ("Last Month" . " and last month")))
+
 (define (add-markdown-view-commands!)
 (define-command (insert-view [question view-question-type #:prompt "Show" #:default (lambda (_) "tasks where not done and not cancelled group by note")])
   #:title "Insert &View\u2026" #:help "Shows tasks, notes or sections from all your notes here. You choose which, and it stays up to date." #:applies in-note? #:scope here
   (put-below! ctx (lambda (break) (block-of question break)) #f "Insert View"))
+
+(define-command (time-table [period (one-of-type "period" (map car periods)) #:prompt "Time from"])
+  #:title "Table of T&ime\u2026" #:help "Puts a table here that says how long you worked on what is in this note, from the note Time Log. It stays up to date." #:applies in-note? #:scope here
+  (put-below! ctx (lambda (break) (block-of (format "time where note is this~a group by title show as table with day, times, hours total hours" (cdr (assoc period periods))) break)) #f "Table of Time"))
 
 (define (question-now ctx) (let ([b (and (in-note? ctx) (view-here ctx))]) (if b (view-words (text-of ctx) b) "")))
 (define-command (change-view [question view-question-type #:prompt "Show" #:default question-now])
@@ -70,5 +77,5 @@
     (call-soon (lambda () (void (open-file! path))))))
 
 (void (register! 'menu-item 'open-views-note (menu-item 'open-views-note 'file 10 16)))
-(for ([item (in-list '((insert-view 50 10) (change-view 50 20) (freeze-view 50 30)))])
+(for ([item (in-list '((insert-view 50 10) (change-view 50 20) (time-table 50 25) (freeze-view 50 30)))])
   (void (register! 'menu-item (first item) (menu-item (first item) 'format (second item) (third item)) #:scope here))))

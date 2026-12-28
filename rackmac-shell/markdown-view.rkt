@@ -99,7 +99,7 @@
   (for/fold ([out '()] [room most-rows] [left-out 0] #:result (values (reverse out) left-out)) ([g (in-list groups)])
     (define rows (group-rows g))
     (define n (min room (length rows)))
-    (values (if (zero? n) out (cons (group (group-name g) (take rows n)) out)) (- room n) (+ left-out (- (length rows) n)))))
+    (values (if (zero? n) out (cons (group (group-name g) (take rows n) (group-totals g)) out)) (- room n) (+ left-out (- (length rows) n)))))
 
 (define (group-title a g)
   (define name (group-name g))
@@ -150,14 +150,17 @@
 (define (as-table a groups)
   (define columns (answer-columns a))
   (define (line first-one others) (apply row #:gap 8 #:align 'center first-one (map (lambda (w) (text w #:width cell-width)) others)))
+  (define (sum-line name sums) (line (text name #:grow 1 #:style-class 'heading) (map (lambda (t) (if t (value-words t) "")) (rest sums))))
   (define (titled s) (string-append (string-upcase (substring s 0 1)) (substring s 1)))
   (append
    (list (apply row #:gap 8 (text (titled (first columns)) #:style-class 'heading #:grow 1) (map (lambda (c) (text (titled c) #:style-class 'heading #:width cell-width)) (rest columns))))
    (append* (for/list ([g (in-list groups)])
-              (append (heading a g)
+              (append (if (and (group-totals g) (answer-grouped-by a))       ; its sums stand beside its name
+                          (list (sum-line (group-title a g) (group-totals g)))
+                          (heading a g))
                       (for/list ([r (in-list (group-rows g))]) (define words (map cell-words (v:row-cells r))) (line (first-cell r (first words) #:grow 1) (rest words))))))
    (if (answer-totals a)
-       (list (line (text "Total" #:grow 1 #:style-class 'heading) (map (lambda (t) (if t (value-words t) "")) (rest (answer-totals a)))))
+       (list (sum-line "Total" (answer-totals a)))
        '())))
 
 (define (as-board a groups)
