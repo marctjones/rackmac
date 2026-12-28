@@ -836,7 +836,7 @@ Asks for the first of @tt{wanted} that can be had of what was dropped. @tt{on-an
 Each call into a part has a price, and a grid asks for every cell that it draws. These two make procedures for @tt{grid-source} that keep what the part said, for as long as the signal, which is the source's @tt{#:revision},
 has the same value.
 
-@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c exact-nonnegative-integer? any/c))]) procedure?]{
+@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c any/c any/c))]) procedure?]{
 For @tt{#:rows} and @tt{#:columns}, where @tt{proc} is given the signal's value, and for @tt{#:row-label} and @tt{#:column-label}, where it is given the row or column too.}
 @defproc[(cell-by-block [revision signal?] [proc (-> any/c exact-nonnegative-integer? exact-nonnegative-integer? any/c)]) procedure?]{
 For @tt{#:cell}, @tt{#:align}, @tt{#:editable?} and @tt{#:cell-style}: @tt{proc} is given the signal's value, a row and a column. It is asked for the cells round about at the same time, so also for some that do not show, and for some past the

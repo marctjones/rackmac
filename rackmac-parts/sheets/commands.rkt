@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
-(require racket/list racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell)
+(require racket/list racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell "chosen.rkt")
 (provide add-sheet-commands! add-workbook-commands! add-reading-commands! add-save-as-csv! add-search! open-xlsx!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
@@ -17,12 +17,12 @@
   ;; change: (sheet area) -> a change, or #f for nothing to do
   (define (add! name title help label change menu group order #:keys [keys #f])
     (define (run ctx)
-      (define chosen (selection-in (context-subject ctx)))
+      (define chosen (selection-in ctx))
       (define made (change (selection-sheet chosen) (selection-area chosen) (selection-active chosen)))
       (when made (commit! ctx (sheet-name (selection-sheet chosen)) made label)))
     (add-command! name title help run menu group order keys))
   (define (add-command! name title help run menu group order keys)
-    (register! 'command name (make-command name run #:title title #:help help #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t))) #:scope here)
+    (register! 'command name (make-command name run #:title title #:help help #:applies (lambda (ctx) (and (selection-in ctx) #t))) #:scope here)
     (register! 'menu-item name (menu-item name menu group order) #:scope here)
     (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
   ;; the pane has its own way of doing these
@@ -64,7 +64,7 @@
 
 ;; What changes nothing, so a table that can only be read has it too: the filter, and saving the rows that it shows.
 (define (add-reading-commands! here)
-  (define (chosen? ctx) (and (selection-in (context-subject ctx)) #t))
+  (define (chosen? ctx) (and (selection-in ctx) #t))
   (define (add! name title help run order #:arguments [arguments '()])
     (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies chosen?) #:scope here)
     (register! 'menu-item name (menu-item name 'sheet-table 40 order) #:scope here))
@@ -73,7 +73,7 @@
   (add! 'sheet-filter "&Filter\u2026" "Shows only the rows that meet conditions." of-pane 10)
   (add! 'sheet-clear-filter "Clear F&ilter" "Shows all rows again." of-pane 20)
   (add! 'sheet-save-shown "Save S&hown Rows As\u2026" "Saves the rows that the filter shows as a new CSV file."
-        (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in (context-subject ctx)))))) 30
+        (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in ctx))))) 30
         #:arguments (list (make-argument 'file file-to-write-type)))
   (register! 'toolbar-item 'sheet-filter (toolbar-item 'sheet-filter 'filter 30 20) #:scope here))
 
@@ -82,12 +82,12 @@
   (register! 'command 'sheet-save-csv
              (make-command 'sheet-save-csv
                            (lambda (ctx file)
-                             (define made (sheet->csv (or (sheets-of (context-value ctx)) (error "The file is still being read.")) (sheet-name (selection-sheet (selection-in (context-subject ctx))))))
+                             (define made (sheet->csv (or (sheets-of (context-value ctx)) (error "The file is still being read.")) (sheet-name (selection-sheet (selection-in ctx)))))
                              (when (string? made) (error made))
                              (file-write! file (first made))
-                             (say-what-is-left! (second made)))
+                             (tell-what-is-left! (second made)))
                            #:title "Save Sheet as CS&V\u2026" #:help "Saves the values of this sheet as a new CSV file, and says what such a file cannot have."
-                           #:arguments (list (make-argument 'file file-to-write-type)) #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
+                           #:arguments (list (make-argument 'file file-to-write-type)) #:applies (lambda (ctx) (and (selection-in ctx) #t)))
              #:scope here)
   (register! 'menu-item 'sheet-save-csv (menu-item 'sheet-save-csv 'sheet-table 40 40) #:scope here))
 
@@ -95,7 +95,9 @@
 (define (open-xlsx! ctx made)
   (when (string? made) (error made))
   (run-named-command 'open-copy ctx (copy-name ctx ".xlsx") (first made))
-  (say-what-is-left! (second made)))
+  (tell-what-is-left! (second made)))
+;; words: "" for nothing.
+(define (tell-what-is-left! words) (unless (string=? words "") (tell-person! words)))
 
 ;; What only a workbook has: looks, and more sheets.
 (define (add-workbook-commands! here commit!)
@@ -103,7 +105,7 @@
   ;; the pane has the bar for it
   (register! 'command 'sheet-filter-values
              (make-command 'sheet-filter-values (lambda (_ctx) (error "Click in the table first.")) #:title "Filter by &Values\u2026"
-                           #:help "Shows only the rows with the values that you choose. The file keeps this filter, so Excel has it too." #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
+                           #:help "Shows only the rows with the values that you choose. The file keeps this filter, so Excel has it too." #:applies (lambda (ctx) (and (selection-in ctx) #t)))
              #:scope here)
   (register! 'menu-item 'sheet-filter-values (menu-item 'sheet-filter-values 'sheet-table 40 5) #:scope here)
   (define (add! name title help run applies menu group order #:keys [keys #f] #:arguments [arguments '()])
@@ -112,10 +114,10 @@
     (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
   (define (add-look! name title help label its group order #:keys [keys #f])      ; its: of the sheet and the chosen cell
     (define (run ctx)
-      (define chosen (selection-in (context-subject ctx)))
+      (define chosen (selection-in ctx))
       (define s (selection-sheet chosen))
       (commit! ctx (sheet-name s) (with-look s (selection-area chosen) (its s (selection-active chosen))) label))
-    (add! name title help run (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-format group order #:keys keys))
+    (add! name title help run (lambda (ctx) (and (selection-in ctx) #t)) 'sheet-format group order #:keys keys))
   (define ((always . its) _s _active) its)
   (add-look! 'sheet-bold "&Bold" "Makes the selected cells bold, or no longer bold." "Bold" (lambda (s at) (list 'bold (not (sheet-cell-bold? s (car at) (cdr at))))) 10 10 #:keys "Mod+B")
   (add-look! 'sheet-fill-yellow "Fill &Yellow" "Puts yellow behind the selected cells." "Fill Yellow" (always 'fill "#fff2a8") 20 10)
@@ -137,18 +139,18 @@
   (add-look! 'sheet-fewer-decimals "&Fewer Decimals" "Shows one digit less after the decimal point. The number stays as it is." "Decimals" (decimals -1) 30 70)
   (add! 'sheet-sum "Insert Su&m" "Adds up the numbers above the chosen cell, or left of it, or the selected ones."
         (lambda (ctx)
-          (define chosen (selection-in (context-subject ctx)))
+          (define chosen (selection-in ctx))
           (define s (selection-sheet chosen))
           (define change (summed s (selection-area chosen) (selection-active chosen)))
           (unless change (error "Click in the empty cell below some numbers, or right of them."))
           (commit! ctx (sheet-name s) change "Insert Sum"))
-        (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-table 50 5)
+        (lambda (ctx) (and (selection-in ctx) #t)) 'sheet-table 50 5)
   (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
         (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-sheets 10 10
         #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet")))
 
-  (define (chosen? ctx) (and (selection-in (context-subject ctx)) #t))
-  (define (its-sheet ctx) (sheet-name (selection-sheet (selection-in (context-subject ctx)))))
+  (define (chosen? ctx) (and (selection-in ctx) #t))
+  (define (its-sheet ctx) (sheet-name (selection-sheet (selection-in ctx))))
   (add! 'sheet-rename "&Rename Sheet\u2026" "Gives the sheet another name, in the formulas that use it too."
         (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'rename-sheet name) "Rename Sheet")) chosen? 'sheet-sheets 10 20
         #:arguments (list (make-argument 'name string-type #:prompt "New name of the sheet")))
@@ -156,7 +158,7 @@
 
   (add! 'sheet-freeze "&Freeze Headings" "Keeps the rows down to the table's headings in view while the rest scrolls, or lets them scroll again."
         (lambda (ctx)
-          (define chosen (selection-in (context-subject ctx)))
+          (define chosen (selection-in ctx))
           (define s (selection-sheet chosen))
           (define where (table-at s (car (selection-active chosen)) (cdr (selection-active chosen))))
           (define count (cond [(positive? (sheet-frozen-rows s)) 0]
@@ -169,16 +171,21 @@
         (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'copy-sheet name) "Copy Sheet")) chosen? 'sheet-sheets 10 25
         #:arguments (list (make-argument 'name string-type #:prompt "Name of the copy" #:default (lambda (ctx) (name-of-copy (its-sheet ctx))))))
 
-  (define (listed? ctx) (let ([chosen (selection-in (context-subject ctx))]) (and chosen (sheet-cell-list? (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))))
+  ;; the values that the file allows in the chosen cell, as they show
+  (define (listed ctx)
+    (define chosen (selection-in ctx))
+    (if chosen (map car (sheet-cell-choices (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen)))) '()))
+  (define (typed-for choices shown) (let ([its (assoc shown choices)]) (if its (cdr its) shown)))
+  (define (listed? ctx) (let ([chosen (selection-in ctx)]) (and chosen (sheet-cell-list? (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))))
   (add! 'sheet-choose "C&hoose from List\u2026" "Puts one of the values in the chosen cell that the file allows there."
         (lambda (ctx value)
-          (define chosen (selection-in (context-subject ctx)))
+          (define chosen (selection-in ctx))
           (define at (selection-active chosen))
-          (commit! ctx (its-sheet ctx) (typed (selection-sheet chosen) (area (car at) (cdr at) (car at) (cdr at)) (allowed-value-typed value)) "Choose"))
-        listed? 'edit 40 40 #:keys "Mod+Alt+L" #:arguments (list (make-argument 'value allowed-value-type #:prompt "Value")))
+          (commit! ctx (its-sheet ctx) (typed (selection-sheet chosen) (area (car at) (cdr at) (car at) (cdr at)) (typed-for (sheet-cell-choices (selection-sheet chosen) (car at) (cdr at)) value)) "Choose"))
+        listed? 'edit 40 40 #:keys "Mod+Alt+L" #:arguments (list (make-argument 'value (one-of-type "value" listed) #:prompt "Value")))
   (add! 'sheet-comment "New Co&mment or Answer\u2026" "Says something at the chosen cell, or answers what is said there."
         (lambda (ctx typed)
-          (define chosen (selection-in (context-subject ctx)))
+          (define chosen (selection-in ctx))
           (define words (string-trim typed))
           (when (string=? words "") (error "A comment needs some words."))
           (define author (string-trim (context-setting ctx 'author.name)))
@@ -189,7 +196,7 @@
   (add-comment! 'sheet-next-comment "Ne&xt Comment" "Goes to the next cell with a comment, which shows above the table." (lambda (_ctx) (error "Click in the table first.")) 10)
   (add-comment! 'sheet-delete-comment "Dele&te Comment" "Takes away all that is said at the chosen cell."
                 (lambda (ctx)
-                  (define chosen (selection-in (context-subject ctx)))
+                  (define chosen (selection-in ctx))
                   (define-values (s row column) (values (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))
                   (when (null? (sheet-cell-comments s row column)) (error "This cell has no comment."))
                   (commit! ctx (sheet-name s) (list 'delete-comment (row-number s row) (column-number s column)) "Delete Comment"))
@@ -204,7 +211,7 @@
   (define (add-of-area! name title help label change menu group order)
     (add! name title help
           (lambda (ctx)
-            (define chosen (selection-in (context-subject ctx)))
+            (define chosen (selection-in ctx))
             (commit! ctx (its-sheet ctx) (change (selection-sheet chosen) (selection-area chosen)) label))
           chosen? menu group order))
   (add-of-area! 'sheet-merge-cells "Merge C&ells" "Makes the selected cells one large cell, as for a heading over several columns." "Merge Cells" cells-to-merge 'sheet-format 50 10)
@@ -216,12 +223,12 @@
   (register! 'menu 'sheet-chart (menu-title "&Chart" 28) #:scope here)
   (define (add-chart! name title kind help order)
     (define (run ctx)
-      (define chosen (selection-in (context-subject ctx)))
+      (define chosen (selection-in ctx))
       (define s (selection-sheet chosen))
       (define change (charted s (selection-area chosen) (selection-active chosen) kind))
       (unless change (error "There are no numbers here to draw. Click in a table that has some, or select its cells."))
       (commit! ctx (sheet-name s) change "Insert Chart"))
-    (add! name title help run (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-chart 10 order))
+    (add! name title help run (lambda (ctx) (and (selection-in ctx) #t)) 'sheet-chart 10 order))
   (add-chart! 'sheet-chart-columns "Insert &Column Chart" 'column "Draws the numbers of the table, or of the selected cells, as columns." 10)
   (add-chart! 'sheet-chart-bars "Insert &Bar Chart" 'bar "Draws the numbers as bars from left to right, which leaves room for long names." 20)
   (add-chart! 'sheet-chart-line "Insert &Line Chart" 'line "Draws the numbers as lines, as for months or years." 30)

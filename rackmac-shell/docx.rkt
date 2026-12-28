@@ -4,7 +4,7 @@
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 (require racket/contract/base (only-in racket/list fourth third) (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-properties [document-text document-rope] property-set->list rope->string) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt"
-         (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
+         (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "chosen.rkt" [tell-person! say-what-is-left!]) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (define other-format/c (or/c 'odt 'rtf))
