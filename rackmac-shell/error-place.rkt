@@ -4,7 +4,7 @@
 (define place/c (cons/c path? exact-positive-integer?))
 (provide
  (contract-out
-  [error-place (-> path-string? any/c (or/c #f place/c))]     ; the part's folder or its one module, and what was raised: the file and its line
+  [error-place (-> path-string? any/c (or/c #f place/c))]     ; the part's folder or its one module, and what was raised, or what error-line said of it: the file and its line
   [report-place (-> report? (or/c #f place/c))]               ; not for one of Rackmac's own parts
   [place-words (-> place/c string?)]
   [place-button (-> place/c string?)]
@@ -12,7 +12,7 @@
   [bring-shell-with! (-> (-> any) void?)]))                   ; what has the main window in front: window.rkt says it
 
 (define (error-place source e)
-  (define at (error-line e))
+  (define at (if (pair? e) e (error-line e)))
   (define file (and at (build-path (if (directory-exists? source) source (or (path-only (path->complete-path source)) (current-directory))) (car at))))
   (and file (file-exists? file) (cons (simplify-path file) (cdr at))))
 (define (report-place r)

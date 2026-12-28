@@ -3,9 +3,9 @@
 ;; (Rally's launch-sandboxed-worker). It has the language's own files and the file with its text, and nothing else: no files of the person's, no writing, no network, no other
 ;; program, no input. Where the system cannot hold it, it does not run. Which program runs it is decided here, and nothing in the note has a say in that.
 ;; Whoever calls this has asked the person first (code-approvals.rkt).
-(require (for-syntax racket/base racket/file compiler/cm-accomplice) racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
+(require racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
          (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess)
-         (only-in "../rackmac-kernel/time.rkt" awake-alarm-evt) "application.rkt")
+         (only-in "../rackmac-kernel/time.rkt" awake-alarm-evt) "application.rkt" "embedded-text.rkt")
 (provide
  (contract-out
   [code-languages (listof string?)]                 ; as a block is called
@@ -17,6 +17,9 @@
   [gives-away (-> (listof path?) (listof path?) (or/c #f path?))]     ; the first given folder that is or holds a private one, or #f
   [code-runner (-> procedure?)]                      ; run-code, or the stand-in of a test
   [run-code-with! (-> procedure? void?)]
+  ;; A Racket for what is typed, held as run-code's is: what goes to it, what comes from it as console-worker.rkt says, and what ends it. Or why there is none.
+  [struct typed-racket ([in output-port?] [out input-port?] [end! (-> any)]) #:omit-constructor]
+  [start-typed-racket (-> (listof path?) (or/c string? typed-racket?))]
   ;; without what a text could hide or steer with, and not longer than this, which without the numbers is what a note bears
   [clean-output (->* (string?) (#:lines exact-positive-integer? #:characters exact-positive-integer?) string?)]
   [as-module (-> string? string?)]
@@ -97,51 +100,68 @@
 (define (run-code-with! proc) (set! runner proc))
 
 (define (run! language text private stopped on-output)
+  (define racket? (string=? language "racket"))
+  (define block (if racket? "block.rkt" "block.py"))
+  (define began
+    (start-apart language
+                 (cons (cons block (if racket? (as-module text) text)) (if racket? (list (cons "start.rkt" (starter block)) (cons "line-marks.rkt" line-marks)) '()))
+                 (lambda (path) (if racket? (list "-t" (path "start.rkt") "-u" (path block)) (list (path block))))
+                 private))
+  (if (string? began)
+      (values "" began)
+      (dynamic-wind void (lambda () (wait-for (apart-worker began) stopped (apart-folder began) on-output)) (lambda () (end-apart! began)))))
+
+;; A program of the language that the system holds, in a folder of its own with these files. worker: Rally's.
+(struct apart (worker folder))
+(define (end-apart! a)
+  (worker-kill! (apart-worker a))
+  (delete-directory/files (apart-folder a) #:must-exist? #f))
+;; files: pairs of a name and a text. arguments: a procedure that gets one from the name of a file to its path. Gives an apart, or in words why nothing was started.
+(define (start-apart language files arguments private)
   (define problem (sandbox-problem))
-  (define-values (exe arguments read) (if problem (values #f #f #f) (program-for language)))
+  (define-values (exe before read) (if problem (values #f #f #f) (program-for language)))
   (cond
-    [problem (values "" (string-append "Code cannot be run safely on this computer, so it was not run. " problem))]
-    [(not exe) (values "" (format "~a was not found on this computer." (language-name language)))]
+    [problem (string-append "Code cannot be run safely on this computer, so it was not run. " problem)]
+    [(not exe) (format "~a was not found on this computer." (language-name language))]
     [(gives-away read private)
-     => (lambda (folder) (values "" (format "The code was not run. To run it, ~a would have to see the folder ~a, which has files of yours." (language-name language) folder)))]
+     => (lambda (folder) (format "The code was not run. To run it, ~a would have to see the folder ~a, which has files of yours." (language-name language) folder))]
     [else
      (define folder (make-temporary-directory "rackmac-code-~a"))
-     (dynamic-wind
-      void
-      (lambda ()
-        (define racket? (string=? language "racket"))
-        (define (put! name words)
-          (define file (build-path folder name))
-          (call-with-output-file file #:permissions #o600 (lambda (out) (write-string words out)))
-          file)
-        (define file (if racket? (put! "block.rkt" (as-module text)) (put! "block.py" text)))
-        (define before (if racket? (list (put! "start.rkt" (starter file)) (put! "line-marks.rkt" line-marks)) '()))
-        ;; it ends with Rackmac, too
-        (define w (parameterize ([current-subprocess-custodian-mode 'kill])
-                    (launch-sandboxed-worker exe (append arguments (if racket? (list "-t" (path->string (car before)) "-u") '()) (list (path->string file)))
-                                             #:read (append read before (list file)) #:memory-limit most-megabytes)))
-        (dynamic-wind void (lambda () (wait-for w stopped folder on-output)) (lambda () (worker-kill! w))))
-      (lambda () (delete-directory/files folder #:must-exist? #f)))]))
+     (define (in-folder name) (build-path folder name))
+     (with-handlers ([void (lambda (e) (delete-directory/files folder #:must-exist? #f) (raise e))])
+       (for ([f (in-list files)]) (call-with-output-file (in-folder (car f)) #:permissions #o600 (lambda (out) (write-string (cdr f) out))))
+       ;; it ends with Rackmac, too
+       (apart (parameterize ([current-subprocess-custodian-mode 'kill])
+                (launch-sandboxed-worker exe (append before (arguments (lambda (name) (path->string (in-folder name)))))
+                                         #:read (append read (map (lambda (f) (in-folder (car f))) files)) #:memory-limit most-megabytes))
+              folder))]))
+
+;; A Racket that waits for what is typed (console-worker.rkt), and the ports that lead to it and from it. Or in words why there is none.
+(define (start-typed-racket private)
+  (define began
+    (start-apart "racket" (list (cons "console-worker.rkt" (embedded-text "console-worker.rkt")))
+                 (lambda (path) (list (path "console-worker.rkt"))) (list* (find-system-path 'home-dir) (data-folder) private)))
+  (cond [(string? began) began]
+        [else (define w (apart-worker began))
+              (typed-racket (worker-stdin w) (worker-stdout w) (lambda () (end-apart! began)))]))
+(struct typed-racket (in out end!))
 
 ;; On the first line, so that a message names the lines as they are in the note. Comments may stand before a text's own #lang.
 (define (as-module text) (if (regexp-match? #px"^(?:\\s|;[^\n]*(?:\n|$)|#[|].*?[|]#)*(?:#lang\\s|#!|\\(module\\s)" text) text (string-append "#lang racket " text)))
 
-;; The text of the module that has the lines remembered: an application has no source files beside it.
-(define-syntax (text-of-line-marks stx)
-  (define file (simplify-path (path->complete-path "../rackmac-kernel/private/line-marks.rkt" (or (current-load-relative-directory) (current-directory)))))
-  (register-external-module file)
-  (datum->syntax stx (file->string file)))
-(define line-marks (text-of-line-marks))
+;; What has the lines remembered.
+(define line-marks (embedded-text "../rackmac-kernel/private/line-marks.rkt"))
 
 ;; What runs before a Racket file. Racket keeps back what is printed to a pipe until it has some thousands of characters, and here each comes at once, as
 ;; Python's -u has it. What the file's own language sets for printing is set here, since Racket does that only for the first file that it is given.
 ;; An error names the lines of the file that ran, as Python's do, and not the functions of Racket's own that Racket names.
-(define (starter file)
+(define (starter block)
   (format "~s\n"
           `(module start racket/base
-             (require (file ,(path->string (build-path (path-only file) "line-marks.rkt"))))
+             (require "line-marks.rkt" (for-syntax racket/base))
+             (define-syntax (folder stx) (datum->syntax stx (path->bytes (current-load-relative-directory))))
              (file-stream-buffer-mode (current-output-port) 'none)
-             (define its-file (string->path ,(path->string file)))
+             (define its-file (build-path (bytes->path (folder)) ,block))
              (define its-language (list 'submod its-file 'configure-runtime))
              (define plain-compile (current-compile))
              (current-compile

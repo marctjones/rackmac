@@ -2,7 +2,7 @@
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
 (require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt"
-         "private/question.rkt" "private/start.rkt")
+         "private/question.rkt" "private/start.rkt" "private/trying.rkt")
 
 (provide
  (contract-out
@@ -39,6 +39,8 @@
   [struct question ([part symbol?] [path path?] [hash string?] [requests (listof known-request?)] [before (listof known-request?)])
     #:omit-constructor]
   [load-part-again! (-> path-string? #:from (or/c 'person 'installed) #:approval approval? part?)]
+  ;; What a person types to try it inside a part that is loaded. Gives #f, or what went wrong and the file and line of the part where, if any.
+  [try-in-part (-> owner? string? output-port? (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?)))))]
   [part-question (-> path-string? (or/c #f question?))]
   [request-words (-> (or/c known-request? approved-request?) string?)]
   [request-by-name? (-> known-request? boolean?)]     ; it asks for a program that the person has to point to

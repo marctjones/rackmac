@@ -5,7 +5,7 @@
          "data-reader.rkt" "grant.rkt" "libraries.rkt" (only-in "line-marks.rkt" mark-lines) "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
-         part-libraries names-for-parts part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
+         part-libraries names-for-parts part-namespace compile-part compile-module declare-part! start-of kept-part keep-part! read-form compile-tried
          ordinary-part? ordinary-namespace start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
@@ -140,9 +140,11 @@
   (port-count-lines! in)
   (unless (equal? (read-line in 'any) "#lang rackmac/part")
     (error 'part "~a does not begin with the line #lang rackmac/part" name))
+  (for/list ([form (in-port (lambda (in) (read-form name in)) in)]) form))
+(define (read-form name in)
   (parameterize ([read-accept-reader #f] [read-accept-lang #f] [read-accept-compiled #f] [read-accept-graph #f]
                  [read-accept-infix-dot #f] [read-case-sensitive #t] [current-readtable #f])
-    (for/list ([form (in-port (lambda (in) (read-syntax name in)) in)]) form)))
+    (read-syntax name in)))
 
 ;; The part's own modules that the forms require by name.
 (define (own-requires forms)
@@ -175,14 +177,20 @@
 ;; name another, to see what holds when the part language has a hole.
 (define (compile-module name forms namespace #:lines? [lines? #f] #:language [language `(file ,(path->string language-name))])
   (define strong (current-code-inspector))
-  (define weak (make-inspector strong))
-  (define load (current-load/use-compiled))
-  (define (load-library path expected) (parameterize ([current-code-inspector strong]) (load path expected)))
-  (parameterize ([current-namespace namespace] [current-code-inspector weak] [current-load/use-compiled load-library])
+  (parameterize ([current-namespace namespace] [current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
     (define its (datum->syntax #f (list* #'module (string->symbol name) language forms)))
     (define plain (compile its))
     ;; What is expanded under the weaker inspector cannot be changed. So the same source, which has passed, is expanded again.
     (if lines? (parameterize ([current-code-inspector strong]) (compile (mark-lines (expand its) name name))) plain)))
+
+;; An expression or a definition that is tried in a module of a part that is loaded (trying.rkt), under the same inspector.
+(define (compile-tried form namespace)
+  (define strong (current-code-inspector))
+  (parameterize ([current-namespace namespace] [current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
+    (compile (namespace-syntax-introduce form))))
+(define (loading-under strong)
+  (define load (current-load/use-compiled))
+  (lambda (path expected) (parameterize ([current-code-inspector strong]) (load path expected))))
 
 ;; Declaring runs nothing of the part. It is done under the kernel's inspector: ordinary macros, such as `for`, expand to
 ;; unsafe operations, and what the source itself may name was checked when it was compiled.
