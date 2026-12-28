@@ -180,6 +180,12 @@ made once for each text. `link-at`, `document-footnotes` and `outline-items` fin
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
 for what `rackmac/markdown` read.
 
+`rackmac/notes` (`rackmac-shell/note-names.rkt`) needs `(notes names)`. For a view of a document it gives `note-names`, which `[[ ]]` can name, `note-headings` of one of them, `file-target`, what a link to a file beside the
+document says, and `link-refusal`, why Rackmac would not open a link. It gives names and never a path.
+
+What is pasted or dropped into a text comes to its kind through `text-arrivals` (`rackmac-shell/brought-in.rkt`): Rackmac reads the clipboard and keeps the files beside the text, and the part says which words stand for them. The commands `bring-files`,
+which asks for files, and `paste-as-markdown` do the same for a command of a part's, with the grants to call them. `select-range` can say that it is a jump, so that Go Back leads to where the caret was.
+
 `rackmac/markdown` also has what the commands for tables, formulas and views need: the names of `rackmac-markdown/tables.rkt`, `(note-formulas value)`, which gives the edits that the formulas under a note's tables come to and what is wrong with them,
 with the functions of all parts, and `view-question-type`, for an argument that is the question of a view. What needs the files of the notes is a command of the shell (`rackmac-shell/note-doors.rkt`), which a part is given to call:
 `put-answer` puts what a view finds now into the note as a table, and `open-or-make-note` opens a note in the first folder of notes, and makes it when it is not there.

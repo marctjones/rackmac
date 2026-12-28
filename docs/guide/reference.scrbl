@@ -51,7 +51,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
-and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, and @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, and @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -92,6 +92,7 @@ is called with a hash from each request to its grant. A command that needs less 
        (list @tt{(open-with-system)} "Opening links and files in other programs")
        (list @tt{(observe-input)} "Being told of the keys that are pressed")
        (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes")
+       (list @tt{(notes names)} "The names of the notes that a link can lead to, and of the headings in them, and whether a file is beside an open document")
        (list @tt{(documents titles)} "The names of the open documents")
        (list @tt{(documents read)} "The above, and what is in every open document")
        (list @tt{(documents change)} "The above, and changing every open document")
@@ -144,9 +145,8 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
              edited all the same, or @tt{#f}} "nothing")
        (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where} "nothing")
-       (list @tt{text-copies} "a symbol" @elem{a procedure of the view and the places from and to, which gives the further forms of what is copied there, such as rally's @tt{as-html}, for other programs} @tt{(documents read)})
-       (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}; @tt{'promised}, files in a new folder that it is to empty and delete; @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
-             gives whether it takes what is pasted or dropped there} @tt{(documents change)})
+       (list @tt{text-copies} "a symbol" @elem{a procedure of the document's record and the places from and to, which gives the further forms of what is copied there, such as @tt{copied-as-html} of @tt{rackmac/markdown}, for other programs} @tt{(documents read)})
+       (list @tt{text-arrivals} "a symbol" @elem{a procedure of what came (@tt{'text} for words that were pasted, @tt{'files} for a list of @racket[arrived-file]), its value, and the words that are chosen there, that gives the text that goes in their place, or @tt{#f} for what it does not take. Rackmac keeps the files} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
        (list @tt{assistant-listener} "a symbol" "a procedure without arguments that is told, soon after, that the conversation with the assistant has changed" @tt{(call (service assistant))})
        (list @tt{formula-function} "a symbol, the function's name in formulas" "a procedure for the formulas under a note's tables and for views: it is given numbers, texts and booleans, and gives one of them" @tt{(documents read)})
@@ -1141,6 +1141,13 @@ that name give worked out again in every document, for one that rests on somethi
 @defproc[(document-record-value [record any/c]) any/c]{Its value.}
 @defproc[(document-record-derived [record any/c]) hash?]{What was worked out from it.}
 @defproc[(document-name [record any/c]) (or/c #f string?)]{What its file is called, without the folder. @racket[#f] when it has no file.}
+@defstruct*[arrived-file ([name string?] [target string?] [beside? boolean?] [picture? boolean?])]{A file that was put in a text, for a procedure under @tt{text-arrivals}. @racket[target] is what a link
+to it says, from the folder of the text. @racket[beside?] says whether the file is in that folder itself, and @racket[picture?] whether it can show in the text.
+@example[#:libraries '(rackmac/shell)]|{
+(define came (arrived-file "Plan 1.pdf" "Plan%201.pdf" #t #f))
+(format "[~a](~a)" (arrived-file-name came) (arrived-file-target came))
+}|}
+
 @defstruct*[outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
 @defstruct*[panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
 A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is what commands are given for it. @tt{children} are the rows below it, which show at first when it is @tt{open?}.}
@@ -1351,4 +1358,6 @@ What changed for parts that worked before:
  @item{A procedure given to @racket[described-view], @racket[element-view] or @tt{signal-observe!} has to take the number of arguments that it is called with, and is refused at once when it does not.}
  @item{A property of an element refuses a value that it does not accept, where it is set.}
  @item{@racket[drag-description] and @racket[drag-data] take no files, under any name.}
+ @item{A procedure under @tt{text-arrivals} gives the words that stand for what came, and Rackmac keeps the files and puts the words in. It was given the view and did both itself.}
+ @item{A procedure under @tt{text-copies} is given the document's record, and not the view.}
  @item{A procedure under @tt{text-completions} is also given the whole text and where the caret is, after the two arguments that it had.}]

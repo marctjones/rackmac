@@ -1,13 +1,11 @@
 #lang racket/base
 ;; What comes into a text from outside, by Paste or by being dropped on it: files, a picture, or words. A kind of document says what it does with
-;; them, and what it leaves the text view pastes as it always does (rackmac #963).
-;;
-;;   (register! 'text-arrivals 'markdown (lambda (view form value from to version) (and (eq? form 'picture) (keep-it! ...) #t)) #:scope (in-kind 'markdown))
+;; them, and what it leaves the text view pastes as it always does (rackmac #963). brought-in.rkt has how it says so, and keeps the files.
 ;;
 ;; And what goes out: Copy and Cut put the words in the clipboard as they always do, and with them the forms that the kind makes of the place, such as HTML, which
 ;; other programs take instead when they can show it.
 ;;
-;;   (register! 'text-copies 'markdown (lambda (view from to) (list (as-html (lambda () ...)))) #:scope (in-kind 'markdown))
+;;   (register! 'text-copies 'markdown (lambda (record from to) (list (copied-as-html (parsed (document-record-value record)) from to))) #:scope (in-kind 'markdown))
 ;;
 ;; What is copied from a document with formatting, or from a note, goes back into a document with formatting as it was, when a part of its kind says which of its commands puts
 ;; it there. The clipboard has only a mark for it, and the document itself stays here: so it is never read from what another program could have written.
@@ -24,8 +22,8 @@
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-position-rect text-view-run! text-view-state-of
                   editor-state-properties editor-state-text empty-property-set html->styled-text property-set-paste rich-text rope->string rope-length rope-line-count rope-char-ref rope-ref-string
                   state-styled-text string->rope styled-text->html styled-text->rtf styled-text-plain? styled-text-properties styled-text-string rtf->styled-text text-view-document text-view-state-selection text-view?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text document?) "inside.rkt" "workspace.rkt")
-(provide text-arrivals-kind text-copies-kind styled-paste-kind arrival-layer
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text document?) (only-in "brought-in.rkt" nearest taker-in) "inside.rkt" "workspace.rkt")
+(provide text-copies-kind styled-paste-kind arrival-layer
          (contract-out ;; Puts words with their formatting where the selection of that view is, or gives #f where its kind has no way for it. from, to: in the document.
                        [paste-styled! (-> view-id? document? exact-nonnegative-integer? exact-nonnegative-integer? any/c)]
                        ;; Whether that view's kind has one: it shows formatting, and not the marks of Markdown.
@@ -34,24 +32,13 @@
                        [html->document (-> string? (or/c #f document?))]
                        [rtf->document (-> string? (or/c #f document?))]
                        [words->document (-> string? (or/c #f document?))]
-                       [whole (-> document? (list/c document? exact-nonnegative-integer? exact-nonnegative-integer?))]
-                       [taker-in (-> view-id? (or/c #f procedure?))]))
-
-;; 'promised: files too, which another program, such as Mail or Photos, had only promised and wrote for this into a new folder. Who takes them has to keep them
-;; somewhere else and delete that folder.
-(define form/c (or/c 'files 'promised 'text 'picture))
-(define-registry-kind text-arrivals
-  #:key symbol?
-  ;; What came, as Rally's clipboard gives that form, the place it is for, from and to, and the version of the document that they are of. On the window's
-  ;; thread; gives whether it takes it.
-  #:value (-> view-id? form/c any/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? any/c)
-  #:access '(documents change)
-  #:doc "What a kind of document does with files, pictures and words that are pasted or dropped into it.")
+                       [whole (-> document? (list/c document? exact-nonnegative-integer? exact-nonnegative-integer?))]))
 
 (define-registry-kind text-copies
   #:key symbol?
-  ;; Of the stretch from and to, which has something in it: what as-html and the like of rally give, the best first. On the window's thread.
-  #:value (-> view-id? exact-nonnegative-integer? exact-nonnegative-integer? list?)
+  ;; Of the stretch from and to, which has something in it: what as-html and the like of rally give, the best first; copied-as-html in rackmac/markdown is one for a part. On the
+  ;; window's thread.
+  #:value (-> document-record? exact-nonnegative-integer? exact-nonnegative-integer? list?)
   #:access '(documents read)
   #:doc "The further forms, such as HTML, in which a kind of document gives other programs what is copied from it.")
 
@@ -59,16 +46,6 @@
 (define-registry-kind styled-paste
   #:key symbol? #:value symbol?
   #:doc "The command of a kind of document that puts words there with the formatting they had where they were copied.")
-
-;; The nearest of that kind of entry, or #f.
-(define (nearest kind view)
-  (define w (signal-peek workspace-signal))
-  (define all (if (view-record w view) (resolve-every kind (scope-chain w (current-registry) view)) '()))
-  (and (pair? all) (entry-value (first all))))
-(define (taker-in view)
-  (define take (nearest 'text-arrivals view))
-  (define version (and take (document-record-version (view-record (signal-peek workspace-signal) view))))
-  (and take (lambda (form value from to) (take view form value from to version))))
 
 ;; The first of these that there is. A program that copies words may give a picture of them too, and one that copies a file its name.
 (define in-order '(files text picture))
@@ -130,7 +107,8 @@
   (define-values (from to) (values (sel-range-from at) (sel-range-to at)))
   (define words (and (< from to) (null? (rest (selection-ranges (selected text)))) (rope-ref-string (editor-state-text (text-view-document text)) from to)))
   (define forms-of (and words (property el 'view) (nearest 'text-copies (property el 'view))))
-  (define forms (if forms-of (forms-of (property el 'view) from to) '()))      ; before the words are cut
+  (define record (and forms-of (view-record (signal-peek workspace-signal) (property el 'view))))
+  (define forms (if record (forms-of record from to) '()))      ; before the words are cut
   (define state (text-view-document text))
   (define styled (and words (null? forms) (state-styled-text state from to)))
   (text-view-run! text how)

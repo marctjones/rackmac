@@ -10,7 +10,7 @@
          (only-in "../../rally/rally/test.rkt" press! root-drop! window-run-frame!)
          (only-in "../../rally/rally/private/tree/drag.rkt" arriving-drag-data) (only-in "../../rally/rally/private/runtime/root/drag.rkt" root-drag-leave! root-drag-over!)
          (only-in "../../rally/rally/private/windows/door-development.rkt" window-png)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" (only-in "../shown-picture.rkt" picture-density) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../shown-picture.rkt" picture-density) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
