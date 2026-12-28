@@ -218,11 +218,13 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
   and Backspace and Delete take it out. A break that starts no page, such as one in a table's cell, keeps its words. `break-marks` in `look.rkt` makes both, and a `page-decorations` entry
   is told which of the two the view needs.
 - **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
-- **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. The middle and the right part are at stops for tabs. A picture is shown as "[picture]", and the
-  words of a text box, as Word's own page numbers often are, stand below the rest. What a frame puts at the right is at the right. Headers are changed with the commands of the menu Layout, not on the page.
+- **A header is a small document of its own**, read as the text is (`rackmac-docx/story-text.rkt`): fonts, colours, tables, pictures and tabs as the file has them, with the numbers of the page. It stands as far from the edge of the paper as the
+  file says. A picture that floats stands beside the words or in a line of its own, and one that is higher than a third of the page is left out, as one behind the whole page is. The words of a text box, as Word's own page numbers often are,
+  stand below the rest, and what a frame puts at the right is at the right. Shapes and lines are not drawn. Rally does not say how high a header is, so `edge-height.rkt` estimates it, and one that is higher than its margin pushes the text down on every page,
+  not only on its own (rally #629). Headers are changed with the commands of the menu Layout, not on the page, and the file keeps what does not show.
 - **Shapes, text boxes, groups and word art are pictures in the text**, each where it is anchored. `rackmac-docx/drawings.rkt` reads them, DrawingML and VML, as plain data, which the text's `word-object` has; `rackmac-shell/word-drawing.rkt` makes a slide
   of one and paints it with `slide-paint.rkt`. Rally shows things only in a line and not at a place on the page (rally #537), so one that floats takes room in the text. A floating one that is nothing but text boxes is only as high as its words. Nobody can type in
-  them, and the file keeps them as they are. An embedded object shows its picture where that is in a format that Rackmac reads, and else its name. In headers they are not drawn (rally #521).
+  them, and the file keeps them as they are. An embedded object shows its picture where that is in a format that Rackmac reads, and else its name.
 - **Larger text makes the pages larger** with all that is on them, by Rally's `#:zoom`, so every line and page ends where it did.
 - **Between two paragraphs is the larger of their two spaces**, as in Word, on pages and on one long page. A file can ask for both (`w:doNotUseHTMLParagraphAutoSpacing`): `docx-adds-spaces?` says so, and `paragraph-space` of the
   `paper-look` has it. An .odt file has both unless its settings say otherwise (`AddParaTableSpacing`), and an .rtf file unless it has `\htmautsp`.
@@ -231,7 +233,7 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Tables have the file's lines, margins and fills**, by what the cell, the row, the table and its style say, with the parts that a style tells apart, such as the first row and the bands (`rackmac-docx/table-looks.rkt`,
   #1025). Rows that the file marks as a heading stand on every page that the table goes on to. A line that is automatic or nearly black is as dark as the text. A person who edits sees faintly where the cells are of a table without lines.
   Read only: saving leaves what the file says. All cells of a table have the same margins, those that most have; double, dashed and dotted lines are plain ones; and the height that a file gives a row, where words stand
-  in a high cell and how far a table is from the margin do not show.
+  in a high cell and how far a table is from the margin do not show (rally #628).
 - **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
   whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word.
 - **On paper each section has its own paper, headers and footers**, which the window cannot show yet (rally #621). Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of

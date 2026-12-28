@@ -55,7 +55,7 @@
   (define (made)
     (parameterize ([current-paper paper])
       (if word?
-          (word-pages value looks (paper-of record w view) (sections-for record w view) (notes-for record w view) (paragraph-space-in record w view))
+          (word-pages value looks (paper-of record w view) (sections-for record w view) (notes-for record w view) (paragraph-space-in record w view) (edge-looks-for record w view))
           (paginate-text (make-editor-state (document-text value) #:properties (document-properties value))
                          (page-setup #:margins margin #:footer numbered)
                          #:font (and fixed? (font-with (theme-font paper-theme) #:size code-size #:family 'monospace))
@@ -71,7 +71,7 @@
 ;; ---- a word processor's document ------------------------------------------------------------------------
 
 ;; Rally lays out a text on one kind of paper (rally #621), so each section is a text by itself here. A note cannot be at the foot of its page yet (rally #520): all are after the text.
-(define (word-pages value looks look sections notes paragraph-space)
+(define (word-pages value looks look sections notes paragraph-space edge-looks)
   (define end (rope-length (document-text value)))
   (define all (if (pair? sections) sections (list (paper-section 0 end 'next #f look))))
   (define texts
@@ -81,7 +81,7 @@
     (define look (paper-section-look s))
     (define-values (state its-looks) (apply values t))
     (paginate-text state
-                   (if look (setup-of (struct-copy paper-look look [first-number number]) word-font #:print? #t #:count count) (page-setup #:scale 4/3 #:margins usual-margin #:footer numbered))
+                   (if look (setup-of (struct-copy paper-look look [first-number number]) word-font #:print? #t #:count count #:looks edge-looks) (page-setup #:scale 4/3 #:margins usual-margin #:footer numbered))
                    #:font (font-with word-font #:size (* (font-size word-font) (paper-text-size word-font)))
                    #:line-spacing (if look (paper-look-line-spacing look) 1) #:paragraph-space paragraph-space #:decorations its-looks #:theme word-theme))
   ;; -> the pages. count: how many they are, once that is known

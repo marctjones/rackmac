@@ -68,7 +68,8 @@
 (provide (contract-out
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
           [struct word-text ([string string?] [settings (listof list?)])]
-          [docx->text (-> docx? word-text?)]
+          ;; part: the one that the body is from, whose references name its pictures and links, when that is another part of the file, such as a header.
+          [docx->text (->* (docx?) (#:part (or/c #f string?)) word-text?)]
           ;; Whether the space after a paragraph and the one before the next are both left between them, Word's older way, which a document can ask for. Else the larger one is.
           [docx-adds-spaces? (-> docx? boolean?)]
           ;; The number of the nth footnote or endnote.
@@ -241,8 +242,8 @@
 
 ;; ---- the document ------------------------------------------------------------------------------------
 
-(define (docx->text d)
-  (define t (read-text (with-a-paragraph d) #t))
+(define (docx->text d #:part [part #f])
+  (define t (read-text (with-a-paragraph d) #t (or part (docx-main d))))
   (define its (docx-protection d))
   (define said
     (list (cons 'word-tracking (cond [(tracked-only? its) 'always] [else (protection-track-revisions? its)]))
@@ -262,7 +263,7 @@
     (cons (filter (lambda (p) (not (eq? (car p) 'word-paragraph))) (hash-ref its (add1 (* 2 i)) '())) (hash-ref its (* 2 i) '()))))
 
 ;; next?: whether to say 'word-next. Not of a paragraph that is itself read for it.
-(define (read-text d next?)
+(define (read-text d next? [part (docx-main d)])
   (define f (docx-formatting d))
   ;; the last paragraph of a section -> how the next one begins, which that one says itself
   (define section-ends
@@ -279,7 +280,7 @@
         (for/hasheq ([p (in-list (own-paragraphs (docx-body d)))]) (values p #t))))
   (define b (make-builder))
   (define-values (its-numbering next-label!) (make-numbering (formatting-numbering f) (part-root d "styles")))
-  (define targets (part-targets (docx-pkg d) (docx-main d)))
+  (define targets (part-targets (docx-pkg d) part))
   (define (target-of id) (let ([r (hash-ref targets id #f)]) (and r (rel-target r))))          ; where it goes, a part's name when it is in the file
   (define next-styles
     (if next?
@@ -360,7 +361,7 @@
     (define part (and found (target-of (first found))))
     (define its-bytes (bytes-of part))
     (and its-bytes (append (list part) (rest found) (list its-bytes (bytes-of (part-of-type (docx-main d) "/theme")) (bytes-of (part-of-type part "/themeOverride"))))))
-  (define drawing-of (drawings-of d (lambda (blocks) (let ([t (docx->text (docx-with-body d blocks))]) (cons (word-text-string t) (word-text-settings t))))))
+  (define drawing-of (drawings-of d #:part part (lambda (blocks) (let ([t (docx->text (docx-with-body d blocks) #:part part)]) (cons (word-text-string t) (word-text-settings t))))))
   (define (drawing-detail name e)
     (define its (drawing-of e))
     (and its (list name (* 4/3 (drawing-width its)) (* 4/3 (drawing-height its)) name (drawing->data its) 'drawing)))
@@ -616,9 +617,10 @@
   (lines! (items-of (docx-body d) #f))
   (built b))
 
+;; w:smartTagPr and w:customXmlPr say something of the tag that they are in.
 (define markers '(w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd w:moveFromRangeStart w:moveFromRangeEnd
                   w:moveToRangeStart w:moveToRangeEnd w:customXmlInsRangeStart w:customXmlInsRangeEnd w:customXmlDelRangeStart
-                  w:customXmlDelRangeEnd))
+                  w:customXmlDelRangeEnd w:smartTagPr w:customXmlPr))
 (define (rest* l) (if (null? l) '() (rest l)))
 (define (val-of e name) (let ([k (and e (x-kid e name))]) (and k (x-attr k 'w:val))))
 
