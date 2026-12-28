@@ -75,6 +75,25 @@
   (for* ([b (in-list binaries)] [library (in-list (needs b))])
     (check-regexp-match #rx"^(/System/|/usr/lib/|@)" library (path->string b))))
 
+;; What each licence text must say, for all that is in the application and is not Rackmac's.
+(test-case "the licences of all that is in it are in the folder licenses"
+  (define licenses (for/first ([f (in-directory application)] #:when (and (directory-exists? f) (equal? (path->string (file-name-from-path f)) "licenses"))) f))
+  (check-pred path? licenses)
+  (for ([(file words) (in-hash (hash "LICENSE" "MIT License" "THIRD-PARTY-NOTICES.md" "Chez Scheme"
+                                     "rally/LICENSE" "MIT License" "rally/THIRD-PARTY-NOTICES.md" "Fluent UI System Icons"
+                                     "racket/LICENSE.txt" "Mbed TLS" "racket/LICENSE-APACHE.txt" "Apache License" "racket/LICENSE-MIT.txt" "Permission is hereby granted"
+                                     "racket/LICENSE-LGPL.txt" "LESSER" "racket/parser-tools-lib/LICENSE.txt" "PLT Design"
+                                     "chez-scheme/NOTICE" "Cisco Systems" "chez-scheme/LICENSE.lz4" "Yann Collet" "chez-scheme/LICENSE.nanopass" "Dipanwita Sarkar"
+                                     "chez-scheme/LICENSE.zlib" "Mark Adler" "chez-scheme/NOTICES-IN-FILES.txt" "Olin Shivers" "skia-font/OFL.txt" "Copyright (c) 2015, Google"
+                                     "rally-skia/README.txt" "unicode-bidi" "rally-skia/skia/LICENSE.skia" "Google" "rally-skia/skia/LICENSE.icu" "UNICODE LICENSE V3"
+                                     "rally-skia/skia/LICENSE.harfbuzz" "Google" "rally-skia/skia/LICENSE.libpng" "Cosmin Truta" "rally-skia/skia/LICENSE.expat" "Expat maintainers"
+                                     "rally-skia/skia/LICENSE.libjpeg-turbo" "D. R. Commander" "rally-skia/skia/NOTICE.libjpeg-turbo-ijg" "Thomas G. Lane"
+                                     "rally-skia/skia/LICENSE.wuffs" "Apache License" "rally-skia/skia/LICENSE.zlib" "Mark Adler" "rally-skia/skia/LICENSE.rust-skia" "rust-skia"
+                                     "fonts/inter/Inter-OFL.txt" "Inter Project Authors" "fonts/carlito/OFL.txt" "Carlito Project Authors"
+                                     "fonts/caladea/OFL.txt" "Caladea Project Authors" "fonts/liberation/LICENSE" "Red Hat"))])
+    (define at (build-path licenses file))
+    (check-true (and (file-exists? at) (string-contains? (file->string at) words)) file)))
+
 (define documents (make-temporary-directory "documents-~a"))
 (test-case "the application starts from the system, and shows a document of each format"
   (start!)
