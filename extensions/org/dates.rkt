@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Dates: when a task is planned or due, what its repeats do when it is done, and a date in the text. As in edits.rkt. A day is "2027-01-08".
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide set-planning planned-at planned change-state set-date date-at)
+(provide set-planning planned-at planned stamp-of change-state set-date date-at)
 
 ;; ------------------------------------------------------------------------------------------------ days as numbers
 
@@ -31,6 +31,7 @@
 ;; day, the time or a range of times as text or #f, and what else stands in it: repeats and how long before it is to be seen.
 (define stamp-rx #px"^([<[])(\\d{4}-\\d\\d-\\d\\d)(?:[ ]+[^]+0-9>\r\n -]+)?(?:[ ]+(\\d{1,2}:\\d\\d(?:-\\d{1,2}:\\d\\d)?))?((?:[ ]+(?:[.+]?[+]|--?)\\d+[hdwmy](?:/\\d+[hdwmy])?)*)[ ]*[]>]")
 (define (stamp day time more [open "<"]) (string-append open (named day) (if time (string-append " " time) "") more (if (string=? open "<") ">" "]")))
+(define (stamp-of day) (stamp day #f ""))
 
 ;; ------------------------------------------------------------------------------------------------ planning
 

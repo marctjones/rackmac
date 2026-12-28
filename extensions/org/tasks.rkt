@@ -2,7 +2,7 @@
 ;; The open tasks of a file for Rackmac's panel Today, and what becomes of one there. A task is a heading with a state that means open. One in an archived tree or under a
 ;; heading that is commented out is left out, as Org's agenda does.
 (require racket/list racket/string rackmac/shell "parser.rkt" "edits.rkt" "dates.rkt" "links.rkt")
-(provide tasks-in task-change)
+(provide tasks-in task-change task-added)
 
 (define usual-warning 14)              ; days before a deadline, when it does not say how many
 
@@ -34,6 +34,16 @@
 (define (days-of more)                 ; " +1w -3d" -> 3
   (define m (regexp-match #px"(?:^|[ ])--?(\\d+)([dwmy])" more))
   (and m (* (string->number (second m)) (case (third m) [("d") 1] [("w") 7] [("m") 30] [else 365]))))
+
+;; A new task at the end of the file, as a heading of the first level. -> changes
+(define (task-added d task)
+  (define s (org-text-text d))
+  (define newline (newline-at s 0))
+  (define word (or (for/first ([q (in-list (settings-states (org-text-settings d)))] #:when (pair? (first q))) (first (first q))) "TODO"))
+  (define end (string-length s))
+  (list (list end end (string-append (if (or (= end 0) (char=? (string-ref s (sub1 end)) #\newline)) "" newline)
+                                     "* " word " " (text-task-title task) newline
+                                     (if (text-task-due task) (string-append "DEADLINE: " (stamp-of (text-task-due task)) newline) "")))))
 
 ;; what: done, in-progress, cancelled or (list 'due day-or-#f). -> changes, or a text that says why not.
 (define (task-change d place what today now)

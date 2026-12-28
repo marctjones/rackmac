@@ -4,7 +4,7 @@
          (only-in "../../../rally/rally/editor.rkt" sel-range-from selection-main selection-single)
          "../../../rackmac-kernel/main.rkt" (only-in "../../../rackmac-markdown/outline.rkt" date-add-days)
          (only-in "../../../rackmac-shell/date-words.rkt" day-in-words today) (except-in "../../../rackmac-shell/entries.rkt" panel)
-         "../../../rackmac-shell/files.rkt" (only-in "../../../rackmac-shell/links.rkt" link-in-view) (only-in "../../../rackmac-shell/note-tasks.rkt") "../../../rackmac-shell/panel.rkt"
+         "../../../rackmac-shell/files.rkt" (only-in "../../../rackmac-shell/links.rkt" link-in-view) (only-in "../../../rackmac-shell/note-tasks.rkt") "../../../rackmac-shell/panel.rkt" "../../../rackmac-shell/settings.rkt"
          "../../../rackmac-shell/text-tasks.rkt" "../../../rackmac-shell/workspace.rkt")
 (define-runtime-path extension "../../org")
 (start-shell!)
@@ -90,6 +90,31 @@
   (check-equal? (call-with-input-file (note "plain.org") (lambda (in) (read-string 100 in))) "* TODO Sweep\r\n* TODO Mop\r\n")
   (on-row 'finish-the-task "Mop")
   (holds? "plain.org" "* TODO Sweep\r\n* DONE Mop\r\n"))
+(test-case "Capture adds to an Org file when that is chosen, also to one that is open or not there yet"
+  (check-equal? (map car ((second (settings-item-control (entry-value (registry-lookup 'settings-item 'tasks.inbox)))))) '("Inbox.md" "Inbox.org"))
+  (set-setting! 'tasks.inbox "Inbox.org")
+  (check-equal? (run! #f 'capture "Buy  stamps :shop: due tomorrow") 'done)
+  (holds? "Inbox.org" (string-append "* TODO Buy stamps :shop:\nDEADLINE: <" (days 1)))
+  (void (until "the row" (lambda () (row-of "Buy stamps"))))
+  (define view (open-file! (note "Inbox.org")))
+  (run! view 'edit-text (list (list 0 0 "#+TODO: NEXT | DONE\n") (list (string-length (text-in view)) (string-length (text-in view)) "* No end")))
+  (check-equal? (run! #f 'capture "Call Jo") 'done)
+  (void (until "the second" (lambda () (string-suffix? (text-in view) "* No end\n* NEXT Call Jo\n"))))
+  (check-false (file-exists? (note "Inbox.md")))
+  (close-all!)
+  (set-setting! 'tasks.inbox "Inbox.gone")
+  (check-exn #rx"No part that is on can add to Inbox.gone" (lambda () (run! #f 'capture "x")))
+  (set-setting! 'tasks.inbox "Inbox.md"))
+(test-case "its keys work in its files, and a note keeps its own"
+  (define (command-at name chord)
+    (define view (open-file! (note name)))
+    (define e (resolve 'key-binding (key-chord chord) (scope-chain (current-workspace) (current-registry) view)))
+    (close-all!)
+    (and e (invocation-template-command (entry-value e))))
+  (for ([p '(("Mod+B" org-bold bold) ("Mod+Shift+U" org-next-state mark-done) ("Mod+Alt+1" org-heading-1 heading-1))])
+    (check-equal? (command-at "work.org" (first p)) (second p))
+    (check-equal? (command-at "Home.md" (first p)) (third p)))
+  (check-equal? (for/list ([r (in-list (recent-reports 200))] #:when (left-out? (report-detail r))) (report-message r)) '()))
 (test-case "a link to an Org file opens it here, at its heading"
   (define view (open-file! (put! "from.md" "See [this](Notes/work.org#Plans).\n")))
   (until "Markdown to be read" (lambda () (link-in-view (current-workspace) view 6)))
@@ -102,6 +127,6 @@
 (test-case "only the part that has a kind may say what tasks its files have"
   (check-not-false (task-format-of (note "work.org")))
   (check-false (task-format-of (note "Home.md")))
-  (define id (register! 'text-tasks 'code (task-format (lambda (_) '()) (lambda (_t _p _w) '()))))
+  (define id (register! 'text-tasks 'code (task-format (lambda (_) '()) (lambda (_t _p _w) '()) #f)))
   (check-false (task-format-of (note "a.py")))
   (check-equal? (task-endings) '("org")))

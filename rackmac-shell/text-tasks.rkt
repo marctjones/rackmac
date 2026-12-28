@@ -2,7 +2,7 @@
 ;; Tasks in files that are no Markdown notes, such as an outline of another program's (rackmac #1023). A part that brings a kind of text says which tasks one has and
 ;; how one is changed, under the name of its kind:
 ;;
-;;   (register! 'text-tasks 'org (task-format find change))
+;;   (register! 'text-tasks 'org (task-format find change add))
 ;;
 ;; Rackmac does the rest: it lists such files among the notes in the person's folders, reads them, with what is open and not saved, looks again when one changes,
 ;; shows the tasks in Today, and writes what the change says. So the part opens no file. It gets the texts of files of its own kinds only, by the grant (notes tasks).
