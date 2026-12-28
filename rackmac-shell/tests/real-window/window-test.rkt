@@ -48,6 +48,12 @@
 (test-case "a click places the caret, two choose a word, a drag chooses text, tabs come to the front, and the wheel scrolls"
   (check-equal? (play (new-person) 'mouse) 0))
 
+(test-case "a table in a note is typed in, cell by cell, and saved"
+  (check-equal? (play (new-person) 'table) 0))
+
+(test-case "a slide show goes on by the keyboard and a click, and Escape ends it"
+  (check-equal? (play (new-person) 'slides) 0))
+
 (test-case "Find a Command runs one, and closing asks about unsaved text"
   (check-equal? (play (new-person) 'finding) 0))
 

@@ -2,13 +2,15 @@
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-root)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
-         (only-in "../../../rally/rally/editor.rkt" selection-cursor text-view-completions text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../../rally/rally/editor.rkt" selection-cursor state-rich-text text-table-at text-table-cell-from text-table-cell-ref text-table-cell-to
+                  text-view-completions text-view-document text-view-range-rects text-view?)
+         (only-in "../../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants element-type element-type-name) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
-         "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
+         "../../../rackmac-kernel/main.rkt" "../../files.rkt" (only-in "../../full-screen.rkt" full-screen-windows full-screens) "../../parts.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
          (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
 (provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
 
@@ -66,8 +68,8 @@
     (front! shell)))
 
 ;; The first thing in the window, or in a menu over it, of this role whose name fits; #f for none. The topmost comes first.
-(define (shown role name)
-  (define root (window-root shell))
+(define (shown role name #:in [w shell])
+  (define root (window-root w))
   (define (fits? n) (and (eq? (accessibility-node-role n) role) (let ([its (accessibility-node-name n)]) (and its (regexp-match? name its)))))
   (define (look nodes) (for/or ([n (in-list nodes)]) (if (fits? n) n (look (accessibility-node-children n)))))
   (for/or ([top (in-list (append (reverse (root-overlays root)) (list (root-element root))))]) (look (accessibility-nodes top))))
@@ -244,6 +246,73 @@
   (wheel! shell x (+ y 100) 5)
   (until "the wheel to scroll the text" (lambda () (let ([now (top)]) (or (not now) (< now before)))))
   (look! "scrolled"))
+
+;; The table is the Markdown part's own element, and what is typed in it goes to the note by the part (rackmac #1036).
+(scene table
+  (define-values (path view) (open-text! "Prices.md" "| Item | Price |\n|------|------:|\n| Tea | 3 |\n\nAfter.\n"))
+  (define (cells)
+    (define its (findf (lambda (el) (eq? (element-type-name (element-type el)) 'table-in-text)) (element-descendants (window-content shell))))
+    (and its (pair? (element-children its)) (first (element-children its))))
+  (define (words-of row column)
+    (define document (text-view-document (cells)))
+    (define cell (text-table-cell-ref (text-table-at (state-rich-text document) 0) row column))
+    (values (text-table-cell-from cell) (text-table-cell-to cell)))
+  (define (click-cell! row column)
+    (define-values (x y)
+      (call-now (lambda ()
+                  (define-values (from to) (words-of row column))
+                  (define-values (b r) (values (element-absolute-bounds (cells)) (first (text-view-range-rects (cells) from to))))
+                  (values (+ (rect-x b) (rect-x r) (/ (rect-w r) 2)) (+ (rect-y b) (rect-y r) (/ (rect-h r) 2))))))
+    (click! shell x y)
+    (until "the keyboard to be in the table" (lambda () (eq? (root-focused (window-root shell)) (cells))))
+    (key! 'end))
+  (until "the table" cells)
+  (sleep 1)
+  (click-cell! 1 0)
+  (type! " and milk")
+  (key! 'tab)
+  (key! 'end)
+  (type! ".50")
+  (look! "table")
+  (until "the cells in the note" (lambda () (regexp-match? #px"\\| Tea and milk *\\| *3[.]50 *\\|\n\nAfter[.]\n$" (text-in view))))
+  (key! 'tab)                                  ; past the last cell, which makes a row
+  (type! "Coffee")
+  (until "the new row in the note" (lambda () (regexp-match? #px"\\| Coffee *\\| *\\|\n\nAfter" (text-in view))))
+  (key! "s" #:mods '(command))
+  (until "the save" (lambda () (not (unsaved? view))))
+  (check "the file has the table" (regexp-match? #px"Tea and milk.*3[.]50.*Coffee" (file->string path))))
+
+;; The show is on a window of its own, over the whole display, with the slides part's own elements in it.
+(scene slides
+  (define path (findf (lambda (p) (regexp-match? #rx"[.]pptx$" (path->string p))) (write-documents! (build-path person "documents"))))
+  (the-shell!)
+  (call-now (lambda () (open-file! path)))
+  (define (slide n) (regexp (format "^Slide ~a of 3" n)))
+  (define (on-slides? w) (let ([el (root-focused (window-root w))]) (and el (eq? (element-type-name (element-type el)) 'slide-canvas))))
+  (until "the slides to have the keyboard" (lambda () (on-slides? shell)))
+  (sleep 1)
+  (key! 'enter #:mods '(command shift))
+  (define show (until "the slide show" (lambda () (let ([all (full-screens)]) (and (pair? all) (first (full-screen-windows (first all))))))))
+  (until "it to have the keyboard" (lambda () (and (window-active? show) (on-slides? show))))
+  (sleep 2)                                    ; for the system to have made it as large as the display
+  (front! show)
+  (define (at! n) (until (format "slide ~a in the show" n) (lambda () (shown 'image (slide n) #:in show))))
+  (at! 1)
+  (look! "show-1")
+  (key! 'right)
+  (at! 2)
+  (sleep 0.5)
+  (look! "show-2")
+  (define-values (w h) (call-now (lambda () (values (root-width (window-root show)) (root-height (window-root show))))))
+  (click! show (/ w 2) (/ h 2))
+  (at! 3)
+  (key! 'left)
+  (at! 2)
+  (key! 'escape)
+  (until "the show to be over" (lambda () (null? (full-screens))))
+  (until "Rackmac to be at the slide that the show came to" (lambda () (and (window-active? shell) (shown 'image (slide 2)))))
+  (sleep 1)
+  (look! "after-the-show"))
 
 ;; Waits for the system's window with a question, which has the keyboard then. What is pressed sooner goes to the document.
 (define (question!)
