@@ -233,5 +233,5 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
   whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word.
 - **On paper each section has its own paper, headers and footers**, which the window cannot show yet (rally #621). Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
   the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Footnotes and endnotes are after the text**, since Rally has no place for them at the foot of a page (rally #520), and a
-  message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in nine.
+  message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in ten.
 - Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.
