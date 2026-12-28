@@ -22,6 +22,8 @@
           ;; count: how many pages there are of all, for one section of several.
           [setup-of (->* (paper-look? (>/c 0) font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?)) any/c)]
           [paper-text-size (-> (>/c 0) font? (>/c 0))]                                      ; the size of a text view's letters on it, as a multiple of that font's
+          [sections-for (-> document-record? workspace? view-id? (listof paper-section?))]     ; the parts that are printed on paper of their own; '() for one that has none
+          [notes-for (-> document-record? workspace? view-id? list?)]                          ; the mark and the words of each footnote and endnote
           [note-page! (-> view-id? any/c (or/c #f paper-look?) void?)]                      ; the element that shows the text; #f when it is not on pages
           [page-words (-> any/c (or/c #f string?))]))                                       ; what the status line says of a view
 
@@ -127,6 +129,20 @@
               (if (cdr line) (property-set-put with-line end (add1 end) 'align (cdr line)) with-line)
               (add1 end))))
   (rich-text (string->rope (apply string-append (reverse words))) properties))
+
+;; ---- for print (printing.rkt) ----------------------------------------------------------------------------
+
+(define-registry-kind paper-sections
+  #:key symbol? #:value (-> document-record? (listof paper-section?)) #:combine 'all #:access '(documents read)
+  #:doc "The parts of a document that are printed on paper of their own, in order.")
+(define-registry-kind paper-notes
+  #:key symbol? #:value (-> document-record? (listof (cons/c string? string?))) #:combine 'all #:access '(documents read)
+  #:doc "The footnotes and endnotes of a document, which are printed after its text: the mark and the words of each.")
+(define ((asked kind) record w view)
+  (define e (let ([all (resolve-every kind (scope-chain w (current-registry) view))]) (and (pair? all) (first all))))
+  (if e (with-handlers ([exn:fail? (lambda (_e) '())]) ((entry-value e) record)) '()))
+(define sections-for (asked 'paper-sections))
+(define notes-for (asked 'paper-notes))
 
 ;; ---- which page it is ---------------------------------------------------------------------------------
 

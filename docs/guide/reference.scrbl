@@ -166,6 +166,8 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
+       (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
+       (list @tt{paper-notes} "a symbol" @elem{a procedure of a document's record that gives the footnotes, each a pair of its mark and its words. They are printed after the text} @tt{(documents read)})
        (list @tt{page-decorations} "a symbol" @elem{the same, also given whether the view shows the document on its pages} @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
        (list @tt{prose} "the kind of document" @elem{a procedure of a document's record and two places, where a line starts and where one ends. It says what is to be known of ranges between them, each a list of two places and @tt{'other} for what is not prose, such as code, @tt{'gone} for what is not part of the words, such as deleted text, or a language, such as @tt{"en-GB"}; or it gives @tt{#f} when nothing in the document is prose. Spelling is checked in the rest, in the system's own language where none is named. A kind without one is not checked} @tt{(documents read)})
@@ -986,6 +988,9 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
                                           [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)])]{
 The pages that a document is shown on, for @tt{text-pages}. Sizes are in pixels at the usual size of the text, 96 to the inch, and @tt{margins} are those at the top, the right, the bottom and the left.
 @tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.}
+@defstruct*[paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]{
+A part of a document that is printed on paper of its own, for @tt{paper-sections}. It starts on the next page, or on the next that has an even or an odd number; @tt{number} is what its first page has, or @tt{#f} where the numbers go on.}
+
 @defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
 A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
 

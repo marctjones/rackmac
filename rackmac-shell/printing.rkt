@@ -70,18 +70,6 @@
 
 ;; ---- a word processor's document ------------------------------------------------------------------------
 
-(define-registry-kind paper-sections
-  #:key symbol? #:value (-> document-record? (listof paper-section?)) #:combine 'all #:access '(documents read)
-  #:doc "The parts of a document that are printed on paper of their own, in order.")
-(define-registry-kind paper-notes
-  #:key symbol? #:value (-> document-record? (listof (cons/c string? string?))) #:combine 'all #:access '(documents read)
-  #:doc "The footnotes and endnotes of a document, which are printed after its text: the mark and the words of each.")
-(define ((asked kind) record w view)
-  (define e (let ([all (resolve-every kind (scope-chain w (current-registry) view))]) (and (pair? all) (first all))))
-  (if e (with-handlers ([exn:fail? (lambda (_e) '())]) ((entry-value e) record)) '()))
-(define sections-for (asked 'paper-sections))
-(define notes-for (asked 'paper-notes))
-
 ;; Rally lays out a text on one kind of paper (rally #621), so each section is a text by itself here. A note cannot be at the foot of its page yet (rally #520): all are after the text.
 (define (word-pages value looks look sections notes)
   (define end (rope-length (document-text value)))
