@@ -3,7 +3,7 @@
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 (require racket/contract/base (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-pages.rkt" "word-places.rkt"
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt"
          (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
@@ -13,6 +13,7 @@
  typed-address
  story-kind story-type story-here? story-words story-lines
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
+ word-language-tag word-language-type
  (contract-out
   ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown. The part keeps these very bytes with the
   ;; text, immutable ones: what is asked of the file later, such as style-looks and sections-in, is answered from this reading.

@@ -152,6 +152,9 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Cross-references (#439): the References menu puts in the number of a numbered paragraph, with those of the levels above it (`REF … \w \h`), or a heading's words, and brings all of them up
   to date, as tracked changes while tracking is on (`reference-commands.rkt` in the part, `rackmac-docx/references.rkt` and `fields.rkt`). A reference whose paragraph is deleted is never
   taken for one to the paragraph after it. They are updated by the command alone, and one that is out of date is not marked. A tracked change inside a field can be accepted and rejected.
+- The language of text (#1014): Language in the Format menu says which one the selected words are in, or the whole document when nothing is selected, and None leaves them out of the
+  spelling check (`language-commands.rkt` in the part, `rackmac-docx/languages.rkt` for the names and numbers). The ones that the document has come first in the list. It is never a tracked
+  change, and rejecting a change of formatting does not take a chosen language back. It is written to .docx, .odt and .rtf files.
 - Pictures (#997): Insert Picture in the Layout menu puts one from a file at the caret, in a .docx or an .odt document (`rackmac-docx/pictures.rkt`): PNG, JPEG, GIF or BMP, in the line as a letter is.
   One that is larger than the page has room for is made smaller.
   Picture Width makes the one that is selected or beside the caret larger or smaller, and it keeps its shape. Picture Description gives it words for people who do not see it. Neither can be

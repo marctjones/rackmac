@@ -48,7 +48,7 @@
 (define (letters->elements look base)
   (define (its key) (hash-ref look key))
   (for/list ([key (in-list '(font bold italic caps small-caps strike hidden color size underline fill position language))]
-             #:unless (or (equal? (its key) (hash-ref base key)) (and (eq? key 'language) (not (its key)))))
+             #:unless (equal? (its key) (hash-ref base key)))
     (define v (its key))
     (case key
       [(font) (x 'w:rFonts (list (cons 'w:ascii v) (cons 'w:hAnsi v) (cons 'w:cs v)) '())]
@@ -58,7 +58,7 @@
       [(underline) (item 'w:u (if v "single" "none"))]
       [(fill) (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (or v "auto"))) '())]
       [(position) (item 'w:vertAlign (or v "baseline"))]
-      [else (item 'w:lang v)])))
+      [else (item 'w:lang (or v ""))])))        ; one that is not known here is not that of the style either
 
 ;; The same for w:pPr. listed?: whether it is an item, whose list has indents of its own, which it does not follow.
 (define (paragraph->elements look base #:listed? [listed? #f] #:number [number #f])

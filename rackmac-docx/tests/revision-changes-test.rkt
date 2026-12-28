@@ -137,3 +137,10 @@
   (define written (check-written d (with-states t (list 10 11 'deleted me) (list 15 16 'inserted me))))
   (define rows (filter row? (tbl-kids (findf tbl? (docx-body written)))))
   (check-equal? (for/list ([r rows]) (names (findf (lambda (k) (and (x? k) (eq? (x-name k) 'w:trPr))) (row-kids r)))) '((w:cantSplit w:del) (w:ins))))
+
+(test-case "what gets back the file's old look has the language of that, or the one that was chosen since"
+  (define d (opened (p (r "words" (formatted-by "Ann" "<w:lang w:val=\"nl-NL\"/>" "<w:lang w:val=\"fr-FR\"/>")))))
+  (define t (docx->text d))
+  (define (language . more) (x-attr (x-kid (rpr-of (docx-with-text d (apply with-states t (list 0 5 'word-was #f) (list 0 5 'word-restored #t) more)) 0) 'w:lang) 'w:val))
+  (check-equal? (language) "fr-FR")
+  (check-equal? (language (list 0 5 'word-language "de-DE")) "de-DE"))

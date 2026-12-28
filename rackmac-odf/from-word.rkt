@@ -117,14 +117,15 @@
                                                     [shade (string-upcase (or (x-attr shade 'w:fill) "auto"))]
                                                     [mark "AUTO"]
                                                     [else #f]))
-                                  (cons 'position (let ([v (its 'w:vertAlign)]) (and v (x-attr v 'w:val))))))]
+                                  (cons 'position (let ([v (its 'w:vertAlign)]) (and v (x-attr v 'w:val))))
+                                  (cons 'language (if (eq? (switch 'w:noProof) 'on) "zxx" (let ([l (its 'w:lang)]) (and l (x-attr l 'w:val)))))))]
                 #:when (cdr p))
     (values (car p) (cdr p))))
 (define highlights
   (hash "yellow" "#ffff00" "green" "#00ff00" "cyan" "#00ffff" "magenta" "#ff00ff" "blue" "#0000ff" "red" "#ff0000" "darkBlue" "#000080" "darkCyan" "#008080" "darkGreen" "#008000"
         "darkMagenta" "#800080" "darkRed" "#800000" "darkYellow" "#808000" "darkGray" "#808080" "lightGray" "#c0c0c0" "black" "#000000" "white" "#ffffff"))
 (define usual-letters (hasheq 'bold 'off 'italic 'off 'caps 'off 'small-caps 'off 'strike 'off 'hidden 'off 'color "AUTO" 'underline 'off 'fill "AUTO" 'position "baseline"))
-;; The attributes of style:text-properties that say so. face: a font's name -> that of its declaration.
+;; The attributes of style:text-properties that say so, #f for one that is to be there no longer. face: a font's name -> that of its declaration.
 (define (letters->attributes key v face)
   (define (for-all-scripts name v) (list (cons (string->symbol (string-append "fo:" name)) v) (cons (string->symbol (string-append "style:" name "-asian")) v)
                                          (cons (string->symbol (string-append "style:" name "-complex")) v)))
@@ -141,7 +142,16 @@
     [(color) (if (string=? v "AUTO") '((style:use-window-font-color . "true")) (list (cons 'fo:color (string-append "#" (string-downcase v)))))]
     [(underline) (if on? '((style:text-underline-style . "solid") (style:text-underline-width . "auto") (style:text-underline-color . "font-color")) '((style:text-underline-style . "none")))]
     [(fill) (list (cons 'fo:background-color (if (string=? v "AUTO") "transparent" (string-append "#" (string-downcase v)))))]
+    [(language) (language->attributes v)]
     [else (list (cons 'style:text-position (case v [("superscript") "super 58%"] [("subscript") "sub 58%"] [else "0% 100%"])))]))
+
+;; A tag as the format has it: the language, the script and the country by themselves, and the whole tag beside them only where these do not say all of it.
+(define (language->attributes tag)
+  (define m (regexp-match #px"^([A-Za-z]{2,3})(?:-([A-Za-z]{4}))?(?:-([A-Za-z]{2}|[0-9]{3}))?$" tag))
+  (cond
+    [(member tag '("zxx" "x-none")) (list (cons 'fo:language "zxx") (cons 'fo:country "none") (cons 'fo:script #f) (cons 'style:rfc-language-tag #f))]
+    [m (list (cons 'fo:language (string-downcase (second m))) (cons 'fo:script (third m)) (cons 'fo:country (if (fourth m) (string-upcase (fourth m)) "none")) (cons 'style:rfc-language-tag #f))]
+    [else (list (cons 'fo:language (string-downcase (first (string-split tag "-" #:trim? #f)))) (cons 'fo:country "none") (cons 'fo:script #f) (cons 'style:rfc-language-tag tag))]))
 
 ;; ---- a paragraph's words ----------------------------------------------------------------------------
 
@@ -598,7 +608,7 @@
     (hash-ref! letters-memo (cons rpr own)
                (lambda ()
                  (define spans (string-split (or (val rpr 'odf:style) "")))
-                 (define changed (changed-letters rpr own spans))
+                 (define changed (filter cdr (changed-letters rpr own spans)))
                  (if (null? changed) spans (append spans (list (style! "T" (style-element "text" "" (list (x 'style:text-properties changed '()))))))))))
   ;; What is said of a run that its paragraph and its spans do not say already, as attributes.
   (define (changed-letters rpr own spans)
@@ -606,7 +616,7 @@
     (define before (letters-of (span-properties st own spans)))
     (define common (common-letters own))
     (append*
-     (for/list ([key (in-list '(font bold italic caps small-caps strike hidden color size underline fill position))])
+     (for/list ([key (in-list '(font bold italic caps small-caps strike hidden color size underline fill position language))])
        (define-values (a b) (values (hash-ref before key #f) (hash-ref now key #f)))
        (define v (or b (hash-ref common key #f) (hash-ref usual-letters key #f)))
        (if (or (equal? a b) (not v)) '() (letters->attributes key v face!)))))
@@ -644,7 +654,7 @@
                                       (append (let ([stops (stops-now id #f)])
                                                 (define tabs (if (equal? stops (tab-stops st parent)) '() (list (stops->x stops))))
                                                 (if (and (null? its-paragraph) (null? tabs)) '() (list (x 'style:paragraph-properties its-paragraph tabs))))
-                                              (let ([its (append* (for/list ([(key v) (in-hash (letters-of (let ([r (kid e 'w:rPr)]) (if r (x-elements r) '()))))]) (letters->attributes key v face!)))])
+                                              (let ([its (append* (for/list ([(key v) (in-hash (letters-of (let ([r (kid e 'w:rPr)]) (if r (x-elements r) '()))))]) (filter cdr (letters->attributes key v face!))))])
                                                 (if (null? its) '() (list (x 'style:text-properties its '())))))))
                        (set! new-common (cons new new-common))
                        (set! st (styles-with st new #t))
