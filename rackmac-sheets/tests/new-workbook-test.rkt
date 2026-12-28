@@ -95,3 +95,7 @@
 
 (test-case "a formula in a CSV file stays words"
   (check-equal? (column (rows "=1+1" "@SUM(A1)")) '(("=1+1" "@SUM(A1)") ("=1+1" "@SUM(A1)"))))
+
+(test-case "a number may begin with its decimal point"
+  (check-equal? (car (column (rows "Rate" ".5" "1.25"))) '("Rate" 0.5 1.25))
+  (check-equal? (car (column (rows "Rate" ".500" "1,5"))) '("Rate" 0.5 1.5)))

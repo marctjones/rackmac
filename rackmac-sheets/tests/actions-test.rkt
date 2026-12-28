@@ -97,9 +97,9 @@
   (check-equal? (list (sheet-rows now) (sheet-columns now)) '(10 6)))
 
 (test-case "numbers and days as people write them"
-  (for ([(s n) (in-hash (hash "1,200.50" 1200.5 "1.200,50" 1200.5 "1,200" 1200 "3,5" 3.5 "(3)" -3 "$5" 5 "12%" 12/100 "-1e3" -1000.0 "1 234" 1234))])
+  (for ([(s n) (in-hash (hash "1,200.50" 1200.5 "1.200,50" 1200.5 "1,200" 1200 "3,5" 3.5 "(3)" -3 "$5" 5 "12%" 12/100 "-1e3" -1000.0 "1 234" 1234 ".5" 0.5 "-.5" -0.5 "$.50" 0.5 ".5%" 0.005 ",5" 0.5))])
     (check-equal? (written-number s) n s))
-  (for ([s '("12 Main Street" "" "1,2,3" "A1" "2026-12-24")]) (check-false (written-number s) s))
+  (for ([s '("12 Main Street" "" "1,2,3" "A1" "2026-12-24" "." ".a" ".5.3" ".5,3" ",500")]) (check-false (written-number s) s))
   (check-equal? (day-order '("2026-01-02")) 'ymd)
   (check-equal? (day-order '("1/2/2026" "13/2/2026")) 'dmy)
   (check-equal? (day-order '("1/2/2026" "1/13/2026")) 'mdy)
