@@ -103,3 +103,15 @@
 
 (test-case "a file that has other prefixes for the standard's namespaces (#1002)"
   (check-equal? (odt->text (in-other-prefixes 'text (sample "report.odt"))) (odt->text (sample "report.odt"))))
+
+(test-case "the lines and margins of a table's cells"
+  (define d
+    (doc #:automatic (string-append "<style:style style:name=\"Boxed\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"0.75pt solid #000000\" fo:padding=\"0.05in\"/></style:style>"
+                                    "<style:style style:name=\"Under\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"0.75pt solid #000000\" fo:border-bottom=\"3pt solid #ff0000\" fo:padding=\"0.05in\"/></style:style>")
+         (string-append "<table:table>"
+                        (string-append* (for/list ([style (in-list '("Under" "Boxed" "Boxed" "Boxed"))] [s (in-list '("a" "b" "c" "d"))])
+                                          (format "<table:table-row><table:table-cell table:style-name=\"~a\">~a</table:table-cell></table:table-row>" style (p s))))
+                        "</table:table>")))
+  (check-equal? (map third (ranges d 'table-lines)) '((1 1)))
+  (check-equal? (map third (ranges d 'cell-margins)) '((24/5 24/5 24/5 24/5)))
+  (check-equal? (map third (ranges d 'cell-bottom)) '((4 "#ff0000"))))

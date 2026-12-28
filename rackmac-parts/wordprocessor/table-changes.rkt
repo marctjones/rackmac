@@ -15,7 +15,7 @@
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own
-  '(docling-cell page-break-before page-break word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill column-widths word-table word-columns word-row word-no-cell cell-inserted cell-deleted word-section))
+  '(docling-cell page-break-before page-break word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill cell-top cell-end cell-bottom cell-start table-lines cell-margins heading-row column-widths word-table word-columns word-row word-no-cell cell-inserted cell-deleted word-section))
 
 (define (said-at document at) (property-set-at (document-properties document) at))
 (define (table-here? document at) (and (text-table-at document at) #t))
@@ -85,10 +85,12 @@
 ;; What the break of a covered cell says: only what is said of the whole document. / And that of a place where the row has no cell.
 (define (covered-like said) (for/hash ([(k v) (in-hash (hash-set said 'ends 'cell))] #:when (memq k '(ends word-file word-other-format word-tracking only-to-read))) (values k v)))
 (define (none-like said) (hash-set (covered-like said) 'word-no-cell 'none))
+;; How a cell looks by itself, which a new one beside it has too.
+(define cell-looks '(fill cell-top cell-end cell-bottom cell-start))
 ;; An empty cell like the one whose break says this. wide?: with as many columns.
 (define (cell-like said name #:wide? [wide? #f])
   (define-values (cell) (hash-set (copied said) 'ends 'cell))
-  (define with-shape (for/fold ([h cell]) ([k (in-list (if wide? '(column-span fill) '(fill)))] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
+  (define with-shape (for/fold ([h cell]) ([k (in-list (if wide? (cons 'column-span cell-looks) cell-looks))] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
   ;; a new cell of a Docling document has only its words, also beside one whose letters have a look
   (define with-kind (if (hash-ref said 'word-one-piece #f) (hash-set with-shape 'word-plain #t) with-shape))
   (if (or (hash-ref said 'word-paragraph #f) (hash-ref said 'docling-cell #f)) (hash-set with-kind 'word-paragraph name) with-kind))
@@ -387,9 +389,9 @@
   (define break (text-table-cell-break into))
   (define of-into (text-table-cell-properties into))
   (define (as-the-cell said)
-    (define filled (if (hash-has-key? of-into 'fill) (hash-set said 'fill (hash-ref of-into 'fill)) (hash-remove said 'fill)))
-    (with-span (with-span (hash-set filled 'ends 'cell) 'row-span (- bottom top)) 'column-span (- right left)))
-  (define (as-a-paragraph said) (for/fold ([h (hash-set said 'ends 'cell-paragraph)]) ([k (in-list '(fill row-span column-span))]) (hash-remove h k)))
+    (define looking (for/fold ([h said]) ([k (in-list cell-looks)]) (if (hash-has-key? of-into k) (hash-set h k (hash-ref of-into k)) (hash-remove h k))))
+    (with-span (with-span (hash-set looking 'ends 'cell) 'row-span (- bottom top)) 'column-span (- right left)))
+  (define (as-a-paragraph said) (for/fold ([h (hash-set said 'ends 'cell-paragraph)]) ([k (in-list (list* 'row-span 'column-span cell-looks))]) (hash-remove h k)))
   (changed document
            #:put (append (for/list ([cell (in-list moving)])
                            (define said (as-a-paragraph (text-table-cell-properties cell)))
@@ -399,7 +401,7 @@
                            (put (text-table-cell-from cell) (add1 at) "\n" (for/list ([(k v) (in-hash (covered-like (text-table-cell-properties cell)))]) (list 0 1 k v)))))
            #:gone (if (or (null? moving) (words? into)) '() (list (cons (text-table-cell-from into) (add1 break))))
            #:marks (cond [(null? moving) (list (span-mark into 'row-span (- bottom top)) (span-mark into 'column-span (- right left)))]
-                         [(words? into) (list (list break 'ends 'cell-paragraph) (list break 'fill #f) (list break 'row-span #f) (list break 'column-span #f))]
+                         [(words? into) (cons (list break 'ends 'cell-paragraph) (for/list ([k (in-list (list* 'row-span 'column-span cell-looks))]) (list break k #f)))]
                          [else '()])))
 ;; Whether every paragraph of a cell can be changed: none is in a content control or in a table in the cell.
 (define (all-shown? document cell)
@@ -433,6 +435,9 @@
   (when (and (= from 0) (= to (rope-length (document-text document)))) (error "The table is all there is in the document. Type a line below it first."))
   (changed document #:gone (list (cons from to))))
 
+;; What a table that is put in looks like, as rackmac-docx/tables.rkt writes it: thin lines, and Word's usual margins.
+(define new-lines '(2/3 2/3))
+(define new-margins '(0 36/5 0 36/5))
 (define table-width 600)      ; pixels: what fits between the usual margins of a sheet of A4 or Letter
 
 ;; A new table by the paragraph from `start` to its break at `end`: before it when before? is true, else after it. A table needs an ordinary
@@ -456,7 +461,7 @@
     (append (append* (for/list ([r (in-range rows)])
                        (append (for/list ([c (in-range columns)]) (cell-like of-cell (name (+ (* r columns) c))))
                                (list (as-inserted (hash 'ends 'row 'word-row '(new) 'word-file file) state)))))
-            (list (hash 'ends 'table 'word-table 'new 'word-columns (make-list columns '(new 0)) 'column-widths widths 'word-file file))
+            (list (hash 'ends 'table 'word-table 'new 'word-columns (make-list columns '(new 0)) 'column-widths widths 'table-lines new-lines 'cell-margins new-margins 'word-file file))
             (if line-below? (list plain-line) '())))
   (changed document #:put (list (lines-at at breaks))))
 (define (hash-remove* h keys) (for/fold ([h h]) ([k (in-list keys)]) (hash-remove h k)))

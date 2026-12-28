@@ -309,23 +309,26 @@ You can have the first version of a command written for you.
 Change what you like, and choose @menu{Tools > Load This Part}. A line that is commented out gives it a key, and another a button in the toolbar. Any part can use
 @tt{type-at-caret}, @tt{move-caret} and @tt{delete-at-caret} when its manifest asks for them, as the saved one does.
 
-@subsection[#:tag "copy"]{Changing one of Rackmac's own parts}
+@subsection[#:tag "one-definition"]{Changing one definition of Rackmac's own}
 
-You can change one definition of a part of Rackmac's own, or a copy of the whole part. Both work for every part that Rackmac is made of, also for those that only add commands.
-
-For something small, change the one definition. The rest of the part stays Rackmac's, with all that a new Rackmac brings to it.
+To change something small in a part of Rackmac's own, change the one definition that does it. All else of the part stays Rackmac's own, and is updated with Rackmac.
 
 @itemlist[#:style 'ordered
- @item{Open the part's program: @menu{Tools > What Does This Do?} shows a command, and @menu{Show Source} goes to where it is written.}
- @item{Put the caret into the definition, and choose @menu{Tools > Change This Definition}. It is copied to a file of yours, which opens.}
- @item{Change it, and choose @menu{Tools > Load This Part}. The question says that yours takes the place of Rackmac's own part.}
- @item{To go back, choose @menu{Tools > Use Rackmac's Own Definition} with the caret in yours, or turn all of your changes to that part off in the Parts window.}]
+ @item{Find the definition. @menu{Tools > What Does This Do?} shows the source of a command or a key, and the Parts window has @menu{Show Program} for each of Rackmac's own parts. F12 goes from a
+  name to its definition.}
+ @item{Put the caret in it, and choose @menu{Tools > Change This Definition}. A file of your own opens, with the definition as it is. Nothing has changed yet.}
+ @item{Change it, and choose @menu{Tools > Load This Part}. The question says that your version takes the place of Rackmac's own part.}]
 
-You can change several definitions of a part this way. What else you write in your file, such as a function that yours needs, is added to the part. When a new Rackmac has another
-version of what you changed, your changes are not used, and the Parts window says which definition it is. Choose @menu{Change This Definition} there once more: your file then has
-Rackmac's new one below yours, as a comment, and yours counts again once you load it.
+The definition can use every name that the program has which it comes from, and you may put a helper or a @tt{(require ...)} beside it. It has to define the same name. You can change several definitions
+of a part, each in its own file.
 
-For more than that, change a copy of the whole part.
+The Parts window lists what you changed. @menu{Compare} shows your version beside Rackmac's own, and @menu{Take Back} has Rackmac's own again. So has @menu{Tools > Use Rackmac's Own Definition}, with your version in front. When a new Rackmac changed the same definition,
+Rackmac's own part is used and a message says so: compare the two there, and then choose @menu{Keep Mine} or @menu{Take Back}. In safe mode none of your changes is used.
+
+@subsection[#:tag "copy"]{Changing a copy of a whole part}
+
+To change much of a part, change a copy of it. This works for every part that Rackmac is made of, also for those that
+only add commands.
 
 @itemlist[#:style 'ordered
  @item{Choose @menu{Tools > Customize a Copy…} and pick the part. Its files are copied to your parts folder, and the main one opens. Nothing has changed yet.}
