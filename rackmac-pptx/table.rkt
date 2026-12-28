@@ -2,7 +2,7 @@
 ;; A PowerPoint table as a flow table. What its style, its rows and its cells say of how it looks is worked out for each cell.
 ;;
 ;; The table's attrs: 'widths of its columns; a row's: 'height, the least it has; a cell's: 'column, where it begins, 'fill, 'lines (vector left top
-;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom), 'anchor, and for changing it 'place, 'words and 'looks as a shape on a slide has them (main.rkt).
+;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom), 'anchor, 'text-turn, how far its words are turned clockwise, 90 or 270, or #f, and for changing it 'place, 'words and 'looks as a shape on a slide has them (main.rkt).
 (require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" (only-in "body.rkt" body-words) "text.rkt")
 (provide
  (contract-out
@@ -44,7 +44,7 @@
                   (define-values (bottom right) (values (+ r high -1) (+ c wide -1)))
                   (define its-looks (looks-with l (styled-marks its p)))
                   (cell (next!)
-                        (hasheq 'column c 'place (place-of tc) 'words (body-words (first-named tc "txBody")) 'looks (body-looks (first-named tc "txBody") its-looks p links)
+                        (hasheq 'column c 'text-turn (sideways (and own (x-attr own 'vert))) 'place (place-of tc) 'words (body-words (first-named tc "txBody")) 'looks (body-looks (first-named tc "txBody") its-looks p links)
                                 'fill (or (fill-in own p) (for/or ([k (in-list (reverse its))]) (styled-fill (first-named (car k) "tcStyle") p)))
                                 'lines (for/vector ([side (in-list '(left top right bottom))] [name (in-list '("lnL" "lnT" "lnR" "lnB"))])
                                          (drawn (or (line-of (first-named own name) p)

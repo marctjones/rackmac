@@ -405,7 +405,7 @@
                (values (* sx (- (place-x said-place) (place-x its))) (* sy (- (place-y said-place) (place-y its))) (* sx (place-w said-place)) (* sy (place-h said-place))))
              (apply values (outline-text o))))
        (define of-shape (if said-place (place-degrees said-place) (+ (place-degrees where) (if (place-flip-v? where) 180 0))))
-       (define of-words (case (said 'vert) [("vert" "eaVert" "mongolianVert" "wordArtVert") 90] [("vert270") 270] [else 0]))
+       (define of-words (or (sideways (said 'vert)) 0))
        (define-values (box turn)
          (turned-room w h (list (+ tx left) (+ ty top) (max 1.0 (- tw left right)) (max 1.0 (- th top bottom))) (if said-place 0 of-shape) of-shape of-words))
        (define ph (placeholder e))

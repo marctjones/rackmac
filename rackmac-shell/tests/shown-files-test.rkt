@@ -241,19 +241,32 @@
 
 (test-case "a chart is drawn where the file puts it, and words that have no room are turned and not left out"
   (define (inked at x0 y0 x1 y1) (for*/sum ([x (in-range x0 x1)] [y (in-range y0 y1)] #:unless (near? (at x y) '(255 255 255))) 1))
-  (define (placed names more)
+  (define (placed names more [turn #f])
     (define xml (chart-xml (string-append (format "<c:barChart>~a<c:gapWidth val=\"0\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>" (apply series-xml 0 (colored "FF0000") names (map (lambda (_) 10) names)))
-                                          "<c:catAx><c:axId val=\"1\"/><c:axPos val=\"b\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:scaling><c:max val=\"10\"/></c:scaling><c:axPos val=\"l\"/></c:valAx>")))
+                                          "<c:catAx><c:axId val=\"1\"/><c:axPos val=\"b\"/>" (if turn (format "<c:txPr><a:bodyPr rot=\"~a\"/><a:p/></c:txPr>" turn) "") "</c:catAx><c:valAx><c:axId val=\"2\"/><c:scaling><c:max val=\"10\"/></c:scaling><c:axPos val=\"l\"/></c:valAx>")))
     (chart-drawn (string-replace xml "<c:layout/>" (format "<c:layout><c:manualLayout><c:layoutTarget val=\"inner\"/><c:xMode val=\"edge\"/><c:yMode val=\"edge\"/>~a</c:manualLayout></c:layout>" more))))
   (define at (placed '("Aa" "Bb") "<c:x val=\"0.5\"/><c:y val=\"0.25\"/><c:w val=\"0.4\"/><c:h val=\"0.5\"/>"))
   (for ([p '((104 54) (176 54) (104 146) (176 146))]) (check-colour at (first p) (second p) '(255 0 0)))
   (for ([p '((90 120) (190 100) (140 40))]) (check-colour at (first p) (second p) '(255 255 255)))
-  ;; eight names 20 apart: each has its own strip of ink, longer than a line is high, within the picture
-  (define many (placed (for/list ([_ 8]) "Netherlands") "<c:x val=\"0.1\"/><c:y val=\"0.1\"/><c:w val=\"0.8\"/><c:h val=\"0.4\"/>"))
+  (define names (for/list ([_ 8]) "Netherlands"))
+  (define half "<c:x val=\"0.1\"/><c:y val=\"0.1\"/><c:w val=\"0.8\"/><c:h val=\"0.4\"/>")
+  ;; eight names 20 apart, each at 30, 50 and so on. Upright, each has its own strip of ink, longer than a line is high, within the picture
+  (define upright (placed names half "-5400000"))
   (for ([i 8])
     (define x (+ 20 (* 20 i)))
-    (check-true (> (inked many x 104 (+ x 20) 125) 10) (format "~a" i))
-    (check-true (> (inked many x 135 (+ x 20) 160) 10) (format "~a" i)))
+    (check-true (> (inked upright x 104 (+ x 20) 125) 10) (format "~a" i))
+    (check-true (> (inked upright x 135 (+ x 20) 160) 10) (format "~a" i)))
+  ;; slanted, which they are by themselves too, they end at their places and come from the lower left; or begin there and go to the lower right
+  (for ([turn '(#f "-2700000" "2700000")] [aside '(-1 -1 1)])
+    (define many (placed names half turn))
+    (for ([i (if (= aside 1) (in-range 0 6) (in-range 2 8))])
+      (define x (+ 30 (* 20 i)))
+      (check-true (> (inked many (- x 8) 104 (+ x 8) 114) 5) (format "~a ~a" turn i))
+      (define far (+ x (* aside 30)))
+      (check-true (> (inked many (- far 8) 128 (+ far 8) 140) 5) (format "~a ~a" turn i)))
+    (define beyond (if (= aside 1) 0 184))
+    (check-equal? (inked many beyond 115 (+ beyond 16) 190) 0 "nothing at the other side"))
+  (define many (placed names half))
   (check-equal? (inked many 0 190 200 200) 0))
 
 (define (count-of at color [x0 0] [x1 200]) (for*/sum ([x (in-range x0 x1)] [y (in-range 200)] #:when (near? (at x y) color)) 1))

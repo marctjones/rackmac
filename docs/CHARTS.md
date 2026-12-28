@@ -28,7 +28,7 @@ documents made for the tests and on two that Word wrote. Charts in .odt and .pag
 | Columns and bars, lines, areas, pies and rings, scattered points; side by side, on top of each other, and as parts of 100% | Radar, bubble, stock and surface charts, a pie with a second one, and the kinds that came with Office 2016: a sentence names the kind |
 | Lines over columns, with a second axis at the right | A chart that has one kind which is not shown is not shown at all, nor one that mixes pies or scattered points with other kinds |
 | Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | Small marks at the steps of an axis |
-| Words along the lower axis side by side, on up to five lines, or turned where they have no room or the file asks for it | Words that the file wants slanted stand upright. Rally draws no turned words yet (rally #491), so their pixels are turned (#1003) |
+| Words along the lower axis side by side, on up to five lines, or turned: as far as the file asks for, and where it leaves that open and they have no room, slanted by 45 degrees or upright | The words of any other axis stand level, whatever the file asks for |
 | The places of the plot, the legend and the title, and the size, colour and bold letters of each one's words, where the file says them | Places given as a move from the usual one; the font; words of several looks in one title have that of the first |
 | The colours of a chart's style, and those that it brought from another document | Drawings that somebody put into the chart itself, such as an arrow |
 | The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Markers other than squares, diamonds and triangles are dots |

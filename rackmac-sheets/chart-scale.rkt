@@ -14,14 +14,20 @@
   ;; Rows of values, one a series, as (cons from to) for each point, or #f where one is missing. mode: #f, 'sum or 'percent, which is of 1.
   ;; Lines no wider than room, broken at spaces. A word that is wider has a line of its own.
   [wrapped (-> string? real? (-> string? real?) (listof string?))]
-  ;; How the words of categories stand below a chart. turn: 'level, or 'up or 'down for a quarter turn, read from below or from above. each: 2 for every second one.
-  ;; high: the room they take. For words with a step from one to the next, in lines of that height, with no more than most-high below. asked, every: what the file says.
-  [struct label-plan ([turn (or/c 'level 'up 'down)] [each exact-positive-integer?] [high real?])]
+  ;; How the words of categories stand below a chart. turn: in degrees clockwise, from -90, read from below, over 0, level, to 90, read from above. Turned ones end
+  ;; at their place on the axis, or begin there where they go down. each: 2 for every second one. high: the room they take. For words with a step from one to the next, in lines of that height, with no more than most-high below. asked, every: what the file says.
+  [struct label-plan ([turn (real-in -90 90)] [each exact-positive-integer?] [high real?])]
   [plan-labels (->* ((vectorof string? #:flat? #t) (>/c 0) (>/c 0) real? (-> string? real?)) (#:asked (or/c #f real?) #:every (or/c #f exact-positive-integer?)) label-plan?)]
+  ;; How long turned words may be to go no more than so far down, and how far they go aside.
+  [label-plan-room (-> label-plan? (>/c 0) real?)]
+  [label-plan-aside (-> label-plan? real? real?)]
   [stack-values (-> (listof row/c) (or/c #f 'sum 'percent) (listof (vectorof (or/c #f (cons/c real? real?)) #:flat? #t)))]))
 
 (struct scale (low high ticks log backwards?) #:transparent)
 (struct label-plan (turn each high) #:transparent)
+;; Of a turn in degrees, without its direction: how far words of length 1 go down, and aside.
+(define (down-of turn) (if (= (abs turn) 90) 1 (sin (degrees->radians (abs turn)))))
+(define (aside-of turn) (if (= (abs turn) 90) 0 (cos (degrees->radians turn))))
 
 (define (wrapped s room width-of)
   (define-values (lines last)
@@ -37,7 +43,7 @@
   (define (shown each) (for/list ([w (in-vector words 0 n each)]) w))
   (define first-each (or every 1))
   (define room (- (* step first-each) (* 1/2 line)))
-  (define turned? (and asked (>= (abs asked) 30)))
+  (define turned? (and asked (>= (abs asked) 1)))
   ;; as they are, if every word has room and there are few lines
   (define lines
     (and (not turned?) (<= (/ n first-each) most-level)
@@ -46,14 +52,22 @@
            #:break (not most)
            (and (<= (length its) most-lines) (<= (* line (length its)) (max line most-high)) (andmap (lambda (l) (<= (width-of l) room)) its) (max most (length its))))))
   (cond
-    [lines (label-plan 'level first-each (* lines line))]
+    [lines (label-plan 0 first-each (* lines line))]
     [(and asked (not turned?))       ; the file wants them level: as many as there is room for
      (define widest (for/fold ([m 0]) ([w (in-list (shown (max 1 (quotient n 300))))]) (max m (width-of w))))
-     (label-plan 'level (max first-each (exact-ceiling (/ (+ (min widest (* 9 line)) (* 1/2 line)) step))) line)]
+     (label-plan 0 (max first-each (exact-ceiling (/ (+ (min widest (* 9 line)) (* 1/2 line)) step))) line)]
     [else
-     (define each (max first-each (exact-ceiling (/ line step))))
-     (define longest (for/fold ([m 0]) ([w (in-list (shown each))]) (max m (width-of w))))
-     (label-plan (if (and asked (> asked 0)) 'down 'up) each (min most-high longest))]))
+     ;; as far apart as lines are that lie beside each other; a slant that nobody asked for is taken where every one has room so
+     (define (apart turn) (/ line (down-of turn)))
+     (define turn (cond [turned? (max -90 (min 90 asked))] [(<= (apart slant) (* step first-each)) slant] [else -90]))
+     (define (longest each) (for/fold ([m 0]) ([w (in-list (shown each))]) (max m (width-of w))))
+     ;; words that hardly slant may also stand after each other
+     (define after-each-other (+ (* (aside-of turn) (longest (max first-each (quotient n 300)))) (apart -90)))
+     (define each (max first-each (exact-ceiling (/ (min (apart turn) (if (< (abs turn) 30) after-each-other +inf.0)) step))))
+     (label-plan turn each (min most-high (+ (* (down-of turn) (longest each)) (* (aside-of turn) line))))]))
+(define slant -45)
+(define (label-plan-room p line) (max 0 (/ (- (label-plan-high p) (* (aside-of (label-plan-turn p)) line)) (down-of (label-plan-turn p)))))
+(define (label-plan-aside p long) (* (aside-of (label-plan-turn p)) long))
 
 (define most-ticks 200)
 ;; The first of 1, 2, 5, 10, 20 ... times a power of ten that is no less.

@@ -166,3 +166,28 @@
                               ,@(table 500 "Costs" 1 1 `((0 (0 . ,(cell 2 1 (real->floating-point-bytes 12.5 8 #f)))))))
                             #:data (list (list 5 "cat.png" png)) #:damage (some-damage 5)))
     (check-not-exn (lambda () (with-handlers ([exn:fail:user? void]) (read-keynote b))))))
+
+(test-case "what is turned: a shape's words, a picture that is cut, and what is in a group"
+  (define (turned degrees . place) (append (apply geometry place) `((4 ,degrees))))
+  (define v
+    (read-keynote
+     (keynote-file `((#f (1 ((1 40))) (42 ,@(ref 10 12 16))))
+                   `(,@styles
+                     (10 2011 ,(text-shape (turned -90.0 100.0 200.0 100.0 60.0) 11 #:style 51)) ,(text 11 "Up")
+                     ;; the right half of a picture that is turned a quarter with the clock
+                     (12 3005 ((1 ((1 ,(turned -90.0 100.0 100.0 200.0 100.0)))) (5 ((1 13))) (11 ((1 5)))))
+                     (13 3006 ((1 ((1 ,(geometry 100.0 0.0 100.0 100.0)))) (2 ((4 ((1 0) (2 9.0) (3 ((1 100.0) (2 100.0)))))))))
+                     (16 3008 ((1 ((1 ,(turned 180.0 0.0 0.0 100.0 100.0)))) (2 ,@(ref 17))))
+                     (17 2011 ,(text-shape (geometry 0.0 0.0 40.0 20.0) 18)) ,(text 18 "In a group"))
+                   #:data (list (list 5 "cat.png" png)))))
+  (define-values (up cat grouped) (apply values (slide-frames (first (deck-slides (slides-view-deck v))))))
+  (check-equal? (look up 'text-turn) 90.0)
+  (define (near a b) (for ([a a] [b b]) (check-= a b 0.001)))
+  (near (look up 'text-box) '(10.0 5.0 80.0 50.0))
+  (define (corner f) (let ([b (frame-box f)]) (list (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
+  (near (corner cat) '(150.0 150.0 100.0 100.0))
+  (check-equal? (look cat 'turn) '(90.0 #f #f))
+  (check-equal? (look cat 'crop) '(0.5 0.0 0.0 0.0))
+  (near (corner grouped) '(60.0 80.0 40.0 20.0))
+  (check-equal? (look grouped 'text-turn) 180.0)
+  (check-false (memq 'turned (lost v 1))))

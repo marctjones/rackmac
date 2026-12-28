@@ -131,8 +131,29 @@
   (define upright (drawn (deck-file (list (sld (text " rot=\"5400000\"" ""))))))
   (check-true (ink? upright 430 70 40 150) "from the top down, round the middle of the shape")
   (check-false (ink? upright 300 200 120 40))
+  ;; by half of a quarter, a line from the upper left to the lower right
+  (define slanted (drawn (deck-file (list (sld (text " rot=\"2700000\"" ""))))))
+  (check-true (ink? slanted 345 115 40 40))
+  (check-false (ink? slanted 300 200 60 40))
   (define hanging (drawn (deck-file (list (sld (text "" "<a:pPr marL=\"635000\" indent=\"-635000\"><a:buNone/></a:pPr>"))))))
   (check-true (ink? hanging 300 200 40 40)))
+
+(test-case "the words of a table's cell stand on their side, and take no more room"
+  (define (cell text says) (format "<a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:rPr sz=\"2000\"/><a:t>~a</a:t></a:r></a:p></a:txBody><a:tcPr ~a/></a:tc>" text says))
+  (define (table says)
+    (drawn (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"2540000\" cy=\"2540000\"/></p:xfrm>"
+                                                "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"1270000\"/><a:gridCol w=\"1270000\"/></a:tblGrid>"
+                                                "<a:tr h=\"2540000\">" (cell "HHHHHHHH" says) (cell "" "") "</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"))))))
+  (define level (table ""))
+  (check-true (ink? level 105 102 60 25))
+  (define up (table "vert=\"vert270\""))
+  (check-true (ink? up 102 270 30 24) "from the foot of the cell, at the left")
+  (check-true (ink? up 102 210 30 40))
+  (check-false (ink? up 135 100 165 200))
+  (define down (table "vert=\"vert\""))
+  (check-true (ink? down 168 104 30 60) "from the top, at the right")
+  (check-false (ink? down 102 100 60 200))
+  (check-true (ink? (table "vert=\"vert\" anchor=\"ctr\"") 138 104 24 60)))
 
 (define (chart-deck chart)
   (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"

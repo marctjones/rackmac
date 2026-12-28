@@ -234,13 +234,23 @@
   (check-equal? (wrapped "one two three" 7 string-length) '("one two" "three"))
   (check-equal? (wrapped "incomprehensible is" 5 string-length) '("incomprehensible" "is"))
   (check-equal? (wrapped "" 5 string-length) '())
-  (check-equal? (plan 8 20 "North" "South") '(level 1 2))
-  (check-equal? (plan 8 20 "North" "New South Wales") '(level 1 6))
-  (check-equal? (plan 8 20 "North" "Netherlands") '(up 1 11))              ; a word that has no room
-  (check-equal? (plan 8 5 "North" "Netherlands") '(up 1 5))
-  (check-equal? (plan 8 3 "North" "New South Wales") '(up 1 3))            ; too many lines
-  (check-equal? (plan 8 20 #:asked -45 "North" "South") '(up 1 5))
-  (check-equal? (plan 8 20 #:asked 90 "North" "South") '(down 1 5))
-  (check-equal? (plan 1 20 "a" "b" "c" "dd") '(up 2 1))                    ; no room for a line
-  (check-equal? (plan 4 20 #:asked 0 "North" "South") '(level 2 2))        ; level, as the file wants
-  (check-equal? (plan 4 20 #:every 3 "North" "South" "East" "West") '(level 3 2)))
+  (define (rounded p) (list (first p) (second p) (/ (round (* 100 (third p))) 100)))
+  (check-equal? (plan 8 20 "North" "South") '(0 1 2))
+  (check-equal? (plan 8 20 "North" "New South Wales") '(0 1 6))
+  (check-equal? (rounded (plan 8 20 "North" "Netherlands")) '(-45 1 9.19))         ; a word that has no room
+  (check-equal? (plan 2 20 "North" "Netherlands") '(-90 1 11))                     ; none for a slant either
+  (check-equal? (plan 8 5 "North" "Netherlands") '(-45 1 5.0))
+  (check-equal? (plan 8 3 "North" "New South Wales") '(-45 1 3.0))                   ; too many lines
+  (check-equal? (rounded (plan 8 20 #:asked -45 "North" "South")) '(-45 1 4.95))
+  (check-equal? (rounded (plan 8 20 #:asked 30 "North" "South")) '(30 1 4.23))
+  (check-equal? (plan 8 20 #:asked -90 "North" "South") '(-90 1 5))
+  (check-equal? (plan 8 20 #:asked 90 "North" "South") '(90 1 5))
+  (check-equal? (plan 1 20 "a" "b" "c" "dd") '(-90 2 1))                           ; no room for a line
+  (check-equal? (second (plan 2 20 #:asked -45 "a" "b" "c" "dd")) 2 "lines that slant are farther apart along the axis")
+  (check-equal? (second (plan 6 20 #:asked -5 "North" "South")) 2 "and those that hardly slant stand after each other")
+  (check-equal? (plan 4 20 #:asked 0 "North" "South") '(0 2 2))                    ; level, as the file wants
+  (check-equal? (plan 4 20 #:every 3 "North" "South" "East" "West") '(0 3 2))
+  (define slanted (plan-labels (vector "Netherlands") 8 2 5 string-length #:asked -45))
+  (check-= (label-plan-room slanted 2) (- (* 5 (sqrt 2)) 2) 0.001 "as long as fits in what it may take")
+  (check-= (label-plan-aside slanted 10) (* 10 (sqrt 1/2)) 0.001)
+  (check-equal? (label-plan-room (plan-labels (vector "Netherlands") 2 2 5 string-length) 2) 5))

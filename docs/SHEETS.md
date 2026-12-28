@@ -125,7 +125,7 @@ day or the month first are read with the month first, and a message says so. **S
 with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
 
 **21. Pictures lie beside the table, as charts do** (`pictures.rkt`, `sheet-picture` in `rackmac-parts/sheets/drawings.rkt`): Rally's grid can carry nothing over its cells. They take a quarter of the room, or share the charts' part, and Hide Pictures gives it back. A
-picture that is only linked to is not fetched. The files are kept with the workbook's bytes, since the sheets are made again after every change, and decoded once they show. Of a picture that is cropped in Excel only what is left shows, from `.xlsx` and `.xls` files; one in an `.ods` file is shown whole.
+picture that is only linked to is not fetched. The files are kept with the workbook's bytes, since the sheets are made again after every change, and decoded once they show. Of a picture that is cropped only what is left shows, from `.xlsx`, `.xls` and `.ods` files.
 
 **22. What a sort leaves in its place** (`rows-to-order` in `actions.rkt`, `check-headings-stay` in `workbook.rkt`). With one cell chosen, the rows are those of the Excel table that it is in, or those below the headings of the file's filter; otherwise the
 filled cells around it. Headings stay, and so does the total row of an Excel table, or a last row whose formula adds up the ones above it. Rows that a person selects are sorted as they are, but a sort that would move the headings of an Excel table or a

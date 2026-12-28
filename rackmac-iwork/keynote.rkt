@@ -2,7 +2,7 @@
 ;; Files of Keynote as decks of rackmac-slides, with the looks that rackmac-pptx/main.rkt describes. A slide has its own things in the order that they are
 ;; drawn; those of its layout, which Keynote calls a template slide, lie under them. A layout's places for text are only hints, and are not shown.
 ;; A slide that is damaged is an empty one with a sentence, and what is not shown of any slide is among the deck's losses.
-(require racket/contract/base racket/list racket/string (rename-in "../rackmac-flow/main.rkt" [cell flow-cell]) "../rackmac-pptx/geometry.rkt"
+(require racket/contract/base racket/list racket/string (rename-in "../rackmac-flow/main.rkt" [cell flow-cell]) "../rackmac-pptx/geometry.rkt" "../rackmac-slides/placing.rkt"
          (only-in "../rackmac-sheets/main.rkt" cell-at cell-text cell-value look-align look-at look-bold? look-color look-fill look-italic? look-size look-strike? look-underline? look-vertical
                   merge-bottom merge-left merge-right merge-top merges-in sheet-columns sheet-height sheet-heights sheet-merges sheet-notes sheet-rows sheet-width sheet-widths)
          (rename-in "../rackmac-slides/main.rkt" [rect box])
@@ -108,19 +108,22 @@
 ;; ---- what is on a slide -----------------------------------------------------------------------------
 
 (define drawn-lines "Lines that look drawn by hand, and picture frames, are shown as plain lines.")
-(define level "The words of a turned shape, and a turned picture, are shown level.")
 (define (read-frames r numbers own? shown-number next! lose!)
   (define k (reading-k r))
   (define (frame-at kind d content attrs)
     (frame (next!) kind (box (drawn-x d) (drawn-y d) (drawn-width d) (drawn-height d)) content attrs))
   (define (instead d words) (list (frame-at 'shape d empty-flow-doc (hasheq 'instead words))))
   (define (degrees-of d) (let ([a (- (drawn-angle d))]) (- a (* 360 (floor (/ a 360))))))
-  (define (turned? d) (< 1 (degrees-of d) 359))
-  ;; dx, dy: where the group is that it is in
-  (define (read-one n dx dy depth)
+  (define (place-of d) (place (drawn-x d) (drawn-y d) (drawn-width d) (drawn-height d) (degrees-of d) (odd? (drawn-flips d)) (odd? (quotient (drawn-flips d) 2))))
+  (define (put d p)
+    (struct-copy drawn d [x (place-x p)] [y (place-y p)] [width (place-w p)] [height (place-h p)] [angle (- (place-degrees p))] [flips (+ (if (place-flip-h? p) 1 0) (if (place-flip-v? p) 2 0))]))
+  ;; What stands in something that is drawn goes with it, turned and mirrored. d: that, from the slide's top left.
+  (define (inside d) (in-group (place-of d) 0 0 (drawn-width d) (drawn-height d)))
+  ;; to-slide: from a place in the group that it is in to one on the slide
+  (define (read-one n to-slide depth)
     (define type (object-type k n))
     (define about (drawn-about k n))
-    (define d (struct-copy drawn about [x (+ dx (drawn-x about))] [y (+ dy (drawn-y about))]))
+    (define d (put about (to-slide (place-of about))))
     (set-reading-frames! r (sub1 (reading-frames r)))
     (when own? (for ([words (in-list (names-of k n))]) (lose! 'caption (format "The title or caption \u201C~a\u201D is not shown." (if (> (string-length words) 200) (string-append (substring words 0 200) "\u2026") words)))))
     (cond
@@ -135,9 +138,8 @@
       [(eqv? type table-type) (read-table n d)]
       [(eqv? type chart-type) (lose! 'chart "A chart is not shown.") (instead d "Chart")]
       [(eqv? type group-type)
-       (when (turned? d) (lose! 'turned "A turned group is shown level."))
        (if (< depth max-depth)
-           (append* (for/list ([c (in-list (references-in (object k n) 2))]) (read-one c (drawn-x d) (drawn-y d) (add1 depth))))
+           (append* (for/list ([c (in-list (references-in (object k n) 2))]) (read-one c (inside d) (add1 depth))))
            (begin (lose! 'object "Groups in groups are not all shown.") '()))]
       [else (lose! 'object "An object that Rackmac does not know is not shown.") (if type (instead d "Object") '())]))
 
@@ -153,15 +155,12 @@
     (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
     (when (and (or fill line) (not exact?)) (lose! 'shape "Some shapes are shown as simpler ones."))
     (when (and line (not (style-plain-line? style))) (lose! 'line drawn-lines))
-    (when (and words? (turned? d)) (lose! 'turned level))
     (when (and words? (for/or ([t (in-list (shape-style-text style))]) (> (let ([c (message-in t 4)]) (max (number-in (message-in c 1) 1 1) (length (messages-in (message-in c 2) 2)))) 1))) (lose! 'columns "Text in columns is shown as one."))
     (when (and line (not (eq? (vector-ref line 3) (vector-ref line 4)))) (lose! 'arrow "The arrow of a line may be at its other end."))
-    ;; the words of one that stands on its side have the room that it takes
-    (define-values (left top wide high) (apply values (text-room style o)))
-    (define room (if (< 45 (- (degrees-of d) (* 180 (floor (/ (degrees-of d) 180)))) 135) (list (- (+ left (/ wide 2)) (/ high 2)) (- (+ top (/ high 2)) (/ wide 2)) high wide) (list left top wide high)))
+    (define-values (room turn) (turned-room w h (text-room style o) (degrees-of d) (degrees-of d) 0))
     (if (or words? fill line)
         (list (frame-at (or kind 'shape) d (if words? (make-flow-doc blocks) empty-flow-doc)
-                        (hasheq 'outline (turned-steps (outline-steps o) w h (degrees-of d) (odd? (drawn-flips d)) (odd? (quotient (drawn-flips d) 2)))
+                        (hasheq 'text-turn turn 'outline (turned-steps (outline-steps o) w h (degrees-of d) (odd? (drawn-flips d)) (odd? (quotient (drawn-flips d) 2)))
                                 'fill fill 'line line 'text-box room 'anchor (text-anchor style) 'wrap? #t 'fit (vector 1.0 0.0 #t) 'alt (or (drawn-words d) ""))))
         '()))
 
@@ -172,7 +171,6 @@
     (cond
       [(not shown) (unless film? (lose! 'picture "A picture in a format that Rackmac does not show is left out.")) (instead d (or (drawn-words d) (if film? "Film" "Picture")))]
       [else
-       (when (turned? d) (lose! 'turned level))
        (define name (list 'object n))       ; what fills a shape goes by the number of the picture itself
        (hash-set! (reading-used r) name (cdr shown))
        (define mask (and (not film?) (reference-in m 5)))
@@ -184,7 +182,9 @@
          (unless (box-like? outline) (lose! 'mask "Pictures that are cut to a shape are shown as rectangles.")))
        (define-values (line plain?) (media-line k (reference-in m (if film? 19 3))))
        (when (and line (not plain?)) (lose! 'line drawn-lines))
-       (list (frame-at 'image seen name (hasheq 'outline (box-steps w h) 'fill #f 'line line 'crop (and cut (cdr cut)) 'alt (or (drawn-words d) ""))))]))
+       (define its (place-of seen))
+       (define turn (list (place-degrees its) (place-flip-h? its) (place-flip-v? its)))
+       (list (frame-at 'image seen name (hasheq 'turn (and (not (equal? turn '(0.0 #f #f))) turn) 'outline (apply turned-steps (box-steps w h) w h turn) 'fill #f 'line line 'crop (and cut (cdr cut)) 'alt (or (drawn-words d) ""))))]))
   ;; Where the part that is seen of a picture stands, and what is left out at each side.
   (define (cut-by mask d)
     (define m (drawn-about k mask))
@@ -192,7 +192,7 @@
     (define (part x whole) (max 0.0 (min 0.99 (/ x whole))))
     (and (> w 0) (> h 0) (> (drawn-width m) 0) (> (drawn-height m) 0)
          (let ([crop (list (part (drawn-x m) w) (part (drawn-y m) h) (part (- w (drawn-x m) (drawn-width m)) w) (part (- h (drawn-y m) (drawn-height m)) h))])
-           (cons (struct-copy drawn d [x (+ (drawn-x d) (drawn-x m))] [y (+ (drawn-y d) (drawn-y m))] [width (drawn-width m)] [height (drawn-height m)])
+           (cons (put d ((inside d) (place-of m)))
                  (and (ormap (lambda (c) (> c 0.0005)) crop) crop)))))
 
   (define (read-table n d)
@@ -209,7 +209,7 @@
        (define its (flow-table s rows columns size d (lambda (words) (charge! r words))))
        (list (frame-at 'table d (make-flow-doc (list its)) (hasheq)))]))
 
-  (append* (for/list ([n (in-list numbers)]) (read-one n 0.0 0.0 0))))
+  (append* (for/list ([n (in-list numbers)]) (read-one n values 0))))
 
 (define (box-steps w h) (list '(move 0 0) (list 'line w 0) (list 'line w h) (list 'line 0 h) '(close)))
 (define (box-like? o)

@@ -8,6 +8,8 @@
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/signs.rkt" (only-in "body.rkt" body-pieces))
 (provide
  (contract-out
+  ;; How far a shape or a table's cell that says this of its words turns them in it, clockwise, or #f for not at all.
+  [sideways (-> (or/c #f string?) (or/c #f 90 270))]
   ;; What the text of a place looks like, level by level. Laid over it are list styles (an lstStyle, or a master's titleStyle), the nearest last.
   [struct looks ([levels (listof (cons/c hash? hash?))])]
   [plain-looks looks?]
@@ -26,6 +28,7 @@
   [numbered (-> string? exact-integer? string?)]))
 
 ;; levels: nine pairs of what paragraphs and what pieces look like, each a hash.
+(define (sideways vert) (case vert [("vert" "eaVert" "mongolianVert" "wordArtVert") 90] [("vert270") 270] [else #f]))
 (struct looks (levels))
 (define plain-looks
   (looks (for/list ([_ (in-range 9)])

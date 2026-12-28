@@ -59,7 +59,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 | Shown | Not shown yet, or not as it is |
 |---|---|
 | Backgrounds, layouts and masters, themes | Animations, transitions, sound and video |
-| Text with its lists, levels, spacing, links as text, in columns, turned as its shape is | Raised and lowered text is small and not moved; the words of a table's cell stand level |
+| Text with its lists, levels, spacing, links as text, in columns, turned as its shape is, and on its side in a table's cell | Raised and lowered text is small and not moved |
 | About 120 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
 | Fills with colours, gradients, pictures, stretched or repeated, and the slide's own background, lines, dashes, arrows | A gradient goes in one of eight directions |
 | Pictures, cropped, turned, faded, in two colours or cut by an outline (PNG, JPEG, GIF, BMP, TIFF, SVG, EMF, WMF) | JPEG XR pictures: a box with their words |
@@ -74,7 +74,7 @@ or as far as it goes, with a sentence; the others show. A shape that cannot be d
 ## 4. Left for later
 
 Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, following a link, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Raised text
-waits for Rally's drawing. Turned text and pictures, and those that an outline cuts, are made as pixels until Rally can turn and clip (rally #491), so such words are a little softer than level ones. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
+waits for Rally's drawing. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
 

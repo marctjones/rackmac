@@ -38,6 +38,17 @@
   (check-regexp-match #rx"cannot show" (placed-picture-picture (third all)))
   (check-equal? (sheet-notes s) '()))
 
+(test-case "what is cut off a picture"
+  (define png (bytes-append #"\211PNG\r\n\32\n\0\0\0\rIHDR" (bytes 0 0 0 96) (bytes 0 0 0 192) #"\b\2\0\0\0"))       ; one inch by two, as far as its head says
+  (define (crop clip)
+    (define s
+      (first (book (table "A" (row "<table:table-cell><draw:frame draw:style-name=\"g\" svg:width=\"1in\" svg:height=\"0.5in\"><draw:image xlink:href=\"Pictures/a.png\"/></draw:frame></table:table-cell>"))
+                   #:automatic (format "<style:style style:name=\"g\" style:family=\"graphic\"><style:graphic-properties ~a/></style:style>" clip) #:more (list (cons "Pictures/a.png" png)))))
+    (placed-picture-crop (first (sheet-pictures s))))
+  (check-equal? (crop "fo:clip=\"rect(0.5in, 0in, 0in, 0.25in)\"") '(0.25 0.25 0.0 0.0))
+  (check-equal? (crop "fo:clip=\"rect(0in 0.5in 1in 0in)\"") '(0.0 0.0 0.5 0.5))
+  (for ([nothing '("" "fo:clip=\"auto\"" "fo:clip=\"rect(0cm, 0cm, 0cm, 0cm)\"" "fo:clip=\"rect(-1in, 0in, 0in, 0in)\"" "fo:clip=\"rect(1in, 0in, 1in, 0in)\"")]) (check-false (crop nothing) nothing)))
+
 (test-case "what a cell says: spaces, lines, links, and no comment"
   (define s (first (book (table "A" (row (words "a<text:s text:c=\"3\"/>b<text:tab/>c</text:p><text:p>second <text:a xlink:href=\"http://x\">line</text:a>")
                                          "<table:table-cell office:value-type=\"string\"><office:annotation><dc:creator>Someone</dc:creator><text:p>not a cell</text:p></office:annotation><text:p>Tom &amp; Ann</text:p></table:table-cell>")))))

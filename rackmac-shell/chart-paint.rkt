@@ -2,8 +2,8 @@
 ;; Draws a chart of rackmac-sheets/chart.rkt in a box: for a sheet's charts (sheets.rkt) and for those on slides. It needs no element and no theme, so it can
 ;; draw in a picture as well as in a window. The arithmetic of its axes is in rackmac-sheets/chart-scale.rkt.
 (require racket/contract/base racket/list racket/match racket/math racket/string
-         (only-in "../rally/rally/draw.rkt" call-with-clip draw-image! draw-label! fill-path! fill-rect! fit-text font gfx? gfx-backing-scale gfx-set-smoothing! path render-picture stroke-line! stroke-rect! text-size)
-         "../rackmac-sheets/chart.rkt" "../rackmac-sheets/chart-scale.rkt" "../rackmac-sheets/number-format.rkt" "../rackmac-slides/outline.rkt" (only-in "svg-pixels.rkt" turned-picture))
+         (only-in "../rally/rally/draw.rkt" call-with-clip call-with-transform draw-label! fill-path! fill-rect! fit-text font gfx? gfx-set-smoothing! path stroke-line! stroke-rect! text-size)
+         "../rackmac-sheets/chart.rkt" "../rackmac-sheets/chart-scale.rkt" "../rackmac-sheets/number-format.rkt" "../rackmac-slides/outline.rkt")
 (provide
  (contract-out
   ;; x, y, w, h: the box. unit: how much of what it is measured in makes a point, 1 on a slide. ground: what is behind a chart that does not say, or #f.
@@ -74,23 +74,13 @@
   (for ([l (in-list shown)] [i (in-naturals)]) (centred! g l x (+ y (* i line)) room f ink))
   (* line (length shown)))
 
-;; Rally draws no turned words yet (rally #491), so they are written level on a picture, whose pixels are turned. Kept, as a window is drawn often.
-(define most-turned 500)
-(define turned-before (hash))
-(define (turned-words s f ink wide high turn scale)
-  (define key (list s f ink wide high turn scale))
-  (or (hash-ref turned-before key #f)
-      (let ([made (turned-picture (render-picture wide high #:scale scale (lambda (g) (draw-label! g s 0 0 f ink)))
-                                  (if (eq? turn 'up) (vector-immutable 0.0 -1.0 1.0 0.0 0.0 (exact->inexact wide)) (vector-immutable 0.0 1.0 -1.0 0.0 (exact->inexact high) 0.0))
-                                  0 0 high wide scale)])
-        (set! turned-before (hash-set (if (>= (hash-count turned-before) most-turned) (hash) turned-before) key made))
-        made)))
-;; From y downwards, with the middle of their line at x.
+;; Words turned by so many degrees clockwise, below y: they end at x, or begin there where they go down. room: how long they may be.
 (define (turned! g s x y room turn f line ink)
   (define t (fit-text s room f))
   (unless (string=? t "")
-    (define-values (wide high) (values (exact-ceiling (width-of t f)) (exact-ceiling line)))
-    (draw-image! g (turned-words t f ink wide high turn (gfx-backing-scale g)) (- x (/ high 2)) y)))
+    (define down (+ y (* (/ line 2) (max 0 (cos (degrees->radians turn))))))      ; so that the upper corner is at y
+    (call-with-transform g x down #:rotate turn
+      (lambda () (draw-label! g t (if (negative? turn) (- x (width-of t f)) x) (- down (/ line 2)) f ink)))))
 
 ;; at: where its top left is, or #f for the middle above the rest.
 (define (paint-title! g title b at its pad)
@@ -381,21 +371,33 @@
   (define left-words-room
     (cond [(labels? left-a) (+ gap (min (* 0.35 (box-w b)) (widest (if (> (length left-words) 300) (take left-words 300) left-words) (pen-font left-pen))))]
           [else 0]))
-  (define left-room (if whole (- (box-x b) (box-x whole)) (+ left-words-room (if turned-name? (* 1.3 (pen-line left-title-pen)) 0))))
+  (define usual-left (if whole (- (box-x b) (box-x whole)) (+ left-words-room (if turned-name? (* 1.3 (pen-line left-title-pen)) 0))))
   (define right-title (and second (not sideways?) (axis-title (first second))))
   (define right-words-room (if (and second (not sideways?) (labels? (first second))) (+ gap (widest (third second) (pen-font second-pen))) (* 0.5 size)))
-  (define right-room (+ right-words-room (if right-title (* 1.3 (pen-line (title-pen (first second)))) 0)))
+  (define usual-right (+ right-words-room (if right-title (* 1.3 (pen-line (title-pen (first second)))) 0)))
   (define edges (or whole b))
   (define top-title (and (not turned-name?) left-title))
   (define top-room (+ (/ line 2) (if top-title (* 1.3 (pen-line left-title-pen)) 0)))
   (define bottom-title (axis-title bottom-a))
   (define bottom-title-pen (title-pen bottom-a))
-  ;; the words of categories below the plot may take more than a line
-  (define plan
-    (and (not sideways?) (not scatter?) (labels? bottom-a)
-         (plan-labels (for/vector #:length count ([w (in-list across-words)]) w) (max 1/100 (/ (if whole (box-w b) (- (box-w b) left-room right-room)) (if to-ends? (sub1 count) count))) (pen-line bottom-pen)
-                      (if whole (max (pen-line bottom-pen) (- (box-bottom whole) (box-bottom b) gap)) (* 0.4 (box-h b)))
-                      (lambda (s) (width-of s (pen-font bottom-pen))) #:asked (axis-turn bottom-a) #:every (axis-every bottom-a))))
+  ;; the words of categories below the plot may take more than a line, or be turned
+  (define (plan-within left right)
+    (define wide (if whole (box-w b) (- (box-w b) left right)))
+    (plan-labels (for/vector #:length count ([w (in-list across-words)]) w) (max 1/100 (/ wide (if to-ends? (sub1 count) count))) (pen-line bottom-pen)
+                 (if whole (max (pen-line bottom-pen) (- (box-bottom whole) (box-bottom b) gap)) (* 0.4 (box-h b)))
+                 (lambda (s) (width-of s (pen-font bottom-pen))) #:asked (axis-turn bottom-a) #:every (axis-every bottom-a)))
+  (define usual-plan (and (not sideways?) (not scatter?) (labels? bottom-a) (plan-within usual-left usual-right)))
+  ;; slanted words reach out beside the plot, those of the first category at the left or those of the last at the right
+  (define reach
+    (cond
+      [(and usual-plan (not whole) (not (zero? (label-plan-turn usual-plan))))
+       (define s (list-ref across-words (if (eq? (negative? (label-plan-turn usual-plan)) (axis-backwards? across)) (sub1 count) 0)))
+       (define its (label-plan-aside usual-plan (min (width-of s (pen-font bottom-pen)) (label-plan-room usual-plan (pen-line bottom-pen)))))
+       (min (* 0.3 (box-w b)) (- its (if to-ends? 0 (/ (- (box-w b) usual-left usual-right) count 2))))]
+      [else 0]))
+  (define-values (left-room right-room)
+    (if (and usual-plan (positive? (label-plan-turn usual-plan))) (values usual-left (max usual-right reach)) (values (max usual-left reach) usual-right)))
+  (define plan (if (and (= left-room usual-left) (= right-room usual-right)) usual-plan (plan-within left-room right-room)))
   (define bottom-room (+ (cond [plan (+ gap (label-plan-high plan))] [(labels? bottom-a) (+ gap (pen-line bottom-pen))] [else (/ line 2)]) (if bottom-title (* 1.3 (pen-line bottom-title-pen)) 0)))
   (define plot (if whole b (box (+ (box-x b) left-room) (+ (box-y b) top-room) (- (box-w b) left-room right-room) (- (box-h b) top-room bottom-room))))
   (when (and (> (box-w plot) size) (> (box-h plot) size))
@@ -411,7 +413,7 @@
     ;; in the middle of the plot's height, where there is room for one
     (define (name! title x its)
       (match-define (pen f ink line) its)
-      (turned! g title x (+ (box-y plot) (/ (- (box-h plot) (min (box-h plot) (width-of title f))) 2)) (box-h plot) 'up f line ink))
+      (turned! g title x (+ (box-y plot) (/ (- (box-h plot) (min (box-h plot) (width-of title f))) 2)) (box-h plot) -90 f line ink))
     (when turned-name?
       (define half (* 0.5 (pen-line left-title-pen)))
       (name! left-title (if whole (max (+ (box-x whole) half) (- (box-x plot) left-words-room (* 1.6 half))) (+ (box-x edges) half)) left-title-pen))
@@ -460,7 +462,11 @@
         (define s (category c i))
         (define x (car (at (place-of i) 0)))
         (cond
-          [(not (eq? turn 'level)) (turned! g s x y high turn f line ink) taken]
+          [(not (zero? turn))
+           (define beside (if (negative? turn) (- x (box-x edges)) (- (box-right edges) x)))
+           (define aside (label-plan-aside plan 1))
+           (turned! g s x y (min (label-plan-room plan line) (if (> aside 0) (max 0 (/ beside aside)) +inf.0)) turn f line ink)
+           taken]
           [else
            ;; one at an end is moved in, and left out where that puts it on the one before it
            (define half (/ (min room (apply max 0 (map (lambda (l) (width-of l f)) (wrapped s room (lambda (t) (width-of t f)))))) 2))

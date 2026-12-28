@@ -2,7 +2,7 @@
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a .pptx file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
+         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) "chart.rkt" "crop.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
 (provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
 
 (define most-frames 100000)
@@ -411,7 +411,7 @@
       (when name (set! losses before))
       (cond
         [name
-         (define crop (cropped (said look 'style:graphic-properties 'fo:clip) (hash-ref pictures name)))
+         (define crop (picture-crop look (hash-ref pictures name)))
          (list (frame (next!) 'image b name (some (hasheq 'outline box-steps 'fill #f 'line line) 'crop crop 'turn (and (not (zero? (turn-of m))) (list (turn-of m) #f #f)) 'alt (about e))))]
         [else (list (frame (next!) 'shape b empty-flow-doc (hasheq 'instead "Picture")))]))
     (define (object o)
@@ -497,7 +497,7 @@
         (and l (vector (first l) (third l) (case (second l) [(dotted) 'sysDot] [(dashed fine-dashed) 'dash] [(dash-dot) 'dashDot] [else 'solid]) #f #f)))
       (define (inset side usual) (max 0.0 (or (points (any (string->symbol (format "fo:padding-~a" side)))) (points (any 'fo:padding)) usual)))
       (cell (next!)
-            (hasheq 'column c 'fill fill 'lines (vector (edge 'left) (edge 'top) (edge 'right) (edge 'bottom))
+            (hasheq 'column c 'text-turn (case (or (any 'loext:writing-mode) (any 'style:writing-mode)) [("tb-rl" "tb-lr") 90] [("bt-lr") 270] [else #f]) 'fill fill 'lines (vector (edge 'left) (edge 'top) (edge 'right) (edge 'bottom))
                     'insets (list (inset 'left 7.2) (inset 'top 3.6) (inset 'right 7.2) (inset 'bottom 3.6))
                     'anchor (case (or (graphic 'draw:textarea-vertical-align) (any 'style:vertical-align)) [("middle") 'middle] [("bottom") 'bottom] [else 'top]))
             (max 1 (count-of (x-attr e 'table:number-columns-spanned) 1 (max 1 (- wide c)))) (max 1 (count-of (x-attr e 'table:number-rows-spanned) 1 (max 1 (- n-rows r))))
@@ -724,14 +724,3 @@
           (max 0.25 (min 4.0 (or (part-of-one (its 'fo:font-size)) 1.0)))))
 
 ;; ---- pictures
-
-;; What of a picture is left out at the left, top, right and bottom, each a part of one; #f for nothing. The file says it in lengths, at the size that the
-;; picture has of its own.
-(define (cropped clip bs)
-  (define said (and clip (regexp-match #px"^rect\\(([^,) ]+)[, ]+([^,) ]+)[, ]+([^,) ]+)[, ]+([^,) ]+)\\)$" clip)))
-  (define sides (and said (for/list ([s (in-list (cdr said))]) (or (points s) 0.0))))
-  (define size (and sides (ormap (lambda (v) (> (abs v) 0.01)) sides) (picture-points bs)))
-  (and size
-       (let-values ([(top right bottom left) (apply values sides)])
-         (define (part v whole) (max 0.0 (min 0.99 (/ v whole))))
-         (list (part left (car size)) (part top (cdr size)) (part right (car size)) (part bottom (cdr size))))))

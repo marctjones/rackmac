@@ -5,7 +5,7 @@
 ;; A file says of a cell or a row how many times it is there, and LibreOffice fills every sheet up that way to the last row and column. What is empty is
 ;; therefore never written out, only counted.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt" (only-in "../rackmac-sheets/formula.rkt" column->letters spread) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?)
-         "chart.rkt" "data-style.rkt" "package.rkt" "styles.rkt" "words.rkt")
+         "chart.rkt" "crop.rkt" "data-style.rkt" "package.rkt" "styles.rkt" "words.rkt")
 (provide (contract-out [read-odf-sheets (->* (bytes?) (#:most-cells exact-positive-integer?) (listof sheet?))]))      ; those that show; or exn:fail:user
 
 (define last-row 1048576)
@@ -29,7 +29,7 @@
   (define looks (make-look-table st))
   (define found (scan-sheets bs st looks most))
   (define all (look-table-looks looks))
-  (define shown (filter values (for/list ([d (in-list found)]) (and (draft-shown? d) (draft->sheet d all (hash-ref shown-as (draft-name d) '(0 0 #t)) f)))))
+  (define shown (filter values (for/list ([d (in-list found)]) (and (draft-shown? d) (draft->sheet d all (hash-ref shown-as (draft-name d) '(0 0 #t)) f st)))))
   (when (null? shown) (refuse-file "it has no sheets."))
   (with-hidden-sheets shown (count (lambda (d) (not (draft-shown? d))) found)))
 
@@ -105,7 +105,7 @@
 ;; ---- one pass over the file -------------------------------------------------------------------------
 
 ;; What a sheet is while it is read. lines: (cons row cells), the last first, with cells as sheet.rkt has them. heights: (list from to pixels). cut: the row
-;; where there were too many cells, or #f. charts: (list folder row column width height), and pictures the same with a file. rest: where rows are hidden down to the end, or #f.
+;; where there were too many cells, or #f. charts: (list folder row column width height), and pictures the same with a file and then the name of the frame's style. rest: where rows are hidden down to the end, or #f.
 (struct draft (name shown? [lines #:mutable] [widths #:mutable] [heights #:mutable] [row-looks #:mutable] [column-looks #:mutable] [hidden-rows #:mutable]
                     [hidden-columns #:mutable] [merges #:mutable] [charts #:mutable] [pictures #:mutable] [notes #:mutable] [cut #:mutable] [rest #:mutable]))
 
@@ -246,13 +246,14 @@
     (set! in-cell? #f))
 
   (define (skip!) (set! skipped 1))
+  (define frame-style #f)
   (define (frame-size from to) (list (points (attribute bs from to #"svg:width")) (points (attribute bs from to #"svg:height"))))
-  (define (open-frame! from to) (set! frame (frame-size from to)) (set! frame-shows? #f))
+  (define (open-frame! from to) (set! frame (frame-size from to)) (set! frame-style (attribute bs from to #"draw:style-name")) (set! frame-shows? #f))
   (define (open-image! from to)
     (define file (regexp-replace #rx"^[.]/" (or (attribute bs from to #"xlink:href") "") ""))
     (unless (or frame-shows? (string=? file "") (>= (length (draft-pictures d)) max-pictures))
       (set! frame-shows? #t)
-      (set-draft-pictures! d (cons (list* file row column (or frame (list #f #f))) (draft-pictures d)))))
+      (set-draft-pictures! d (cons (append (list file row column) (or frame (list #f #f)) (list frame-style)) (draft-pictures d)))))
   (define (open-object! from to)
     (set! frame-shows? #t)
     (define folder (attribute bs from to #"xlink:href"))
@@ -309,7 +310,7 @@
 
 ;; ---- a sheet ----------------------------------------------------------------------------------------
 
-(define (draft->sheet d looks shown-as f)
+(define (draft->sheet d looks shown-as f st)
   (define lines (list->vector (reverse (draft-lines d))))
   (define merges (apart (draft-merges d)))
   (define rows (max (if (zero? (vector-length lines)) 0 (add1 (line-row (vector-ref lines (sub1 (vector-length lines)))))) (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-bottom m))))))
@@ -327,7 +328,7 @@
   (define s
     (make-sheet (draft-name d) lines rows columns looks #:widths (by-column (draft-widths d)) #:heights heights #:width usual-width #:height usual
            #:row-looks (draft-row-looks d) #:column-looks (by-column (draft-column-looks d)) #:most-rows (max rows (or (draft-rest d) last-row)) #:most-columns last-column
-           #:frozen-rows (min (first shown-as) rows) #:frozen-columns (second shown-as) #:grid-lines? (third shown-as) #:merges (make-merges merges) #:charts charts #:pictures (pictures-of d f)
+           #:frozen-rows (min (first shown-as) rows) #:frozen-columns (second shown-as) #:grid-lines? (third shown-as) #:merges (make-merges merges) #:charts charts #:pictures (pictures-of d f st)
            #:notes (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
                    (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))))
@@ -335,17 +336,17 @@
 
 (define most-picture-bytes (* 128 1024 1024))      ; of all pictures of a sheet
 (define (pixels v usual) (inexact->exact (round (if (and v (> v 0)) (max 8 (min 4000 (* 4/3 v))) usual))))
-(define (pictures-of d f)
+(define (pictures-of d f st)
   (define-values (pictures _left)
     (for/fold ([pictures '()] [left most-picture-bytes]) ([p (in-list (reverse (draft-pictures d)))])
-      (define-values (file row column width height) (apply values p))
+      (define-values (file row column width height style) (apply values p))
       (define bs (with-handlers ([exn:fail:user? (lambda (_) 'large)]) (office-part f file left)))
       (define picture
         (cond [(eq? bs 'large) "This picture is too large to be shown."]
               [(not bs) "This picture is missing from the file."]
               [(or (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-drawing? bs)) bs]
               [else "Rackmac cannot show this kind of picture. It stays in the file."]))
-      (values (cons (placed-picture picture "" row column (pixels width 100) (pixels height 100) #f) pictures) (if (bytes? picture) (- left (bytes-length picture)) left))))
+      (values (cons (placed-picture picture "" row column (pixels width 100) (pixels height 100) (and (bytes? picture) style (picture-crop (style-look st "graphic" style) picture))) pictures) (if (bytes? picture) (- left (bytes-length picture)) left))))
   (reverse pictures))
 (define (charts-of d f)
   (define names (office-part-names f))

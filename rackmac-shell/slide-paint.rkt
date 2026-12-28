@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Draws a slide of rackmac-slides whose frames look as rackmac-pptx/main.rkt says, in points from the slide's top left.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/draw.rkt" call-with-clip call-with-opacity draw-image! fill-path! fill-rect! gfx? gfx-backing-scale gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient render-picture)
+         (only-in "../rally/rally/draw.rkt" call-with-clip call-with-clip-path call-with-opacity call-with-transform draw-image! fill-path! fill-rect! gfx? gfx-backing-scale gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient render-picture)
          "chart-paint.rkt"
          (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows text-block-content text-block?)
-         "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" (only-in "../rackmac-svg/main.rkt" matrix-at matrix-times shift scaling) (only-in "../rackmac-svg/values.rkt" turning)
+         "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt"
          "slide-text.rkt" "svg-pixels.rkt")
 (provide
  (contract-out
@@ -60,60 +60,29 @@
        [(picture) (draw-picture! g (second fill) (third fill) (if (pair? (cdddr fill)) (fourth fill) (hasheq)) steps turn x y w h picture-of)]
        [else (void)])]))
 
-;; A picture in a box of w by h: the whole of it, or repeated, turned, and only where the outline is. Rally draws neither a turned picture nor one that an
-;; outline cuts (rally #491), so those two are done to pixels.
+;; What draw draws, turned clockwise by so many degrees round the middle of a box, and mirrored before that.
+(define (turned-in g x y w h draw degrees [flip-h? #f] [flip-v? #f])
+  (call-with-transform g (+ x (/ w 2)) (+ y (/ h 2)) draw #:rotate degrees #:scale (cons (if flip-h? -1 1) (if flip-v? -1 1))))
+
+;; A picture in a box of w by h: the whole of it, or repeated, turned, and only where the outline is.
 (define (draw-picture! g name crop how steps turn x y w h picture-of)
-  (define (draw g x y)
-    (define opacity (hash-ref how 'opacity 1))
-    (define (its) (call-with-clip g x y w h (lambda () (if (hash-ref how 'tile #f) (draw-tiles! g name how x y w h picture-of) (draw-whole! g name crop how x y w h picture-of)))))
-    (if (< opacity 1) (call-with-opacity g opacity x y w h its) (its)))
-  (define box? (or (null? steps) (upright-box? steps w h)))
+  (define opacity (hash-ref how 'opacity 1))
+  (define (all) (if (hash-ref how 'tile #f) (draw-tiles! g name how x y w h picture-of (and turn #t)) (draw-whole! g name crop how x y w h picture-of)))
+  (define (its) (if (< opacity 1) (call-with-opacity g opacity x y w h all) (all)))
+  (define (in-turn draw) (if turn (turned-in g x y w h draw (first turn) (second turn) (third turn)) (draw)))
   (cond
-    [(and (not turn) box?) (draw g x y)]
-    [else
-     (define m
-       (if turn
-           (matrix-times (shift (/ w 2) (/ h 2)) (matrix-times (turning (first turn)) (matrix-times (scaling (if (second turn) -1 1) (if (third turn) -1 1)) (shift (/ w -2) (/ h -2)))))
-           (shift 0 0)))
-     (define corners (moved-box m w h))
-     (define cover (if box? corners (box-of (append-map (lambda (s) (points-in (cdr s))) steps))))
-     (define-values (left top) (values (floor (max (first corners) (first cover))) (floor (max (second corners) (second cover)))))
-     (define-values (wide high) (values (whole-up (- (min (third corners) (third cover)) left)) (whole-up (- (min (fourth corners) (fourth cover)) top))))
-     (when (and (> wide 0) (> high 0))
-       (define scale (fineness g (max (* w h) (* wide high))))
-       (define level (render-picture (whole-up w) (whole-up h) #:scale scale (lambda (g) (draw g 0 0))))
-       (define turned (if (and (not turn) (= left 0) (= top 0) (= wide (whole-up w)) (= high (whole-up h))) level (turned-picture level m left top wide high scale)))
-       (define seen
-         (if box?
-             turned
-             (covered-picture turned (render-picture wide high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "#ffffff" (path steps) (- left) (- top)))) #f)))
-       (draw-image! g seen (+ x left) (+ y top) #:size (cons wide high)))]))
+    [(not (or (null? steps) (upright-box? steps w h))) (call-with-clip-path g (path steps) x y (lambda () (in-turn its)))]
+    ;; Rally cuts at the upright box round a turned one (rally #624), so that is cut at its outline
+    [turn (in-turn (lambda () (call-with-clip-path g (path (box-steps w h)) x y its)))]
+    [else (call-with-clip g x y w h its)]))
 ;; What the slide has behind everything, where an outline is.
 (define (draw-ground! g ground! steps x y)
-  (define points (append-map (lambda (s) (points-in (cdr s))) steps))
-  (when (pair? points)
-    (define-values (left top right bottom) (apply values (box-of points)))
-    (define-values (w h) (values (- right left) (- bottom top)))
-    (cond
-      [(upright-box? steps right bottom) (call-with-clip g (+ x left) (+ y top) w h (lambda () (ground! g)))]
-      [(and (> w 0) (> h 0))
-       (define-values (wide high) (values (whole-up w) (whole-up h)))
-       (define scale (fineness g (* wide high)))
-       (define (part draw) (render-picture wide high #:scale scale draw))
-       ;; as a slide is drawn from its own top left, the picture is as large as the slide up to the end of the shape
-       (define-values (to-x to-y) (values (+ x left) (+ y top)))
-       (define all (render-picture (max 1 (whole-up (+ to-x w))) (max 1 (whole-up (+ to-y h))) #:scale scale ground!))
-       (define seen (covered-picture (part (lambda (g) (draw-image! g all (- to-x) (- to-y) #:size (cons (max 1 (whole-up (+ to-x w))) (max 1 (whole-up (+ to-y h)))))))
-                                     (part (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "#ffffff" (path steps) (- left) (- top)))) #f))
-       (draw-image! g seen to-x to-y #:size (cons wide high))]
-      [else (void)])))
-(define (points-in ns) (if (null? ns) '() (cons (list (car ns) (cadr ns)) (points-in (cddr ns)))))
-(define (box-of points) (list (apply min (map first points)) (apply min (map second points)) (apply max (map first points)) (apply max (map second points))))
-;; Left, top, right and bottom of a box of w by h that m moved.
-(define (moved-box m w h) (box-of (for*/list ([x (in-list (list 0 w))] [y (in-list (list 0 h))]) (call-with-values (lambda () (matrix-at m x y)) list))))
-(define (whole-up v) (inexact->exact (ceiling (- v 1e-6))))
-(define most-worked 4000000)          ; pixels that are worked out one by one
-(define (fineness g area) (min (gfx-backing-scale g) (sqrt (/ most-worked (max 1 area)))))
+  (cond
+    [(null? steps) (void)]
+    [(and (= (length steps) 5) (eq? (car (third steps)) 'line) (upright-box? steps (second (third steps)) (third (third steps))))
+     (call-with-clip g x y (second (third steps)) (third (third steps)) (lambda () (ground! g)))]
+    [else (call-with-clip-path g (path steps) x y (lambda () (ground! g)))]))
+(define (whole-up v) (max 1 (inexact->exact (ceiling (- v 1e-6)))))
 (define (upright-box? steps w h)
   (and (= (length steps) 5)
        (for/and ([s (in-list steps)] [b (in-list (box-steps w h))]) (and (eq? (car s) (car b)) (andmap (lambda (p q) (< (abs (- p q)) 0.01)) (cdr s) (cdr b))))))
@@ -131,7 +100,16 @@
      (draw-image! g p (+ x (* l w)) (+ y (* t h)) #:part (list (* left pw) (* top ph) (* wide pw) (* high ph)) #:size (cons to-w to-h))]))
 
 (define most-tiles 20000)
-(define (draw-tiles! g name how x y w h picture-of)
+(define most-pixels 4000000)     ; of tiles that are turned together
+;; turned?: whether it is drawn turned. Then the tiles are laid out on one picture, or a line would show between two.
+(define (draw-tiles! g name how x y w h picture-of turned?)
+  (cond
+    [turned?
+     (define-values (wide high) (values (whole-up w) (whole-up h)))
+     (define scale (min (gfx-backing-scale g) (sqrt (/ most-pixels (* wide high)))))
+     (draw-image! g (render-picture wide high #:scale scale (lambda (g) (lay-tiles! g name how 0 0 w h picture-of))) x y #:size (cons wide high))]
+    [else (lay-tiles! g name how x y w h picture-of)]))
+(define (lay-tiles! g name how x y w h picture-of)
   (define-values (move-x move-y wide high align) (apply values (hash-ref how 'tile)))
   ;; whole pixels, or a thin line would show between two
   (define scale (gfx-backing-scale g))
@@ -225,21 +203,9 @@
             [else (set-at part blocks)])))
   (define free (- bh (set-text-height t)))
   (define down (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0]))
+  (define (draw) (draw-set-text! g t (+ x bx) (+ y by down) wide #:find find))
   (define turn (hash-ref attrs 'text-turn #f))
-  (cond
-    [(not turn) (draw-set-text! g t (+ x bx) (+ y by down) wide #:find find)]
-    [else
-     ;; written level on a picture, whose pixels are turned round the middle of the room (rally #491)
-     (define beside (+ 2 (max 0 (- (set-text-width t) bw))))
-     (define-values (across high) (values (whole-up (min 4000 (+ bw (* 2 beside)))) (whole-up (min 4000 (+ 4 (set-text-height t))))))
-     (define scale (fineness g (* across high)))
-     (define level (render-picture across high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (draw-set-text! g t beside 2 wide #:find find))))
-     (define-values (cx cy) (values (+ bx (/ bw 2)) (+ by (/ bh 2))))
-     (define m (matrix-times (shift cx cy) (matrix-times (turning turn) (shift (- 0 (/ bw 2) beside) (- down (/ bh 2) 2)))))
-     (define corners (moved-box m across high))
-     (define-values (left top) (values (floor (first corners)) (floor (second corners))))
-     (define-values (w h) (values (whole-up (- (third corners) left)) (whole-up (- (fourth corners) top))))
-     (draw-image! g (turned-picture level m left top w h scale) (+ x left) (+ y top) #:size (cons w h))]))
+  (if turn (turned-in g (+ x bx) (+ y by) bw bh draw turn) (draw)))
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 
@@ -248,26 +214,29 @@
   (define widths (list->vector (hash-ref (table-attrs t) 'widths '())))
   (define columns (vector-length widths))
   (define (across from count) (for/sum ([i (in-range (min from columns) (min columns (+ from count)))]) (vector-ref widths i)))
+  (define heights (for/vector ([r (in-list (table-rows t))]) (hash-ref (row-attrs r) 'height 0)))
+  (define rows (vector-length heights))
+  (define (down from count) (for/sum ([i (in-range from (min rows (+ from count)))]) (vector-ref heights i)))
   ;; each cell: (vector cell row its-text x width)
   (define cells
     (for*/list ([(r i) (in-indexed (table-rows t))] [c (in-list (row-cells r))])
       (define column (hash-ref (cell-attrs c) 'column 0))
       (define wide (across column (cell-colspan c)))
       (define insets (hash-ref (cell-attrs c) 'insets '(7.2 3.6 7.2 3.6)))
-      (vector c i (set-blocks (cell-children c) #:room (max 1 (- wide (first insets) (third insets)))) (across 0 column) wide)))
-  (define heights (for/vector ([r (in-list (table-rows t))]) (hash-ref (row-attrs r) 'height 0)))
-  (define rows (vector-length heights))
-  (define (down from count) (for/sum ([i (in-range from (min rows (+ from count)))]) (vector-ref heights i)))
+      ;; the lines of words that stand on their side are as long as the row is high
+      (define room (if (on-side? c) (- (down i (cell-rowspan c)) (second insets) (fourth insets)) (- wide (first insets) (third insets))))
+      (vector c i (set-blocks (cell-children c) #:room (if (on-side? c) (and (> room 1) room) (max 1 room))) (across 0 column) wide)))
   ;; a row grows with its text; one that a cell goes on into takes what the rows above have no room for
   (for ([c (in-list (sort cells < #:key (lambda (c) (cell-rowspan (vector-ref c 0)))))])
     (define span (cell-rowspan (vector-ref c 0)))
     (define insets (hash-ref (cell-attrs (vector-ref c 0)) 'insets '(7.2 3.6 7.2 3.6)))
-    (define missing (- (+ (set-text-height (vector-ref c 2)) (second insets) (fourth insets)) (down (vector-ref c 1) span)))
+    (define missing (- (+ ((if (on-side? (vector-ref c 0)) set-text-width set-text-height) (vector-ref c 2)) (second insets) (fourth insets)) (down (vector-ref c 1) span)))
     (when (positive? missing)
       (define last-row (sub1 (min rows (+ (vector-ref c 1) span))))
       (vector-set! heights last-row (+ missing (vector-ref heights last-row)))))
   (for/list ([c (in-list cells)])
     (vector (vector-ref c 0) (vector-ref c 2) (vector-ref c 3) (down 0 (vector-ref c 1)) (vector-ref c 4) (down (vector-ref c 1) (cell-rowspan (vector-ref c 0))))))
+(define (on-side? c) (hash-ref (cell-attrs c) 'text-turn #f))
 (define (table-cell-boxes f)
   (for/list ([c (in-list (laid-table (first (flow-doc-blocks (frame-content f)))))])
     (cons (vector-ref c 0) (rect (+ (rect-x (frame-box f)) (vector-ref c 2)) (+ (rect-y (frame-box f)) (vector-ref c 3)) (vector-ref c 4) (vector-ref c 5)))))
@@ -281,9 +250,15 @@
           (unless (and (pair? fill) (eq? (car fill) 'picture)) (when (or (string? fill) (pair? fill)) (fill! g fill (box-steps w h) x y w h (lambda _ #f))))))
   (each (lambda (c t x y w h)
           (define-values (left top right bottom) (apply values (hash-ref (cell-attrs c) 'insets '(7.2 3.6 7.2 3.6))))
-          (define free (- h top bottom (set-text-height t)))
-          (draw-set-text! g t (+ x left) (+ y top (case (hash-ref (cell-attrs c) 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0]))
-                          (max 1 (- w left right)) #:find find)))
+          (define-values (its-w its-h) (values (max 1 (- w left right)) (- h top bottom)))
+          (define turn (on-side? c))
+          ;; the room of words that stand on their side, before they are turned round its middle
+          (define-values (wide high) (if turn (values (max 1 its-h) its-w) (values its-w its-h)))
+          (define-values (from-x from-y) (values (+ x left (/ (- its-w wide) 2)) (+ y top (/ (- its-h high) 2))))
+          (define free (- high (set-text-height t)))
+          (define (draw)
+            (draw-set-text! g t from-x (+ from-y (case (hash-ref (cell-attrs c) 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0])) wide #:find find))
+          (if turn (turned-in g from-x from-y wide high draw turn) (draw))))
   (each (lambda (c _t x y w h)
           (define lines (hash-ref (cell-attrs c) 'lines #f))
           (when lines

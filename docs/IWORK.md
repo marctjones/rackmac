@@ -30,8 +30,7 @@ columns, tab stops, the cropping of pictures, and looks inside a cell of a table
 A Keynote presentation looks as a .pptx file does here ([SLIDES.md](SLIDES.md)): the slides in order, with their backgrounds, text, lists, shapes, lines, pictures, groups and tables, what the layout puts under them, the presenter notes,
 and the slide show. Slides that are skipped say that they are hidden, and have no number. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
 
-Beside each slide stands what it does not show: charts, animations, films (a still picture stands for them), comments, pictures between words, columns, frames and lines that look drawn by hand, the form that a picture is cut to, and the
-turning of pictures and of words. Backgrounds of Keynote's own themes are often **not in the file**, only in the program: then their colour is shown, and said. A table has thin grey lines in place of its own.
+Beside each slide stands what it does not show: charts, animations, films (a still picture stands for them), comments, pictures between words, columns, frames and lines that look drawn by hand, and the form that a picture is cut to. Backgrounds of Keynote's own themes are often **not in the file**, only in the program: then their colour is shown, and said. A table has thin grey lines in place of its own.
 **Not shown and not said:** shadows, reflections, letters filled with a gradient (they have one colour), the space between letters, bullets that are pictures (a dot stands for them), and transitions.
 
 `.key` is also the ending of private keys. One that is text opens as text, as before (`text-instead` in `rackmac-shell/files.rkt`).
@@ -78,5 +77,5 @@ that, the templates that come with version 14.4 were read once, where they are i
 **Pages:** 294 files, the slowest in 30 ms; a few were looked through, words and settings. None of them has a footnote, a comment, a tracked change or a link: these are only in the files made by hand, from the definitions in the program.
 **Keynote:** 122 themes, each with one slide that is empty, and their 1,890 layouts, read as if they were slides; the slowest took 33 ms. For five themes the first eight to twelve layouts were drawn in memory and compared by eye with the
 small pictures of them that Keynote keeps in the same files: places, sizes, colours, gradients, bullets and the parts of pictures agree. No theme has notes, a table, a chart, an animation, or a second slide, so these are only in the files made by hand.
-At which end of a line its arrow stands is a guess, and the slide says so.
+What is turned or mirrored, in a group too, and where a turned picture stands that is cut, is only in the files made by hand as well. At which end of a line its arrow stands is a guess, and the slide says so.
 **No file that a person made was tried**, nor one of another version.
