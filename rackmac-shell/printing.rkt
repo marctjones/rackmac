@@ -2,8 +2,8 @@
 ;; Print, and Export as PDF (rackmac #777, #902): the pages of a text, which are the same for both. They are Rally's own pages, laid out anew for paper: in the light look, in letters
 ;; for paper, and without what is only for the screen, such as the numbers of the lines and the mark of the caret's line. The person's text size is for the screen too.
 ;;
-;; A document whose sizes are in pixels, such as Word's, has to be drawn smaller on paper than in the window, which Rally cannot do yet (rally #524). So these are for the kinds
-;; whose sizes are all multiples of the letters' own.
+;; These are for the kinds whose sizes are all multiples of the letters' own. A document whose sizes are in pixels, such as Word's, has to be drawn smaller on paper than in
+;; the window: `page-setup` has #:scale for that, which nothing here uses yet (rackmac #777).
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" call-soon make-system-look pages->pdf print-page? print-pages! system-theme theme-font)
          (only-in "../rally/rally/draw.rkt" font-size font-with rgba)

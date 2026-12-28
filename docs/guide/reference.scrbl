@@ -967,7 +967,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (define foot (page-edge 'footer 'default (list (list '() '(("Page " . #f) (page . #f)) '()))))
-(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f))
+(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f 'both))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
 (list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-lines foot))
 (define (links record position)
@@ -983,9 +983,11 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 }|
 
 @defstruct*[paper-look ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
-                                          [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)])]{
+                                          [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)]
+                                          [paragraph-space (or/c 'both 'larger)])]{
 The pages that a document is shown on, for @tt{text-pages}. Sizes are in pixels at the usual size of the text, 96 to the inch, and @tt{margins} are those at the top, the right, the bottom and the left.
-@tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.}
+@tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.
+@tt{paragraph-space} is @racket['both] where the space after a paragraph and the one before the next are both left between them, and @racket['larger] where the larger one is, as in Word. It counts on one long page too.}
 @defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
 A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
 
@@ -1082,11 +1084,11 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
                                              [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
-@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [gutter any/c] [keys any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
+@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
                                     [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
-@tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
+@tt{paragraph-space} is for a @tt{text-view}'s @tt{#:paragraph-space}. @tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, @tt{zoom} says how many times as large the pages are shown, for its @tt{#:zoom}, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
 @tt{find-apart!} takes a @tt{text-search}, a text, the replacement and a procedure, and looks for a pattern without holding the window up. The procedure gets a list of places, each with from, to and the words to
 put there, or @tt{'stopped}, or @tt{'late} when it took more than ten seconds. The result is a procedure that ends the search.
 @tt{found!} takes the decoration source that marks what Find looks for, or @tt{#f} when it marks nothing. What stands in the text, such as a table of a note, marks the same words.

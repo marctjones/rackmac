@@ -25,7 +25,7 @@
          (struct-out content-item) (struct-out protection) override-warning
          (struct-out edit-state) (struct-out changes) (struct-out exn:fail:docx-op) no-changes
          (struct-out page-geometry) default-page-geometry
-         (struct-out word-text) docx->text note-label docx-with-text plain-docx-bytes
+         (struct-out word-text) docx->text docx-adds-spaces? note-label docx-with-text plain-docx-bytes
          with-changes-answered with-all-answered changes-in? with-reference with-references-updated old-references with-footnote with-note-changed with-picture with-picture-width with-picture-description with-contents with-contents-updated without-contents (struct-out defined-term) defined-terms without-leftovers
          (struct-out page) docx-pages with-pages with-section-break without-section-break with-page-break (struct-out story) docx-stories docx-even-pages? with-story with-first-page with-own-stories with-page-numbers with-story-picture docx-story-picture with-story-picture-width with-story-picture-description docx-page-starts with-page-start with-signatures
          docx-definitions docx-style-looks docx-list-look docx-list-kind docx-bullets docx-labels

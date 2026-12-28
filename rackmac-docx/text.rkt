@@ -67,6 +67,8 @@
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
           [struct word-text ([string string?] [settings (listof list?)])]
           [docx->text (-> docx? word-text?)]
+          ;; Whether the space after a paragraph and the one before the next are both left between them, Word's older way, which a document can ask for. Else the larger one is.
+          [docx-adds-spaces? (-> docx? boolean?)]
           ;; The number of the nth footnote or endnote.
           [note-label (-> (or/c 'footnote 'endnote) exact-positive-integer? string?)]
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
@@ -76,6 +78,12 @@
 
 (struct word-text (string settings) #:transparent)
 (define (note-label kind n) (string->immutable-string (format-number n (if (eq? kind 'footnote) "decimal" "lowerRoman"))))
+
+(define (docx-adds-spaces? d)
+  (define settings (part-root d "settings"))
+  (define compat (and settings (x-kid settings 'w:compat)))
+  (define older (and compat (x-kid compat 'w:doNotUseHTMLParagraphAutoSpacing)))
+  (and older (not (member (x-attr older 'w:val) '("0" "false" "off")))))
 
 (define object-mark (string #\uFFFC))
 (define page-mark (string #\page))
@@ -513,17 +521,13 @@
 
   ;; The space before and after a paragraph, in twips, by the one that it is next to there: #f when it is the first or the last, and in a cell of that.
   ;; Automatic space is as web pages have it: a line's height, none between two items of one list, and none at the start of the text or at either end of a cell.
-  ;; Beside another space it is not added to that: the larger one is there. Two spaces that are both said as numbers are added by Rally (rally #531).
+  ;; Which of two spaces side by side counts, docx-adds-spaces? says.
   (define (space-before p other table-style)
     (define (its key) (hash-ref (paragraph-props-of p table-style) key #f))
-    (define wanted
-      (cond [(same-style-drops? p other table-style) 0]
-            [(not (its 'spacing-before-auto)) (or (its 'spacing-before) 0)]
-            [(or (not other) (one-list? p other table-style)) 0]
-            [else automatic-space]))
-    (if (and (para? other) (not adds-spaces?) (or (its 'spacing-before-auto) (hash-ref (paragraph-props-of other table-style) 'spacing-after-auto #f)))
-        (max 0 (- wanted (space-after other p table-style #f)))
-        wanted))
+    (cond [(same-style-drops? p other table-style) 0]
+          [(not (its 'spacing-before-auto)) (or (its 'spacing-before) 0)]
+          [(or (not other) (one-list? p other table-style)) 0]
+          [else automatic-space]))
   (define (space-after p other table-style in-cell?)
     (define (its key) (hash-ref (paragraph-props-of p table-style) key #f))
     (cond [(same-style-drops? p other table-style) 0]
@@ -536,11 +540,8 @@
   (define (one-list? p other table-style)
     (define (list-of p) (let ([id (hash-ref (paragraph-props-of p table-style) 'num-id #f)]) (and (not (equal? id "0")) id)))
     (and (para? other) (list-of p) (equal? (list-of p) (list-of other))))
-  ;; Word's older way, which a document can ask for, has less automatic space, and adds it to the other
-  (define adds-spaces?
-    (let* ([settings (part-root d "settings")] [compat (and settings (x-kid settings 'w:compat))] [old (and compat (x-kid compat 'w:doNotUseHTMLParagraphAutoSpacing))])
-      (and old (not (member (x-attr old 'w:val) '("0" "false" "off"))))))
-  (define automatic-space (if adds-spaces? 100 280))
+  ;; Word's older way has less automatic space
+  (define automatic-space (if (docx-adds-spaces? d) 100 280))
 
   ;; ends-at: what the break of the last line ends, for a cell; its other lines end a paragraph of it.
   (define (lines! items #:ends [ends #f] #:on-break [on-break '()] #:table-style [table-style #f])
