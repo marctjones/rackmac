@@ -133,7 +133,7 @@
 ;; ---- while a person types ---------------------------------------------------------------------------
 
 ;; What is put in then is only words, so a document with formatting has no part in it (rally: a completion cannot do anything else). Its blanks stay, for Fill In Blanks.
-(define (offered _view before)
+(define (offered _view before _text _position)
   (define m (regexp-match-positions #px"(?:^|[\\s(\\[\"\u201C])(;[^\\s;]{1,40})$" before))
   (define typed (and m (string-foldcase (substring before (car (second m)) (cdr (second m))))))
   (define found

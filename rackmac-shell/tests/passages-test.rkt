@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Passages, and the blanks in a text that is used again (rackmac #1018), without a window on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" make-selection sel-range selection-cursor)
+         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" make-selection sel-range selection-cursor string->rope)
          (only-in "../../rally/rally/test.rkt" click! find-all press! [type! type-in!])
          (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) "../../rackmac-docx/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" "../count-days.rkt" "../date-words.rkt" "../files.rkt" "../note-tasks.rkt" "../passages.rkt" "../window.rkt" "../workspace.rkt")
@@ -104,7 +104,7 @@
 (test-case "the short name offers it while it is typed, in notes and plain texts"
   (define (offers kind before)
     (define e (findf (lambda (e) (eq? (entry-key e) (string->symbol (format "passages-~a" kind)))) (registry-entries 'text-completions)))
-    ((entry-value e) view before))
+    ((entry-value e) view before (string->rope before) (string-length before)))
   (define view (open-file! (write! (build-path notes "Typed.md") "")))
   (check-false (offers 'markdown "a ;x"))
   (check-false (offers 'markdown "a;se"))
