@@ -40,7 +40,7 @@
                 '(checked ("takes the spaces at the ends of lines away" . "It is \"one-two\" and should be \"one two\".")
                           ("changes only what is selected" . "It is \"a-b\\nc\" and should be \"a b\\nc\".")))
   (until "the message" (lambda () (member "The part \u201Cchecked\u201D: 2 of 2 checks are wrong." (messages))))
-  (define row (panel-item-value (cadr ((panel-content (panel-named 'part-checks)) #f))))
+  (define row (panel-item-value (cadr ((panel-content (panel-named 'part-checks)) (make-context (current-workspace))))))
   (check-equal? (run! #f 'open-part-check row) 'done)
   (turns)
   (define main (selection-main (view-state-selection (hash-ref (workspace-views (current-workspace)) program))))

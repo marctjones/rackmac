@@ -8,7 +8,8 @@
 (require racket/contract/base racket/file racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" call-soon document-save! document-set-ref signal signal-ref signal-set!)
          (only-in "../rally/rally/editor.rkt" rope->string selection-cursor selection-single string->rope)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text make-document)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/documents.rkt" snapshot-value)
+         (only-in "../rackmac-kernel/part/text.rkt" document-text make-document)
          "approvals.rkt" "entries.rkt" "files.rkt" "menus.rkt" "own-command.rkt" "panel.rkt" "part-name.rkt" "parts.rkt" "window.rkt" "workspace.rkt")
 (provide check-this-part open-part-check
          (contract-out
@@ -94,8 +95,9 @@
 ;; ---- the command ----------------------------------------------------------------------------------------
 
 (define (tell! words [level 'info]) (change-workspace! (message-change (make-message words #:level level))))
+;; As they stand in the program: the registry gives the last one first.
 (define (checks-of id)
-  (sort (filter (lambda (e) (eq? (owner-id (entry-owner e)) id)) (registry-entries 'part-check)) < #:key entry-id))
+  (reverse (filter (lambda (e) (eq? (owner-id (entry-owner e)) id)) (registry-entries 'part-check))))
 (define (check! id)
   (define its (checks-of id))
   (cond
