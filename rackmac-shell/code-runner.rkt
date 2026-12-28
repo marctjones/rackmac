@@ -5,7 +5,7 @@
 ;; Whoever calls this has asked the person first (code-approvals.rkt).
 (require racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
          (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess)
-         "application.rkt")
+         (only-in "../rackmac-kernel/time.rkt" awake-alarm-evt) "application.rkt")
 (provide
  (contract-out
   [code-languages (listof string?)]                 ; as a block is called
@@ -132,7 +132,7 @@
     (sync (wrap-evt (worker-subprocess w) (lambda (_) #f))
           (wrap-evt stopped (lambda (_) "Stopped."))
           (wrap-evt too-much (lambda (_) "Stopped, since it printed too much."))
-          (wrap-evt (alarm-evt (+ (current-inexact-monotonic-milliseconds) (* 1000 most-seconds)) #t) (lambda (_) (format "Stopped after ~a seconds." most-seconds)))))
+          (wrap-evt (awake-alarm-evt (* 1000 most-seconds)) (lambda (_) (format "Stopped after ~a seconds." most-seconds)))))
   (worker-kill! w)
   (void (sync/timeout 2 (thread-dead-evt out-thread)) (sync/timeout 2 (thread-dead-evt err-thread)))
   (define (words port) (let ([s (bytes->string/utf-8 (get-output-bytes port) #\?)]) (for/fold ([s s]) ([f (in-list (list (path->string (path->directory-path (followed folder))) (path->string (path->directory-path folder))))]) (string-replace s f ""))))

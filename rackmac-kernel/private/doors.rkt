@@ -6,7 +6,7 @@
 ;; The work is the kernel's: it runs outside the part's guard, and Stop ends it. What it opens belongs to the grant's custodian,
 ;; so it is closed when the grant is taken back or its part ends.
 (require racket/async-channel racket/file racket/lazy-require racket/list racket/match racket/port racket/tcp
-         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "whole-file.rkt")
+         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "whole-file.rkt")
 (provide file-read file-write! file-facts file-trash! file-delete! folder-list folder-file folder-subfolder folder-make! folder-rename!
          network-connect program-run environment-read clipboard-text open-with-system
          file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
@@ -170,7 +170,7 @@
                  (define answer (make-async-channel))
                  (thread (lambda ()
                            (async-channel-put answer (with-handlers ([exn:fail? values]) (call-with-values connect list)))))
-                 (define got (sync/timeout connect-seconds answer))
+                 (define got (sync answer (wrap-evt (awake-alarm-evt (* 1000 connect-seconds)) (lambda (_) #f))))
                  (cond [(not got) (raise-refused "network-connect: ~a did not answer in ~a seconds" host connect-seconds)]
                        [(exn? got) (raise got)]
                        [else (keep!) (apply values got)]))))))
@@ -202,7 +202,7 @@
            (lambda ()
              (with-means g
                (lambda (_keep!)
-                 (define late (alarm-evt (+ (current-inexact-monotonic-milliseconds) ms) #t))
+                 (define late (awake-alarm-evt ms))
                  (define (await e)
                    (sync e (handle-evt late (lambda (_) (raise-refused "program-run: ~a was ended after ~a ms" path ms)))))
                  (define-values (program out in errors)

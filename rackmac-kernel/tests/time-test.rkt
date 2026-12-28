@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The loop, Stop with rollback, limits and tasks (#885, #886).
-(require rackunit racket/file racket/list "../main.rkt" (only-in "../part/text.rkt" text-change) "support.rkt")
+(require rackunit racket/file racket/list "../main.rkt" (only-in ffi/unsafe get-ffi-obj _fun _uint64) (only-in "../part/text.rkt" text-change) "support.rkt")
 
 (define (add ctx s) (void (insert! (context-document ctx) 0 s)))
 
@@ -99,6 +99,16 @@
   (check-false (turned-off? 'patient))
   (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (last (said-of (lambda () (sleep 60)))) "before it was turned off")
   (check-true (turned-off? 'patient)))
+
+(test-case "time limits go by a clock that stands still while the computer sleeps"   ; a test cannot put it to sleep: it asks which clock is read
+  (define passed (ms-of (lambda () (define start (awake-ms)) (sync (awake-alarm-evt 100)) (check-true (>= (- (awake-ms) start) 100)))))
+  (check-true (<= 99 passed 5000))
+  (check-not-false (sync/timeout 0 (awake-alarm-evt 0)))
+  (when (eq? 'macosx (system-type))
+    (define mach-absolute-time (get-ffi-obj "mach_absolute_time" #f (_fun -> _uint64)))   ; documented to stand still
+    (define per-tick (/ (awake-ms) (mach-absolute-time)))
+    (sleep 0.05)
+    (check-= (/ (awake-ms) (mach-absolute-time)) per-tick (* per-tick 1e-6))))
 
 (test-case "what a service does has the time of a command, since a command asked for it"   ; 400 ms here (support.rkt)
   (define-values (o status) (with-part 'worker void))
