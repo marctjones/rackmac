@@ -38,7 +38,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Print, or send a PDF
 
-**File > Print** prints a note, a text or a program. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always black on white, whatever the window looks like.
+**File > Print** prints a note, a text or a program. **File > Export as PDF** saves it as a file that looks the same on every computer. Both have dark text on white paper, also when the window is dark.
 
 ## Get something back
 
