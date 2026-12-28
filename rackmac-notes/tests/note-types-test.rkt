@@ -70,6 +70,14 @@
   (check-equal? (map value-words (row-cells (first (group-rows (first (answer-groups one)))))) '("A" "Acme" "yes" "won" "2027-01-08"))
   (check-equal? (type-list-question (note-type "T" "" "" (list (note-field "total" 'number) (note-field "paid by" 'text) (note-field "sum" 'text)))) "notes where type is \"T\"\nshow as table with title, sum"))
 
+(test-case "the word after `is` is not a field that some note has"
+  (define (note title . lines) (note-records (note-read (string-append "---\n" (string-join lines "\n") "\n---\n")) #:title title #:folder "" #:modified "2027-01-08" #:today "2027-01-08" #:waits (lambda (_) '()) #:source (lambda (_) #f)))
+  (define records (append (note "A" "type: Project") (note "B" "type: Meeting" "project: Meeting") (note "C" "type: x" "project: y")))
+  (define (found question) (for*/list ([g (in-list (answer-groups (ask-view question records #:today "2027-01-08" #:me "" #:this #f)))] [r (in-list (group-rows g))]) (hash-ref (record-fields (row-record r)) "title")))
+  (check-equal? (found "notes where type is Project") '("A"))
+  (check-equal? (found "notes where type is not project") '("B" "C"))
+  (check-equal? (found "notes where type = project") '("B")))
+
 (test-case "a value that is put in is the one that is read, and nothing else changes"
   (check-property
    (property ([value (gen:let ([cs (gen:list (gen:one-of (string->list "ab1- #:,[]{}\"'\\|>%@!&*?=~.\u00E9")) #:max-length 12)]) (list->string cs))] [there? gen:boolean])

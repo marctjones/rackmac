@@ -662,7 +662,8 @@ Conditions are written as the expressions of section 13, with the same words for
   do, not blocked, and its start has come).
 - `#home` and `@Jane` ask for a tag and a person; `me` is the name that the person gave in Settings, and `this` the
   title of the note that the view is in.
-- After `is`, `is not` and `contains`, a single word needs no quotes: `note is Lease`. More words do: `note is "New House"`.
+- After `is`, `is not` and `contains`, a single word needs no quotes: `note is Lease`. More words do: `note is "New House"`. Such a word is never
+  a field, whatever fields other notes have. After `=` it is, when there is one: `due = start`.
 - Priorities go by what they mean: `priority >= high` is high and highest.
 - What has no due date is neither before nor after a day.
 - A function that an extension registered by name can be called. Nothing else can be run from a view.

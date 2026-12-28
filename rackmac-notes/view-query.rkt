@@ -62,17 +62,20 @@
 (define predicates '("open" "in progress" "done" "cancelled" "overdue" "blocked" "ready"))
 (define reserved '("today" "tomorrow" "yesterday" "next" "last" "yes" "no" "true" "false" "not" "and" "or"))
 
-;; What the names in a condition are. A word right after `is` that names nothing is the text it is: note.type is Project.
+;; What the names in a condition are. A single word right after `is` or `contains` is the text it is, note.type is Project, also when a field of some other note has that name:
+;; else the answer would hang on what other notes have. After = it is the field, when there is one.
 (define ((names-of fields) s i)
   (define (match-here rx) (regexp-match rx s i))
   (define after-is? (regexp-match? #px"(?i:\\bis|\\bis\\s+not|\\bcontains|=|<>)\\s*$" (substring s 0 i)))
+  (define after-word? (regexp-match? #px"(?i:\\bis|\\bis\\s+not|\\bcontains)\\s*$" (substring s 0 i)))
+  (define (a-word? f) (regexp-match? #px"^\\p{L}(?:\\p{L}|\\p{N}|[_-])*$" f))
   (cond
     [(match-here #px"^#((?:\\p{L}|\\p{N}|[_/-])+)") => (lambda (m) (cons (list 'tagged (second m)) (+ i (string-length (first m)))))]
     [(match-here #px"^@(?:\\[\\[([^]]+)\\]\\]|((?:\\p{L}|\\p{N}|[_.-])+))") => (lambda (m) (cons (list 'person (or (second m) (third m))) (+ i (string-length (first m)))))]
     [(name-at (append (list (cons "me" '(me)) (cons "this" '(this)))
                       (for/list ([p (in-list predicates)] #:when (or (member p fields) after-is?)) (cons p (list 'is p)))
                       (if after-is? (for/list ([p (in-list priorities)]) (cons (car p) (list 'priority (cdr p) (car p)))) '())
-                      (for/list ([f (in-list fields)] #:unless (member f predicates)) (cons f (list 'field f))))
+                      (for/list ([f (in-list fields)] #:unless (or (member f predicates) (and after-word? (a-word? f)))) (cons f (list 'field f))))
               s i)]
     [(name-at (map (lambda (p) (cons (car p) (list 'priority (cdr p) (car p)))) priorities) s i)]
     [(and after-is? (match-here #px"^\\p{L}(?:\\p{L}|\\p{N}|[_-])*(?![\\w(])"))
