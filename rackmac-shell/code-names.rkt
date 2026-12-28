@@ -218,7 +218,7 @@
                   (text (meaning-name m) #:style-class 'heading #:wrap? #t)
                   (text (cond [(eq? place 'here) "In this file"] [(path? place) (format "In ~a" (file-name-from-path place))] [else (format "In the library ~a" place)])
                         #:font 'caption #:foreground 'text-2))
-          (column #:padding '(0 12) #:grow 1 #:align 'stretch      ; so that its words begin below the heading's
+          (column #:padding 12 #:grow 1 #:align 'stretch      ; so that its words begin below the heading's
                   (text-view (text-document (string-append (meaning-use m) (if (string=? words "") "" (string-append "\n\n" words))))
                              #:grow 1 #:name "Documentation" #:read-only? #t #:font (text-style #:family 'code)))
           (row #:padding 12 #:gap 8
