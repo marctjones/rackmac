@@ -24,12 +24,9 @@ works unlinked.
   token-based edit operations.
 - `rackmac-markdown/index`: `index-document` and its accessors, for a note index (headings,
   links, tags, tasks, dates, front matter).
-- `rackmac-markdown/layout` and `rackmac-markdown/pdf`: layout boxes and line breaking over a
-  `dc<%>`, pagination, and a `pdf-dc%` renderer (`document->pdf`). `pdf` needs `racket/draw`
-  (the `draw-lib` package, not `gui-lib`).
 
-The last three are separate modules on purpose: `main.rkt` stays what an application
-re-exporting it already sees.
+It is a separate module on purpose: `main.rkt` stays what an application re-exporting it already sees.
+Pages and PDF are not this library's: `rackmac-shell/printing.rkt` makes them for every kind of text.
 
 ## Licenses
 

@@ -5,16 +5,19 @@
 (provide start)
 
 (define (start _grants)
+  (register! 'kind-words 'docx (kind-words ".docx" ".docx documents" "New .&docx Document" 20))
   (register! 'document-kind 'docx
              (make-text-kind 'docx #:files '("*.docx") #:empty (decode (new-docx))
                              #:doc "A .docx document: paragraphs, tables and what is in them, formatted."
                              #:decode decode #:encode (lambda (document _file) (encode document))))
   ;; An OpenDocument text is a .docx document in memory (rackmac-shell/docx.rkt), so its kind is a child of this one and has all that is registered below.
+  (register! 'kind-words 'open-text (kind-words ".odt" #f #f 0))
   (register! 'document-kind 'open-text
              (make-text-kind 'open-text #:parent 'docx #:files '("*.odt" "*.ott") #:empty ((decode-other 'odt) (new-in-format 'odt))
                              #:doc "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, formatted."
                              #:decode (decode-other 'odt) #:encode (lambda (document _file) (encode-other document))))
   ;; And so is an .rtf file.
+  (register! 'kind-words 'rtf (kind-words ".rtf" #f #f 0))
   (register! 'document-kind 'rtf
              (make-text-kind 'rtf #:parent 'docx #:files '("*.rtf") #:empty ((decode-other 'rtf) (new-in-format 'rtf))
                              #:doc "An .rtf file, as WordPad and TextEdit write it: paragraphs, tables and what is in them, formatted."

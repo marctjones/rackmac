@@ -115,7 +115,7 @@ filter is not applied again by itself when cells change, as in Excel.
 **18. Find with All sheets** goes on in the next sheet at the end of one. Replace All in all sheets is one change (`on` in `changes.rkt`), so one Undo takes it back, and it is refused as a whole when one of the sheets that it would change is
 protected.
 
-**19. What a file allows in a cell** (data validation; `allowed.rkt`): the file's own words show above the table, Choose from List puts a value of the list in the cell, and what is typed, pasted or replaced there and not allowed is refused with the
+**19. What a file allows in a cell** (data validation; `allowed.rkt`): the file's own words show above the table, Choose from List (Alt+Down, as in Excel) puts a value of the list in the cell, and what is typed, pasted or replaced there and not allowed is refused with the
 file's answer. Where the file only warns, the value stays and the answer shows. As in Excel, emptying a cell and filling cells from others are always allowed, and a value that was there before is left alone. What a rule's formula comes to and
 Rackmac cannot work out is allowed. Rules cannot be made or changed here, and are kept.
 

@@ -517,6 +517,7 @@ for the lead to close at merge. Library suite: 156 tests (`raco test rackmac-mar
   design's `front-matter-fields` is already the struct accessor `main.rkt` exports) sit on it. `index-test.rkt`
   checks it against `style-runs`, `markup-tokens` and `block-layouts` over every corpus. App follow-up (in #328's
   comment): `index-facts.rkt` uses it; `markdown-lib.rkt`'s checkout/installed switch is needed for each opt-in module.
+- (Taken out 2026-12-28, #734: `layout.rkt` and `pdf.rkt`, the next two entries. Rally lays out the pages of every kind of text, in `rackmac-shell/printing.rkt`.)
 - **#401 mdlib-layout, done** (295e3b1): `layout.rkt`, `layout-document doc dc #:width #:fonts #:image-size` → boxes
   (`lbox`) of rows (`lrow`, the units a page may break between: line boxes, a code block's source lines, table rows)
   of items (`glyph`, `picture`, `rule`, `checkbox`). It asks the dc only for `get-text-extent` (with `combine? #t`, as

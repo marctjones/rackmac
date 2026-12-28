@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/path
          (only-in "../rally/rally/main.rkt" ask-choice button checkbox choose-file column computed open-window row scroll-area signal signal-map signal-peek signal-ref signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "look.rkt" "parts.rkt" "stop.rkt")
+         "../rackmac-kernel/main.rkt" "error-place.rkt" "look.rkt" "parts.rkt" "stop.rkt")
 (provide
  (contract-out
   ;; on-allowed: called with the id of each that was allowed and is on
@@ -22,8 +22,12 @@
   (void (call-with-copies-from-before (lambda () (load-part-again! path #:from 'person #:approval approval)))))
 
 (define (load-with-approval! path #:owner owner #:on-allowed [on-allowed void])
-  (define (tell problem) (ask-choice owner "The part could not be turned on." '("OK") void #:detail problem #:default 0))
-  (with-handlers ([exn:fail? (lambda (e) (tell (exn-message e)))])
+  (define (tell e)
+    (define place (error-place path e))
+    (ask-choice owner "The part could not be turned on." (if place (list "OK" (place-button place)) '("OK"))
+                (lambda (answer) (when (eqv? answer 1) (show-error-place! place)))
+                #:detail (exn-message e) #:default 0))
+  (with-handlers ([exn:fail? tell])
     (when (safe-mode?) (raise-user-error "In safe mode only Rackmac's own parts are on. Restart Rackmac to use yours."))
     (define q (part-question path))
     (cond
@@ -36,7 +40,7 @@
   (when (asking-window) (window-close! asking))   ; what it asked about may have changed since
   (unless (null? questions)
     (define left (signal questions #:equal? eq?))
-    (define problem (signal #f))
+    (define problem (signal #f))      ; what was raised when it was turned on
     (define (next!)
       (define more (rest (signal-peek left)))
       (signal-set! problem #f)
@@ -44,7 +48,7 @@
     ;; Approved for what the person left ticked, and loaded with that. When it cannot do without the rest, that was no answer: it is asked again.
     (define (allow! q allowed)
       (define failed
-        (with-handlers ([exn:fail? exn-message])
+        (with-handlers ([exn:fail? values])
           (define approval (answer-question! q allowed))
           (with-handlers ([exn:fail? (lambda (e)
                                        (unless (= (length allowed) (length (question-requests q))) (withdraw-approval! approval))
@@ -117,7 +121,12 @@
                                      (text words #:wrap? #t #:grow 1)
                                      (and (request-by-name? r) (button "Choose\u2026" #:name (format "Choose the program ~a" (second r)) #:action (lambda () (choose-program! r))))))))
           (and (pair? requests) (text "Take the tick off what you do not want to allow. The part may then not do all that it says." #:font 'caption #:foreground 'text-2 #:wrap? #t))
-          (signal-view problem (lambda (p) (text (if p (string-append "It could not be turned on. " p) "") #:wrap? #t)))
+          (signal-view problem
+                       (lambda (e)
+                         (define place (and e (error-place (question-path q) e)))
+                         (row #:gap 8 #:align 'start
+                              (text (if e (string-append "It could not be turned on. " (exn-message e)) "") #:wrap? #t #:grow 1)
+                              (and place (button (place-button place) #:action (lambda () (show-error-place! place)))))))
           (row #:gap 8 (column #:grow 1)
                (button "Not Now" #:action next!)
                (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed))))))))

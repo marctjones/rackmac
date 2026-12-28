@@ -6,7 +6,7 @@
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt")
          (only-in "code-approvals.rkt" forget-allowed-code!) (only-in "code-question.rkt" ask-to-run) "code-runner.rkt" (only-in "commands.rkt" read-only-document?) "files.rkt" (only-in "folders.rkt" all-notes-folders) "menus.rkt" "workspace.rkt"
-         (only-in "markdown-chart.rkt" closed-block-of?) "markdown-parse.rkt")
+         (only-in "note-blocks.rkt" closed-block-of?) "markdown-parse.rkt")
 (provide add-markdown-code!)
 
 (define here (in-kind 'markdown))

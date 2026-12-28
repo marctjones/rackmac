@@ -1,13 +1,13 @@
 #lang racket/base
-;; Diagrams in a note (rackmac-shell/markdown-diagram.rkt, rackmac #749), and that the trees of old texts are let go (markdown-parse.rkt).
-(require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
+;; Diagrams in a note (rackmac-parts/markdown/diagram.rkt, rackmac #749), and that the trees of old texts are let go (markdown-parse.rkt).
+(require "isolated.rkt" "support.rkt" "note-looks.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content)
          (only-in "../../rally/rally/editor.rkt" selection-cursor text-view?)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" make-document string->rope)
-         "../files.rkt" "../markdown-diagram.rkt" "../markdown-parse.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../markdown-parse.rkt" "../window.rkt" "../workspace.rkt")
 
 (test-case "the trees of texts that something still keeps, as Undo does, are let go but for the last few"
   (define texts (for/list ([i 12]) (make-document (string->rope (format "# Note ~a\n\nWords.\n" i)))))
@@ -20,7 +20,7 @@
 (start-shell!)
 (define shell (open-shell!))
 (define (frame!) (turns) (window-run-frame! shell) (turns))
-(define (diagrams) (filter diagram-in-text? (element-descendants (window-content shell))))
+(define (diagrams) (part-elements (window-content shell) 'diagram-in-text))
 (define source "```mermaid\nflowchart TD\n  A[Write it] --> B{Good?}\n  B -- yes --> C([Send])\n```\n")
 
 (test-case "a flowchart shows as a drawing, and one that is not understood stays as it is typed"

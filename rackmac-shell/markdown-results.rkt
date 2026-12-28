@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" call-soon choose-file) (only-in "../rally/rally/editor.rkt" rope->string)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/tables.rkt" blocks-in) "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
-         (only-in "folders.rkt" listed-notes name-of tell!) "menus.rkt" "note-views.rkt" "workspace.rkt" "markdown-view.rkt")
+         (only-in "folders.rkt" listed-notes name-of tell!) "menus.rkt" "note-views.rkt" "workspace.rkt" "markdown-view.rkt" (only-in "note-blocks.rkt" view-block? view-words))
 (provide add-markdown-results!
          (contract-out
           ;; this: the title of the note. done: is given the text, on the window's thread, at once when it has no view. For the window's thread.

@@ -27,7 +27,7 @@
  (struct-out menu-title) (struct-out menu-item) (struct-out toolbar-item)
  (contract-out
   ;; tabs: a signal of an entry for each open document. always: menus that come last, whatever the service gives.
-  [install-menus! (->* (#:documents list?) (#:tabs (or/c #f signal?) #:always (listof any/c)) void?)]
+  [install-menus! (->* (#:documents (-> list?)) (#:tabs (or/c #f signal?) #:always (listof any/c)) void?)]
   [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
   [context-menu-for (-> view-id? list?)]
   [value-menu (->* ((listof presented?)) (#:more (listof list?) #:standard (listof symbol?)) list?)]
@@ -144,6 +144,8 @@
         [(equal? what '(documents)) (between-lines documents)]
         [(equal? what '(open-documents)) (if tabs (list (list tabs)) '())]
         [(eq? (first what) 'standard) (standard-groups (cdr what))]
+        ;; a menu that is always there keeps its items where they are, grey when they do not apply
+        [(and (not at-click) (eq? (first what) 'when-it-applies)) (things-of (second what) documents tabs chain chords at-click)]
         [(not at-click) '()]
         [else
          (define found (resolve 'command (second what) chain))
@@ -210,12 +212,12 @@
 ;; A signal of which commands apply, by name, as things are now: for all the items of one menu bar, toolbar or menu, so that a key asks each question once.
 (define (applying-now #:target [target front-view] #:subject [subject subject-signal])
   (signal-map #:equal? eq?
-              (lambda (w s)
+              (lambda (w s _generation)      ; what is set is in the registry too, and a command can apply by it
                 (define view (target))
                 (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject s))
                 (define applies? (commands-apply ctx))
                 (lambda (name) (let ([found (resolve 'command name (context-scope ctx))]) (and found (applies? (entry-value found))))))
-              workspace-signal subject))
+              workspace-signal subject (registry-signal)))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))
 ;; now: as applying-now gives it, for the same target and subject. target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.
@@ -285,10 +287,10 @@
 (define (front-chain) (chain-at (signal-peek workspace-signal) (front-view)))
 
 (define stop-menus void)
-;; Sets the application's menu bar, and sets it again when what it shows changes. documents: the File entries of the
-;; documents.
+;; Sets the application's menu bar, and sets it again when what it shows changes. documents: gives the File entries of the
+;; documents, which are the same ones for as long as nothing about them changed.
 (define (install-menus! #:documents documents #:tabs [tabs #f] #:always [always '()])
-  (define now (following (lambda (chain) (menu-plan chain documents tabs)) active-view))
+  (define now (following (lambda (chain) (menu-plan chain (documents) tabs)) active-view))
   (define (show! p)
     (define-values (things applies) (values (plan-things p) (applying-now)))
     (define sections ((hash-ref (service-ref 'menus (front-chain)) 'menu-bar) (plan-menus p) (plan-offers p)))

@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed focus! has-the-words? list-source list-view open-window row scroll-area signal signal-peek signal-ref
                   signal-map signal-set! signal-view text text-field window-closed? window-content window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "own-definitions.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "error-place.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "own-definitions.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -106,6 +106,7 @@
                     [(safe-mode) (if (part-off? id) '() (list (act "Turn Off" (lambda () (turn-off-part! id)))))]
                     [else (list (act (if (eq? state 'not-allowed) "Turn On\u2026" "Turn On") on!))])
                   (if (null? (own-part-patches p)) (list (act "Edit" (lambda () (edit! path)))) '())
+                  (let ([place (own-part-place p)]) (if place (list (act (place-button place) (lambda () (show-error-place! place)))) '()))
                   (if (memq state '(on changed)) (list (act "What It Adds" (lambda () (explain! (thing 'part id))))) '())
                   (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
                       (list (act "Withdraw Approval" (lambda () (withdraw! id))))
