@@ -180,6 +180,10 @@ made once for each text. `link-at`, `document-footnotes` and `outline-items` fin
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
 for what `rackmac/markdown` read.
 
+`rackmac/markdown` also has what the commands for tables, formulas and views need: the names of `rackmac-markdown/tables.rkt`, `(note-formulas value)`, which gives the edits that the formulas under a note's tables come to and what is wrong with them,
+with the functions of all parts, and `view-question-type`, for an argument that is the question of a view. What needs the files of the notes is a command of the shell (`rackmac-shell/note-doors.rkt`), which a part is given to call:
+`put-answer` puts what a view finds now into the note as a table, and `open-or-make-note` opens a note in the first folder of notes, and makes it when it is not there.
+
 A part turns a mode of its own on and off with the command `switch-mode`, with the grant `(call (command switch-mode))`: `(run-named-command 'switch-mode ctx 'markdown-source)`.
 
 ### What a part adds to the window (#975)
