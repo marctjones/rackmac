@@ -10,7 +10,16 @@
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          (only-in "commands.rkt" read-only-document?) "entries.rkt" "file-names.rkt" "files.rkt" "folders.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" (only-in "note-links.rkt" same-file?) (only-in "outline.rkt") "picker.rkt" "text-tasks.rkt"
          "typing.rkt" "workspace.rkt")
-(provide move-section)
+(provide move-section
+         (contract-out
+          ;; For what takes sections out of a text, each a (list from to title), in order, and puts them elsewhere in it: the text without them, and the edits of the whole one, when `words` go to
+          ;; the place `at` of that.
+          [without-sections (-> string? list? string?)]
+          [edits-around (-> list? exact-nonnegative-integer? string? list?)]
+          [change-here! (-> view-id? string? list? any)]                       ; raises when the view has another text by now
+          [heading-place (-> context? exact-nonnegative-integer?)]
+          ;; work: for a thread of its own; it gives what is then to do on the window's. what: says what was not done, when either fails
+          [beside-the-window! (-> string? (-> procedure?) void?)]))
 
 (define-registry-kind text-sections
   #:key symbol? #:value section-format? #:role 'task #:access '(notes tasks)
@@ -20,7 +29,7 @@
 (define (format-here ctx) (let ([kind (kind-of ctx)]) (and kind (context-view ctx) (not (read-only-document? (context-record ctx))) (own-format 'text-sections kind))))
 
 ;; The heading of the row that was chosen in the outline, or else where the caret is.
-(define (place-of ctx)
+(define (heading-place ctx)
   (define s (context-subject ctx))
   (define chosen (or (subject-focus s) (let ([all (subject-selection s)]) (and (pair? all) (first all)))))
   (define v (if (presented? chosen) (presented-value chosen) chosen))
@@ -35,7 +44,7 @@
 (define-command (move-section)
   #:title "Move &Heading To\u2026" #:repeatable? #f #:applies format-here
   #:help "Moves the heading at the caret, with all under it, under another heading, in this file or in another one in your folders of notes."
-  (let* ([view (context-view ctx)] [kind (kind-of ctx)] [format-of-it (format-here ctx)] [place (place-of ctx)] [text (rope->string (document-text (context-value ctx)))]
+  (let* ([view (context-view ctx)] [kind (kind-of ctx)] [format-of-it (format-here ctx)] [place (heading-place ctx)] [text (rope->string (document-text (context-value ctx)))]
          [source (document-record-source (context-record ctx))] [path (and (path? source) source)])
     (define (work notes _left-out)
       (with-handlers ([exn:fail? values])
@@ -79,28 +88,40 @@
   (define here? (or (not (target-path to)) (and path (same-file? (target-path to) path))))
   ;; in the same file: the text without the section, and a place in it
   (define (without i) (if (and i (>= i end)) (- i (- end from)) i))
-  (define rest-of-it (string-append (substring text 0 from) (substring text end)))
+  (define its (list (list from end (offer-title found))))
   (define (work)
-    (define answer ((section-format-move format-of-it) text place (if here? rest-of-it (target-text to)) (if here? (without (target-place to)) (target-place to))))
+    (define answer ((section-format-move format-of-it) text place (if here? (without-sections text its) (target-text to)) (if here? (without (target-place to)) (target-place to))))
     (when (string? answer) (raise-user-error answer))
     (define-values (at words) (apply values answer))
-    (define take (list from end ""))
     (lambda ()
       (cond
-        [here?
-         (define put (if (<= at from) (list at at words) (list (+ at (- end from)) (+ at (- end from)) words)))
-         (define now (view-record (signal-peek workspace-signal) view))
-         (unless (and now (string=? text (rope->string (document-text (document-record-value now))))) (raise-user-error "the file was changed meanwhile"))
-         (unless (memq (send-edits! view 'replace-text (if (<= at from) (list put take) (list take put))) '(done running)) (raise-user-error "the file cannot be changed now"))]
+        [here? (change-here! view text (edits-around its at words))]
         [(not path) (raise-user-error "save this file first, so that the move can be taken back")]
-        [else (move-section! (offer-title found) #:to (note-change (target-path to) (target-text to) (list (list at at words))) #:from (note-change path text (list take)))])
+        [else (move-section! (offer-title found) #:to (note-change (target-path to) (target-text to) (list (list at at words))) #:from (note-change path text (list (list from end ""))))])
       (change-workspace!
        (message-change (make-message (string-append (format "\u201C~a\u201D is now ~a." (offer-title found)
                                                             (cond [(target-place to) (format "under \u201C~a\u201D" (target-title to))] [here? "at the top level"] [else (format "in \u201C~a\u201D" (target-title to))]))
                                                     (if here? "" " Undo Rename, Move or Replace in the menu File takes it back.")))))))
+  (beside-the-window! not-moved work))
+
+(define (without-sections text all)
+  (define-values (parts at) (for/fold ([parts '()] [at 0]) ([s (in-list all)]) (values (cons (substring text at (first s)) parts) (second s))))
+  (string-append* (reverse (cons (substring text at) parts))))
+(define (edits-around all at words)
+  (define (take s) (list (first s) (second s) ""))
+  (let loop ([all all] [gone 0] [edits '()])          ; gone: how much of the text the sections before had
+    (define s (and (pair? all) (first all)))
+    (if (and s (> at (- (first s) gone)))
+        (loop (rest all) (+ gone (- (second s) (first s))) (cons (take s) edits))
+        (append (reverse edits) (list (list (+ at gone) (+ at gone) words)) (map take all)))))
+(define (change-here! view text edits)
+  (define now (view-record (signal-peek workspace-signal) view))
+  (unless (and now (string=? text (rope->string (document-text (document-record-value now))))) (raise-user-error "the file was changed meanwhile"))
+  (unless (memq (send-edits! view 'replace-text edits) '(done running)) (raise-user-error "the file cannot be changed now")))
+(define (beside-the-window! what work)
   (void (spawn-task #:name 'move-section
           (lambda (_w)
             (define then (with-handlers ([exn:fail? (lambda (e) (lambda () (raise e)))]) (work)))
-            (try! not-moved then)))))
+            (try! what then)))))
 
 (void (register! 'menu-item 'move-section (menu-item (list 'when-it-applies 'move-section) 'edit 60 10)))

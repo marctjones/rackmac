@@ -43,6 +43,8 @@ Where ours differ on purpose:
 - Emacs gives every row of a table the indentation of the first; ours leaves each row where it begins.
 - Ours refuses to add or take away rows and columns where a table has formulas, and to take away its only column.
 - Emacs moves a whole list out when its first item is; ours only moves an item out from under another one.
+- An archive begins with a title and the file's own states, not with a line for Emacs. `ARCHIVE_FILE` has the file's name without its folder, and in an archive of the same file the tags of the headings above are only in `ARCHIVE_ITAGS`.
+- Of finished headings Emacs asks one after another among those directly under the caret's; ours takes all of the file, but no step of a task that is still open.
 - What a state asks to have noted, as in `WAIT(w@)`, is not noted.
 
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.

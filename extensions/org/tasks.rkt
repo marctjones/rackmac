@@ -18,7 +18,8 @@
             [(second t) (values shown level)]
             [else (values (cons (third t) shown) #f)])))
   (reverse shown))
-(define (hides? h) (define-values (_level _word _priority tags comment?) (apply values (node-facts h))) (or comment? (and (member "ARCHIVE" tags) #t)))
+(define (hides? s h)          ; what was archived under a heading of the same file too
+  (define-values (_level _word _priority tags comment?) (apply values (node-facts h))) (or comment? (and (member "ARCHIVE" tags) #t) (and (property s h "ARCHIVE_TIME") #t)))
 (define (read-task h s place open-words)
   (define-values (level word priority _tags _comment?) (apply values (node-facts h)))
   (define task
@@ -28,7 +29,7 @@
                       (and deadline scheduled (car scheduled))
                       (and deadline (or (days-of (cdr deadline)) usual-warning))
                       (priority-of priority) (if (member word in-progress) 'in-progress 'open)))))
-  (list level (hides? h) task))
+  (list level (hides? s h) task))
 
 ;; What has a day, for reminders and calendar files: deadlines, scheduled days and other dates in <>, of headings that are not done. A date in [] means nothing for the agenda, in Org too.
 (define (dates-in d)                   ; -> text-dates
@@ -46,7 +47,7 @@
           (define task? (and word kind #t))
           (text-date place (title-of s h) (if (equal? kind "DEADLINE") 'due 'on) task? day from to (repeat-of more task?)
                      (or warning (let ([m (regexp-match #px"(?:^|[ ])--?(\\d{1,3})h" more)]) (and m (* 60 (string->number (second m))))))))))
-  (list (first (node-facts h)) (hides? h) dates))
+  (list (first (node-facts h)) (hides? s h) dates))
 (define (minutes-of time)              ; "14:00-16:00" -> 840 and 960
   (define all (map (lambda (m) (+ (* 60 (string->number (first m))) (string->number (second m)))) (regexp-match* #px"(\\d+):(\\d\\d)" (or time "") #:match-select rest)))
   (define (nth k) (and (> (length all) k) (< (list-ref all k) 1440) (list-ref all k)))

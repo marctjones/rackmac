@@ -103,6 +103,13 @@
   ;; What an entry of the kind `text-sections` gives (section-moves.rkt). find: the section that a place is in, with its heading and all under it, as (list from to title). headings: those
   ;; of the text, in order. move is given a text, the place of a section in it, and the text and the place of the heading that it goes under, or #f for the top level. It gives
   ;; where in that text it goes and what is put there, or words that say why it cannot be.
+  ;; What an entry of the kind `text-archives` gives (section-archive.rkt). finished: the sections of a text that are done, in order, as section-format's find gives one. archive is given a text, the
+  ;; places of the sections that go, and the file's name. It gives the name of the file beside it that they go to, or #f for the same one; what is in that file when it is made; and what is
+  ;; asked with its text, without the sections, where they go and what is put there. Or words that say why it cannot be.
+  [struct archive-format
+    ([finished (-> string? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+     [archive (-> string? (non-empty-listof exact-nonnegative-integer?) string?
+                  (or/c string? (list/c (or/c #f string?) string? (-> string? (list/c exact-nonnegative-integer? string?)))))])]
   [struct section-format
     ([find (-> string? exact-nonnegative-integer? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
      [headings (-> string? (listof outline-entry?))]
@@ -326,6 +333,7 @@
 (struct task-format (find change add dates) #:transparent)
 (struct text-date (place title what task? day time end-time repeats lead) #:transparent)
 (struct section-format (find headings move) #:transparent)
+(struct archive-format (finished archive) #:transparent)
 
 ;; What the service `panels` is asked to draw. It is given the words of the rows, and not what they stand for.
 ;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.

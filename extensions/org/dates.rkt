@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Dates: when a task is planned or due, what its repeats do when it is done, and a date in the text. As in edits.rkt. A day is "2027-01-08".
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide set-planning planned-at planned stamp-of change-state set-date date-at stamps-of property)
+(provide named set-planning planned-at planned stamp-of change-state set-date date-at stamps-of property add-properties)
 
 ;; ------------------------------------------------------------------------------------------------ days as numbers
 
@@ -181,6 +181,18 @@
 (define (property s h key)
   (for*/or ([c (in-list (own-elements h))] #:when (eq? (node-type c) 'property-drawer) [p (in-list (node-children c))])
     (and (string-ci=? (first (node-facts p)) key) (second (node-facts p)))))
+
+;; The heading h of the text s gets these properties, each (list name value), after those that it has. -> changes
+(define (add-properties s h pairs)
+  (define newline (newline-at s (node-begin h)))
+  (define drawer (for/or ([c (in-list (own-elements h))]) (and (eq? (node-type c) 'property-drawer) c)))
+  (define (lines indent) (string-append* (for/list ([p (in-list pairs)]) (string-append indent ":" (first p) ": " (second p) newline))))
+  (cond
+    [drawer (define end-line (caar (regexp-match-positions #px"(?mi:^[ \t]*:end:)" s (node-begin drawer) (node-end drawer))))
+            (list (list end-line end-line (lines (substring s end-line (blank-from s end-line)))))]
+    [else (define at (min (string-length s) (add1 (line-end s (node-begin (or (planning-of h) h)) (string-length s)))))
+          (define break (if (char=? (string-ref s (sub1 at)) #\newline) "" newline))
+          (list (list at at (string-append break ":PROPERTIES:" newline (lines "") ":END:" newline)))]))
 
 ;; ------------------------------------------------------------------------------------------------ a date in the text
 

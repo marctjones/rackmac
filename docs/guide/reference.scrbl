@@ -136,6 +136,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
+       (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}; @tt{'promised}, files in a new folder that it is to empty and delete; @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
@@ -1118,6 +1119,26 @@ words for the person that say why it cannot be. In the same file, the text that 
 ((section-format-find lines) "One\nTwo\n" 5)
 (map outline-entry-title ((section-format-headings lines) "One\nTwo\n"))
 ((section-format-move lines) "One\nTwo\n" 5 "Three\n" #f)
+}|
+
+@defstruct*[archive-format ([finished (-> string? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+                            [archive (-> string? (non-empty-listof exact-nonnegative-integer?) string? (or/c string? (list/c (or/c #f string?) string? (-> string? (list/c exact-nonnegative-integer? string?)))))])]{
+What an entry of the kind @tt{text-archives} holds, under the name of the part's own kind of text. @tt{finished} gives the sections that are done, in order and none inside another, each as @tt{find} of a @racket[section-format] does.
+@tt{archive} is given a text, the places of the sections that go and the file's name. It gives the name of the file that they go to, or @racket[#f] for the same one; what that file begins with when it is made; and a procedure
+that is given its text, without the sections, and gives where they go and the words that are put there. Or it gives words for the person that say why it cannot be. The file is beside the other, and is of its kind or has a name that begins with
+the other's: Rackmac writes no other. Archive Heading needs a @tt{text-sections} of the kind too.}
+
+@example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
+;; a line that begins with x is done
+(define (finished text) (for/list ([m (in-list (regexp-match-positions* #px"(?m:^x [^\n]*\n)" text))]) (list (car m) (cdr m) (substring text (+ (car m) 2) (sub1 (cdr m))))))
+(define (archive text places name)
+  (define (line place) (car (regexp-match #rx"[^\n]*\n" text place)))
+  (list (string-append name ".done") "" (lambda (there) (list (string-length there) (string-append* (map line places))))))
+(register! 'document-kind 'chores (make-text-kind 'chores #:doc "A list of chores." #:files '("*.chores")))
+(define chores (archive-format finished archive))
+(register! 'text-archives 'chores chores)
+((archive-format-finished chores) "x Sweep\nMop\n")
+((third ((archive-format-archive chores) "x Sweep\nMop\n" '(0) "home.chores")) "x Dust\n")
 }|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and

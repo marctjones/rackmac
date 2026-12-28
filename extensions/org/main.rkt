@@ -233,6 +233,10 @@
   (register! 'text-sections 'org (section-format (lambda (s place) (section-at (reading s) place))
                                                  (lambda (s) (headings-for-moving (read-document s with-characters)))
                                                  (lambda (s place to to-place) (section-moved (read-document s with-characters) place (read-document to with-characters) to-place))))
+  ;; An archive opens as an Org file does. It is a kind of its own so that it is not listed among the notes, and what is in it is no task.
+  (register! 'document-kind 'org-archive (make-text-kind 'org-archive #:parent 'org #:doc "An archive of an Org file." #:files '("*.org_archive")))
+  (register! 'text-archives 'org (archive-format (lambda (s) (finished-sections (read-document s with-characters)))
+                                                 (lambda (s places name) (archived (read-document s with-characters) places name (string-append (named (today)) " " (clock-time))))))
   (add-text-commands!)
   (add-heading-commands!)
   (add-task-commands!)
