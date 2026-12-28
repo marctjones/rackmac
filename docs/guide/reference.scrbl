@@ -137,11 +137,11 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
-       (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in})
+       (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in} "nothing")
        (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
              edited all the same, or @tt{#f}} "nothing")
-       (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where})
-       (list @tt{text-copies} "a symbol" @elem{a procedure of the view and the places from and to, which gives the further forms of what is copied there, such as rally's @tt{as-html}, for other programs})
+       (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where} "nothing")
+       (list @tt{text-copies} "a symbol" @elem{a procedure of the view and the places from and to, which gives the further forms of what is copied there, such as rally's @tt{as-html}, for other programs} @tt{(documents read)})
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}; @tt{'promised}, files in a new folder that it is to empty and delete; @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
@@ -224,7 +224,7 @@ sentence and whether the person may change the document all the same.}
 }|
 @defproc[(document-name [record document-record?]) (or/c #f string?)]{The name of the file that the document is from, or @racket[#f] when it is from none.}
 
-@example|{
+@example[#:libraries '(rackmac/documents rackmac/shell)]|{
 (register! 'text-outline 'log-file (lambda (record) (list (outline-entry 1 (or (document-name record) "Untitled") 0))))
 }|
 
@@ -688,7 +688,7 @@ A change to make, for the document at version @tt{base}. @tt{note} is an immutab
 A change that was made. @tt{version} is the document's after it, @tt{inverse} takes it back, and @tt{before} and @tt{after} are the values. @tt{by} is the part that asked.
 The last commit of a document is its closing, which has no change and no value after it.}
 
-@example[#:libraries '(rackmac/documents rackmac/text) #:needs '((documents change))]|{
+@example[#:libraries '(racket/list rackmac/documents rackmac/text) #:needs '((documents change))]|{
 (define note (call-service 'documents 'open 'text (make-document (string->rope "one"))))
 (define first-look (call-service 'documents 'read note))
 (list (snapshot-kind first-look) (snapshot-version first-look))
@@ -934,7 +934,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 @tt{keep-place!} is told where the person is, such as @tt{'("Costs" 11 2)}, in the form that @tt{goes!} takes. Go Back uses it too, and @tt{place-left} gives that when the file is opened again, after Rackmac was closed or with Reopen Closed Tab, or
 @racket[#f]. The file may have changed since, so look whether it has that place.}
 
-@example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
+@example[#:libraries '(racket/list rackmac/shell rackmac/text) #:needs '((documents read))]|{
 (register! 'command 'tidy-lines
            (make-command 'tidy-lines (lambda (context) (void)) #:title "Tidy Lines" #:help "Puts the chosen lines in order."))
 (register! 'setting 'example.sort (make-setting-spec 'example.sort symbol? 'up #:doc "Which way lines are sorted."))
@@ -1127,7 +1127,7 @@ and not saved, and shows their tasks in Today. @tt{change} is given a text, the 
 @tt{dates} gives what has a day in a text: Rackmac reminds of what has a time as well, as it does for notes, and writes all of it with Export Dates to a Calendar File. So a part needs no timer and no notification of its own.
 The part opens no file. It is called on a thread beside the window's:}
 
-@example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
+@example[#:libraries '(racket/list rackmac/shell) #:needs '((notes tasks))]|{
 (define (places text) (map car (regexp-match-positions* #px"(?m:^\\[ \\] )" text)))
 (define (find text)
   (for/list ([at (in-list (places text))])
@@ -1160,7 +1160,7 @@ those in the person's folders of notes, which are listed because the kind has @t
 in the section, the text that it goes to and the place of the heading there that it goes under, or @racket[#f] for the top level. It gives where in that text it goes and the words that are put there, or
 words for the person that say why it cannot be. In the same file, the text that it goes to is given without the section. All three are called on a thread beside the window's:}
 
-@example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
+@example[#:libraries '(racket/list racket/string rackmac/shell) #:needs '((notes tasks))]|{
 ;; one line is a section, and all are at the top level
 (define (starts text) (cons 0 (filter (lambda (i) (< i (string-length text))) (map cdr (regexp-match-positions* #rx"\n" text)))))
 (define (find text place)
@@ -1185,7 +1185,7 @@ What an entry of the kind @tt{text-archives} holds, under the name of the part's
 that is given its text, without the sections, and gives where they go and the words that are put there. Or it gives words for the person that say why it cannot be. The file is beside the other, and is of its kind or has a name that begins with
 the other's: Rackmac writes no other. Archive Heading needs a @tt{text-sections} of the kind too.}
 
-@example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
+@example[#:libraries '(racket/string racket/list rackmac/shell) #:needs '((notes tasks))]|{
 ;; a line that begins with x is done
 (define (finished text) (for/list ([m (in-list (regexp-match-positions* #px"(?m:^x [^\n]*\n)" text))]) (list (car m) (cdr m) (substring text (+ (car m) 2) (sub1 (cdr m))))))
 (define (archive text places name)
