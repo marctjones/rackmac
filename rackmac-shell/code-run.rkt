@@ -1,11 +1,11 @@
 #lang racket/base
 ;; What runs a program that is open (rackmac #904). Run is for Racket: the text in the window runs as a block of a note does, apart from Rackmac and without reach to
-;; files or the network, and what it prints shows in a window. Run in Terminal is for Racket and Python: the saved file runs in the system's terminal, with the person's
+;; files or the network, and what it prints shows in a window as it comes. Run in Terminal is for Racket and Python: the saved file runs in the system's terminal, with the person's
 ;; own rights. Both ask before they run a text for the first time, and a yes to one is no yes to the other.
 (require racket/contract/base racket/file racket/path racket/string
          (only-in "../rally/rally/main.rkt" button call-soon column computed open-window row signal signal-map signal-peek signal-ref signal-set! text while-attached! window-close!
                   window-closed? window?)
-         (only-in "../rally/rally/editor.rkt" rope->string text-document text-style text-view)
+         (only-in "../rally/rally/editor.rkt" editor-state-length rope->string text-document text-style text-view text-view-position-rect text-view-scroll-to!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (only-in "code-question.rkt" ask-to-run) (only-in "code-runner.rkt" clean-output code-runner language-name program-in-terminal) (only-in "entries.rkt" menu-item) (only-in "files.rkt" bytes-to-save)
          (only-in "folders.rkt" all-notes-folders) (only-in "code-language.rkt" language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" (only-in "terminal.rkt" run-in-terminal!) "window.rkt" "workspace.rkt")
@@ -22,7 +22,7 @@
 
 (define-command (run-program)
   #:title "&Run" #:repeatable? #f #:applies (lambda (ctx) (equal? (language-here ctx) "racket")) #:scope here
-  #:help "Runs this Racket program and shows what it prints. Rackmac asks before it runs a program for the first time. The program cannot reach your files or the network; for one that has to, choose Run in Terminal."
+  #:help "Runs this Racket program and shows what it prints while it runs. Stop ends it. Rackmac asks before it runs a program for the first time. The program cannot reach your files or the network; for one that has to, choose Run in Terminal."
   (let ([code (string->immutable-string (rope->string (document-text (context-value ctx))))] [name (name-in (context-record ctx))])
     (when (string=? "" (string-trim code)) (raise-user-error "There is nothing to run."))
     (call-soon
@@ -60,26 +60,38 @@
 ;; ---- what it prints ---------------------------------------------------------------------------------
 
 (define shown #f)
+(define stop-shown void)      ; ends the program whose output that window shows, and does nothing when it has ended
+(also-stops! (lambda () (stop-shown)) #:by-escape? #f)
 (define (output-window) (and shown (not (window-closed? shown)) shown))
 ;; One at a time: running again closes the window of the run before, which ends that.
 (define (show-run! name code)
   (when (output-window) (window-close! shown))
   (define ended (signal #f))                      ; #f while it runs, then in words how it ended
   (define printed (signal (text-document "")))
+  (define view (text-view printed #:grow 1 #:name "What it printed" #:read-only? #t #:font (text-style #:family 'code)))
+  ;; The end stays in view as more comes, until the person scrolls away from it. What is selected stays selected.
+  (define (show! its)
+    (define before (editor-state-length (signal-peek printed)))
+    (define at-end? (or (zero? before) (text-view-position-rect view before)))
+    (signal-set! printed (text-document its))
+    (when at-end? (text-view-scroll-to! view (string-length its))))
+  (define (as-shown words) (clean-output words #:lines 20000 #:characters 1000000))
   (define stop
     ((code-runner) "racket" code #:private (all-notes-folders)
+                   #:on-output (lambda (words) (define its (as-shown words)) (call-soon (lambda () (show! its))))
                    #:on-end (lambda (words why)
+                              (define its (as-shown words))
                               (call-soon (lambda ()
-                                           (define its (clean-output words #:lines 20000 #:characters 1000000))
-                                           (signal-set! printed (text-document its))
+                                           (show! its)
                                            (signal-set! ended (or why (if (string=? its "") "Ended. Nothing was printed." "Ended."))))))))
   (define page
     (column #:align 'stretch
-            (text-view printed #:grow 1 #:name "What it printed" #:read-only? #t #:font (text-style #:family 'code))
+            view
             (row #:padding 12 #:gap 8 #:align 'center
                  (text (computed (lambda () (or (signal-ref ended) "Running\u2026"))) #:live 'polite #:grow 1)
                  (button "Stop" #:enabled? (signal-map not ended) #:action (lambda () (stop)))
                  (button "Close" #:action (lambda () (window-close! shown))))))
   (while-attached! page (lambda () (lambda () (stop))))       ; with the window the program ends too
+  (set! stop-shown stop)
   (set! shown (open-window (hear-stop! page) #:title (string-append "Output of " name) #:width 680 #:height 420 #:min-width 360 #:min-height 200
                            #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))

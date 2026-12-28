@@ -117,7 +117,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 - **Compare Two Documents…** for everyone: two texts side by side that scroll together, with what differs marked by sign and colour, and Next Difference. Notes can already be compared as tracked changes.
 - **A panel "Changes" for Git**, for whoever writes extensions: the files that changed, a click shows the difference, checkboxes choose what goes in, a field for the words, and Commit. History of a file. Get and Send for pull and push. Office words where they are clear, and Git's own where a developer would look for them.
 
-*Compare: built-in part, M, in #904. Whether two texts can scroll together, with gaps where one has more lines, is to be checked against Rally. Git: Developer Tools or an extension, L. It can be built on what parts can do now, since each Git command runs and ends. **One danger to design for:** a folder's own Git settings can name programs that Git then runs, even to show what changed. So it asks before the first use of a folder, and switches those off.*
+*Compare: built-in part, M, in #904. Whether two texts can scroll together, with gaps where one has more lines, is to be checked against Rally. Git: Developer Tools or an extension, L. It can be built on what parts can do now: the person points to Git, and each of its commands runs and ends. **One danger to design for:** a folder's own Git settings can name programs that Git then runs, even to show what changed. So it asks before the first use of a folder, and switches those off.*
 
 **Left out:** branches as a graph, rebasing, other version control systems, and change log files.
 
@@ -132,7 +132,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 - **Reading code, for everyone:** colours, line numbers, a fixed-width font, matching brackets, **Review (Read-Only)**, **Add Note About This Line**, and what PRODUCT.md gives everyone for running: **Run** for a Racket script, and **Run in Terminal** for a Python one. Racket, Python, JSON, YAML, shell, SQL, HTML and CSS are enough at first. The same colours serve blocks of code in notes (#963).
 - **Developer Tools, off by default:** completion (#681), documentation and definitions (#683), a console and errors that lead to the line (#684), tests (#685), tracing (#686). All of it is for Racket and for parts first.
 
-*Reading: a built-in part, L, in #904. Rally has the line numbers, and `rackmac/editor` passes them on. The colours are a part's `text-decorations`; what splits each language into words has to come with the part or be opened to parts, which is the larger half of the work. Run can begin with `program-run`, which shows the output when the script has ended; where Racket is on each computer is to be settled first. Developer Tools: the issues above. Language servers come after them, if at all, as an extension, XL, and need programs that keep running.*
+*Reading: a built-in part, L, in #904. Rally has the line numbers, and `rackmac/editor` passes them on. The colours are a part's `text-decorations`; what splits each language into words has to come with the part or be opened to parts, which is the larger half of the work. Run can begin with `program-run`, which shows the output when the script has ended; where Racket is on each computer is to be settled first. Developer Tools: the issues above. Language servers come after them, if at all, as an extension, XL.*
 
 **Left out:** debuggers for C and other languages, projects as a thing to set up, and editing helps for languages nobody in the audience writes.
 
@@ -140,7 +140,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Emacs:** running one command, a shell in a window, a shell of its own written in Lisp, and a full terminal.
 
-**Rackmac today:** nothing for the person. A part can run one named program that ends.
+**Rackmac today:** Run shows what a Racket script prints while it runs, with Stop. A part can keep a program running, one that it names or that the person points to ([KERNEL.md](KERNEL.md) §9.5).
 
 **Wanted:** running a script and seeing what it says, yes. A terminal, no: macOS, Windows and Linux each have a good one, and a second one is a large thing to keep right.
 
@@ -148,7 +148,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 - **Send Text Through a Program…** for what is selected, with the result shown before it replaces anything.
 - **Open in Terminal** for a folder.
 
-*Developer Tools. M once a part can keep a program running and read from it. Rally can start such a program already, so the work is in the kernel's doors. Part of #684.*
+*Developer Tools. S to M: a part can keep a program running and read from it (#1021). Part of #684.*
 
 ### 10. Mail, news and chat
 
@@ -311,16 +311,14 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 | 7 | **Fold and focus** | One section at a time | Shell | M | #963 |
 | 8 | **Calendar, Today's Note, Count Days** | Days at a glance, a diary of ordinary notes | Built-in parts | M | #1020 |
 | 9 | **Work Out, and sums in the status line** | Small sums without a spreadsheet | Built-in part | S to M | #1007 |
-| 10 | **Programs that keep running, for parts** | What 11 needs, and consoles and language servers later | Kernel's doors | M | #1021 |
-| 11 | **See what a script says while it runs** | Live output, Stop, errors that lead to the line | Developer Tools | M | #684 |
+| 10 | **Programs that keep running, for parts** (in `develop`) | What 11 needs, and consoles and language servers later | Kernel's doors | M | #1021 |
+| 11 | **See what a script says while it runs** (live output and Stop are in `develop`) | Live output, Stop, errors that lead to the line | Developer Tools | M | #684 |
 | 12 | **Changes, for Git** | Commit a part without leaving Rackmac | Developer Tools | L | none yet |
 
 ## What parts cannot do yet
 
 The Org design found most of these too, and has the longer list ("Can an outside extension do it"). For this plan:
 
-- **Keep a program running and read from it.** `program-run` runs once, gives everything at the end, and stops after a minute unless told otherwise. This one gap holds up scripts with live output, a console, and language servers. Rally's worker processes have the streams already.
-- **Find a program.** The manifest names a fixed path, and Git and Python are elsewhere on each computer. The person should be able to point to one, and that is what is allowed.
 - **Remember a folder that the person picked** (#908).
 - **Learn that a file changed, and open a file at a place.**
 - **Load the workbooks' engine** for small sums, and the notes' own modules.

@@ -1450,6 +1450,19 @@ changed in documents. What is queued behind it still runs. It does nothing when 
 ]}
 
 @deftogether[(
+@defproc[(running-programs) (listof (cons/c symbol? path?))]
+@defproc[(stop-programs!) void?]
+)]{
+The programs that parts have running now, the newest first, each with the part whose grant it was started with; and ending them all. A
+program goes on when the command that started it has returned, so @racket[stop!] does not reach it. A part may not call
+@racket[stop-programs!].
+
+@examples[#:eval ev
+(running-programs)
+(stop-programs!)
+]}
+
+@deftogether[(
 @defstruct*[run ([id exact-nonnegative-integer?] [invocation invocation?] [owner owner?] [started real?]
                  [repeatable? boolean?])
             #:omit-constructor]
@@ -1681,6 +1694,8 @@ loaded, whoever asks.
 @defstruct*[question ([part symbol?] [path path?] [hash string?] [requests (listof request?)] [before (listof request?)])
             #:omit-constructor]
 @defproc[(request-words [request request?]) string?]
+@defproc[(request-by-name? [request request?]) boolean?]
+@defproc[(program-from-before [part symbol?] [request request?]) (or/c #f string?)]
 @defproc[(answer-question! [q question?] [approved (listof request?)]) approval?]
 @defproc[(approvals-now) (listof approval?)]
 @defproc[(withdraw-approval! [a approval?]) void?]
@@ -1693,6 +1708,10 @@ What a prompt asks about a part, or @racket[#f] when this content was approved; 
 person's answer, which is written to the kernel's file. @racket[question-before] has the requests that were approved
 for other content of that part, and an answer takes the place of earlier ones for that part.
 
+A part that cannot know where a program is asks for it by name, as @racket[(program "git")]. @racket[request-by-name?] says that a request is
+one of these. The person points to the program, so the answer has the path too: @racket[(program "git" "/usr/bin/git")].
+@racket[program-from-before] is the path that was approved for the same request of that part before, or @racket[#f].
+
 @racket[load-part-again!] loads a part as its files are now and then ends the copy that was loaded; when it does not load, that
 copy goes on. @racket[turn-off-part!] ends a part that the person does not want now and keeps it from being loaded at the next
 start, with its approval as it was; @racket[turn-on-part!] only allows it to be loaded again. When the part is the person's copy of a
@@ -1702,6 +1721,8 @@ on trial that no longer fit.
 @examples[#:eval ev
 (define q (part-question asking))
 (map request-words (question-requests q))
+(request-by-name? '(program "git"))
+(program-from-before (question-part q) '(program "git"))
 (void (answer-question! q (question-requests q)))
 (part-question asking)
 (for-each withdraw-approval! (approvals-now))

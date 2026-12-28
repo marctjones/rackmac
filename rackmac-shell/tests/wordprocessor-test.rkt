@@ -3,7 +3,7 @@
 ;; each save the file is read again by itself, and must say the same as the document on the screen.
 (require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek) (only-in "../../rally/rally/test.rkt" current-file-choice)
-         (only-in "../../rally/rally/editor.rkt" sel-range-from selection-main selection-single)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to sel-range-from selection-main selection-single)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
          (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-protection protection-edit docx-story-picture docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
@@ -854,6 +854,51 @@
   (let-values ([(_from to) (place view "in euros")]) (type! view "\nlast one" to))
   (check-exn #rx"to a place that is gone" (lambda () (command! view 0 0 'wordprocessor-update-references)))
   (save-and-check! view "contract.docx")
+  (close-all!))
+
+(define (derived-now view name) (hash-ref (document-record-derived (view-record (current-workspace) view)) name #f))
+;; What is marked as out of date, once it has been looked for again.
+(define (old-marks view)
+  (define all (derived-now view 'wordprocessor-old-references))
+  (if all (for/list ([d (in-list (decoration-set->list all))]) (substring (text-in view) (decoration-from d) (decoration-to d))) '()))
+(define (check-old view marks . notes)
+  (until (format "the marks ~a" marks) (lambda () (equal? (old-marks view) marks)))
+  (until (format "the notes ~a" notes) (lambda () (equal? (map cadr (or (derived-now view 'wordprocessor-old-reference-notes) '())) notes))))
+
+(test-case "references that are out of date are marked, with what they would say, until they are brought up to date"
+  (define view (opened "marked.docx" contract))
+  (command-on! view "Agreement" 'wordprocessor-heading-1)
+  (define (refer-at! after words) (define-values (_from to) (place view after)) (command! view to to 'wordprocessor-reference (place-named view words)))
+  (refer-at! "said in " "on time")
+  (refer-at! "and in " "Agreement")
+  (check-old view '())
+  (let-values ([(_from to) (place view "Terms")]) (type! view "\nDelivery" to))
+  (check-old view '("2(b)") "\u201C2(b)\u201D would now be \u201C3(b)\u201D. Update References changes it.")
+  ;; the mark goes along with what is typed before it
+  (type! view "The " 0)
+  (check-old view '("2(b)" "Agreement") "\u201C2(b)\u201D would now be \u201C3(b)\u201D. Update References changes it."
+             "\u201CAgreement\u201D would now be \u201CThe Agreement\u201D. Update References changes it.")
+  ;; a paragraph made after the one that is meant is no part of it
+  (let-values ([(_from to) (place view "The Agreement")]) (type! view "\nbetween us" to))
+  (command! view 0 0 'wordprocessor-update-references)
+  (check-true (string-contains? (text-in view) "As said in 3(b), and in The Agreement."))
+  (check-old view '())
+  ;; nor is one before it, or the second half of what was one
+  (type! view "Draft\n" 0)
+  (let-values ([(from _to) (place view " Agreement\n")]) (type! view "\n" from))
+  (check-old view '("The Agreement") "\u201CThe Agreement\u201D would now be \u201CThe\u201D. Update References changes it.")
+  (run! view 'undo)
+  (check-old view '())
+  (delete! view "on time\n")
+  (check-old view '("3(b)") "\u201C3(b)\u201D refers to something that is no longer in this document.")
+  (run! view 'undo)
+  (check-old view '())
+  ;; tracked, what is deleted counts as gone, and an updated reference is right again
+  (command! view 0 0 'wordprocessor-track-changes)
+  (delete! view "Delivery\n")
+  (check-old view '("3(b)") "\u201C3(b)\u201D would now be \u201C2(b)\u201D. Update References changes it.")
+  (command! view 0 0 'wordprocessor-update-references)
+  (check-old view '())
   (close-all!))
 
 (define (notes-of view) (for/list ([s (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third s) 'word-object)) (take (third (fourth s)) 2)))

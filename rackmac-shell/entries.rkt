@@ -124,6 +124,7 @@
   [struct menu-title ([label string?] [order exact-integer?])]
   [struct menu-item ([what menu-content/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]
   [struct toolbar-item ([what toolbar-content/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]
+  [struct note-template ([name string?] [text string?])]
   [struct command-group ([title string?] [commands (listof symbol?)])]
   [struct status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]
   [struct settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control control/c])]
@@ -167,6 +168,9 @@
 (struct status-segment (text command order) #:transparent)
 ;; Commands that one key shows together, each with a letter, and with the choices that they declare (command-group.rkt).
 (struct command-group (title commands) #:transparent)
+;; A type of note, an entry of the kind `note-type` (note-types.rkt): what New from Template calls it, and the note that new ones begin as, whose front matter says what is
+;; asked for (docs/OUTLINE-FORMAT.md, section 16). It is data: nothing in it is run. A template of the person's own with the same name goes before it.
+(struct note-template (name text) #:transparent)
 ;; A line of the Settings window, for the setting of the same name.
 (struct settings-item (label help section order control) #:transparent)
 

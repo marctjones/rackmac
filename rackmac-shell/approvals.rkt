@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Asking the person about parts of theirs that are not approved (docs/REDESIGN.md §3.4), one after another, and turning on one of theirs. The
 ;; questions are in a window of their own, where nothing of a part's can lie over it or look like it. Nothing of a part has run before the answer.
-(require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" ask-choice button checkbox column open-window row scroll-area signal signal-map signal-peek signal-set! signal-view text window-close!
+(require racket/contract/base racket/list racket/path
+         (only-in "../rally/rally/main.rkt" ask-choice button checkbox choose-file column computed open-window row scroll-area signal signal-map signal-peek signal-ref signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" "look.rkt" "parts.rkt" "stop.rkt")
 (provide
@@ -62,13 +62,35 @@
     (set! asking window)
     (window-to-front! window)))
 
+;; The program of that name on this computer, as a string, or #f. An application on a Mac is not told of the places where Homebrew and others put theirs.
+(define (found-program name)
+  (define ending (if (eq? (system-type) 'windows) ".exe" ""))
+  (define p (for/or ([place (in-list (list* name (if (eq? (system-type) 'windows) '() (for/list ([folder '("/opt/homebrew/bin" "/usr/local/bin")]) (build-path folder name)))))])
+              (find-executable-path (if (path? place) place (string-append place ending)))))
+  (and p (as-written p)))
+(define (as-written p) (path->string (simplify-path (path->complete-path p) #f)))
+
 ;; known?: whether other contents of the part were allowed before.
 (define (page q known? problem allow! next!)
   (define requests (question-requests q))
   (define before (question-before q))
   (define new (remove* before requests))
-  (define allowed (signal requests))
+  ;; For a program that is asked for by name: the request -> its path, or #f until the person has pointed to one.
+  (define programs
+    (signal (for/hash ([r (in-list requests)] #:when (request-by-name? r))
+              (define before (program-from-before (question-part q) r))
+              (values r (if (and before (file-exists? before)) before (found-program (second r)))))))
+  (define (lacking? r) (and (request-by-name? r) (not (hash-ref (signal-peek programs) r))))
+  (define allowed (signal (filter (lambda (r) (not (lacking? r))) requests)))
   (define (allow-one! r on?) (signal-set! allowed (filter (lambda (o) (if (equal? o r) on? (member o (signal-peek allowed)))) requests)))
+  (define (choose-program! r)
+    (define now (hash-ref (signal-peek programs) r))
+    (choose-file asking 'open #:title (format "Which Program Is ~a?" (second r)) #:directory (and now (path-only now))
+                 (lambda (paths)
+                   (when (pair? paths)
+                     (signal-set! programs (hash-set (signal-peek programs) r (as-written (first paths))))
+                     (allow-one! r #t)))))
+  (define (approved r) (if (request-by-name? r) (list 'program (second r) (hash-ref (signal-peek programs) r)) r))
   (define asks
     (cond [(null? requests) "This one asks for nothing more."]
           [(and known? (null? new)) "This one asks for nothing new. It can also:"]
@@ -80,14 +102,22 @@
           (scroll-area #:grow 1
                        (apply column #:gap 8 #:align 'stretch
                               (for/list ([r (in-list requests)])
-                                (define words (string-append (if (and known? (member r new)) "New: " "") (request-words r)))
+                                (define said-new (if (and known? (member r new)) "New: " ""))
+                                (define words
+                                  (if (request-by-name? r)
+                                      (computed (lambda ()
+                                                  (define path (hash-ref (signal-ref programs) r))
+                                                  (string-append said-new (request-words (if path (list 'program (second r) path) r))
+                                                                 (if path "" ". It was not found on this computer: choose it"))))
+                                      (string-append said-new (request-words r))))
                                 ;; the words stand beside the box: in it they would be cut off at the end of the line
                                 (row #:gap 8 #:align 'start
                                      (checkbox "" #:name words #:checked? (signal-map (lambda (all) (and (member r all) #t)) allowed)
-                                               #:on-change (lambda (on?) (allow-one! r on?)))
-                                     (text words #:wrap? #t #:grow 1)))))
+                                               #:on-change (lambda (on?) (if (and on? (lacking? r)) (choose-program! r) (allow-one! r on?))))
+                                     (text words #:wrap? #t #:grow 1)
+                                     (and (request-by-name? r) (button "Choose\u2026" #:name (format "Choose the program ~a" (second r)) #:action (lambda () (choose-program! r))))))))
           (and (pair? requests) (text "Take the tick off what you do not want to allow. The part may then not do all that it says." #:font 'caption #:foreground 'text-2 #:wrap? #t))
           (signal-view problem (lambda (p) (text (if p (string-append "It could not be turned on. " p) "") #:wrap? #t)))
           (row #:gap 8 (column #:grow 1)
                (button "Not Now" #:action next!)
-               (button "Allow and Turn On" #:action (lambda () (allow! q (signal-peek allowed)))))))
+               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed))))))))

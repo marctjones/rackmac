@@ -194,7 +194,7 @@ Every confined unit has these without asking, because they reach nothing outside
 | `file` | one path, `read` or `read-write` | That file only | The person picks it in an open or save dialog: the dialog is the grant |
 | `documents` | `read` or `read-write` | Every open document, not only those handed to a command | Manifest request, approved |
 | `network` | a host and port | Connections to that host only | Manifest request, approved |
-| `program` | an absolute path | Running that program with an argument vector, never a shell string | Manifest request, approved |
+| `program` | an absolute path, or a name such as `"git"` for which the person points to the program | Running that program with an argument vector, never a shell string | Manifest request, approved |
 | `clipboard-read` | none | Reading the clipboard (pasting by the person's own command needs none) | In context, when first used |
 | `observe-input` | none | Seeing keys and text input outside its own views | Manifest request, shown in plain words |
 | `open-with-system` | none | Opening a link or file through Rally's link service and its allow-list (#862) | Manifest request, approved |

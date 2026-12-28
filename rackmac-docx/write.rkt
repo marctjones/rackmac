@@ -10,7 +10,7 @@
 ;;   links                put on words and taken off
 ;;   answers              tracked changes of formatting that the text has no longer: gone, or with what was there before (revision-changes.rkt)
 ;;   paragraphs           their style, number, alignment and the space round them, and what these were where that is tracked
-;;   characters           what their formatting was where that is tracked, and then their formatting
+;;   characters           what their formatting was where that is tracked, and then their formatting and their language
 ;;   changes              which of them are tracked as inserted or deleted, and whether further ones are to be (revision-changes.rkt)
 ;;   comments             new ones, answers, changed ones and those that are gone (comment-changes.rkt)
 ;; Last, what the document no longer uses goes from its file (leftovers.rkt).
@@ -163,11 +163,15 @@
     (define back (places (content-by-key want) restored))
     (for/hasheqv ([(i v) (in-hash (changes-apart now want key))] #:when (car v)) (values i (if (hash-ref back i #f) 'back 'final))))
   (define-values (letters paragraphs) (values (gone 'word-was 'word-restored) (gone 'word-paragraph-was 'word-paragraph-restored)))
+  ;; what gets back what the file says was there gets the language of that too, unless the text says another one than the file did
+  (define language (if (hash-empty? letters) (hasheqv) (for*/hasheqv ([r (in-list (languages-apart now want))] [i (in-range (first r) (second r))]) (values i (third r)))))
+  (define f (docx-formatting d))
+  (define in-table (places (content-by-key now) 'ends))
   (if (and (hash-empty? letters) (hash-empty? paragraphs))
       d
       (with-each d
         (for*/hash ([l (in-list (content-lines now))]
-                    [stretches (in-value (stretches-of letters (lambda (i) (hash-ref letters i)) (line-from l) (line-at l)))]
+                    [stretches (in-value (stretches-of letters (lambda (i) (cons (hash-ref letters i) (hash-ref language i #f))) (line-from l) (line-at l)))]
                     [mark (in-value (hash-ref letters (line-at l) #f))]
                     [paragraph (in-value (hash-ref paragraphs (line-at l) #f))]
                     #:when (or (pair? stretches) mark paragraph))
@@ -177,7 +181,12 @@
                     (define with-letters
                       (for/fold ([kids (para-kids p)]) ([s (in-list stretches)])
                         (map-runs-in-kids kids '() (- (first s) (line-from l)) (- (second s) (line-from l))
-                                          (lambda (r) (struct-copy run r [rpr (answered-rpr (run-rpr r) (eq? (third s) 'back))])))))
+                                          (lambda (r)
+                                            (define back? (eq? (car (third s)) 'back))
+                                            (define answered (struct-copy run r [rpr (answered-rpr (run-rpr r) back?)]))
+                                            (if (and back? (cdr (third s)))
+                                                (struct-copy run answered [rpr (formatted f p answered 'word-language (cdr (third s)) (hash-has-key? in-table (line-at l)))])
+                                                answered)))))
                     (define p1 (struct-copy para p [kids with-letters]))
                     (define p2 (if mark (answered-mark p1 (eq? mark 'back)) p1))
                     (if paragraph (answered-paragraph p2 (eq? paragraph 'back)) p2)))))))
@@ -375,7 +384,7 @@
         (list (first from))
         (for/fold ([done (list (typed (first from) (first pieces)))]) ([piece (in-list (rest pieces))])
           (define-values (id paraId) (new-id))
-          (define-values (one two) (split-para (first done) a id paraId #:keep 'second))
+          (define-values (one two) (call-with-values (lambda () (split-para (first done) a id paraId #:keep 'second)) (lambda (one two) (with-whole-marks one two (zero? a)))))
           (list* (typed one piece) two (rest done)))))
   (append before made (rest from)))
 
@@ -383,7 +392,19 @@
 ;; contents that begins there, as it is round the whole paragraph.
 (define (hidden-starts kids)
   (for/fold ([n 0]) ([k (in-list (takef kids x?))] [i (in-naturals 1)])
-    (if (and (eq? (x-name k) 'w:bookmarkStart) (regexp-match? #rx"^_(Ref|Toc)[0-9]" (x-attr k 'w:name ""))) i n)))
+    (if (whole-mark? k) i n)))
+(define (whole-mark? k) (and (x? k) (eq? (x-name k) 'w:bookmarkStart) (regexp-match? #rx"^_(Ref|Toc)[0-9]" (x-attr k 'w:name ""))))
+;; Such a bookmark stays round one paragraph when that is divided, or the words of the new one would be in each reference to it: round the first of the two, and round
+;; the second when nothing is in front of it.
+(define (with-whole-marks one two second?)
+  (define-values (starts ends)
+    (for*/lists (starts ends) ([s (in-list (para-kids one))] #:when (whole-mark? s)
+                               [e (in-list (para-kids two))] #:when (and (x? e) (eq? (x-name e) 'w:bookmarkEnd) (equal? (x-attr e 'w:id) (x-attr s 'w:id))))
+      (values s e)))
+  (define (without-kids p gone) (filter (lambda (k) (not (memq k gone))) (para-kids p)))
+  (cond [(null? starts) (values one two)]
+        [second? (values (struct-copy para one [kids (without-kids one starts)]) (struct-copy para two [kids (append starts (para-kids two))]))]
+        [else (values (struct-copy para one [kids (append (para-kids one) ends)]) (struct-copy para two [kids (without-kids two ends)]))]))
 
 ;; ---- links ------------------------------------------------------------------------------------------
 
@@ -504,13 +525,28 @@
         [(equal? (its bare) wanted) bare]
         [else (with-property p 'w:jc (case wanted [(center) "center"] [(end) "right"] [(justify) "both"] [else "left"]))]))
 
+;; Where the text says another language than the document. Where it says none, as of words from elsewhere, they keep the one that they came to in the file.
+(define (languages-apart now want) (filter third (differences now want 'word-language)))
+;; What of from..to is in none of these, (from . to) each and in order.
+(define (outside from to stretches)
+  (define-values (left at)
+    (for/fold ([left '()] [at from]) ([s (in-list stretches)] #:when (and (> (cdr s) at) (< (car s) to)))
+      (values (if (< at (car s)) (cons (cons at (car s)) left) left) (cdr s))))
+  (reverse (if (< at to) (cons (cons at to) left) left)))
+
 (define (with-characters d now want)
   (define f (docx-formatting d))
   (define in-table (places (content-by-key now) 'ends))
   (define lines (list->vector (content-lines now)))
+  ;; It is also said of the ends of paragraphs, since what is typed in an empty one has the language of that. What was put back has it already (with-answers).
+  (define restored (map (lambda (r) (cons (first r) (second r))) (hash-ref (content-by-key want) 'word-restored '())))
+  (define language (for*/list ([r (in-list (languages-apart now want))] [s (in-list (outside (first r) (second r) restored))]) (list (car s) (cdr s) (third r))))
+  (define of-breaks
+    (for*/hash ([l (in-vector lines)] #:when (line-id l) [r (in-value (and (pair? language) (findf (lambda (r) (and (<= (first r) (line-at l)) (< (line-at l) (second r)))) language)))] #:when r)
+      (values (line-id l) (list (third r) (hash-has-key? in-table (line-at l))))))
   ;; id -> (list from to key value table?) each, in the paragraph's own places
   (define found
-    (for*/fold ([found (hash)]) ([key (in-list letter-keys)] [r (in-list (differences now want key))])
+    (for*/fold ([found (hash)]) ([key (in-list (cons 'word-language letter-keys))] [r (in-list (if (eq? key 'word-language) language (differences now want key)))])
       (let loop ([i (line-index lines (first r))] [found found])
         (define l (and (< i (vector-length lines)) (vector-ref lines i)))
         (cond
@@ -522,10 +558,15 @@
                      (hash-update found (line-id l)
                                   (lambda (its) (cons (list (- from (line-from l)) (- to (line-from l)) key (third r) (hash-has-key? in-table (line-at l))) its)) '())
                      found))]))))
+  (define (with-break p its)
+    (define mark (run '() (and (para-ppr p) (x-kid (para-ppr p) 'w:rPr)) '()))
+    (with-property p 'w:rPr (formatted f p mark 'word-language (first its) (second its))))
   (with-each d
-    (for/hash ([(id its) (in-hash found)])
+    (for/hash ([id (in-list (remove-duplicates (append (hash-keys found) (hash-keys of-breaks))))])
+      (define its (hash-ref found id '()))
+      (define of-break (hash-ref of-breaks id #f))
       (values id (lambda (p)
-                   (for/fold ([p p]) ([c (in-list its)])
+                   (for/fold ([p (if of-break (with-break p of-break) p)]) ([c (in-list its)])
                      (define (change r) (struct-copy run r [rpr (formatted f p r (third c) (fourth c) (fifth c))]))
                      (struct-copy para p [kids (map-runs-in-kids (para-kids p) '() (first c) (second c) change)])))))))
 ;; The line that a place is in.
@@ -542,7 +583,9 @@
   (define (effective rpr)
     (define found (assq key (run-properties (run-format f p (struct-copy run r [rpr rpr])))))
     (and found (cdr found)))
-  (if (and (not in-table?) (equal? (effective bare) wanted)) bare (with-key bare key wanted)))
+  (define said (if (and (not in-table?) (equal? (effective bare) wanted)) bare (with-key bare key wanted)))
+  ;; a style may say that the spelling of its words is not to be checked
+  (if (and (eq? key 'word-language) (string? wanted) (eq? (effective said) 'none)) (set-rpr-property said 'w:noProof "0") said))
 
 (define (set-all rpr . names-and-values)
   (let loop ([rpr rpr] [l names-and-values])
@@ -559,7 +602,8 @@
     [(word-highlight) (set-all rpr 'w:highlight #f 'w:shd #f)]
     [(word-caps) (set-all rpr 'w:caps #f 'w:smallCaps #f)]
     [(word-position) (set-all rpr 'w:vertAlign #f)]
-    [(word-hidden) (set-all rpr 'w:vanish #f)]))
+    [(word-hidden) (set-all rpr 'w:vanish #f)]
+    [(word-language) (with-language (set-all rpr 'w:noProof #f) #f)]))
 (define (with-key rpr key v)
   (define on (if v #t "0"))
   (define (digits hex) (string-upcase (substring hex 1)))
@@ -579,7 +623,15 @@
            [else (set-all rpr 'w:highlight "none" 'w:shd '((w:val . "clear") (w:color . "auto") (w:fill . "auto")))])]
     [(word-caps) (set-all rpr 'w:caps (if (eq? v 'all) #t "0") 'w:smallCaps (if (eq? v 'small) #t "0"))]
     [(word-position) (set-all rpr 'w:vertAlign (case v [(super) "superscript"] [(sub) "subscript"] [else "baseline"]))]
-    [(word-hidden) (set-all rpr 'w:vanish on)]))
+    [(word-hidden) (set-all rpr 'w:vanish on)]
+    [(word-language) (if (eq? v 'none) (set-all rpr 'w:noProof #t) (with-language rpr v))]))
+
+;; The language of Latin letters and those like them. Those that the run names for others, such as Chinese, are kept.
+(define (with-language rpr tag)
+  (define element (and rpr (x-kid rpr 'w:lang)))
+  (define others (if element (filter (lambda (a) (not (eq? (car a) 'w:val))) (x-attrs element)) '()))
+  (define all (if tag (cons (cons 'w:val tag) others) others))
+  (set-rpr-property rpr 'w:lang (and (pair? all) all)))
 
 ;; The fonts for the scripts that the text has one for, with those that the run names for others kept.
 (define own-fonts '(w:ascii w:hAnsi w:cs w:asciiTheme w:hAnsiTheme w:cstheme))

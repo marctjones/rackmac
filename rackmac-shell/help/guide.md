@@ -13,6 +13,14 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - **Links:** choose some words and press Cmd+K. Type `[[` to link to another note by its name. Cmd-click a link to open it.
 - **Tables:** the Table menu puts one in. Tab goes to the next cell.
 
+## Make the same kind of note again and again
+
+- **New from Template** in the File menu makes a note of a type, such as Meeting, Project or Matter. It asks for a title and what else belongs to it, and puts the note in the folder for that type.
+- **New Type of Note** makes a type of your own: its name, its folder, what to ask for each time, and its headings. Then it opens the note that new ones begin as, where you can write more. `{{client}}` in it becomes the client that you typed.
+- **Change Type of Note** changes that later. Notes that you have already stay as they are.
+- **Note Fields** in the Format menu shows the status, the client and the other fields of a note, and lets you change them.
+- **List Notes of a Type** makes a note with a table of them all, such as every project with its status and its due date. It stays up to date.
+
 ## Find a note again
 
 - **Show Library** (Option+Cmd+S) shows the notes you opened last, your folders of notes and their tags. Add Notes Folder in the File menu puts a folder there.

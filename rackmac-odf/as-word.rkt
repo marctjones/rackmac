@@ -107,8 +107,21 @@
                 (let ([v (drawn 'style:text-underline-style)]) (and v (item 'w:u (if (eq? v 'on) "single" "none"))))
                 (and fill (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (cond [(color-of fill) => (lambda (c) (string-upcase (substring c 1)))] [else "auto"]))) '()))
                 (and position
-                     (item 'w:vertAlign (cond [(regexp-match? #px"^\\s*(super|0*[1-9][0-9.]*%)" position) "superscript"] [(regexp-match? #px"^\\s*(sub|-)" position) "subscript"] [else "baseline"]))))))
-(define letters-order '(w:rFonts w:b w:i w:caps w:smallCaps w:strike w:vanish w:color w:sz w:u w:shd w:vertAlign))
+                     (item 'w:vertAlign (cond [(regexp-match? #px"^\\s*(super|0*[1-9][0-9.]*%)" position) "superscript"] [(regexp-match? #px"^\\s*(sub|-)" position) "subscript"] [else "baseline"])))
+                (let ([tag (language-tag p look)]) (and tag (item 'w:lang tag))))))
+;; The language that a style's own style:text-properties names, as "de-CH"; "zxx" for text whose spelling is not to be checked; or #f for none. look: what the style comes to, for one that
+;; says a country alone.
+(define (language-tag p look)
+  (define (its name) (let ([v (and p (x-attr p name))]) (and v (not (member v '("" "none"))) v)))
+  (define said (and p (x-attr p 'fo:language)))
+  (cond
+    [(its 'style:rfc-language-tag) => values]
+    [(member said '("none" "zxx")) "zxx"]
+    [(or (its 'fo:language) (and (its 'fo:country) (not said) (not (equal? (said* look) "zxx")) (said* look)))
+     => (lambda (language) (string-join (filter values (list language (its 'fo:script) (its 'fo:country))) "-"))]
+    [else #f]))
+(define (said* look) (let ([v (said look 'style:text-properties 'fo:language)]) (and v (not (member v '("" "none"))) v)))
+(define letters-order '(w:rFonts w:b w:i w:caps w:smallCaps w:strike w:vanish w:color w:sz w:u w:shd w:vertAlign w:lang))
 (define (put-over all new) (for/fold ([all all]) ([e (in-list new)]) (hash-set all (x-name e) e)))
 
 (define (span-properties st style spans)

@@ -11,8 +11,8 @@
 (provide
  (contract-out
   [struct day ([number exact-integer?])]                     ; a field's value that is a day; the others are numbers, strings, booleans, lists of strings, and #f
-  ;; kind: 'task, 'note or 'section. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
-  [struct record ([kind (or/c 'task 'note 'section)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
+  ;; kind: 'task, 'note or 'section, or 'template, which is never found: the names of its fields can be asked for before a note has them. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
+  [struct record ([kind (or/c 'task 'note 'section 'template)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
   ;; cells: a value for each column. days: for a calendar and a timeline, the numbers of its first and its last day, or #f when it has none.
   [struct row ([record record?] [cells list?] [days (or/c #f (cons/c exact-integer? exact-integer?))])]
   [struct group ([name any/c] [rows (listof row?)])]         ; name: the value that they share, or #f when the view does not group
@@ -62,17 +62,20 @@
 (define predicates '("open" "in progress" "done" "cancelled" "overdue" "blocked" "ready"))
 (define reserved '("today" "tomorrow" "yesterday" "next" "last" "yes" "no" "true" "false" "not" "and" "or"))
 
-;; What the names in a condition are. A word right after `is` that names nothing is the text it is: note.type is Project.
+;; What the names in a condition are. A single word right after `is` or `contains` is the text it is, note.type is Project, also when a field of some other note has that name:
+;; else the answer would hang on what other notes have. After = it is the field, when there is one.
 (define ((names-of fields) s i)
   (define (match-here rx) (regexp-match rx s i))
   (define after-is? (regexp-match? #px"(?i:\\bis|\\bis\\s+not|\\bcontains|=|<>)\\s*$" (substring s 0 i)))
+  (define after-word? (regexp-match? #px"(?i:\\bis|\\bis\\s+not|\\bcontains)\\s*$" (substring s 0 i)))
+  (define (a-word? f) (regexp-match? #px"^\\p{L}(?:\\p{L}|\\p{N}|[_-])*$" f))
   (cond
     [(match-here #px"^#((?:\\p{L}|\\p{N}|[_/-])+)") => (lambda (m) (cons (list 'tagged (second m)) (+ i (string-length (first m)))))]
     [(match-here #px"^@(?:\\[\\[([^]]+)\\]\\]|((?:\\p{L}|\\p{N}|[_.-])+))") => (lambda (m) (cons (list 'person (or (second m) (third m))) (+ i (string-length (first m)))))]
     [(name-at (append (list (cons "me" '(me)) (cons "this" '(this)))
                       (for/list ([p (in-list predicates)] #:when (or (member p fields) after-is?)) (cons p (list 'is p)))
                       (if after-is? (for/list ([p (in-list priorities)]) (cons (car p) (list 'priority (cdr p) (car p)))) '())
-                      (for/list ([f (in-list fields)] #:unless (member f predicates)) (cons f (list 'field f))))
+                      (for/list ([f (in-list fields)] #:unless (or (member f predicates) (and after-word? (a-word? f)))) (cons f (list 'field f))))
               s i)]
     [(name-at (map (lambda (p) (cons (car p) (list 'priority (cdr p) (car p)))) priorities) s i)]
     [(and after-is? (match-here #px"^\\p{L}(?:\\p{L}|\\p{N}|[_-])*(?![\\w(])"))
@@ -190,7 +193,9 @@
   (define (clause name) (let ([c (assoc name said)]) (and c (if (string=? (cdr c) "") (refuse "Something is missing after \u201C~a\u201D." name) (cdr c)))))
   (define mine (filter (lambda (r) (eq? (record-kind r) kind)) records))
   (define values-of (for*/fold ([all (hash)]) ([r (in-list mine)] [(n v) (in-hash (record-fields r))]) (if (hash-ref all n #f) all (hash-set all n v))))
-  (define fields (sort (remove-duplicates (append (known-fields kind) (hash-keys values-of))) string<?))
+  (define of-templates
+    (for*/list ([r (in-list records)] #:when (eq? (record-kind r) 'template) [n (in-hash-keys (record-fields r))]) (if (eq? kind 'note) n (string-append "note." n))))
+  (define fields (sort (remove-duplicates (append (known-fields kind) (hash-keys values-of) of-templates)) string<?))
   (define (lists? name) (or (member name '("tag" "person")) (pair? (hash-ref values-of name #f))))
 
   (define condition (let ([w (clause "where")]) (and w (condition-of (read-expression w (names-of fields)) lists? me this))))
