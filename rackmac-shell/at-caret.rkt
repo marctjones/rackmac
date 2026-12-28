@@ -10,7 +10,7 @@
                   sel-range-to selection-main selection-main-index selection-ranges selection-single text-commands text-view-run! text-view-set-selection!
                   text-view-state-of text-view-state-selection transaction-changes transaction?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?] document-text rope-length)
-         "commands.rkt" "workspace.rkt")
+         "commands.rkt" "jumps.rkt" "workspace.rkt")
 (provide type-at-caret move-caret delete-at-caret select-range paste-words
          (contract-out
           [text-shown! (-> view-id? any/c void?)]     ; the text view that shows it now
@@ -75,12 +75,13 @@
     (define edits (ask-window! (lambda () (would-change (text-of (context-view ctx)) command))))
     (when (pair? edits) (edit-at-carets! ctx edits))))
 
-;; For a part that finds something, and shows it by selecting it.
-(define-command (select-range [from number-type] [to number-type])
+;; For a part that finds something, and shows it by selecting it. jump?: whether Go Back leads to where the person was, as after a link.
+(define-command (select-range [from number-type] [to number-type] [jump? boolean-type #:optional])
   #:title "Select a Range" #:help "Selects what is between two places in a text, and shows it."
   #:applies in-a-text?
   (let ([size (rope-length (document-text (context-value ctx)))] [view (context-view ctx)])
     (unless (and (exact-nonnegative-integer? from) (exact-nonnegative-integer? to) (<= from to size)) (raise-user-error "There is no such range in this text."))
+    (when jump? (leaving!))
     (arrange! (view-change view (with-view (view-of (context-workspace ctx) view) #:selection (selection-single from to))))))
 
 ;; What a part offers to paste goes where Paste would put it: at the caret of a text, or to what has the keyboard, such as the cells of a table.

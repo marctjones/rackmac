@@ -5,6 +5,7 @@
 
 (define here (in-kind 'pptx))
 (define (start _grants)
+  (register! 'kind-words 'pptx (kind-words ".pptx" #f #f 0))
   (register! 'document-kind 'pptx
              (make-document-kind 'pptx #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A .pptx presentation: slides."
                                  #:keeps-file? #t #:round-trip 'lossy

@@ -3,11 +3,11 @@
 ;; page, and what the status line says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
-         (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" font-size) (only-in "../../rally/rally/test.rkt" press! window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec shown-as-content shown-as? line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-at text-view-page-count text-view? selection-single text-style-size)
-         (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
-         (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes)
+         (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" fill-rect! font-size render-picture write-picture) (only-in "../../rally/rally/test.rkt" press! window-run-frame!)
+         (only-in "../../rally/rally/editor.rkt" editor-state-properties editor-state-text inline-image-height inline-image-width decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec shown-as-content shown-as? line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-at text-view-page-count text-view? selection-single text-style-size)
+         (only-in "../../rally/rally/text.rkt" rope->string)
+         (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story with-story-picture)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref read-package)
          (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
          (only-in "../../rackmac-kernel/part/text.rkt" change-apply document-change-with document-properties document-text make-document property-set->list same-value? string->rope text-change)
          "../decorations.rkt" "../entries.rkt" "../files.rkt" "../look.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
@@ -332,10 +332,14 @@
   (check-equal? (run! view 'usual-text-size) 'done)
   (close-all!))
 
+;; An edge has an empty paragraph above it and one below, which say where it is on the paper.
 (define (said setup-edge n count)
   (define v (setup-edge n count))
-  (and v (rope->string (rich-text-rope v))))
-(define (aligned v) (for/list ([p (in-list (property-set->list (rich-text-properties v)))] #:when (eq? (third p) 'align)) (fourth p)))
+  (define words (and v (rope->string (editor-state-text v))))
+  (and v (begin (check-regexp-match #rx"^\n.*\n\n$" words) (substring words 1 (sub1 (string-length words))))))
+;; (list from to value) of each range of a property, from the edge's own first letter on
+(define (ranges v key) (for/list ([p (in-list (property-set->list (editor-state-properties v)))] #:when (eq? (third p) key)) (list (sub1 (first p)) (sub1 (second p)) (fourth p))))
+(define (aligned v) (map third (ranges v 'align)))
 
 (test-case "headers and footers, with the page's number, a first page of its own, and numbers that start later"
   (define bytes
@@ -350,13 +354,39 @@
   (check-equal? (said (page-setup-footer s) 2 9) "Below\n")
   (check-false ((page-setup-footer s) 1 9))
   (check-eq? ((page-setup-header s) 2 9) ((page-setup-header s) 2 9))
-  (define wide (- (page-setup-width s) (second (page-setup-margins s)) (fourth (page-setup-margins s))))
-  (check-equal? (property-set->list (rich-text-properties ((page-setup-header s) 2 9))) `((0 4 bold #t) (21 22 tab-stops ((,(/ wide 2) center #f) (,wide end #f)))))
+  (check-equal? (ranges ((page-setup-header s) 2 9) 'bold) '((0 4 #t)))
+  (check-equal? (said (page-setup-header s) 996 1200) "Acme\tMemo\tPage 1000 of 1200\nSecond\n")
+  (check-equal? (map (lambda (r) (take r 2)) (ranges ((page-setup-header s) 996 1200) 'word-field)) '((15 19) (23 27)) "a number is as long as it is")
   (close-all!))
 
 (test-case "a header with more lines than its margin has room for pushes the text down"
   (define view (opened "high.docx" (made (lambda (d) (with-story d 0 'header 'default (string-join (for/list ([i 9]) "Line") "{line}"))))))
   (check-true (> (first (page-setup-margins (setup-of (paper-of view) (signal-peek letters)))) 100))
+  (close-all!))
+
+(test-case "a header has the fonts, colours and pictures of the file, and saving keeps them"
+  (define logo (write-picture (render-picture 40 20 (lambda (g) (fill-rect! g "#cc0000" 0 0 40 20)))))
+  (define bytes
+    (made (lambda (d) (with-story-picture (with-story d 0 'header 'default "Acme{tab}{tab}Page {page}") 0 'header 'default logo '(160 . 80)))))
+  (define view (opened "logo.docx" bytes))
+  (define its (first (paper-look-edges (paper-of view))))
+  (check-equal? (page-edge-distance its) 48)
+  ;; the picture is put in 72 pixels high at most, and stands on the line
+  (check-true (< 72 (page-edge-height its) 80))
+  (define looks (append-map decoration-set->list ((edge-looks-for (record-of view) (current-workspace) view) (page-edge-text its))))
+  (define shown (for/first ([d (in-list looks)] #:when (shown-as? (decoration-spec d))) (shown-as-content (decoration-spec d))))
+  (check-equal? (list (inline-image-width shown) (inline-image-height shown)) '(144 72))
+  (define s (setup-of (paper-of view) (signal-peek letters) #:looks (edge-looks-for (record-of view) (current-workspace) view)))
+  (check-true (< (+ 48 72) (first (page-setup-margins s)) 150) "the text begins below the picture")
+  (check-equal? (said (page-setup-header s) 3 4) "\uFFFCAcme\tPage 3\n")
+  ;; an edit leaves the page as it is, and the header in the file
+  (define before (paper-of view))
+  (edit! view 0 0 "Dear ")
+  (check-equal? (paper-of view) before)
+  (document-save! (file-of view))
+  (define (parts b) (define p (read-package b)) (for/list ([n (in-list (package-names p))] #:when (regexp-match? #rx"header|media" n)) (cons n (package-ref p n))))
+  (check-equal? (length (parts bytes)) 3)
+  (check-equal? (parts (file->bytes (file "logo.docx"))) (parts bytes))
   (close-all!))
 
 (test-case "Page Numbers puts them in the middle"

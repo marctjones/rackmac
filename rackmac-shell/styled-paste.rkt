@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Paste with Formatting in a document that has formatting itself, such as a .docx: what another program copied comes in with its bold, links, headings, lists and
 ;; alignment. Paste puts only the words of another program there, as in a note (docs/DECISIONS.md, 2026-12-18), and what was copied in Rackmac as it was (arrivals.rkt).
+;; A kind of document that has a styled-paste of its own puts the command in its Edit menu.
 ;; A note has a command of its own, which makes Markdown of it (markdown-arrivals.rkt).
 (require racket/list racket/string
          (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal-peek)
@@ -8,15 +9,14 @@
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          "arrivals.rkt" (only-in "commands.rkt" read-only-document?) "elsewhere.rkt" "menus.rkt" "workspace.rkt")
 
-(define here (in-kind 'docx))
 (define (tell! words) (change-workspace! (message-change (make-message words #:level 'warning))))
 
 (define-command (paste-with-formatting)
-  #:title "Paste with &Formatting" #:repeatable? #f #:scope here
+  #:title "Paste with &Formatting" #:repeatable? #f
   #:help "Pastes what was copied in another program with its headings, lists, links, bold and italic. Paste puts only the words there."
-  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) (not (read-only-document? (context-record ctx)))))
+  #:applies (lambda (ctx)
+              (and (context-view ctx) (context-record ctx) (not (read-only-document? (context-record ctx))) (takes-styled? (context-view ctx))))
   (let ([view (context-view ctx)]) (call-soon (lambda () (ask! view '(html rtf text))))))
-(void (register! 'menu-item 'paste-with-formatting (menu-item 'paste-with-formatting 'edit 20 15) #:scope here))
 
 (define (ask! view forms)
   (request-clipboard forms

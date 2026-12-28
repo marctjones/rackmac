@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" action action? button choice column computed element? focus! has-the-words? list-source list-view number-field open-window row scroll-area signal
                   signal-map signal-peek signal-ref signal-set! signal-view
                   switch text text-field window-closed? window-content window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "folders.rkt" "look.rkt" "registry-changes.rkt" "settings.rkt" "stop.rkt" "surface-text.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "files.rkt" kinds-in-settings) "folders.rkt" "look.rkt" "registry-changes.rkt" "settings.rkt" "stop.rkt" "surface-text.rkt" "workspace.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]      ; Settings…, given what opens the window it is in front of
                        [open-settings! (-> (-> window?) window?)]))
 
@@ -31,7 +31,7 @@
     (remove-duplicates
      (map path->directory-path (append (all-notes-folders) (if source (list (path-only source)) '()) (folders-with-settings) (if (path? shown) (list shown) '())))))
   (append '((#f . "All documents"))
-          (filter (lambda (k) (registry-lookup 'document-kind (car k))) '((markdown . "Markdown notes") (docx . ".docx documents") (code . "Code")))
+          (kinds-in-settings)
           (for/list ([f (in-list folders)]) (cons f (folder-words f folders)))))
 ;; Its name, and where it is when another has that name too.
 (define (folder-words folder folders)

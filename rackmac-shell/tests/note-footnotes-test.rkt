@@ -44,6 +44,8 @@
   (at! view 7)
   (check-equal? (run! view 'go-to-footnote) 'done)
   (check-equal? (caret view) 20)
+  (until "the jump to be kept" (lambda () (eq? (run! view 'go-back) 'done)))
+  (until "the place before" (lambda () (= (caret view) 7)))
   (check-equal? (run! view 'go-to-footnote 15) 'done)
   (check-equal? (caret view) 3)
   (close-all!))

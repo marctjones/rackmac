@@ -42,7 +42,7 @@
     [(list 'program (or (? full-path?) (? program-name?))) #t]
     [(list 'environment (? string?)) #t]
     [(list 'documents (or 'titles 'read 'change)) #t]
-    [(list 'notes 'tasks) #t]
+    [(list 'notes (or 'tasks 'names)) #t]
     [(list 'provide (? symbol?)) #t]
     [(list (or 'wrap 'replace 'call) (? name?)) #t]
     [(list 'view (or 'data 'elements)) #t]

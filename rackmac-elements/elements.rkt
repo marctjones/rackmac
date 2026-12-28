@@ -152,7 +152,7 @@
          items-change items-change? items-change-at items-change-count items-change-kind items-change-to
          mutable-items? mutable-items-treelist
          grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-editing? grid-view-left
-         grid-view-selection grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-drop? grid-place/c
+         grid-view-selected-range grid-view-selection grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-drop? grid-place/c
          data-grid? data-grid-view data-grid-cell-bar
          cell-border cell-border? cell-border-top cell-border-right cell-border-bottom cell-border-left
          cell-edit cell-edit? cell-edit-range cell-edit-text cell-line cell-line? cell-line-color cell-line-kind cell-line-width cell-selection

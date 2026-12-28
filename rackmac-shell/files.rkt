@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope->bytes rope->string rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" (only-in "entries.rkt" kind-words kind-words? kind-words-name kind-words-several kind-words-new kind-words-order) "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
 (provide
  application-name
  (contract-out
@@ -24,6 +24,9 @@
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
+  [kind-shown-as (-> symbol? (listof symbol?) string?)]       ; what the status line calls a kind, in a view with these modes
+  [kinds-in-settings (-> (listof (cons/c symbol? string?)))]  ; those that settings can be for alone, and what such documents are called
+  [kinds-to-make (-> (listof (cons/c symbol? string?)))]      ; those that New makes an empty one of, and the menu entry's title
   [kind-for (-> path? document-kind?)]                      ; by the file's name; text when no kind has it
   [named-kind? (-> path? boolean?)]                         ; whether a file with this name is of a kind that Rackmac shows, other than plain text
   ;; What is in no file of the person's, such as an attachment, in a tab with this name. It is in no file until they save it. #f when it cannot be shown,
@@ -336,6 +339,24 @@
 (define (selection-for value old)
   (define selection (and old (view-state-selection old)))
   (if (and selection (text? value) (selection-length-ok? selection (rope-length (document-text value)))) selection (selection-cursor 0)))
+
+;; What the window says of a kind of document. A part says it of its own, so none of it is there while the part is off.
+;;
+;;   (register! 'kind-words 'xlsx (kind-words ".xlsx" #f "New .&xlsx File" 30))
+(define-registry-kind kind-words
+  #:key symbol? #:value kind-words?
+  #:doc "For a kind of document: its name in the status line, what several are called in Settings, and the title of the File menu's entry for a new one.")
+(define (kind-shown-as kind modes)
+  (define e (registry-lookup 'kind-words kind))
+  (define name (if e (kind-words-name (entry-value e)) (symbol->string kind)))
+  (if (procedure? name) (name modes) name))
+(define (kinds-in-settings)
+  (for/list ([e (in-list (kinds-with kind-words-several))]) (cons (entry-key e) (kind-words-several (entry-value e)))))
+(define (kinds-to-make)
+  (for/list ([e (in-list (kinds-with kind-words-new))]) (cons (entry-key e) (kind-words-new (entry-value e)))))
+(define (kinds-with what)
+  (sort (filter (lambda (e) (what (entry-value e))) (registry-entries 'kind-words)) < #:key (lambda (e) (kind-words-order (entry-value e)))))
+(void (register! 'kind-words 'text (kind-words "Plain Text" #f #f 0)))
 
 ;; Of a kind of text whose first lines are not for typing in, such as the front matter of a note: where the caret begins.
 ;;

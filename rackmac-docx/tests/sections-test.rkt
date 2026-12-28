@@ -297,13 +297,16 @@
   (check-false (docx-story-picture plain 0 'header 'default))
   (check-exn #rx"no picture here" (lambda () (with-story-picture-width plain 0 'header 'default 40))))
 
-;; What a header shows on a page: of each line what stands at the left, in the middle and at the right
-(test-case "the lines of a header, as they are shown"
-  (define (lines-of words) (story-lines (first (cdr (first (docx-stories (again (with-story plain 0 'header 'default words))))))))
-  (check-equal? (lines-of "Acme") '(((("Acme" . #f)) () ())))
-  (check-equal? (lines-of "{bold}Acme{plain}{tab}Memo{tab}Page {page} of {pages}{line}Second")
-                '(((("Acme" . #t)) (("Memo" . #f)) (("Page " . #f) (page . #f) (" of " . #f) (pages . #f))) ((("Second" . #f)) () ())))
-  (check-equal? (lines-of "Left{tab}{tab}Right") '(((("Left" . #f)) () (("Right" . #f))))))
+;; What a header shows on a page: its words, and the ranges of a property in them
+(define (words-of s) (word-text-string (story-text s)))
+(define (said s . keys) (for/list ([one (in-list (word-text-settings (story-text s)))] #:when (memq (third one) keys)) one))
+(test-case "a header as a text"
+  (define (header-of words) (first (cdr (first (docx-stories (again (with-story plain 0 'header 'default words)))))))
+  (define its (header-of "{bold}Acme{plain}{tab}Memo{tab}Page {page} of {pages}{line}Second"))
+  (check-equal? (words-of its) "Acme\tMemo\tPage 1 of 1\nSecond\n")
+  (check-equal? (said its 'bold 'word-field) '((0 4 bold #t) (15 16 word-field " PAGE ") (20 21 word-field " NUMPAGES ")))
+  (check-equal? (map first (fourth (first (said its 'word-tabs)))) '("center" "right"))
+  (check-equal? (story-distance its) 700))
 
 (test-case "a header shows what stands in its frames and text boxes"
   (define (shown . inside)
@@ -312,12 +315,34 @@
                      " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\">" (string-append* inside) "</w:hdr>"))
     (define body (string-append (p "One") "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId14\"/></w:sectPr>"))
     (define its (first (cdr (first (docx-stories (open-docx (make-package (doc-xml body) #:parts (list (cons "word/header1.xml" header)))))))))
-    (cons (story-words its) (story-lines its)))
+    (list (story-words its) (words-of its) (map cddr (said its 'align))))
   (define (box words) (format "<w:txbxContent><w:p><w:r><w:t>~a</w:t></w:r></w:p></w:txbxContent>" words))
   (define (vml style words) (format "<w:pict><v:oval style=\"position:absolute;~a\"><v:textbox>~a</v:textbox></v:oval></w:pict>" style (box words)))
-  (check-equal? (cdr (shown "<w:p><w:r>" (vml "mso-position-horizontal:center" "7") "</w:r></w:p>")) '((() (("7" . #f)) ())))
+  (check-equal? (cdr (shown "<w:p><w:r>" (vml "mso-position-horizontal:center" "7") "</w:r></w:p>")) '("7\n" ((align center))))
   (check-equal? (cdr (shown "<w:p><w:r><w:t>Acme</w:t></w:r></w:p><w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing><wp:anchor><wp:positionH relativeFrom=\"margin\"><wp:align>right</wp:align></wp:positionH>"
                             (box "8") "</wp:anchor></w:drawing></mc:Choice><mc:Fallback>" (vml "" "8") "</mc:Fallback></mc:AlternateContent></w:r></w:p>"))
-                '(((("Acme" . #f)) () ()) (() () (("8" . #f)))) "a shape that is written twice is shown once")
+                '("Acme\n8\n" ((align end))) "a shape that is written twice is shown once")
   (define framed (shown "<w:p><w:pPr><w:framePr w:hAnchor=\"margin\" w:xAlign=\"right\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:t>9</w:t></w:r></w:p>"))
-  (check-equal? framed '("9" (() () (("9" . #f))))))
+  (check-equal? framed '("9" "9\n" ((align end)))))
+
+(test-case "a header's pictures: one in the line, ones that float, and one behind the whole page"
+  (define png (bytes-append #"\211PNG\r\n\32\n" #"not looked at"))
+  (define (picture place wide high)
+    (format "<w:r><w:drawing>~a<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><a:blip r:embed=\"rId7\"/></a:graphicData></a:graphic>~a</w:drawing></w:r>"
+            (string-append (if place (format "<wp:anchor><wp:positionH relativeFrom=\"margin\">~a</wp:positionH>" place) "<wp:inline>") (format "<wp:extent cx=\"~a\" cy=\"~a\"/>" (* 9525 wide) (* 9525 high)))
+            (if place "</wp:anchor>" "</wp:inline>")))
+  (define relations "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/logo.png\"/></Relationships>")
+  (define (shown . inside)
+    (define header
+      (string-append "<w:hdr " wml-namespaces " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"><w:p>" (string-append* inside) "</w:p></w:hdr>"))
+    (define body (string-append (p "One") "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId14\"/></w:sectPr>"))
+    (define its
+      (first (cdr (first (docx-stories (open-docx (package-set (make-package (doc-xml body) #:parts (list (cons "word/header1.xml" header) (cons "word/_rels/header1.xml.rels" relations))) "word/media/logo.png" png)))))))
+    (list (words-of its) (map cddr (said its 'align)) (for/list ([s (in-list (said its 'word-object))]) (list (first s) (first (fourth s)) (take (cdr (third (fourth s))) 2) (equal? (fifth (third (fourth s))) png)))
+          (map (lambda (s) (map first (fourth s))) (said its 'word-tabs))))
+  (define words "<w:r><w:t>Acme</w:t></w:r>")
+  (check-equal? (shown (picture #f 40 10) words) '("\uFFFCAcme\n" () ((0 image (40 10) #t)) ()) "the bytes are found by the header's own references")
+  (check-equal? (shown (picture "<wp:align>right</wp:align>" 40 10) words) '("Acme\t\uFFFC\n" () ((5 image (40 10) #t)) (("right"))))
+  (check-equal? (shown (picture "<wp:align>center</wp:align>" 40 10)) '("\uFFFC\n" ((align center)) ((0 image (40 10) #t)) ()))
+  (check-equal? (shown words (picture "<wp:posOffset>0</wp:posOffset>" 40 10)) '("\uFFFCAcme\n" () ((0 image (40 10) #t)) ()))
+  (check-equal? (shown words (picture "<wp:posOffset>0</wp:posOffset>" 600 800)) '("Acme\n" () () ())))

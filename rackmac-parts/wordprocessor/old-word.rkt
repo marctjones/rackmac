@@ -6,6 +6,7 @@
 
 (define here (in-kind 'doc))
 (define (add-old-word!)
+  (register! 'kind-words 'doc (kind-words ".doc" #f #f 0))
   (register! 'document-kind 'doc
              (make-text-kind 'doc #:parent 'docx #:files '("*.doc") #:read-only? #t #:doc "A .doc file, as Word wrote before 2007, to read."
                              #:empty (decode-old (new-docx)) #:decode decode-old

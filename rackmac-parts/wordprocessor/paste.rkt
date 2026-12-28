@@ -12,7 +12,8 @@
                            #:help "Puts words where the caret is, with the formatting that they had where they were copied."
                            #:arguments (list (make-argument 'document value-type) (make-argument 'from number-type) (make-argument 'to number-type)) #:applies context-selection)
              #:scope here)
-  (register! 'styled-paste 'wordprocessor 'wordprocessor-paste #:scope here))
+  (register! 'styled-paste 'wordprocessor 'wordprocessor-paste #:scope here)
+  (register! 'menu-item 'paste-with-formatting (menu-item 'paste-with-formatting 'edit 20 15) #:scope here))
 
 (define kept-letters '(bold italic underline strike word-color word-highlight word-caps word-position))
 (define link-look '((underline . #t) (word-color . "#0563c1")))

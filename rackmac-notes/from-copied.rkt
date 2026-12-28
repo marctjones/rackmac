@@ -5,7 +5,9 @@
 (provide
  (contract-out
   ;; Of a styled text that was read with #:rich? #t. Also gives whether it is words for the middle of a line, and not paragraphs of their own.
-  [copied->markdown (-> styled-text? (values string? boolean?))]))
+  [copied->markdown (-> styled-text? (values string? boolean?))]
+  ;; Paragraphs of Markdown with the empty lines that they need where they take the place of from..to in the text.
+  [with-room (-> string? string? exact-nonnegative-integer? exact-nonnegative-integer? string?)]))
 
 (define (address a) (and a (regexp-match? #px"^(?i:https?://|mailto:)" a) a))
 
@@ -62,3 +64,11 @@
                         [else (cons (first pars) (next (rest pars) (and (par-code (first pars)) #t)))]))]))
   (define made (paragraphs->note all void))
   (values (string-trim made "\n" #:left? #f) in-line?))
+
+;; Paragraphs stand on lines of their own, with an empty one before and after them.
+(define (with-room markdown text from to)
+  (define-values (before after) (values (substring text 0 (min from (string-length text))) (substring text (min to (string-length text)))))
+  (define room-before (cond [(regexp-match? #px"(?:^|\n\r?\n)$" before) ""] [(regexp-match? #rx"\n$" before) "\n"] [else "\n\n"]))
+  (define room-after (cond [(regexp-match? #px"^\r?\n(?:\r?\n|$)" after) ""] [(string=? after "") "\n"] [(regexp-match? #px"^\r?\n" after) "\n"] [else "\n\n"]))
+  (define all (string-append room-before markdown room-after))
+  (if (regexp-match? #rx"\r\n" text) (string-replace all "\n" "\r\n") all))

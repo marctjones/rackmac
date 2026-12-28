@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; The charts and pictures that lie beside a sheet's table. A chart is drawn on white, as in Excel. A picture is decoded once it shows, away from the window's thread.
-(require rackmac/elements rackmac/sheets)
+(require rackmac/drawings rackmac/elements rackmac/sheets)
 (provide chart-picture sheet-picture)
 
 (define pixels-a-point 4/3)

@@ -7,6 +7,7 @@
 (provide add-docling!)
 
 (define (add-docling!)
+  (register! 'kind-words 'docling (kind-words "Docling" #f #f 0))
   (register! 'document-kind 'docling
              (make-text-kind 'docling #:empty (decode (new-docling)) #:doc "A Docling document: what Docling read from a file, with its headings, lists, tables and pictures."
                              #:decode decode #:encode (lambda (document _file) (encode document))))

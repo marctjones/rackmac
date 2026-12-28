@@ -50,8 +50,8 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["shell"] "What the window's services give and take. The shell is the window; a part’s look and commands run as that part" "the grants the part was given")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
-The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
-and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, and @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, and @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -92,6 +92,7 @@ is called with a hash from each request to its grant. A command that needs less 
        (list @tt{(open-with-system)} "Opening links and files in other programs")
        (list @tt{(observe-input)} "Being told of the keys that are pressed")
        (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes")
+       (list @tt{(notes names)} "The names of the notes that a link can lead to, and of the headings in them, and whether a file is beside an open document")
        (list @tt{(documents titles)} "The names of the open documents")
        (list @tt{(documents read)} "The above, and what is in every open document")
        (list @tt{(documents change)} "The above, and changing every open document")
@@ -138,14 +139,14 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
+       (list @tt{kind-words} "the kind of document, the part's own" @elem{a @racket[kind-words]: what the status line, Settings and the File menu say of it} "nothing")
        (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in} "nothing")
        (list @tt{part-check} "words that say what is checked" @elem{a @racket[part-check] or a @racket[command-check], which @tt{Check This Part} runs} "nothing")
        (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
              edited all the same, or @tt{#f}} "nothing")
        (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where} "nothing")
-       (list @tt{text-copies} "a symbol" @elem{a procedure of the view and the places from and to, which gives the further forms of what is copied there, such as rally's @tt{as-html}, for other programs} @tt{(documents read)})
-       (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}; @tt{'promised}, files in a new folder that it is to empty and delete; @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
-             gives whether it takes what is pasted or dropped there} @tt{(documents change)})
+       (list @tt{text-copies} "a symbol" @elem{a procedure of the document's record and the places from and to, which gives the further forms of what is copied there, such as @tt{copied-as-html} of @tt{rackmac/markdown}, for other programs} @tt{(documents read)})
+       (list @tt{text-arrivals} "a symbol" @elem{a procedure of what came (@tt{'text} for words that were pasted, @tt{'files} for a list of @racket[arrived-file]), its value, and the words that are chosen there, that gives the text that goes in their place, or @tt{#f} for what it does not take. Rackmac keeps the files} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
        (list @tt{assistant-listener} "a symbol" "a procedure without arguments that is told, soon after, that the conversation with the assistant has changed" @tt{(call (service assistant))})
        (list @tt{formula-function} "a symbol, the function's name in formulas" "a procedure for the formulas under a note's tables and for views: it is given numbers, texts and booleans, and gives one of them" @tt{(documents read)})
@@ -169,6 +170,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
+       (list @tt{edge-decorations} "a symbol" @elem{a procedure of the document in a @racket[page-edge] that gives a list of decorations: how headers and footers look} @tt{(documents read)})
        (list @tt{paper-notes} "a symbol" @elem{a procedure of a document's record that gives the footnotes, each a pair of its mark and its words. They are printed after the text} @tt{(documents read)})
        (list @tt{page-decorations} "a symbol" @elem{the same, also given whether the view shows the document on its pages} @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
@@ -844,8 +846,8 @@ Asks for the first of @tt{wanted} that can be had of what was dropped. @tt{on-an
 Each call into a part has a price, and a grid asks for every cell that it draws. These two make procedures for @tt{grid-source} that keep what the part said, for as long as the signal, which is the source's @tt{#:revision},
 has the same value.
 
-@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c exact-nonnegative-integer? any/c))]) procedure?]{
-For @tt{#:rows} and @tt{#:columns}, where @tt{proc} is given the signal's value, and for @tt{#:row-label} and @tt{#:column-label}, where it is given the row or column too.}
+@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c any/c any/c))]) procedure?]{
+For @tt{#:rows} and @tt{#:columns}, where @tt{proc} is given the signal's value, and for @tt{#:row-label} and @tt{#:column-label}, where it is given the row or column too. For @tt{#:merges} it is given the range that is asked about.}
 @defproc[(cell-by-block [revision signal?] [proc (-> any/c exact-nonnegative-integer? exact-nonnegative-integer? any/c)]) procedure?]{
 For @tt{#:cell}, @tt{#:align}, @tt{#:editable?} and @tt{#:cell-style}: @tt{proc} is given the signal's value, a row and a column. It is asked for the cells round about at the same time, so also for some that do not show, and for some past the
 last row or column, for which it must give something too.}
@@ -911,7 +913,7 @@ another name, or a list of them, of which the first that takes it counts. F2 run
 @defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
 A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.
 There it is asked at the click, and @tt{what} can also be @racket['(choices correct-word)], an item for each of the first six values that the command's first argument could have there,
-or @racket['(when-it-applies learn-word)], the command only where it applies, in place of a grey item.}
+or @racket['(when-it-applies learn-word)], the command only where it applies, in place of a grey item. In a menu of the menu bar it is there and grey.}
 @defstruct*[toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
 @defstruct*[command-group ([title string?] [commands (listof symbol?)])]{
 Commands that one key shows together, each with a letter. An argument with a few values to pick from, such as one of @racket[one-of-type] or @racket[boolean-type], is a choice in that menu, changed with a digit;
@@ -1008,10 +1010,13 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
-(define foot (page-edge 'footer 'default (list (list '() '(("Page " . #f) (page . #f)) '()))))
+(register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
+(list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
+(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48 16))
 (define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f 'both))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
-(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-lines foot))
+(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-numbers foot))
+(register! 'edge-decorations 'log (lambda (document) '()) #:scope (in-kind 'log))
 (define cover (paper-section 0 120 'next #f a4))
 (register! 'paper-sections 'log (lambda (record) (list cover)) #:scope (in-kind 'log))
 (list (paper-section-from cover) (paper-section-to cover) (paper-section-start cover) (paper-section-number cover) (eq? (paper-section-look cover) a4))
@@ -1042,8 +1047,14 @@ The pages that a document is shown on, for @tt{text-pages}. Sizes are in pixels 
 @defstruct*[paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]{
 A part of a document that is printed on paper of its own, for @tt{paper-sections}. It starts on the next page, or on the next that has an even or an odd number; @tt{number} is what its first page has, or @tt{#f} where the numbers go on.}
 
-@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
-A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
+@defstruct*[kind-words ([name (or/c string? (-> (listof symbol?) string?))] [several (or/c #f string?)] [new (or/c #f string?)] [order real?])]{
+What the window says of a kind of document, for @tt{kind-words}. @tt{name} is what the status line has, or a procedure of the view's modes that gives it. @tt{several} is what such
+documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
+that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
+
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))] [height (or/c #f (>=/c 0))])]{
+A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places
+and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin. @tt{height} is about how high it is: one that its margin has no room for moves the text away.}
 
 @bold{For the services}
 
@@ -1130,6 +1141,13 @@ that name give worked out again in every document, for one that rests on somethi
 @defproc[(document-record-value [record any/c]) any/c]{Its value.}
 @defproc[(document-record-derived [record any/c]) hash?]{What was worked out from it.}
 @defproc[(document-name [record any/c]) (or/c #f string?)]{What its file is called, without the folder. @racket[#f] when it has no file.}
+@defstruct*[arrived-file ([name string?] [target string?] [beside? boolean?] [picture? boolean?])]{A file that was put in a text, for a procedure under @tt{text-arrivals}. @racket[target] is what a link
+to it says, from the folder of the text. @racket[beside?] says whether the file is in that folder itself, and @racket[picture?] whether it can show in the text.
+@example[#:libraries '(rackmac/shell)]|{
+(define came (arrived-file "Plan 1.pdf" "Plan%201.pdf" #t #f))
+(format "[~a](~a)" (arrived-file-name came) (arrived-file-target came))
+}|}
+
 @defstruct*[outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
 @defstruct*[panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
 A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is what commands are given for it. @tt{children} are the rows below it, which show at first when it is @tt{open?}.}
@@ -1340,4 +1358,6 @@ What changed for parts that worked before:
  @item{A procedure given to @racket[described-view], @racket[element-view] or @tt{signal-observe!} has to take the number of arguments that it is called with, and is refused at once when it does not.}
  @item{A property of an element refuses a value that it does not accept, where it is set.}
  @item{@racket[drag-description] and @racket[drag-data] take no files, under any name.}
+ @item{A procedure under @tt{text-arrivals} gives the words that stand for what came, and Rackmac keeps the files and puts the words in. It was given the view and did both itself.}
+ @item{A procedure under @tt{text-copies} is given the document's record, and not the view.}
  @item{A procedure under @tt{text-completions} is also given the whole text and where the caret is, after the two arguments that it had.}]

@@ -1,0 +1,29 @@
+Sheets as a part (#1045), 2026-12-28, in the cloud, no window. Old: develop 68bc9513. New: the sheets part with its own kind, look and commands.
+A made-up .xlsx of 50,000 rows. Milliseconds, medians; old and new in turn, twice.
+
+                          old   new  |  old   new
+opening the first        1005   971  |  963   942
+opening another          1401  1074  |  985   988
+the first change         1051  1093  |  986   988
+a later change            208   213  |  177   176
+Save                      859   825  |  812   805
+a row at the top         2963  2834  | 2813  2844
+Undo                     17.6  17.6  | 16.8  16.7
+
+From the key to the end of the frame, 15 of each:
+old   a letter in a cell                 lowest 4.99  50% 5.67  99% 9.47  of 15
+new   a letter in a cell                 lowest 4.81  50% 5.77  99% 8.86  of 15
+old   a letter in a cell                 lowest 5.00  50% 5.41  99% 9.57  of 15
+new   a letter in a cell                 lowest 5.00  50% 5.32  99% 9.21  of 15
+old   arrow down                         lowest 7.37  50% 8.39  99% 12.32  of 15
+new   arrow down                         lowest 7.29  50% 8.23  99% 13.89  of 15
+old   arrow down                         lowest 7.80  50% 9.46  99% 16.29  of 15
+new   arrow down                         lowest 8.37  50% 9.58  99% 13.68  of 15
+old   arrow right, left                  lowest 7.36  50% 8.45  99% 9.72  of 15
+new   arrow right, left                  lowest 6.97  50% 8.11  99% 10.51  of 15
+old   arrow right, left                  lowest 7.56  50% 8.90  99% 12.27  of 15
+new   arrow right, left                  lowest 7.97  50% 9.35  99% 15.05  of 15
+old   page down                          lowest 13.76  50% 14.89  99% 16.37  of 15
+new   page down                          lowest 12.69  50% 14.40  99% 17.64  of 15
+old   page down                          lowest 14.29  50% 16.10  99% 19.09  of 15
+new   page down                          lowest 13.78  50% 16.95  99% 25.53  of 15
