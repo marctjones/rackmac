@@ -156,7 +156,7 @@
   (let ([its (document-set-action files 'close)])
     (action 'close (action-title its) #:keys '((meta #\w)) #:enabled? (action-enabled? its)
             #:run (lambda () (define view (active-view (workspace-now))) (when view (close-file! view))))))
-(define (all-typing-finished?) (for/and ([view (in-list (tabs-in (workspace-now)))]) (finish-typing! view)))
+(define (all-ready-to-close?) (for/and ([view (in-list (tabs-in (workspace-now)))]) (ready-to-close? view)))
 ;; The set's own entries, with the note's, the .docx document's, the .xlsx file's and the drawing's after New.
 (define (file-entries)
   (define entries (document-set-menu files))
@@ -192,6 +192,6 @@
                                      #:on-activate (lambda (on?) (when on? (pictures-again!)))
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))
-                                     #:can-close? (lambda (close!) (when (all-typing-finished?) (show-latest!) (document-set-leave! files close!)))))
+                                     #:can-close? (lambda (close!) (when (all-ready-to-close?) (show-latest!) (document-set-leave! files close!)))))
      (install-menus! #:documents (file-entries) #:tabs tab-lines #:always (list (ways-out-menu)))])
   shell)

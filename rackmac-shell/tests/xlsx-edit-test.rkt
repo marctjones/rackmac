@@ -27,7 +27,12 @@
 (define (opened name bytes) (define view (or (open-file! (put! name bytes)) (error 'opened "~a ~a" (messages) (failures)))) (values view (shown-grid)))
 (define (says? rx) (frame!) (pair? (find-all shell #:name rx)))
 (define (go! grid r c) (focus! grid) (grid-view-select! grid (list 'cell r c)) (frame!))
-(define (menu! view name) (check-not-eq? (run-in-focus! view name #:subject (signal-peek subject-signal)) 'failed (symbol->string name)) (frame!))
+(define (menu! view name . arguments)
+  (define outcome (apply run-in-focus! view name #:subject (signal-peek subject-signal) arguments))
+  (check-not-eq? outcome 'failed (symbol->string name))
+  ;; on a busy machine the window goes on before the command has ended; run! waits, and its command comes after that one
+  (when (eq? outcome 'running) (run! view 'which-system))
+  (frame!))
 ;; What the file has, read again as another program would.
 (define (saved view) (save! (file-of view)) (for/list ([s (in-list (read-sheets (open-workbook (file->bytes (document-path view)))))]) (for/list ([r (in-range (sheet-rows s))]) (for/list ([c (in-range (sheet-columns s))]) (cell-text s r c)))))
 (define (selected-sheet) (frame!) (selection-sheet (selection-in (signal-peek subject-signal))))
@@ -343,10 +348,28 @@
   (check-equal? (map sheet-name (sheets)) '("Goods" "Sums"))
   (close-all!))
 
+(test-case "a tab does not close while a change to its file is still being made"
+  (define-values (view grid) (opened-book "slow.xlsx" book))
+  (define (columns) (sheet-columns (first (read-sheets (open-workbook (file->bytes (document-path view)))))))
+  (define before (columns))
+  (go! grid 1 1)
+  (hold! view)
+  (check-eq? (run-in-focus! view 'sheet-hide-columns #:subject (signal-peek subject-signal)) 'running)
+  (answering "Save" (close-file! view))
+  (check-equal? asked '())
+  (check-regexp-match #rx"still at work" (last (messages)))
+  (check-not-false (memv view (open-views)))
+  (let-go!)
+  (until "the change" (lambda () (unsaved? view)))
+  (answering "Save" (close-file! view))
+  (check-equal? (length asked) 1)
+  (check-false (memv view (open-views)))
+  (check-equal? (columns) (sub1 before)))
+
 (test-case "a comment is written and answered, and a sheet is copied, from the menu"
   (define-values (view grid) (opened-book "said.xlsx" book))
   (go! grid 2 1)
-  (define (menu-with! name . arguments) (check-not-eq? (apply run-in-focus! view name #:subject (signal-peek subject-signal) arguments) 'failed (symbol->string name)) (frame!))
+  (define (menu-with! name . arguments) (apply menu! view name arguments))
   (menu-with! 'sheet-comment "Count again")
   (until "the comment" (lambda () (says? #rx"^Comment by .*: Count again$")))       ; a busy computer may still be at the command, here and below
   (menu-with! 'sheet-comment "Done")

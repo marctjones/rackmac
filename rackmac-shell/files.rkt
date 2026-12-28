@@ -471,7 +471,7 @@
   (and (document-open! d (signal-peek (document-path d))) #t))
 
 (define (close-file! view)
-  (when (finish-typing! view)
+  (when (ready-to-close? view)
     (show-latest!)
     (document-set-close! files view)))
 
