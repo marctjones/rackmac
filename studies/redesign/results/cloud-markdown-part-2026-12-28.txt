@@ -1,0 +1,19 @@
+Markdown notes as a part (#1036, #1045), 2026-12-28, in the cloud, no window. Old: develop eb8fa205, on Rally 0.32. New: kind, look, tables, views,
+charts and diagrams as the Markdown part's own code, on Rally 0.33. Runs 3 and 4 also have the commands for tables and links in the part.
+Milliseconds, old and new in turn.
+
+A key every 120 ms in a note of 100 KB, medians of three stretches in each run:
+                        old                    new
+run 1            7.30  9.73 11.04       8.03 10.02 10.87
+run 2            9.23  9.93  9.86       8.21 11.51 12.82
+run 3            9.17  9.83 11.09      10.05 11.93 12.93
+run 4            7.75  9.34 10.45       8.31  9.51  9.11
+A new look after a change: old 76-161, new 84-151. The runs differ among themselves by more than old and new do.
+
+A letter in a table, to the end of the frame, median of 30 (bench/table.rkt):
+                        old            new
+300 cells          119.0   59.4   104.3   86.2     too unsteady to say
+1,200 cells        297.0  278.4   301.2  275.4
+
+The part's own time in one call of the window: under 10 ms in a table of 1,200 cells, of the 100 that a part has. Nearly all of the time above is
+Rally's, which lays out all rows of a table for each letter.

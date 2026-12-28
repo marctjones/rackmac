@@ -1,6 +1,6 @@
 (part 1
  (id markdown)
- (needs (view elements) (documents read) (documents change) (notes names)
+ (needs (view elements) (documents read) (documents change) (notes names) (notes tasks)
         (call (command switch-mode)) (call (command select-range)) (call (command put-answer)) (call (command open-or-make-note))
         (call (command bring-files)) (call (command paste-as-markdown)) (call (command change-heading))
         (replace (command edit-text))

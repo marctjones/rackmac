@@ -1,13 +1,13 @@
 #lang racket/base
 ;; A letter typed in a cell of a table in a note, to the end of the frame, for tables of several sizes. No window on the screen. Run:
 ;;   racket rackmac-shell/bench/table.rkt [CELLS ...]
-;; One that is too large to be shown as a table (markdown-table.rkt) is said to be so.
+;; One that is too large to be shown as a table (rackmac-parts/markdown/table.rkt) is said to be so.
 (require "headless.rkt" racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" focus!)
+         (only-in "../../rally/rally/main.rkt" focus! window-content)
          (only-in "../../rally/rally/editor.rkt" text-view-select! text-view?)
          (only-in "../../rally/rally/element.rkt" element-children)
          (only-in "../../rally/rally/test.rkt" type!)
-         (only-in "../markdown-table.rkt" table-in-text?))
+         (only-in "../tests/note-looks.rkt" part-elements))
 (define sizes (let ([given (vector->list (current-command-line-arguments))]) (if (null? given) '(300 1200) (map string->number given))))
 (define columns 6)
 (define (line cells) (string-append "| " (string-join cells " | ") " |\n"))
@@ -20,7 +20,7 @@
   (define path (put! (format "table-~a.md" cells) (note cells)))
   (define view (open! path))
   (settle!)
-  (define table (the-shown table-in-text?))
+  (define table (let ([all (part-elements (window-content shell) 'table-in-text)]) (and (pair? all) (first all))))
   (cond
     [(not table) (printf "  ~a cells: not shown as a table\n" cells)]
     [else

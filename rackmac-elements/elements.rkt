@@ -43,11 +43,14 @@
 
 (provide signal? writable-signal? signal-drop with-transaction)
 (provide-handed signal signal-ref signal-peek signal-set! signal-update! signal-post!
-                call-with-transaction call-soon call-after subscribe!)
+                call-with-transaction subscribe!)
 ;; What a part observes can outlive the part, as the selection of a document does. An observation ends when its part has, and the procedure
 ;; that ends it works after that too, for Rally calls it when the view leaves the window (#1001).
 (provide-through observing signal-observe! signal-observe-weakly!)
 (provide-through while-in-window while-attached!)
+;; What a part has put off is not done once the part has ended.
+(provide-through soon call-soon)
+(provide-through later call-after)
 ;; And what a part computes from such a signal keeps the value it had: a view may be asked for it once more before it leaves.
 (provide-through staying computed signal-map)
 (define (takes! who proc n)
@@ -74,6 +77,20 @@
       (define its-values (map hand values))
       (call-window (lambda () (keyword-apply how keywords its-values compute signals)))))
    (object-name how)))
+(define (put-off who thunk)
+  (takes! who thunk 0)
+  (define given (hand thunk))
+  (lambda () (unless (handed-over-ended? given) (given))))
+(define (soon how)
+  (define (call-soon thunk)
+    (define work (put-off 'call-soon thunk))
+    (call-window (lambda () (how work))))
+  call-soon)
+(define (later how)
+  (define (call-after ms thunk)
+    (define work (put-off 'call-after thunk))
+    (call-window (lambda () (how ms work))))
+  call-after)
 ;; A part that has ended is not told that its view left.
 (define (while-in-window while-attached!)
   (define (while-it-is el start)

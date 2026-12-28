@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The tasks, sections and notes of the person's folders for the views in notes (rackmac #769), kept while a view is on the screen. What a view asks is
-;; rackmac-notes/view-query.rkt's to read; markdown-view.rkt shows the answers. Nothing of them is written into a note.
+;; rackmac-notes/view-query.rkt's to read; the Markdown part shows the answers (rackmac-parts/markdown/view.rkt). Nothing of them is written into a note.
 (require racket/contract/base racket/list racket/promise racket/string
          (only-in "../rally/rally/main.rkt" call-soon computed signal signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-markdown/outline.rkt" item-line-field outline-item-item outline-item-pos)
@@ -14,13 +14,16 @@
           [answer-view! (-> string? (listof record?) (or/c #f string?) (-> (or/c answer? string?) any) void?)]
           ;; The same of the notes as they are now, for when no view need be on the screen.
           [ask-notes! (-> string? (or/c #f string?) (-> (or/c answer? string?) any) void?)]
-          [stem-of-path (-> path? string?)]))
+          [stem-of-path (-> path? string?)]
+          [cell-words (-> any/c string?)]))                    ; a value of an answer, as a person reads it: a day is seen from today
 
 ;; Who asks, for `me` in a view: the name that stands for the person in notes, after the @.
 (void
  (register! 'setting 'notes.me (make-setting-spec 'notes.me string? "" #:doc "The name that stands for you in notes, as in @Jane, for views that ask for me." #:scopes '(everywhere)))
  (register! 'settings-item 'notes.me (settings-item "Your name in notes" "The word after @ that means you, such as Jane for @Jane. Views that ask for \u201Cme\u201D look for it." "Notes" 20 'text)))
 (define (me) (regexp-replace #rx"^@" (string-trim (setting-ref 'notes.me (context-scope (make-context (signal-peek workspace-signal) #:source 'menu)))) ""))
+
+(define (cell-words v) (if (day? v) (day-in-words (value-words v) (today)) (value-words v)))
 
 (define (stem-of-path path) (regexp-replace #rx"[.][^.]*$" (path->string (let-values ([(_base name _dir?) (split-path path)]) name)) ""))
 (define (folder-of path)

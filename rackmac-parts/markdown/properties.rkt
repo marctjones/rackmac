@@ -2,7 +2,7 @@
 ;; The front matter of a note, which is what stands between two lines of dashes at its start, as one line with the note's title and tags (rackmac #963). It opens where the caret is in
 ;; it: with a click, with Note Properties, or when Find goes there, and closes when the caret leaves. So nothing is typed before it unseen, and in a note that is opened the caret begins below it. Nothing is kept about it, and the file is as it was.
 ;; Note Fields shows the same in a form (rackmac-shell/note-fields.rkt).
-(require racket/list racket/string rackmac/editor rackmac/markdown rackmac/shell rackmac/text "note.rkt")
+(require racket/list racket/string rackmac/editor rackmac/markdown rackmac/shell rackmac/text "editing.rkt")
 (provide add-properties!)
 
 ;; Where it ends, or #f: read from the look, which moves with every edit, as this is asked at each key. It is the only thing that is dim from the start of a note that begins so.

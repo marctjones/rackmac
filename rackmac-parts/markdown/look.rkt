@@ -4,8 +4,8 @@
 ;;
 ;; formatted-look goes through the whole document, so it runs in the background (kind.rkt). source-look and look-headings
 ;; make nothing anew: they read what formatted-look made, which moves with every edit.
-(require racket/list racket/match racket/string rackmac/code rackmac/editor rackmac/elements rackmac/in-text rackmac/markdown rackmac/text "chart.rkt" "diagram.rkt")
-(provide formatted-look       ; a tree -> decorations
+(require racket/list racket/match racket/string rackmac/code rackmac/editor rackmac/elements rackmac/in-text rackmac/markdown rackmac/text)
+(provide formatted-look       ; a tree, and which of its blocks show as something else, (cons block inputs) each (stands.rkt) -> decorations
          inlines-look         ; a text, and inlines that have their places in it -> decorations
          source-look          ; a formatted look -> a source of decorations
          headings-look        ; a tree -> of its look, all that look-headings needs
@@ -47,11 +47,11 @@
 
 ;; ---- Formatted --------------------------------------------------------------------------------------
 
-(define (formatted-look doc)
+(define (formatted-look doc stands)
   (define blocks (md:document-children doc))
   (define notes (document-footnotes doc))
   (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! blocks)) blocks
-           (numbered notes)))
+           (numbered notes) stands))
 (define ((numbered notes) mark) (let ([its (footnote-of notes mark)]) (values (and its (raised (footnote-number its))) (footnote-start? notes mark))))
 ;; That of inlines alone, in a text that has their places: the cells of a table. A footnote's mark has the number there that it is written with.
 (define (inlines-look text inlines)
@@ -61,13 +61,9 @@
   (define label (md:footnote-ref-label mark))
   (values (and (regexp-match? #px"^[1-9][0-9]*$" label) (raised (string->number label))) #f))
 
-;; The same procedure each time, or a table would be shown anew with each look.
-(define cells-look (kept-as-handed inlines-look))
-
-;; go: is given what notes how a block looks, and an inline. its-blocks: those of the note; a table or a chart that is one of them, or in a list or a quote, shows as such.
+;; go: is given what notes how a block looks, and an inline. its-blocks: those of the note. standing: as formatted-look has them.
 ;; number-of: the mark of a footnote -> what shows for it, or #f where it shows as typed, and whether the footnote's words begin there.
-(define (look-of text go [its-blocks '()] [number-of as-written])
-  (define blocks (blocks-in its-blocks))
+(define (look-of text go [its-blocks '()] [number-of as-written] [standing '()])
   (define n (string-length text))
   (define made '())           ; styles, in any order
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
@@ -75,15 +71,10 @@
   (define around #f)          ; the style of the innermost words round an inline: what is shown for a mark has none by itself
   (define kept '())           ; (cons from to) of marks that are hidden though their line then has nothing: those around a block of code, and under a heading
   (define pictures (make-hash))   ; the target of a picture -> how many of them there were
-  (define views (filter table-shown? blocks))
-  (define charts (filter chart-block? blocks))
-  (define asked (filter view-block? blocks))
   (define stands '())         ; (cons from to) of what shows as something else, on lines of its own
   (define outermost (for/hasheq ([b (in-list its-blocks)] #:when (md:heading? b)) (values b #t)))
   (define states (section-states text its-blocks))
   (define said-by-section? #f)      ; whether the heading that is being looked at is in there
-  (define diagrams            ; (cons block flowchart), of those that are understood
-    (for*/list ([b (in-list blocks)] [f (in-value (diagram-of text b))] #:when f) (cons b f)))
   (define shaded '())         ; the starts of the lines of blocks of code
   (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
   (define depths (make-hasheqv))  ; the start of a line -> how many lists its own list is in
@@ -91,9 +82,9 @@
   (define (style! from to style) (when (< from to) (set! made (cons (style-range from to style) made))))
   (define (hide! from to) (when (< from to) (set! hidden (cons (cons from to) hidden))))
   (define (replace! from to shown [style 'dim]) (when (< from to) (set! replaced (cons (list from to shown style) replaced))))
-  (define (stand! b shown)
+  (define (stand! b its-inputs)
     (set! stands (cons (cons (md:block-start b) (md:block-end b)) stands))
-    (replace! (md:block-start b) (md:block-end b) shown))
+    (replace! (md:block-start b) (md:block-end b) (inline-view its-inputs)))
   (define (blank? i) (and (< -1 i n) (memv (string-ref text i) '(#\space #\tab)) #t))
   (define (break? i) (memv (string-ref text i) '(#\newline #\return)))
   (define (past-blanks i) (if (blank? i) (past-blanks (add1 i)) i))
@@ -198,6 +189,7 @@
     (define tokens (md:block-tokens b))
     (define (dim-tokens!) (for ([t (in-list tokens)]) (style! (md:token-start t) (md:token-end t) 'dim)))
     (cond
+      [(assq b standing) => (lambda (its) (stand! b (cdr its)))]
       [(md:heading? b)
        (define style (vector-ref (if (hash-ref outermost b #f) heading-styles inner-heading-styles) (sub1 (md:heading-level b))))
        (define underline (and (md:heading-setext? b) (findf (lambda (t) (eq? (md:token-role t) 'setext-underline)) tokens)))
@@ -226,12 +218,6 @@
          (hang! (md:token-start t) (past-blanks (md:token-end t))))
        (for ([b (in-list (md:block-quote-children b))]) (block! b depth))]
       [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
-      [(and (md:code-block? b) (memq b charts))
-       (stand! b (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
-      [(and (md:code-block? b) (memq b asked))
-       (stand! b (inline-view (inputs view-in-text-type #:key (list 'view (index-of asked b eq?) (view-words text b)) #:query (view-words text b) #:index (index-of asked b eq?))))]
-      [(assq b diagrams)
-       => (lambda (its) (stand! b (inline-view (inputs diagram-in-text-type #:key (list 'diagram (index-of diagrams its eq?)) #:flowchart (cdr its)))))]
       [(md:code-block? b)
        (style! from to 'code)
        (dim-tokens!)
@@ -240,9 +226,6 @@
            (set! kept (cons (cons (md:token-start t) (md:token-end t)) kept))))
        (each-line from to (lambda (start) (set! shaded (cons start shaded))))
        (for ([s (in-list (code-colours text b))]) (style! (first s) (second s) (third s)))]
-      [(and (md:table? b) (memq b views))
-       (define number (index-of views b eq?))
-       (stand! b (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look cells-look)))]
       [(md:table? b)       ; its columns line up as they are typed
        (style! from to 'code)
        (dim-tokens!)

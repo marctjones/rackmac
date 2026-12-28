@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width)
-         (only-in "../../rally/rally/test.rkt" current-print-answer) (only-in "../../rally/rally/editor.rkt" selection-cursor)
+         (only-in "../../rally/rally/main.rkt" call-soon print-page-draw print-page-height print-page-width)
+         (only-in "../../rally/rally/test.rkt" current-print-answer press!) (only-in "../../rally/rally/editor.rkt" selection-cursor)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          "../../rackmac-kernel/main.rkt" "../../rackmac-docx/tests/build.rkt" "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
@@ -175,4 +175,36 @@
     (define its (printed view))
     (check-equal? (length (cdr its)) 1 name)
     (check-true (> (inked (second its)) 100) name)))
+
+;; ---- long documents (rackmac #1061) ------------------------------------------------------------------------
+(define (in-sections n) (string-append (string-append* (for/list ([i (sub1 n)]) (format "<w:p><w:pPr>~a</w:pPr><w:r><w:t>Part ~a</w:t></w:r></w:p>" (section 11906 16838 1440) i))) (p "End") (section 11906 16838 1440)))
+
+(test-case "the window has a turn between two sections, and what stops the work ends it there"
+  (define view (docx "many.docx" (in-sections 12)))
+  (define-values (turns made) (values 0 #f))
+  (define (turn) (unless made (set! turns (add1 turns)) (void (call-soon turn))))
+  (void (pages-of (record view) (current-workspace) view (lambda (its) (set! made its)) raise))
+  (void (call-soon turn))
+  (until "the pages" (lambda () made))
+  (check-equal? (length made) 12)
+  (check-true (>= turns 10) (format "~a turns" turns))
+  (define-values (given more) (values #f 0))
+  (define stop (pages-of (record view) (current-workspace) view (lambda (its) (set! given its)) raise))
+  (stop)
+  (void (pages view))        ; asked for after it, and there before
+  (check-false given))
+
+(test-case "Stop ends the making of a long document's pages, and says so"
+  (define words (string-append* (for/list ([n 60]) (p (format "Line ~a of a text that goes on for quite some time" n)))))
+  (define view (docx "Long one.docx" (string-append* (for/list ([_ 20]) (string-append words (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 11906 16838 1440)))))))
+  (set! printed-so-far '())
+  (define (said? rx) (ormap (lambda (m) (regexp-match? rx m)) (messages)))
+  (define stopped? #f)
+  (run! view 'print-document)
+  (until "it to begin" (lambda () (when (said? #rx"Making the pages of .Long one") (unless stopped? (set! stopped? #t) (press! (open-shell!) 'escape))) stopped?))
+  (until "the message" (lambda () (said? #rx"Stopped. The pages of .Long one")))
+  (check-equal? printed-so-far '())
+  ;; and it can be asked for again
+  (check-equal? (car (printed view)) "Long one"))
+
 (close-all!)
