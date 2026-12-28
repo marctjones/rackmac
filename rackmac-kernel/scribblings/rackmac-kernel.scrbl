@@ -1841,6 +1841,14 @@ For what the program gives a part to call: a procedure that does the same, and r
 ((kernels-own add1) 1)
 ]}
 
+@defproc[(parts-own [proc procedure?]) procedure?]{
+For a library that parts use: a procedure that does the same, and runs as the part that is running now, whoever calls it, with the deadline of presenting a
+value. For one that the program keeps inside a value of its own.
+
+@examples[#:eval ev
+((parts-own add1) 1)
+]}
+
 @defproc[(call-view [make procedure?]) any]{
 For the program: makes a part's view. @racket[make] was handed over by the part, and may take as long as loading does.
 

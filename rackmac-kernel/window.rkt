@@ -13,8 +13,12 @@
   [handed-over-ended? (-> any/c boolean?)]
   [call-window (-> (-> any) any)]
   [kernels-own (-> procedure? procedure?)]
+  [parts-own (-> procedure? procedure?)]
   [call-view (-> procedure? any)]))
 (define (handed-over? v) (in-place? v))
 (define (handed-over-ended? v) (and (in-place? v) (in-place-ended? v)))
 ;; For what the program gives a part to call: it runs as the kernel, and not as the part that calls it.
 (define (kernels-own proc) (own proc kernel-owner 'callback))
+;; For what the running part gives in a value that the program keeps and that is not taken apart on its way: it runs as that part, whoever calls it, and may
+;; take as long as presenting a value does.
+(define (parts-own proc) (own proc (current-owner) 'data))

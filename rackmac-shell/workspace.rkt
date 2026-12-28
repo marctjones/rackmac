@@ -18,7 +18,7 @@
                   decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" change? change-apply document-change? document-change-edits document-text document? rope-length)
-         "waiting.rkt")
+         (only-in "chosen.rkt" on-tell-person!) "waiting.rkt")
 (provide
  (contract-out
   [workspace-signal signal?]
@@ -295,6 +295,7 @@
 (define ((message-change m) w)
   (define all (treelist-add (workspace-messages w) m))
   (struct-copy workspace w [messages (treelist-drop all (max 0 (- (treelist-length all) message-limit)))]))
+(on-tell-person! (lambda (words) (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning)))))))
 (define ((saved-change number version) w)
   (with-record w (struct-copy document-record (the-record 'saved-change w number) [saved-version version])))
 (define ((source-change number source) w)
