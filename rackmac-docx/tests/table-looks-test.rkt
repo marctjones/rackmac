@@ -33,7 +33,7 @@
   (check-equal? (of-break t 'table 'table-lines) '(1 1))
   (check-equal? (of-break t 'table 'cell-margins) '(1 10 0 2))
   (check-equal? (cell-lines t "a") '(#f (2 "#ff0000") #f #f))
-  (check-equal? (cell-lines t "d") '(#f #f #f #f) "it is said by the first of the two cells")
+  (check-equal? (cell-lines t "d") '(#f #f #f #f) "it is said by the first of the two cells"))
 
 (test-case "what a cell says goes before its table, and the wider of two cells before the other"
   (define t (read-table (table (string-append "<w:tblBorders>" all-round "</w:tblBorders>")
