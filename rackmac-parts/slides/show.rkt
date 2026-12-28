@@ -98,7 +98,8 @@
   (define (spoken v i) (string-join (filter (lambda (s) (not (string=? s ""))) (list (place v i) (shown-slide-text v i))) ". "))
 
   ;; ---- changes: the words of a shape, and the notes
-  (define (commit! target old new) ((document-pane-run! p) 'slide-words (car target) (if (cdr target) (string-join (map number->string (cdr target)) " ") "notes") old new))
+  (define (commit! target old new above)
+    (apply (document-pane-run! p) 'slide-words (car target) (if (cdr target) (string-join (map number->string (cdr target)) " ") "notes") old new (if above (list above) '())))
   (define shape-writer (make-writer commit!))
   (define notes-writer (make-writer commit!))
   (define (flush-all!) (let ([shape? (writer-flush! shape-writer)] [notes? (writer-flush! notes-writer)]) (and shape? notes?)))
@@ -107,7 +108,10 @@
   (define (open-shape! place)
     (writer-flush! shape-writer)
     (forget-empty!)
-    (define words (and place (not (string=? (name-now) "")) (shown-slide-words (now) (signal-peek at) place)))
+    ;; the file may have others than the slides that were read from it last, when these were typed a moment ago
+    (define words
+      (and place (not (string=? (name-now) "")) (shown-slide-words (now) (signal-peek at) place)
+           (or (slide-file-words (kind-value-data (signal-peek (document-pane-value p))) (name-now) place) (shown-slide-words (now) (signal-peek at) place))))
     (writer-open! shape-writer (and words (cons (name-now) place)) (or words ""))
     (slide-editor-show! editor (and words place))
     (signal-set! editing? (and words #t))
@@ -200,7 +204,7 @@
                 #:on-link follow-link! #:on-delete (if to-read? void (on-thing 'slide-remove-thing)) #:on-copy copy! #:on-cut cut!))
   ((document-pane-attach! p) large)
   (define editor
-    (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
+    (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s above) (writer-typed! shape-writer s above))
                   #:on-selection (lambda () (when (signal-peek editing?) (tell-chosen!)))
                   #:on-tab next-cell! #:on-leave (lambda () (set! left (and (signal-peek editing?) (cons (slide-view-chosen large) (slide-editor-range editor)))) (close-shape!))
                   #:on-return (lambda () (go-on!))))

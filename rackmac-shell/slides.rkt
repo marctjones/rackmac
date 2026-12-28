@@ -24,7 +24,7 @@
          movable? movable-place movable-resize? movable-ratio? movable-box-of shown-slide-movable
          slide-grips slide-grip-under slide-box-dragged paint-words! end-words
          slide-picture! slide-pictures-wanted! slide-pictures-listen! slide-keyboard-in?
-         slide-file-with-words slide-file-with-moved slide-file-with-copied slide-file-with-added slide-layout-type slide-file-without slide-file-place slide-file-names slide-file-difference slide-file-apply)
+         slide-file-with-words slide-file-words slide-file-with-moved slide-file-with-copied slide-file-with-added slide-layout-type slide-file-without slide-file-place slide-file-names slide-file-difference slide-file-apply)
 (provide slide-open-link!)
 (define slide-open-link!
   (kernels-own

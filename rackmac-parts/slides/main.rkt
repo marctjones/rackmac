@@ -199,7 +199,8 @@
   (from-pane! 'slide-cut "Cut from a Slide" "Takes what was copied off the slide." (list (make-argument 'chosen value-type #:prompt "What to cut"))
               (lambda (ctx chosen) (commit! ctx "Cut" (lambda (p) (slide-file-with-cut p chosen)))))
   (from-pane! 'slide-words "Change Words on a Slide" "Puts other words in a shape on a slide, or in its notes."
-              (list (string-argument 'slide "Slide") (string-argument 'place "Shape") (string-argument 'old "Words that are there") (string-argument 'new "New words"))
-              (lambda (ctx name place old new)
+              (list (string-argument 'slide "Slide") (string-argument 'place "Shape") (string-argument 'old "Words that are there") (string-argument 'new "New words")
+                    (make-argument 'above number-type #:prompt "Where a line begins that was moved down" #:optional? #t))
+              (lambda (ctx name place old new above)
                 (define at (and (not (string=? place "notes")) (map string->number (string-split place))))
-                (commit! ctx (if at "Typing" "Typing in Notes") (lambda (p) (slide-file-with-words p name at old new))))))
+                (commit! ctx (if at "Typing" "Typing in Notes") (lambda (p) (slide-file-with-words p name at old new #:above above))))))

@@ -4,11 +4,13 @@
          (only-in "../rally/rally/draw.rkt" picture? write-picture)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "color-choice.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-view.rkt")
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable-place movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "color-choice.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-growing.rkt" "slide-view.rkt")
 (provide slide-paint-type slide-paint-code slide-color-type slide-color-code      ; an argument's, and what was picked: color-choice.rkt
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
-          [slide-file-with-words (-> presentation? string? (or/c #f list?) string? string? (or/c string? presentation?))]
+          ;; above: where in the new words the line begins that a person pressed Return at the start of, if that is what they did. A text box grows with its words.
+          [slide-file-with-words (->* (presentation? string? (or/c #f list?) string? string?) (#:above (or/c #f exact-nonnegative-integer?)) (or/c string? presentation?))]
+          [slide-file-words (-> presentation? string? list? (or/c #f string?))]          ; those that are there now, or #f
           ;; Another picture there, from a file's bytes; and a thing in another place or as large as that, both as #:on-box of a slide-view gives them.
           [slide-file-with-picture (-> presentation? any/c bytes? (or/c string? presentation?))]      ; chosen: a slide-selection
           ;; How the chosen words look: change as look-change/c has it (rackmac-pptx/look.rkt), such as 'bold or (cons 'size 24).
@@ -48,18 +50,21 @@
 ;; ---- the file ---------------------------------------------------------------------------------------
 
 (define (or-why make) (with-handlers ([exn:fail:user? exn-message]) (make)))
-(define (slide-file-with-words p slide place old new)
-  (or-why (lambda () (if place (with-slide-words p slide place old new) (with-slide-notes p slide old new)))))
+(define slide-file-words slide-words)
+(define (slide-file-with-words p slide place old new #:above [above #f])
+  (or-why (lambda () (if place (with-grown-box p (with-slide-words p slide place old new #:above above) slide place) (with-slide-notes p slide old new)))))
 (struct thing-moved (thing box) #:transparent
   #:methods gen:presentable
   [(define (present-title m) (let ([b (thing-moved-box m)]) (format "to ~a, ~a" (round (rect-x b)) (round (rect-y b)))))
    (define (present-text m) (present-title m))])
 (define (slide-thing-moved m box) (thing-moved m (if (list? box) (slide-box (first box) (second box) (third box) (fourth box)) box)))
-(define (slide-file-with-box p slide moved) (or-why (lambda () (with-slide-box p slide (thing-moved-thing moved) (thing-moved-box moved)))))
+(define (slide-file-with-box p slide moved)
+  (define thing (thing-moved-thing moved))
+  (or-why (lambda () (with-grown-box p (with-slide-box p slide thing (thing-moved-box moved)) slide (movable-place thing)))))
 (define (slide-file-with-look p chosen change)
   (define range (slide-selection-range chosen))
   (define-values (slide place words) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-words chosen)))
-  (if (and slide place words) (or-why (lambda () (with-slide-look p slide place (and range words) range change))) "Choose a shape with words first."))
+  (if (and slide place words) (or-why (lambda () (with-grown-box p (with-slide-look p slide place (and range words) range change) slide place))) "Choose a shape with words first."))
 (define (slide-file-with-paint p chosen change)
   (define-values (slide place) (values (slide-selection-name chosen) (slide-selection-place chosen)))
   (cond [(not (and slide place)) "Choose something on the slide first."]
@@ -123,7 +128,8 @@
         [(picture? what) (slide-file-with-picture-added p slide (write-picture what 'png))]
         [else (or-why (lambda ()
                         (define with-box (with-slide-thing p slide 'text-box))
-                        (with-slide-words with-box slide (last-thing-place with-box slide) "" what)))]))
+                        (define place (last-thing-place with-box slide))
+                        (with-grown-box with-box (with-slide-words with-box slide place "" what) slide place)))]))
 (define (slide-file-with-moved p slide to) (or-why (lambda () (with-slide-moved p slide to))))
 (define (slide-file-with-copied p slide) (or-why (lambda () (with-slide-copied p slide))))
 (define (slide-file-without p slide) (or-why (lambda () (without-slide p slide))))

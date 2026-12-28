@@ -4,7 +4,7 @@
          (only-in "../rally/rally/draw.rkt" call-with-clip call-with-clip-path call-with-opacity call-with-transform draw-image! fill-path! fill-rect! gfx? gfx-backing-scale gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient render-picture)
          "chart-paint.rkt"
          (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks inline-marks table? row-attrs row-cells table-attrs table-rows text-block-content text-block?)
-         "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt"
+         (only-in "../rackmac-pptx/main.rkt" paragraph-look-end) "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt"
          "slide-text.rkt" "svg-pixels.rkt")
 (provide
  (contract-out
@@ -13,6 +13,8 @@
   [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?)) #:hints? boolean?) void?)]
   [slide-picture-names (-> slide? list?)]
   [slide-link-at (-> slide? real? real? (or/c #f (cons/c (or/c string? symbol? list?) string?)))]      ; the link at a point of the slide: where it leads, and its words
+  ;; How wide and high the words of a shape are, or one empty line where it has none: (cons width height), or #f for what has no room for words.
+  [shape-words-extent (-> frame? (or/c #f (cons/c real? real?)))]
   ;; Of a frame that is a table: each cell, and where it is drawn on the slide.
   [table-cell-boxes (-> frame? (listof (cons/c any/c rect?)))]
   ;; A line of the program's own words, in the middle of so much room.
@@ -240,6 +242,19 @@
             [(eq? with-words blocks) t]
             [else (set-at part blocks)])))
   (placed t (+ x bx) (+ y by) bw bh (top-of t attrs (+ y by) bh) wide (hash-ref attrs 'text-turn #f)))
+
+(define (shape-words-extent f)
+  (define attrs (frame-attrs f))
+  (define room (hash-ref attrs 'text-box #f))
+  (cond
+    [(not room) #f]
+    [else
+     (define blocks (flow-doc-blocks (frame-content f)))
+     (define looks (hash-ref attrs 'looks '()))
+     (define its (if (null? blocks) (list (para 0 (hasheq 'size (if (pair? looks) (hash-ref (paragraph-look-end (car looks)) 'size 18.0) 18.0)) 'body '())) blocks))
+     (define fit (hash-ref attrs 'fit (vector 1.0 0.0 #f)))
+     (define t (set-blocks its #:room (and (hash-ref attrs 'wrap? #t) (max 1 (third room))) #:size (vector-ref fit 0) #:less (vector-ref fit 1)))
+     (cons (set-text-width t) (set-text-height t))]))
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 

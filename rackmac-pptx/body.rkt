@@ -7,8 +7,9 @@
 (provide
  (contract-out
   [body-words (-> (or/c #f x?) string?)]                 ; of a txBody
-  ;; The txBody with these words. It raises exn:fail:user where they cannot be put in.
-  [body-with-words (-> x? string? x?)]
+  ;; The txBody with these words. It raises exn:fail:user where they cannot be put in. New lines look like the line above them, but those that end where `above` says
+  ;; in the new words were made at the start of the line there, and look like that one.
+  [body-with-words (->* (x? string?) (#:above (or/c #f exact-nonnegative-integer?)) x?)]
   ;; Its paragraphs, each with the pieces of text in it and how many letters each has: 'other for one that is no text.
   [body-pieces (-> (or/c #f x?) (listof (cons/c x? (listof (list/c x? exact-nonnegative-integer? (or/c 'text 'break 'field 'other))))))]
   ;; The txBody with another look from one letter to another. letters: is given the rPr of each piece there, empty where it has none, and the place of its
@@ -48,18 +49,20 @@
 
 ;; ---- a change ---------------------------------------------------------------------------------------
 
-(define (body-with-words body wanted)
-  (for/fold ([body body]) ([e (in-list (edits (body-words body) (plain wanted)))]) (spliced body (first e) (second e) (third e))))
+(define (body-with-words body wanted #:above [above #f])
+  (for/fold ([body body]) ([e (in-list (edits (body-words body) (plain wanted) above))]) (spliced body (first e) (second e) (third e))))
 
 ;; What an XML file cannot hold, and the sign for what is no text, unless it was there.
 (define (plain s) (regexp-replace* #px"[\u0001-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]" (regexp-replace* #rx"\r\n?" (string-replace s "\u0000" "") "\n") ""))
 
 ;; What was done to the words, the last of it first: each (list from to words), what is to be there instead. A line that is still there stays, with its
-;; paragraph. New lines come after the one above them, as with Return at its end, and so look like it; those before the first look like the first.
-(define (edits old new)
+;; paragraph. New lines come after the one above them, as with Return at its end, and so look like it; those before the first, or above the line that begins
+;; at `above`, look like the one below them.
+(define (edits old new above)
   (define (lines-in s) (if (string=? s "") (vector "") (list->vector (string-split s "\n" #:trim? #f))))
   (define-values (as bs) (values (lines-in old) (lines-in new)))
-  (define starts (let ([at 0]) (for/vector ([l (in-vector as)]) (begin0 at (set! at (+ at (string-length l) 1))))))
+  (define (starts-of lines) (let ([at 0]) (for/vector ([l (in-vector lines)]) (begin0 at (set! at (+ at (string-length l) 1))))))
+  (define-values (starts new-starts) (values (starts-of as) (starts-of bs)))
   (define (start i) (vector-ref starts i))
   (define (end i) (+ (start i) (string-length (vector-ref as i))))
   ;; the lines from i to i2 are to be those from j to j2
@@ -67,7 +70,7 @@
     (define lines (for/list ([b (in-vector bs j j2)]) b))
     (cond
       [(and (= i i2) (= j j2)) '()]
-      [(= i i2) (list (if (zero? i) (list 0 0 (string-append (string-join lines "\n") "\n")) (list (end (sub1 i)) (end (sub1 i)) (string-append "\n" (string-join lines "\n")))))]
+      [(= i i2) (list (if (or (zero? i) (and above (< i (vector-length as)) (= above (vector-ref new-starts j2)))) (list (start i) (start i) (string-append (string-join lines "\n") "\n")) (list (end (sub1 i)) (end (sub1 i)) (string-append "\n" (string-join lines "\n")))))]
       [(= j j2) (list (if (< i2 (vector-length as)) (list (start i) (start i2) "") (list (end (sub1 i)) (end (sub1 i2)) "")))]
       [(= (- i2 i) (- j2 j)) (for/list ([k (in-range i i2)] [l (in-list lines)]) (within (start k) (end k) l))]
       [else (list (within (start i) (end (sub1 i2)) (string-join lines "\n")))]))
@@ -126,6 +129,10 @@
   (define-values (_cut after) (split-pieces (lines-pieces last-l) b))
   (define look (look-for-new (if (< from to) cut '()) before after (lines-end first-l)))
   (define (typed s) (if (string=? s "") '() (list (x (drawing-name body "r") '() (append (if look (list look) '()) (list (x (drawing-name body "t") '() (list s))))))))
+  ;; a new line without words keeps the look for those that come
+  (define (lined l pieces)
+    (define end (and (null? pieces) (not (lines-end l)) look))
+    (lines->x (if end (struct-copy lines l [end (as-end body end)]) l) pieces))
   (define new (string-split words "\n" #:trim? #f))
   (define new-lines (if (null? new) '("") new))
   (define made
@@ -133,11 +140,11 @@
       [(null? (cdr new-lines))
        ;; a paragraph whose start went with the one before it keeps its own look
        (define base (if (and (< first-i last-i) (null? before) (string=? words "")) last-l first-l))
-       (list (lines->x base (append before (typed (car new-lines)) after)))]
+       (list (lined base (append before (typed (car new-lines)) after)))]
       [else
-       (append (list (lines->x first-l (append before (typed (first new-lines)))))
-               (for/list ([s (in-list (drop-right (rest new-lines) 1))]) (lines->x first-l (typed s)))
-               (list (lines->x last-l (append (typed (last new-lines)) after))))]))
+       (append (list (lined first-l (append before (typed (first new-lines)))))
+               (for/list ([s (in-list (drop-right (rest new-lines) 1))]) (lined first-l (typed s)))
+               (list (lined last-l (append (typed (last new-lines)) after))))]))
   (define-values (head tail) (split-at (map lines-element paragraphs) first-i))
   (define its (append head made (drop tail (add1 (- last-i first-i)))))
   (struct-copy x body [kids (append (filter (lambda (k) (not (and (x? k) (string=? (local-name k) "p")))) (x-kids body)) its)]))
@@ -212,6 +219,10 @@
   (define (of ks) (for/or ([k (in-list ks)]) (and (member (local-name k) '("r" "fld" "br")) (first-named k "rPr"))))
   (or (of cut) (of (reverse before)) (of after)
       (and end (struct-copy x end [name (string->symbol (regexp-replace #rx"endParaRPr$" (symbol->string (x-name end)) "rPr"))]))))
+
+;; The look of a piece for a paragraph's end. A link is of the words that have it.
+(define (as-end body look)
+  (struct-copy x look [name (drawing-name body "endParaRPr")] [kids (filter (lambda (k) (not (and (x? k) (regexp-match? #rx"^hlink" (local-name k))))) (x-kids look))]))
 
 ;; ---- names and places -------------------------------------------------------------------------------
 

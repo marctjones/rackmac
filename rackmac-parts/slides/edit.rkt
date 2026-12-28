@@ -51,9 +51,11 @@
   (define looks (signal '()))
   (define before "")
   (define (typed s)
+    ;; this is told before the caret moves
+    (define above (line-pushed-down before s (let-values ([(caret _to) (text-view-selection field)]) caret)))
     (signal-set! looks (looks-moved (signal-peek looks) before s))
     (set! before s)
-    (on-change s))
+    (on-change s above))
   (define field (text-area words #:name hint #:font its-font #:on-change typed #:decorations (signal-map looks->source looks) #:on-selection (lambda (_from _to) (on-selection)) #:keys (hash 'escape on-leave) #:grow 1))
   (define holder (leaving-element field #:visible? shown? #:on-leave on-leave #:on-enter (lambda () (unless (signal-peek shown?) (call-soon on-return))) #:on-tab on-tab))
   (define el (stage large holder #:grow grow))
@@ -65,6 +67,8 @@
     (define its (and place (shown-slide-words v i place)))
     (when (and its (string=? its (signal-peek words)))
       (set! before its)
+      ;; its box may have grown with the words
+      (set-property! el 'where (shown-slide-shape-box v i place))
       (signal-set! looks (shown-slide-stretches v i place))))
   (hash-set! (element-data el) 'relook! relook!)
   (hash-set! (element-data el) 'show! (lambda (place)
@@ -96,6 +100,14 @@
             (text-style #:weight (and (hash-ref marks 'bold #f) 'bold) #:slant (and (hash-ref marks 'italic #f) 'italic) #:underline (and (hash-ref marks 'underline #f) 'line)
                         #:size (max 1/4 (min 4 (/ (hash-ref marks 'size usual) usual)))))))
   (lambda (_text from to) (for/list ([l (in-list all)] #:when (< (max from (first l)) (min to (second l)))) (style-range (max from (first l)) (min to (second l)) (third l)))))
+;; Return at the start of a line with words, which puts an empty one above it: where that line begins now, or #f for any other change. The words alone do not say
+;; whether it was that or Return at the end of the line before. caret: where it was before.
+(define (line-pushed-down old new caret)
+  (define (line-end? s i) (char=? (string-ref s i) #\newline))
+  (and (= (string-length new) (add1 (string-length old))) (< caret (string-length old))
+       (line-end? new caret) (not (line-end? old caret)) (or (zero? caret) (line-end? old (sub1 caret)))
+       (string=? old (string-append (substring new 0 caret) (substring new (add1 caret))))
+       (add1 caret)))
 ;; Where the two differ is one stretch. What was typed looks like the letter before it.
 (define (looks-moved looks old new)
   (define-values (n m) (values (string-length old) (string-length new)))
