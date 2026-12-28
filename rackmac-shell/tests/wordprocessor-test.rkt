@@ -45,7 +45,7 @@
 ;; follows from the rest (paper-test.rkt).
 (define (says text settings)
   (define by-place (make-vector (string-length text) (hash)))
-  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
+  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before page-break word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
          [i (in-range (first s) (second s))])
     (define value
       (case (third s)

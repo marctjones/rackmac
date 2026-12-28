@@ -138,6 +138,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
        (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in} "nothing")
+       (list @tt{part-check} "words that say what is checked" @elem{a @racket[part-check] or a @racket[command-check], which @tt{Check This Part} runs} "nothing")
        (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
              edited all the same, or @tt{#f}} "nothing")
        (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where} "nothing")
@@ -933,6 +934,15 @@ A command with an argument of the type @tt{margin-note-type} that comes from the
 An earlier version of a document, as the service @tt{versions} lists it. @tt{time} is when it was saved, in seconds, @tt{name} what the person called it, and
 @tt{original?} whether it is what the file was before Rackmac first wrote it. The rows of the panel Version History are such values.}
 @defthing[kept-version-type presentation-type?]{The type of a @racket[kept-version], for an argument.}
+@defproc[(part-check [check (-> any)]) (-> (or/c #f string?))]{A check that calls the procedure. It is wrong when that raises, as @racket[expect] does.}
+@defproc[(expect [is any/c] [wanted any/c]) void?]{Raises, in words, when the first is not @racket[equal?] to the second. For a @racket[part-check].}
+@defproc[(not-as-expected [is any/c] [wanted any/c]) (or/c #f string?)]{The same words, or @racket[#f] when they are equal.}
+@defproc[(command-check [command symbol?] [before string?] [after string?] [#:select select (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
+                        [#:kind kind symbol? 'text] [#:arguments arguments list? '()]) command-check?]{
+A check that runs a command in a document of the kind with the text @tt{before}, and looks whether its text is @tt{after} then. The document shows in no tab. Without
+@tt{select} the caret is at its start. The kind has to be one of text.}
+@defproc*[([(command-check? [v any/c]) boolean?] [(command-check-command [check command-check?]) symbol?] [(command-check-before [check command-check?]) string?] [(command-check-after [check command-check?]) string?]
+           [(command-check-select [check command-check?]) (or/c #f list?)] [(command-check-kind [check command-check?]) symbol?] [(command-check-arguments [check command-check?]) list?])]{What was said of it.}
 @defproc[(time-in-words [seconds exact-integer?] [now exact-integer? (current-seconds)]) string?]{A time as the person reads it, such as "Yesterday, 14:05".}
 @defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
                            [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
@@ -967,7 +977,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (define foot (page-edge 'footer 'default (list (list '() '(("Page " . #f) (page . #f)) '()))))
-(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f))
+(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f 'both))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
 (list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-lines foot))
 (define (links record position)
@@ -980,12 +990,20 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (margin-note-words remark)
 (define sent (kept-version 3 1790000000 5120 "Sent to the client" #f))
 (list (kept-version-name sent) (string? (time-in-words (kept-version-time sent))))
+(define sum (part-check (lambda () (expect (+ 1 1) 2))))
+(register! 'part-check "adds" sum)
+(list (sum) (not-as-expected 1 2))
+(define tidies (command-check 'tidy-lines "b\na" "a\nb" #:select '(0 3)))
+(register! 'part-check "puts lines in order" tidies)
+(list (command-check? tidies) (command-check-command tidies) (command-check-before tidies) (command-check-after tidies) (command-check-select tidies) (command-check-kind tidies) (command-check-arguments tidies))
 }|
 
 @defstruct*[paper-look ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
-                                          [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)])]{
+                                          [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)]
+                                          [paragraph-space (or/c 'both 'larger)])]{
 The pages that a document is shown on, for @tt{text-pages}. Sizes are in pixels at the usual size of the text, 96 to the inch, and @tt{margins} are those at the top, the right, the bottom and the left.
-@tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.}
+@tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.
+@tt{paragraph-space} is @racket['both] where the space after a paragraph and the one before the next are both left between them, and @racket['larger] where the larger one is, as in Word. It counts on one long page too.}
 @defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
 A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
 
@@ -1082,11 +1100,11 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
                                              [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
-@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [gutter any/c] [keys any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
+@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
                                     [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
-@tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
+@tt{paragraph-space} is for a @tt{text-view}'s @tt{#:paragraph-space}. @tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, @tt{zoom} says how many times as large the pages are shown, for its @tt{#:zoom}, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
 @tt{find-apart!} takes a @tt{text-search}, a text, the replacement and a procedure, and looks for a pattern without holding the window up. The procedure gets a list of places, each with from, to and the words to
 put there, or @tt{'stopped}, or @tt{'late} when it took more than ten seconds. The result is a procedure that ends the search.
 @tt{found!} takes the decoration source that marks what Find looks for, or @tt{#f} when it marks nothing. What stands in the text, such as a table of a note, marks the same words.

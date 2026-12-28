@@ -12,11 +12,11 @@
           [pages-in (-> any/c (or/c #f paper-look?))]))       ; of a document; #f for one that is from no .docx file, or whose pages cannot be read
 
 (define noted (make-weak-hasheq))
-(define (note-pages! bytes t) (hash-set! noted bytes (look-of t (sections-of-file bytes))))
+(define (note-pages! bytes t) (hash-set! noted bytes (look-of t (sections-of-file bytes) (paragraph-space-of-file bytes))))
 (define (pages-in document) (let ([file (file-of document)]) (and file (hash-ref noted file #f))))
 
 (define (pixels twips) (max 0 (/ twips 15)))
-(define (look-of t sections)
+(define (look-of t sections space)
   (cond
     [(null? sections) #f]
     [else
@@ -33,7 +33,7 @@
                       (word-section-first-page? one) (word-section-even-pages? its)
                       (for/list ([s (in-list (append (filter on-first? (word-section-stories one)) (filter-not on-first? (word-section-stories its))))])
                         (page-edge (story-kind s) (story-type s) (story-lines s)))
-                      (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which)))))]))
+                      (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which))) space))]))
 (define (sides s) (let ([p (word-section-page s)]) (list (page-width p) (page-height p) (page-top p) (page-bottom p) (page-left p) (page-right p))))
 (define (words s) (for/list ([o (in-list (word-section-stories s))] #:unless (eq? (story-type o) 'first)) (list (story-kind o) (story-type o) (story-words o))))
 

@@ -212,19 +212,22 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Any kind of text can have pages.** A part registers a `text-pages` entry, a procedure that gives a `paper-look`: plain data, with the paper, the margins and what stands in them. `rackmac-shell/paper.rkt` makes
   Rally's `page-setup` of it. For .docx documents `rackmac-shell/word-pages.rkt` works it out when the file is read, once, so that a key does not wait for it.
 - **Where a page starts is worked out, and never written.** The file says it in three ways: a page break in the text, a paragraph that asks for it, and a section that starts on a new page. `page-breaks.rkt` of the part makes
-  Rally's `page-break-before` of them, when a file is read and after every change, for the lines round the change alone. Undo brings back what was there.
+  Rally's `page-break-before` of them, or its `page-break` where the break is in the middle of a line, when a file is read and after every change, for the lines round the change alone. Undo brings back what was there.
+  A table starts a page with its first row.
 - **Breaks are words only where nothing else shows them.** On one long page a page break is "— page break —" and the end of a section says how the next one begins. On pages a page starts there, and the words are left out; the break is still a step for the caret,
-  and Backspace and Delete take it out. A break that starts no page keeps its words, such as one in the middle of a line, since Rally starts pages between lines of the document only (rally #611). `break-marks` in `look.rkt` makes both, and a `page-decorations` entry
+  and Backspace and Delete take it out. A break that starts no page, such as one in a table's cell, keeps its words. `break-marks` in `look.rkt` makes both, and a `page-decorations` entry
   is told which of the two the view needs.
 - **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
-- **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and the
+- **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. The middle and the right part are at stops for tabs. A picture is shown as "[picture]", and the
   words of a text box, as Word's own page numbers often are, stand below the rest. What a frame puts at the right is at the right. Headers are changed with the commands of the menu Layout, not on the page.
 - **Shapes, text boxes, groups and word art are pictures in the text**, each where it is anchored. `rackmac-docx/drawings.rkt` reads them, DrawingML and VML, as plain data, which the text's `word-object` has; `rackmac-shell/word-drawing.rkt` makes a slide
   of one and paints it with `slide-paint.rkt`. Rally shows things only in a line and not at a place on the page (rally #537), so one that floats takes room in the text. A floating one that is nothing but text boxes is only as high as its words. Nobody can type in
   them, and the file keeps them as they are. An embedded object shows its picture where that is in a format that Rackmac reads, and else its name. In headers they are not drawn (rally #521).
-- **Larger text makes the paper larger too**, so that lines break where they did. Indents, stops for tabs and the space between paragraphs do not grow yet: Rally's `#:zoom` leaves out a text on pages.
+- **Larger text makes the pages larger** with all that is on them, by Rally's `#:zoom`, so every line and page ends where it did.
+- **Between two paragraphs is the larger of their two spaces**, as in Word, on pages and on one long page. A file can ask for both (`w:doNotUseHTMLParagraphAutoSpacing`): `docx-adds-spaces?` says so, and `paragraph-space` of the
+  `paper-look` has it. An .odt file has both unless its settings say otherwise (`AddParaTableSpacing`), and an .rtf file unless it has `\htmautsp`.
 - **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
-  An empty line, and a row of a table, is at least one line of the usual letters high, also when the file has it at 4 points (rally #531), and every table has lines and the same margins in its cells (rally #532).
-- **Printing and PDF are not in it.** Rally's `paginate-text` takes a pixel for a point, so all would be a third too large on paper (rally #524).
+  Every table has lines and the same margins in its cells: Rally can draw those of the file since 0.32 (rally #532), and Rackmac does not hand them on yet (#1025).
+- **Printing and PDF are not in it.** Rally can print pages laid out at 96 pixels to the inch at the paper's true size since 0.32 (rally #524), so nothing stands in the way of it any more.
 - Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.

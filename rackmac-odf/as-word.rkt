@@ -280,6 +280,15 @@
 (struct in-list-item (number in))
 
 (define (odt->word bytes) (package->bytes (odt->package bytes)))
+;; Whether the space after a paragraph and the one before the next are both left between them.
+(define (adds-spaces? f)
+  (define root (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree f "settings.xml")))
+  (define sets (and root (element root 'office:settings)))
+  (define said
+    (for*/first ([set (in-list (if sets (filter x? (x-kids sets)) '()))] [item (in-list (filter x? (x-kids set)))] #:when (equal? (x-attr item 'config:name) "AddParaTableSpacing"))
+      (string-trim (x-text item))))
+  (not (equal? said "false")))
+
 (define (odt->package bytes)
   (define f (open-odf bytes 'text))
   (define root (office-tree f "content.xml" content-most))
@@ -319,7 +328,8 @@
                    (and (hash-ref notes 'endnote #f) (list "endnotes" (x 'w:endnotes spaces (reverse (hash-ref notes 'endnote)))))
                    (list "settings" (x 'w:settings spaces (append (if tracking? (list (x 'w:trackRevisions '() '())) '())
                                                                   (if signed? (list (x 'w:documentProtection '((w:edit . "signed") (w:enforcement . "1")) '())) '())
-                                                                  (if even? (list (x 'w:evenAndOddHeaders '() '())) '()))))
+                                                                  (if even? (list (x 'w:evenAndOddHeaders '() '())) '())
+                                                                  (if (adds-spaces? f) (list (x 'w:compat '() (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '())))) '()))))
                    story-parts)))
   (define relations       ; (list id type target external?), the last first
     (for/fold ([all (converted-relations its)]) ([p (in-list parts)])
