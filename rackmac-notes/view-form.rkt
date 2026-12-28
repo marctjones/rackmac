@@ -2,7 +2,7 @@
 ;; The question of a view (view-query.rkt) as choices in a form, and back, so that nobody has to know its words (rackmac #769). A question that says more than the choices can
 ;; is not read into them: question->form gives #f, and it is changed in words.
 (require racket/contract/base racket/list racket/string)
-(define kind/c (or/c 'tasks 'notes 'sections))
+(define kind/c (or/c 'tasks 'notes 'sections 'time))
 (provide
  (contract-out
   ;; which: one of `whiches`. tag, person, place, words: as they were typed, "" for none; place is a note, or for notes a folder. group, sort: fields, "" for none. columns: "" for the usual.
@@ -31,7 +31,8 @@
                    (ready "Ready to start" "ready")
                    (done "Done" "done"))
           'notes '((all "All" "") (busy "With open tasks" "open tasks > 0") (late "With overdue tasks" "overdue tasks > 0") (recent "Changed in the last week" "modified after today - 7"))
-          'sections '((all "All" "") (busy "With open tasks" "open tasks > 0") (late "With overdue tasks" "overdue tasks > 0"))))
+          'sections '((all "All" "") (busy "With open tasks" "open tasks > 0") (late "With overdue tasks" "overdue tasks > 0"))
+          'time '((all "All" "") (today "Today" "day = today") (week "This week" "this week") (last-week "Last week" "last week") (month "This month" "this month") (last-month "Last month" "last month"))))
 (define (whiches kind) (map (lambda (c) (cons (first c) (second c))) (hash-ref conditions kind)))
 (define (condition-of kind which) (third (or (assq which (hash-ref conditions kind)) (first (hash-ref conditions kind)))))
 
@@ -40,22 +41,24 @@
         (case kind
           [(tasks) '(("note" . "Note") ("due" . "Due date") ("priority" . "Priority") ("state" . "State") ("tag" . "Tag") ("person" . "Person") ("heading" . "Heading") ("folder" . "Folder"))]
           [(notes) '(("folder" . "Folder") ("tag" . "Tag") ("type" . "Type"))]
+          [(time) '(("note" . "Note") ("title" . "What it was for") ("day" . "Day") ("month" . "Month") ("folder" . "Folder"))]
           [else '(("note" . "Note") ("folder" . "Folder") ("tag" . "Tag"))])))
 (define (sorts kind)
   (case kind
     [(tasks) '(("" . "Due date, then priority") ("priority, due" . "Priority, then due date") ("title" . "Title") ("note" . "Note") ("created descending" . "Newest first"))]
     [(notes) '(("" . "Title") ("modified descending" . "Last changed first") ("folder, title" . "Folder"))]
+    [(time) '(("" . "Day") ("day descending" . "Latest first") ("note, day" . "Note"))]
     [else '(("" . "Note") ("title" . "Title"))]))
 (define (layouts kind)
   (append '((list . "List") (table . "Table") (board . "Board, a column for each group"))
-          (case kind [(tasks) '((calendar . "Calendar") (timeline . "Timeline") (habits . "Habits"))] [(notes) '((calendar . "Calendar"))] [else '()])))
+          (case kind [(tasks) '((calendar . "Calendar") (timeline . "Timeline") (habits . "Habits"))] [(notes time) '((calendar . "Calendar"))] [else '()])))
 
 (define (fitting f)
   (define kind (form-kind f))
   (define layout (if (assq (form-layout f) (layouts kind)) (form-layout f) 'list))
-  (define group (cond [(eq? layout 'calendar) ""] [(and (eq? layout 'board) (string=? (form-group f) "")) (if (eq? kind 'tasks) "state" "folder")] [else (form-group f)]))
+  (define group (cond [(eq? layout 'calendar) ""] [(and (eq? layout 'board) (string=? (form-group f) "")) (case kind [(tasks) "state"] [(time) "note"] [else "folder"])] [else (form-group f)]))
   (struct-copy form f [which (if (assq (form-which f) (hash-ref conditions kind)) (form-which f) (first (first (hash-ref conditions kind))))]
-               [person (if (eq? kind 'notes) "" (form-person f))] [group group] [layout layout]))
+               [tag (if (eq? kind 'time) "" (form-tag f))] [person (if (memq kind '(notes time)) "" (form-person f))] [group group] [layout layout]))
 
 ;; ---- to words ---------------------------------------------------------------------------------------
 
@@ -81,11 +84,13 @@
                  (when-some (form-sort f) (lambda (s) (string-append " sort by " s)))
                  (if (regexp-match? #px"^\\s*[1-9]\\d{0,5}\\s*$" (form-limit f)) (string-append " limit " (string-trim (form-limit f))) "")
                  (cond [(string=? (plain (form-columns f)) "") (if (eq? (form-layout f) 'list) "" (format " show as ~a" (form-layout f)))]
-                       [else (format " show as ~a with ~a" (form-layout f) (plain (form-columns f)))])))
+                       [else (format " show as ~a with ~a" (form-layout f) (plain (form-columns f)))])
+                 ;; a table of time has its sum
+                 (if (and (eq? kind 'time) (eq? (form-layout f) 'table)) " total hours" "")))
 
 ;; ---- and back ---------------------------------------------------------------------------------------
 
-(define whole #px"^(tasks|notes|sections)(?: where (.*?))?(?: group by ([^\"]*?))?(?: sort by ([^\"]*?))?(?: limit (\\d+))?(?: show as (list|table|board|calendar|timeline|habits)(?: with ([^\"]*))?)?$")
+(define whole #px"^(tasks|notes|sections|time)(?: where (.*?))?(?: group by ([^\"]*?))?(?: sort by ([^\"]*?))?(?: limit (\\d+))?(?: show as (list|table|board|calendar|timeline|habits)(?: with ([^\"]*?))?)?(?: total hours)?$")
 (define (question->form question)
   (define q (string-normalize-spaces question))
   (define m (regexp-match whole q))

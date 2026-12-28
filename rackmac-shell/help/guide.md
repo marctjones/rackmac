@@ -41,6 +41,17 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - **Today's Note** in the File menu opens a note for today, in the folder Daily Notes. **Template for Today's Note** has what each new one begins with: `{{date}}` in it becomes the day, and `{{day}}` the day as after `due`.
 - **Count Days** in the Tools menu says how many days and working days there are between two days, or which day is `30 days` or `10 working days` from another. For the holidays, choose a calendar file (.ics) that has them.
 
+## See how long something took
+
+- **Start Timing** in the Tools menu notes when you began to work on the task or the heading at the caret. **Stop Timing** notes when you stopped. Starting something else stops it too, and so does marking the task done.
+- The line at the bottom of the window says what is being timed. Click it to go there.
+- The times are in the note Time Log, in your first folder of notes. Forgot to stop? Change the time there.
+- **Table of Time** in the Format menu puts a table into a note that says how long you worked on what is in it. **Insert View** shows the time for all your notes: choose Time Spent.
+
+## Move a part of a note
+
+- **Move Heading To** in the Edit menu moves the heading at the caret, with everything under it, to another place in the note or to another note. Links to it still work.
+
 ## Text that you use again
 
 - Select a clause, a signature or a reply, and choose **Edit > Save as Passage**. Give it a name and, if you like, a short name such as `;sig`.

@@ -26,7 +26,8 @@
           ;; once, unless a command holds up the change of one that is open.
           [replace-in-notes! (-> string? string? (non-empty-listof note-change?) (-> exact-nonnegative-integer? any) void?)]
           ;; A section goes from one file to another: what is put in that one, then what is taken from this. When the second cannot be, the first is taken back. title: the section's.
-          [move-section! (-> string? #:to note-change? #:from note-change? void?)]
+          ;; also: the notes whose links change with it.
+          [move-section! (->* (string? #:to note-change? #:from note-change?) (#:also (listof note-change?)) void?)]
           ;; Then the last change cannot be taken back, when it has the text of a file that this is true of.
           [forget-last-change! (-> (-> path? any/c) void?)]))
 
@@ -136,9 +137,9 @@
   (keep-done! (done from to 'words (notes-kept changes)))
   ((put-all! changes) (lambda (failed) (counted! (- (length changes) (length failed))))))
 ;; What was there is written down first, so that the section is never in neither file.
-(define (move-section! title #:to to #:from from)
+(define (move-section! title #:to to #:from from #:also [also '()])
   (define was (the-last))
-  (keep-done! (done title (name-of (note-change-path from)) 'section (notes-kept (list from to))))
+  (keep-done! (done title (name-of (note-change-path from)) 'section (notes-kept (list* from to also))))
   (define (not-done e) (if was (keep-done! was) (forget-done!)) (raise e))
   (with-handlers ([exn:fail? not-done])
     (change-note! to)
@@ -147,7 +148,8 @@
                                  (define now (text-now path))
                                  (put! path now (edits-in now (back-edits (note-change-before to) (note-change-edits to))))
                                  (raise e))])
-      (change-note! from))))
+      (change-note! from)))
+  ((put-all! also) void))
 (define (change-notes! from to changes #:files [renames '()])
   (define notes (notes-kept changes))
   (define was (the-last))
@@ -207,7 +209,7 @@
        (define n (length (done-notes d)))
        (ask-choice #f (question-of d) (list (cond [(replaced? d) "Undo Replace"] [(section? d) "Undo Move"] [else "Undo Rename"]) "Cancel")
                    (lambda (answer) (when (eqv? answer 0) (try! (cond [(replaced? d) "The words were not put back"] [(section? d) "It was not moved back"] [else "The rename was not undone"]) (lambda () (take-back! d)))))
-                   #:detail (cond [(zero? n) "No other note is changed."] [(section? d) "Both files get back the text from before."] [else (format "~a the text from before. A note that was changed since then is left as it is." (if (= n 1) "1 note gets back" (format "~a notes get back" n)))])
+                   #:detail (cond [(zero? n) "No other note is changed."] [(and (section? d) (= n 2)) "Both files get back the text from before."] [else (format "~a the text from before. A note that was changed since then is left as it is." (if (= n 1) "1 note gets back" (format "~a notes get back" n)))])
                    #:default 0)))))
 
 ;; The folder that a note was in, when it was moved and not renamed.
@@ -231,11 +233,13 @@
           [(string=? its after-print) (put! path now (edits-in now back) over!)]
           [else (raise-user-error "it was changed since then")]))
   ;; both files or none: with one of them alone the section would be lost, or there twice
+  (define section (if (section? d) (take (done-notes d) 2) '()))      ; the others only had links changed
   (when (section? d)
-    (for ([n (in-list (done-notes d))])
+    (for ([n (in-list section)])
       (define path (string->path (first n)))
       (unless (string=? (print-of (text-now path)) (fourth n)) (raise-user-error (format "\u201C~a\u201D was changed since then" (name-of path))))))
-  (define settle! (if (section? d) (begin (for-each back! (done-notes d)) (lambda (then) (then '()))) (each! (done-notes d) (lambda (n) (string->path (first n))) back!)))
+  (for-each back! section)
+  (define settle! (each! (drop (done-notes d) (length section)) (lambda (n) (string->path (first n))) back!))
   (rename-files! (for/list ([f (in-list (renamed-files d))]) (list (string->path (second f)) (string->path (first f)))))
   (forget-done!)
   (settle! (lambda (failed) (when (null? failed) (change-workspace! (message-change (make-message (cond [(replaced? d) (format "\u201C~a\u201D is back." (done-from d))] [(section? d) (format "\u201C~a\u201D is in \u201C~a\u201D again." (done-from d) (done-to d))] [(several d) => (lambda (n) (format "~a files have their old names again." n))] [(moved-folder d) (format "It is in \u201C~a\u201D again." (moved-folder d))]

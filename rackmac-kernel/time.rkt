@@ -2,7 +2,7 @@
 ;; Time: the command loop, Stop and tasks (docs/KERNEL.md §10).
 (require racket/contract/base racket/place
          "private/ambient.rkt" "private/awake.rkt" "private/command.rkt" "private/context.rkt" "private/key-chord.rkt" "private/loop.rkt" "private/pool.rkt"
-         "private/run-log.rkt" "private/running.rkt" "private/task.rkt" "private/value.rkt")
+         "private/run-log.rkt" "private/running.rkt" "private/task.rkt" "private/trace.rkt" "private/value.rkt")
 
 (define count/c exact-nonnegative-integer?)
 
@@ -20,6 +20,12 @@
   [current-run-id (-> (or/c #f count/c))]
   [recent-runs (-> count/c (listof run?))]
   [last-run (-> (or/c #f run?))]
+  ;; following one command: what it calls, and where its time goes
+  [follow-next! (-> (-> symbol? any) (-> trace? any) void?)]
+  [stop-following! (-> void?)]
+  [struct trace ([command symbol?] [ms real?] [calls (listof traced-call?)] [left-out count/c] [places (listof traced-place?)]) #:omit-constructor]
+  [struct traced-call ([owner symbol?] [role symbol?] [subject any/c] [depth count/c] [ms real?] [own-ms real?] [failed? boolean?]) #:omit-constructor]
+  [struct traced-place ([name (or/c #f symbol?)] [site (or/c #f srcloc?)] [ms real?] [all-ms real?]) #:omit-constructor]
   [task? (-> any/c boolean?)]
   [task-name (-> task? symbol?)]
   [spawn-task (->* ((-> workspace? any)) (#:name symbol? #:parallel? boolean?) task?)]

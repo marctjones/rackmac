@@ -13,10 +13,12 @@
   [parts-folder (-> path?)]
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
   ;; failed too often; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
-  ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f.
-  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [copy (or/c #f 'current 'older)])]
+  ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f, or the names of the definitions that are the
+  ;; person's, for one that is Rackmac's own but for these.
+  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [copy (or/c #f 'current 'older (listof symbol?))])]
   [own-parts (-> (listof own-part?))]
   [shipped-parts (-> (listof symbol?))]                            ; Rackmac's own, also those that a copy is used for
+  [free-folder (-> string? path?)]                                 ; one in the parts folder that is not there yet, with that name or a number after it
   [part-of-file (-> path-string? (or/c #f path?))]                 ; the folder of the person's part that the file is in
   [approval-for (-> path-string? (or/c #f approval?))]             ; of what the part's files say now
   [stray-approvals (-> (listof approval?))]                        ; of parts that are in the folder no more
@@ -39,6 +41,11 @@
 
 (define (folders) (app-paths application-name))
 (define (parts-folder) (simple-form-path (build-path (app-dirs-config (folders)) "parts")))
+
+(define (free-folder name)
+  (let try ([n 1])
+    (define folder (build-path (parts-folder) (if (= n 1) name (format "~a-~a" name n))))
+    (if (or (directory-exists? folder) (file-exists? folder)) (try (add1 n)) folder)))
 
 ;; ---- the parts --------------------------------------------------------------------------------------
 
@@ -79,9 +86,13 @@
 (define (copy-standing manifest)
   (define copied (part-manifest-copy-of manifest))
   (define original (build-path shipped-folder (symbol->string (part-manifest-id manifest))))
-  (and copied
-       (let-values ([(_manifest now) (if (directory-exists? original) (read-part-manifest original) (values #f #f))])
-         (if (equal? copied now) 'current 'older))))
+  (define changes (part-manifest-changes manifest))
+  (cond
+    [changes (map second changes)]
+    [copied
+     (define-values (_manifest now) (if (directory-exists? original) (read-part-manifest original) (values #f #f)))
+     (if (equal? copied now) 'current 'older)]
+    [else #f]))
 
 (define (asked-by manifest)
   (append (for/list ([p (in-list (part-manifest-provides manifest))]) (list 'provide (second p))) (part-manifest-needs manifest)))

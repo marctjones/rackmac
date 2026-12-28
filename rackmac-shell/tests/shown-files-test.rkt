@@ -160,7 +160,11 @@
   (for ([type (in-list '(pointer-move pointer-down pointer-up pointer-down pointer-up))] [clicks (in-list '(1 1 1 2 2))])
     (root-pointer! (window-root shell) type (+ (rect-x at) (rect-x edge) (rect-w edge) -1) (+ (rect-y at) (/ (rect-y edge) 2)) #:clicks clicks))
   (until "the number" (lambda () (window-run-frame! shell) (equal? (text 0) "1234567890")))
-  (check-regexp-match #rx"^0[.]33333333+$" (text 1)))
+  (check-regexp-match #rx"^0[.]33333333+$" (text 1))
+  ;; a tab that closes right after asks about it
+  (define view (last (open-views)))
+  (answering "Cancel" (close-file! view))
+  (check-true (unsaved? view)))
 
 ;; The colour of a point of the window: a list of red, green and blue.
 (define (colour-at across k pixels x y) (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ (inexact->exact (floor (* k x))) (* (inexact->exact (floor (* k y))) across)))))))
