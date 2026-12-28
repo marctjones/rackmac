@@ -7,7 +7,7 @@
 ;; from its start.
 (require racket/list racket/string)
 (provide (struct-out node) (struct-out settings) settings-todo settings-done (struct-out chunk) (struct-out org-text)
-         default-settings chunk-nodes org-text-edit org-text-text read-document org-text-tree each-heading split-chunks read-chunk text-settings node-shift line-end)
+         default-settings chunk-nodes org-text-edit org-text-text read-document org-text-tree each-heading split-chunks read-chunk text-settings settings-with-entities node-shift line-end)
 
 ;; type: symbol. begin, end: with the blank lines or spaces after it. inside, inside-end: its contents, or #f.
 ;; blank: how many blank lines (an element) or spaces (an object) stand after it. facts: a list, by type.
@@ -24,6 +24,9 @@
 (define (settings-todo s) (append* (map append* (settings-states s))))
 (define (settings-done s) (append* (map cadr (settings-states s))))
 (define default-settings (settings '((("TODO") ("DONE"))) link-types (hash) '() (lambda (name) #f) #f))
+
+;; s, and which names mean a character.
+(define (settings-with-entities s entity?) (settings (settings-states s) (settings-links s) (settings-abbreviations s) (settings-radio s) entity? (settings-base s)))
 
 ;; level: 0 for the text before the first heading. head: what is read of its first lines: the heading with its planning and
 ;; property drawer, or the file's own drawer. start: where its elements begin. body: the elements after that.

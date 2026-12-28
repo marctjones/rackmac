@@ -14,7 +14,7 @@
 ;; The last texts that were read, the latest first, each as (cons text reading). A text is mostly one of them with an edit in it, and then
 ;; only the edit is read. A few, since several files can be open; the one with the most at its start and end in common is the one.
 (define kept 4)
-(define with-characters (struct-copy settings default-settings [entity? (lambda (name) (and (named-character name) #t))]))
+(define with-characters (settings-with-entities default-settings (lambda (name) (and (named-character name) #t))))
 (define readings (box '()))
 (define (reading s)
   (define all (unbox readings))

@@ -169,7 +169,7 @@
   (check-false (unsaved? view))
   (close-all!))
 
-(test-case "a click on a box ticks it\"
+(test-case "a click on a box ticks it"
   (define view (open! "box.org" "- [ ] a\n"))
   (check-pred pressed-link? (link-in-view (current-workspace) view 3))
   (follow-click! view 3)
