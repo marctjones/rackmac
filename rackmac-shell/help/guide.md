@@ -71,7 +71,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Print, or send a PDF or a Word file
 
-**File > Print** prints a note, a text or a program. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always black on white, whatever the window looks like.
+**File > Print** prints a note, a text, a program or a Word document. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always on white, whatever the window looks like. A Word document is printed on its own paper, with its headers and footers, and its footnotes come after the text.
 
 **File > Export as Word** saves a note as a Word document. Headings, lists and tables are Word's own there, a list of other notes is a table with what it shows now, and charts are pictures. Links to your other notes are only their words, and hidden comments are left out. If your organization has a Word template, choose it in Settings, under Notes: the file then has its styles, page, headers and footers.
 

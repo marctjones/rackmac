@@ -54,10 +54,15 @@
   (register! 'derived 'wordprocessor-old-references (derived old-reference-marks 500) #:scope here #:doc "Marks the cross-references of a .docx document that are out of date.")
   (register! 'derived 'wordprocessor-old-reference-notes (derived old-reference-notes 1000) #:scope here #:doc "Says of each of them what it would say now.")
   (register! 'text-decorations 'wordprocessor
-             (lambda (record) (filter values (for/list ([name (in-list '(wordprocessor-look wordprocessor-numbers wordprocessor-pictures wordprocessor-old-references))]) (its name record)))) #:scope here)
+             (lambda (record) (filter values (for/list ([name (in-list '(wordprocessor-look wordprocessor-numbers wordprocessor-pictures))]) (its name record)))) #:scope here)
+  (register! 'derived 'wordprocessor-comment-marks (derived comment-marks 40) #:scope here #:doc "Marks the words that have a comment.")
+  (register! 'selection-decorations 'wordprocessor
+             (lambda (record _selection) (filter values (list (its 'wordprocessor-comment-marks record) (its 'wordprocessor-old-references record)))) #:scope here)
   (register! 'page-decorations 'wordprocessor
              (lambda (record pages?) (filter values (list (its (if pages? 'wordprocessor-breaks-on-pages 'wordprocessor-breaks) record)))) #:scope here)
   (register! 'text-pages 'wordprocessor (lambda (record) (pages-in (document-record-value record))) #:scope here)
+  (register! 'paper-sections 'wordprocessor (lambda (record) (paper-sections-in (document-record-value record))) #:scope here)
+  (register! 'paper-notes 'wordprocessor (lambda (record) (notes-for-paper (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
   (register! 'text-outline 'wordprocessor (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
   (register! 'derived 'wordprocessor-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a .docx document.")
