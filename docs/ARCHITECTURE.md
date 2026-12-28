@@ -124,6 +124,10 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-rtf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-pdf`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens`, `rackmac-code` | file formats and their models | no part of the editor |
 | `rackmac-llm` | asks a language model over HTTP ([ASSISTANT.md](ASSISTANT.md)) | no part of the editor |
 
+A feature's kind, look and commands are modules of its part. A copy of the part carries them. A library that a part requires may read, change and write bytes, and does not run the window as the kernel.
+Sheets are so: `rackmac-parts/sheets` has all that shows and `rackmac/sheets` is data only. What is chosen in a part's view goes to its commands as a `chosen-value` (`rackmac-shell/chosen.rkt`),
+and only the part that made it can open it. `rackmac/drawings` draws charts and pictures for any part with `(view elements)`.
+
 The old core is gone from this branch ([DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## 5. Rally
