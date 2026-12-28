@@ -9,7 +9,7 @@
          (only-in "../../rally/rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type! root-pointer! root-width)
          (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
-         (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
+         (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file [layout its-layout] rect-form relations shape sheet solid words)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show! use-slide-views!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables shown-slides-width shown-slides-height) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
@@ -44,6 +44,16 @@
   (define found (drawn file #:find (lambda (text) (regexp-match-positions* #rx"udg" text))))
   (check-true (for*/or ([x (in-range 105 200)] [y (in-range 260 298)]) (equal? (color-at found x y) '(255 224 102)))))
 
+(test-case "words in columns: from one to the next where the box ends"
+  (define (body columns) (string-append "<a:bodyPr lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"" columns "/>" (string-append* (make-list 8 "<a:p><a:r><a:rPr sz=\"2000\"/><a:t>HHHH</a:t></a:r></a:p>"))))
+  (define (columns said) (drawn (deck-file (list (sld (shape #:look (box 100 100 400 100) #:body (body said)))))))
+  (define-values (one two) (values (columns "") (columns " numCol=\"2\" spcCol=\"508000\"")))
+  (check-true (ink? one 100 205 80 80) "one goes on below the box")
+  (check-false (ink? one 310 100 190 200))
+  (check-true (ink? two 100 100 80 90))
+  (check-true (ink? two 320 100 80 90) "the second begins after half of what the gap leaves")
+  (check-false (ink? two 100 205 400 80)))
+
 (test-case "a line of 40,000 letters is drawn, wrapped or not (#1000)"
   (for ([wrap '("square" "none")])
     (define body (string-append "<a:bodyPr wrap=\"" wrap "\"/><a:p><a:r><a:rPr sz=\"2400\"/><a:t>" (make-string 40000 #\w) "</a:t></a:r></a:p>"))
@@ -57,6 +67,26 @@
                                          (box 100 100 200 200) "</p:spPr></p:pic>")))
                #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
   (check-equal? (color-at (drawn file #:picture two) 110 200) '(0 255 0)))
+
+(test-case "a shape filled with the slide's background hides what is under it, inside its outline"
+  (define back "<p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"000000\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst><a:lin ang=\"0\"/></a:gradFill></p:bgPr></p:bg>")
+  (define (over form)
+    (define hole (string-replace (shape #:look (string-append (box 300 100 200 200) (rect-form form))) "<p:sp>" "<p:sp useBgFill=\"1\">"))
+    (drawn (deck-file (list (sheet "sld" (string-append (shape #:look (string-append (box 200 50 400 300) (rect-form "rect") (solid "FF0000"))) hole) #:background back)))))
+  (for ([form '("rect" "ellipse")])
+    (define p (over form))
+    (define-values (inside beside) (values (color-at p 400 200) (color-at p 400 400)))
+    (check-true (andmap (lambda (a b) (<= (abs (- a b)) 2)) inside beside) (format "~a ~a ~a" form inside beside))
+    (check-equal? (color-at p 302 102) (if (string=? form "rect") (color-at p 302 400) '(255 0 0)) form)))
+
+(test-case "a picture in a placeholder has the outline of the layout's"
+  (define layout-with (string-replace its-layout "</p:spTree>" (string-append (shape #:ph "type=\"pic\" idx=\"9\"" #:look (string-append (box 100 100 200 200) (rect-form "ellipse")) #:body "<a:bodyPr/><a:p/>") "</p:spTree>")))
+  (define p
+    (drawn (deck-file (list (sld "<p:pic><p:nvPicPr><p:cNvPr id=\"5\" name=\"P\"/><p:nvPr><p:ph type=\"pic\" idx=\"9\"/></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/></p:blipFill><p:spPr/></p:pic>"))
+                      #:layout layout-with #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two))))
+           #:picture two))
+  (check-equal? (color-at p 150 200) '(255 0 0))
+  (check-equal? (color-at p 105 105) '(255 255 255)))
 
 (define (filled form place inside #:changes [changes ""])
   (define file

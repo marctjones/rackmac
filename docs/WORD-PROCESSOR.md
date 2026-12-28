@@ -207,6 +207,9 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
   Rally's `page-setup` of it. For .docx documents `rackmac-shell/word-pages.rkt` works it out when the file is read, once, so that a key does not wait for it.
 - **Where a page starts is worked out, and never written.** The file says it in three ways: a page break in the text, a paragraph that asks for it, and a section that starts on a new page. `page-breaks.rkt` of the part makes
   Rally's `page-break-before` of them, when a file is read and after every change, for the lines round the change alone. Undo brings back what was there.
+- **Breaks are words only where nothing else shows them.** On one long page a page break is "— page break —" and the end of a section says how the next one begins. On pages a page starts there, and the words are left out; the break is still a step for the caret,
+  and Backspace and Delete take it out. A break that starts no page keeps its words, such as one in the middle of a line, since Rally starts pages between lines of the document only (rally #611). `break-marks` in `look.rkt` makes both, and a `page-decorations` entry
+  is told which of the two the view needs.
 - **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
 - **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and the
   words of a text box, as Word's own page numbers often are, stand below the rest. What a frame puts at the right is at the right. Headers are changed with the commands of the menu Layout, not on the page.

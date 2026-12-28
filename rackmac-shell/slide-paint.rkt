@@ -21,12 +21,13 @@
   (define attrs (slide-attrs s))
   (gfx-set-smoothing! g 'smoothed)
   (fill-rect! g "#ffffff" 0 0 width height)
-  (guarded (lambda () (fill! g (hash-ref attrs 'background #f) (box-steps width height) 0 0 width height picture-of)))
+  (define (ground! g) (guarded (lambda () (fill! g (hash-ref attrs 'background #f) (box-steps width height) 0 0 width height picture-of))))
+  (ground! g)
   (for ([f (in-list (append (hash-ref attrs 'under '()) (slide-frames s)))])
     (guarded (lambda ()
                (define hint (and hints? (hash-ref (frame-attrs f) 'hint #f)))
                (define b (frame-box f))
-               (if hint (paint-instead! g hint (rect-x b) (rect-y b) (rect-w b) (rect-h b)) (paint-frame! g f picture-of find))))))
+               (if hint (paint-instead! g hint (rect-x b) (rect-y b) (rect-w b) (rect-h b)) (paint-frame! g f picture-of find ground!))))))
 
 ;; What cannot be drawn is left out, and the rest of the slide stays.
 (define (guarded draw)
@@ -87,6 +88,25 @@
              turned
              (covered-picture turned (render-picture wide high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "#ffffff" (path steps) (- left) (- top)))) #f)))
        (draw-image! g seen (+ x left) (+ y top) #:size (cons wide high)))]))
+;; What the slide has behind everything, where an outline is.
+(define (draw-ground! g ground! steps x y)
+  (define points (append-map (lambda (s) (points-in (cdr s))) steps))
+  (when (pair? points)
+    (define-values (left top right bottom) (apply values (box-of points)))
+    (define-values (w h) (values (- right left) (- bottom top)))
+    (cond
+      [(upright-box? steps right bottom) (call-with-clip g (+ x left) (+ y top) w h (lambda () (ground! g)))]
+      [(and (> w 0) (> h 0))
+       (define-values (wide high) (values (whole-up w) (whole-up h)))
+       (define scale (fineness g (* wide high)))
+       (define (part draw) (render-picture wide high #:scale scale draw))
+       ;; as a slide is drawn from its own top left, the picture is as large as the slide up to the end of the shape
+       (define-values (to-x to-y) (values (+ x left) (+ y top)))
+       (define all (render-picture (max 1 (whole-up (+ to-x w))) (max 1 (whole-up (+ to-y h))) #:scale scale ground!))
+       (define seen (covered-picture (part (lambda (g) (draw-image! g all (- to-x) (- to-y) #:size (cons (max 1 (whole-up (+ to-x w))) (max 1 (whole-up (+ to-y h)))))))
+                                     (part (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "#ffffff" (path steps) (- left) (- top)))) #f))
+       (draw-image! g seen to-x to-y #:size (cons wide high))]
+      [else (void)])))
 (define (points-in ns) (if (null? ns) '() (cons (list (car ns) (cadr ns)) (points-in (cddr ns)))))
 (define (box-of points) (list (apply min (map first points)) (apply min (map second points)) (apply max (map first points)) (apply max (map second points))))
 ;; Left, top, right and bottom of a box of w by h that m moved.
@@ -155,7 +175,7 @@
 
 ;; ---- frames -----------------------------------------------------------------------------------------
 
-(define (paint-frame! g f picture-of find)
+(define (paint-frame! g f picture-of find ground!)
   (define attrs (frame-attrs f))
   (define (its key [usual #f]) (hash-ref attrs key usual))
   (define-values (x y w h) (let ([b (frame-box f)]) (values (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
@@ -165,7 +185,7 @@
     [(its 'instead) (paint-instead! g (its 'instead) x y w h)]
     [(eq? (frame-kind f) 'table) (paint-table! g (first (flow-doc-blocks (frame-content f))) x y find)]
     [else
-     (fill! g (its 'fill) steps x y w h picture-of (its 'turn))
+     (if (equal? (its 'fill) '(ground)) (draw-ground! g ground! steps x y) (fill! g (its 'fill) steps x y w h picture-of (its 'turn)))
      (when (eq? (frame-kind f) 'image) (draw-picture! g (frame-content f) (its 'crop) (its 'how (hasheq)) steps (its 'turn) x y w h picture-of))
      (line! g (its 'line) steps x y)
      (when (and (text-frame? f) (its 'text-box)) (paint-text! g (flow-doc-blocks (frame-content f)) attrs x y find))]))
@@ -187,10 +207,14 @@
 (define (paint-text! g blocks attrs x y find)
   (define-values (bx by bw bh) (apply values (hash-ref attrs 'text-box)))
   (define fit (hash-ref attrs 'fit (vector 1.0 0.0 #f)))
-  (define room (and (hash-ref attrs 'wrap? #t) bw))
+  (define-values (count gap) (let ([columns (hash-ref attrs 'columns #f)]) (if columns (values (car columns) (cdr columns)) (values 1 0))))
+  (define wide (max 1 (/ (- bw (* gap (sub1 count))) count)))        ; of a column
+  (define room (and (or (> count 1) (hash-ref attrs 'wrap? #t)) wide))
   ;; lines without words at the end may hang out, so they make nothing smaller
   (define with-words (let ([its (dropf-right blocks (lambda (b) (and (text-block? b) (null? (text-block-content b)))))]) (if (null? its) blocks its)))
-  (define (set-at part [blocks with-words]) (set-blocks blocks #:room room #:size (* part (vector-ref fit 0)) #:less (vector-ref fit 1)))
+  (define (set-at part [blocks with-words])
+    (define all (set-blocks blocks #:room room #:size (* part (vector-ref fit 0)) #:less (vector-ref fit 1)))
+    (if (= count 1) all (in-columns all count #:high bh #:step (+ wide gap))))
   ;; another computer's fonts may be wider than those that PowerPoint made it fit with. A box that grows with its words is not as high as PowerPoint will
   ;; make it when they were typed here.
   (define least (if (eq? (vector-ref fit 2) 'grows) 0.9 smallest))
@@ -203,16 +227,16 @@
   (define down (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0]))
   (define turn (hash-ref attrs 'text-turn #f))
   (cond
-    [(not turn) (draw-set-text! g t (+ x bx) (+ y by down) bw #:find find)]
+    [(not turn) (draw-set-text! g t (+ x bx) (+ y by down) wide #:find find)]
     [else
      ;; written level on a picture, whose pixels are turned round the middle of the room (rally #491)
      (define beside (+ 2 (max 0 (- (set-text-width t) bw))))
-     (define-values (wide high) (values (whole-up (min 4000 (+ bw (* 2 beside)))) (whole-up (min 4000 (+ 4 (set-text-height t))))))
-     (define scale (fineness g (* wide high)))
-     (define level (render-picture wide high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (draw-set-text! g t beside 2 bw #:find find))))
+     (define-values (across high) (values (whole-up (min 4000 (+ bw (* 2 beside)))) (whole-up (min 4000 (+ 4 (set-text-height t))))))
+     (define scale (fineness g (* across high)))
+     (define level (render-picture across high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (draw-set-text! g t beside 2 wide #:find find))))
      (define-values (cx cy) (values (+ bx (/ bw 2)) (+ by (/ bh 2))))
      (define m (matrix-times (shift cx cy) (matrix-times (turning turn) (shift (- 0 (/ bw 2) beside) (- down (/ bh 2) 2)))))
-     (define corners (moved-box m wide high))
+     (define corners (moved-box m across high))
      (define-values (left top) (values (floor (first corners)) (floor (second corners))))
      (define-values (w h) (values (whole-up (- (third corners) left)) (whole-up (- (fourth corners) top))))
      (draw-image! g (turned-picture level m left top w h scale) (+ x left) (+ y top) #:size (cons w h))]))

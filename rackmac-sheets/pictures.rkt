@@ -23,7 +23,7 @@
         [(shows? found) found]
         [else
          (define kind (cond [(regexp-match #rx"[.]([^./]+)$" path) => (lambda (m) (string-downcase (cadr m)))] [else #f]))
-         (string-append "Rackmac cannot show " (if (member kind '("wmf" "emf" "tif" "tiff" "wdp")) (format "pictures of the kind .~a" kind) "this kind of picture") ". It stays in the file.")]))
+         (string-append "Rackmac cannot show " (if (member kind '("wmf" "emf" "wdp")) (format "pictures of the kind .~a" kind) "this kind of picture") ". It stays in the file.")]))
 ;; By how it begins, as its name may say something else.
 (define (shows? bs) (or (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-drawing? bs)))
 

@@ -408,7 +408,7 @@
                      (bytes-of (e 'Types #:at '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
                                   (e 'Default #:at '((Extension . "rels") (ContentType . "application/vnd.openxmlformats-package.relationships+xml")))
                                   (e 'Default #:at '((Extension . "xml") (ContentType . "application/xml")))
-                                  (for/list ([ending '("png" "jpeg" "gif" "bmp" "emf" "wmf")])
+                                  (for/list ([ending '("png" "jpeg" "gif" "bmp" "tiff" "emf" "wmf")])
                                     (e 'Default #:at (list (cons 'Extension ending) (cons 'ContentType (string-append (if (member ending '("emf" "wmf")) "image/x-" "image/") ending)))))
                                   (e 'Override #:at (list '(PartName . "/word/document.xml") (cons 'ContentType (string-append content-space "document.main+xml"))))
                                   (for/list ([o (in-list all)])

@@ -24,7 +24,7 @@
  thing-at thing-box thing-ends thing-movable? thing-form? thing-to-attach drawing-page
  picture-change? no-change changed-size turned cropped resized
  (contract-out
-  [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp 'svg 'emf 'wmf))]            ; by how the bytes begin
+  [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp 'svg 'emf 'wmf 'tiff))]            ; by how the bytes begin
   [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]     ; width and height, at once, or #f
   ;; These take their time: for a derived, start-work or an encode. A string says why it cannot be shown, or written.
   [read-shown-picture (->* (bytes?) (picture-change?) (or/c string? shown-picture?))]
