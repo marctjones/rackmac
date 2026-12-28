@@ -8,6 +8,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" call-soon make-system-look pages->pdf print-page-height print-page-width print-page? print-pages! system-theme theme-font)
          (only-in "../rally/rally/draw.rkt" font-size font-with)
+         (only-in "../rally/rally/element.rkt" style-rule theme-refine)
          (only-in "../rally/rally/editor.rkt" changes changes-apply decoration-set decoration-set-map decoration-set? make-editor-state page-setup paginate-text style-range text-style)
          (only-in "../rally/rally/text.rkt" property-set-map)
          "../rackmac-kernel/main.rkt"
