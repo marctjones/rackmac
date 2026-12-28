@@ -1,20 +1,20 @@
 #lang rackmac/part
 ;; The Table menu of a note: a new table, its rows and columns, and charts of it. They change the note's text, as what is typed in a cell does,
 ;; so they work in Source too. A table in a list or a quote is changed as one that stands alone is.
-(require racket/list racket/string rackmac/editor rackmac/elements rackmac/markdown rackmac/shell rackmac/text "note.rkt")
+(require racket/list racket/string rackmac/editor rackmac/elements rackmac/markdown rackmac/shell rackmac/text "editing.rkt")
 (provide add-table-commands!)
 
 (define (table-here ctx)
-  (define at (caret-of ctx))
+  (define at (caret-in ctx))
   (findf (lambda (b) (and (md:table? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-of ctx)))
-(define (blocks-of ctx) (blocks-in (md:document-children (tree-of ctx))))
+(define (blocks-of ctx) (blocks-in (md:document-children (tree-in ctx))))
 ;; Whether the commands show as ones that can be chosen. The menu bar asks that at every key, so nothing is parsed for it: the look says where the shown
 ;; tables are, and in any other a line has a bar. Where that is wrong the command says that there is no table.
-(define (in-table? ctx) (and (note? ctx) (or (stands-here? ctx 'table) (string-contains? (line-round (document-text (context-value ctx)) (caret-of ctx)) "|"))))
-(define (at-chart? ctx) (and (note? ctx) (stands-here? ctx 'chart)))
+(define (in-table? ctx) (and (in-writable-note? ctx) (or (stands-here? ctx 'table) (string-contains? (line-round (document-text (context-value ctx)) (caret-in ctx)) "|"))))
+(define (at-chart? ctx) (and (in-writable-note? ctx) (stands-here? ctx 'chart)))
 (define (stands-here? ctx what)
   (define look (context-derived ctx 'markdown-look))
-  (define at (caret-of ctx))
+  (define at (caret-in ctx))
   (and (decoration-set? look)
        (for/or ([d (in-list (decorations-in look (max 0 (sub1 at)) (add1 at)))] #:when (<= (decoration-from d) at (decoration-to d)))
          (define spec (and (eq? (decoration-kind d) 'replace) (decoration-spec d)))
@@ -30,19 +30,19 @@
 (define ((table-changed label change) ctx)
   (define t (or (table-here ctx) (error "There is no table here.")))
   (define-values (from to) (values (md:block-start t) (md:block-end t)))
-  (define lines (substring (text-of ctx) from to))
+  (define lines (substring (string-in ctx) from to))
   (define its (or (lines->table-source lines) (error "There is no table here.")))
   (define grid (table-grid (table-source-table its)))
-  (define place (or (table-position->place (table-source-table its) (table-source-in its (- (caret-of ctx) from))) '(0 0 0)))
+  (define place (or (table-position->place (table-source-table its) (table-source-in its (- (caret-in ctx) from))) '(0 0 0)))
   (define-values (new alignments row column) (change grid (md:table-alignments (table-source-table its)) (first place) (second place)))
   (cond
     [new
      (define edits (table-source-edits its new #:alignments alignments))
      ;; its cells are elsewhere now, and the new lines alone say where
      (define after (lines->table-source (md:apply-edits lines edits)))
-     (change! ctx (for/list ([e (in-list edits)]) (list (+ from (md:edit-start e)) (+ from (md:edit-end e)) (md:edit-text e))) label
-              (and after (+ from (table-source-out after (table-place->position (table-source-table after) row column 0)))))]
-    [else (change! ctx (list (list from to "")) label from)]))
+     (change! ctx (for/list ([e (in-list edits)]) (list (+ from (md:edit-start e)) (+ from (md:edit-end e)) (md:edit-text e))) #:label label
+              #:caret (and after (+ from (table-source-out after (table-place->position (table-source-table after) row column 0)))))]
+    [else (change! ctx (list (list from to "")) #:label label #:caret from)]))
 
 (define (insert-at l n v) (append (take l n) (list v) (drop l n)))
 (define (remove-at l n) (append (take l n) (drop l (add1 n))))
@@ -71,24 +71,24 @@
 
 (define chart-kinds '(("Columns" . "column") ("Bars that lie" . "bar") ("Lines" . "line") ("Pie" . "pie") ("Scattered points" . "scatter")))      ; as a person reads them, and in the note
 (define (chart-here ctx)
-  (define at (caret-of ctx))
+  (define at (caret-in ctx))
   (findf (lambda (b) (and (chart-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-of ctx)))
-(define (table-above-caret? ctx) (let ([at (caret-of ctx)]) (for/or ([b (in-list (blocks-of ctx))]) (and (md:table? b) (<= (md:block-start b) at)))))
+(define (table-above-caret? ctx) (let ([at (caret-in ctx)]) (for/or ([b (in-list (blocks-of ctx))]) (and (md:table? b) (<= (md:block-start b) at)))))
 
 ;; The line of the chart's block that says this gets another value, or is put in as the first.
 (define (set-in-chart! ctx b name value)
-  (define text (text-of ctx))
+  (define text (string-in ctx))
   (define found
     (for/or ([l (in-list (md:code-block-lines b))])
       (and (regexp-match? (pregexp (string-append "^\\s*(?i:" name ")\\s*:")) (substring text (first l) (second l))) l)))
   (define line (string-append name ": " value))
   (define opened (md:token-start (findf (lambda (t) (eq? (md:token-role t) 'fence)) (md:block-tokens b))))
   (define first-end (+ opened (car (first (regexp-match-positions #rx"\r?\n" (substring text opened (md:block-end b)))))))
-  (change! ctx (list (if found (list (first found) (second found) line) (list first-end first-end (string-append "\n" line)))) "Chart"))
+  (change! ctx (list (if found (list (first found) (second found) line) (list first-end first-end (string-append "\n" line)))) #:label "Chart"))
 
 (define (title-now ctx)
   (define b (chart-here ctx))
-  (define found (and b (assoc "title" (chart-settings (text-of ctx) b))))
+  (define found (and b (assoc "title" (chart-settings (string-in ctx) b))))
   (and found (cdr found)))
 (define (insert-chart ctx title)
   (define kind (cdr (assoc title chart-kinds)))
@@ -107,7 +107,7 @@
 
 (define (add-table-commands!)
   (register! 'menu 'note-table (menu-title "T&able" 28) #:scope here)
-  (define (add! name title help group order proc #:applies [applies note?] #:arguments [arguments '()])
+  (define (add! name title help group order proc #:applies [applies in-writable-note?] #:arguments [arguments '()])
     (add-command! name title help proc #:in (list 'note-table group order) #:applies applies #:arguments arguments))
   (define (add-change! name title help group order label change) (add! name title help group order (table-changed label change) #:applies in-table?))
 
