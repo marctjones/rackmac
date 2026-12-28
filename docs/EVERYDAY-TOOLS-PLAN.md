@@ -228,7 +228,7 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 
 **Rackmac today:** notes, texts and programs print and leave as PDF, and a note leaves as Word. Between file formats there are copies: an OpenDocument text or an old .doc opens as a .docx copy, and a table as an .xlsx one.
 
-**Wanted:** more than anything else on this page by an office worker. What is left: printing Word documents (rally #524).
+**Wanted:** more than anything else on this page by an office worker. What is left: printing Word documents, which Rally can do since 0.32 (#777).
 
 *Shell and built-in parts, L together. Rally can lay out pages, print them and write a PDF. This plan only asks that it stays early in its step.*
 

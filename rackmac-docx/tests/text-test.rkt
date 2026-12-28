@@ -78,7 +78,7 @@
   (define t (read-body (string-append (p "<w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/></w:pPr>" "<w:r><w:t>a</w:t><w:br/><w:t>b</w:t></w:r>") (p "<w:pPr><w:keepNext w:val=\"0\"/></w:pPr>" (r "c")))))
   (check-equal? (for*/list ([i '(1 3 5)] [key '(keep-with-next keep-together word-page-before)]) (at t i key)) '(#t #t #t #t #t #t #f #f #f)))
 
-(test-case "automatic space is once between two paragraphs, and not in a list, at the start or in a cell's ends"
+(test-case "automatic space is on both sides of a paragraph, and not in a list, at the start or in a cell's ends"
   (define auto "<w:spacing w:before=\"100\" w:beforeAutospacing=\"1\" w:after=\"100\" w:afterAutospacing=\"1\"/>")
   (define (one words [more ""]) (p "<w:pPr>" more auto "</w:pPr>" (r words)))
   (define item "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>")
@@ -95,6 +95,9 @@
       (list (or (at t end 'space-before) 0) (or (at t end 'space-after) 0))))
   (define (pixels twips) (/ twips 15))
   (define (in-pixels l) (map (lambda (its) (map pixels its)) l))
-  (check-equal? (spaces '()) (in-pixels '((0 280) (0 280) (0 0) (0 280) (0 280) (0 30) (0 280) (0 0))))
+  (check-equal? (spaces '()) (in-pixels '((0 280) (280 280) (280 0) (0 280) (280 280) (60 30) (0 280) (280 0))))
   (define old (string-append "<w:settings " wml-namespaces "><w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>"))
-  (check-equal? (take (spaces (list (cons "word/settings.xml" old))) 2) (in-pixels '((0 100) (100 100)))))
+  (check-equal? (take (spaces (list (cons "word/settings.xml" old))) 2) (in-pixels '((0 100) (100 100))))
+  (check-equal? (map (lambda (settings) (docx-adds-spaces? (open-docx (docx-bytes body #:parts (append settings (list (cons "word/numbering.xml" numbering)))))))
+                     (list '() (list (cons "word/settings.xml" old)) (list (cons "word/settings.xml" (string-replace old "Spacing/>" "Spacing w:val=\"0\"/>")))))
+                '(#f #t #f)))

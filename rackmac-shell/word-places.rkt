@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the person chooses from in a .docx document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-even-pages? docx-page-starts docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels docx?)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-adds-spaces? docx-even-pages? docx-page-starts docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels docx?)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope-length rope->string [document? text?]))
 (provide
  (contract-out
@@ -13,6 +13,7 @@
   [struct word-section ([page page?] [first-page? boolean?] [even-pages? boolean?] [stories list?] [starts-at (or/c #f exact-nonnegative-integer?)])]
   [sections-in (-> any/c (listof word-section?))]                 ; of a document. '() for one that is from no .docx file, or whose pages cannot be read
   [sections-of-file (-> bytes? (listof word-section?))]           ; of bytes that were noted
+  [paragraph-space-of-file (-> bytes? (or/c 'both 'larger))]      ; what there is between two of its paragraphs: both their spaces, or the larger one
   [file-of (-> any/c (or/c #f bytes?))]                           ; the bytes that a document was read from
   [section-at (-> any/c exact-nonnegative-integer? exact-nonnegative-integer?)]       ; which one a place is in
   ;; Its sides in twips, the short one first.
@@ -30,9 +31,10 @@
 ;; The definitions and sections of the files that were read. A question about a document, such as whether a command is of use, has a tenth of a second, and one that is
 ;; stopped would leave nothing for the next: so nothing is read here later.
 (define noted (make-weak-hasheq))
-(define (note-file! bytes d) (hash-set! noted bytes (cons (docx-definitions d) (sections-of d))))
+(define (note-file! bytes d) (hash-set! noted bytes (list (docx-definitions d) (sections-of d) (if (docx-adds-spaces? d) 'both 'larger))))
 (define (noted-of bytes) (hash-ref noted bytes (lambda () (error "rackmac: this .docx file was not read with read-docx"))))
-(define (definitions-of bytes) (car (noted-of bytes)))
+(define (definitions-of bytes) (first (noted-of bytes)))
+(define (paragraph-space-of-file bytes) (third (noted-of bytes)))
 
 (struct word-section (page first-page? even-pages? stories starts-at) #:transparent)
 (define (sections-of d)
@@ -44,7 +46,7 @@
 (define (file-of document)
   (define n (rope-length (document-text document)))
   (and (positive? n) (hash-ref (property-set-at (document-properties document) (sub1 n)) 'word-file #f)))
-(define (sections-of-file bytes) (cdr (noted-of bytes)))
+(define (sections-of-file bytes) (second (noted-of bytes)))
 (define (sections-in document) (let ([file (file-of document)]) (if file (sections-of-file file) '())))
 (define (section-at document place)
   (for/sum ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-section) (< (first p) place))) (- (min place (second p)) (first p))))
