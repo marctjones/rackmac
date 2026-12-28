@@ -73,10 +73,11 @@
   (define (worked) (current-process-milliseconds (current-thread)))
   (define end (+ (worked) ms))
   (let loop () (when (< (worked) end) (loop))))
+;; By the clock that the limits go by. On Windows that one moves in steps of up to 16 ms, so by another a limit can seem to have come early.
 (define (ms-of thunk)
-  (define start (current-inexact-monotonic-milliseconds))
+  (define start (awake-ms))
   (thunk)
-  (- (current-inexact-monotonic-milliseconds) start))
+  (- (awake-ms) start))
 
 (test-case "a part's call has its time for its own work, and not for what others did meanwhile; one that waits is ended as well"
   (define do (box void))
