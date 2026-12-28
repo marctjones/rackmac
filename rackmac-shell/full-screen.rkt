@@ -1,10 +1,9 @@
 #lang racket/base
 ;; What a part shows on whole displays, such as a talk and its notes (docs/SLIDES.md). A part opens no windows, so this does, by the libraries that name it. The person can
-;; close each, Stop works in each, and they go when the part that opened them does.
+;; close each, Stop works in each, and Rally closes them when the part that opened them ends, since they are its custodian's.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" call-after element? focus! host-screen-work open-window screens window-close! window-closed? window-set-fullscreen! window?)
+         (only-in "../rally/rally/main.rkt" element? focus! host-screen-work open-window screens window-close! window-closed? window-set-fullscreen! window?)
          (only-in "../rally/rally/draw.rkt" rect-h rect-w)
-         (only-in "../rackmac-kernel/window.rkt" handed-over-ended?)
          "look.rkt" "stop.rkt")
 (provide
  (contract-out
@@ -20,7 +19,7 @@
 
 (struct full-screen ([windows #:mutable] [open? #:mutable] on-close))
 (define all '())
-(define (full-screens) all)
+(define (full-screens) (filter (lambda (its) (not (andmap window-closed? (full-screen-windows its)))) all))
 (define (display-count) (length (screens)))
 
 (define (open-full-screen! pages #:on-close on-close)
@@ -38,7 +37,6 @@
   (set! all (cons its all))
   (for ([page (in-list (reverse pages))] [w (in-list (reverse windows))]) (focus! (fourth page) w))
   (window-set-fullscreen! (first windows) #t #:screen (third (first pages)))
-  (watch! its)
   its)
 (define (close-full-screen! its) (end! its))
 
@@ -47,10 +45,4 @@
     (set-full-screen-open?! its #f)
     (set! all (remq its all))
     (for ([w (in-list (full-screen-windows its))]) (unless (or (eq? w closing) (window-closed? w)) (window-close! w)))
-    (unless (handed-over-ended? (full-screen-on-close its)) ((full-screen-on-close its)))
-    (void)))
-;; A part that ended, as when another took its place, can no longer draw or hear anything there.
-(define look-every-ms 1000)
-(define (watch! its)
-  (void (call-after look-every-ms (lambda ()
-                                    (when (full-screen-open? its) (if (handed-over-ended? (full-screen-on-close its)) (end! its) (watch! its)))))))
+    (void ((full-screen-on-close its)))))

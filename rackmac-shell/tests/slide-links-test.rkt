@@ -2,13 +2,14 @@
 ;; Links on slides: found where their words are, and followed from the slide, by the command, and in a slide show. Nothing is opened: the stand-in for the
 ;; system says what it was asked.
 (require "isolated.rkt" "part-code.rkt" "support.rkt" rackunit racket/list
-         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-root)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-closed? window-root)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-type element-type-name property root-element shortcut-mod)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/platform/files.rkt" test-files-calls)
          (only-in "../../rally/rally/test.rkt" headless-window-key! root-pointer! window-run-frame!)
          (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form shape sheet solid)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) (only-in "../slides.rkt" bytes->slide-file read-slides) "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners owner-id) (only-in "../../rackmac-kernel/private/invoker.rkt" unload!)
+         "../files.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) (only-in "../slides.rkt" bytes->slide-file read-slides) "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (part-names 'slides "shown.rkt" read->shown shown-slide-link-at shown-slide-link-place)
@@ -96,3 +97,17 @@
   (check-eqv? (signal-peek (show-at its)) 0)
   (check-equal? (length followed) 1)
   (end-slide-show!))
+
+;; Last, since the slides part is gone after it.
+(test-case "the windows of a slide show close when the part that shows it ends"
+  (void (open-show! (read-shown-slides (bytes->slide-file file)) 0 void 0 #f))
+  (define w (first (full-screen-windows (first (full-screens)))))
+  (check-false (window-closed? w))
+  (unload! (findf (lambda (o) (eq? (owner-id o) 'slides)) (loaded-owners)))   ; as when another part takes its place
+  ;; until they are, what the part drew in them can no longer be laid out, and that is told
+  (define end (+ (current-inexact-monotonic-milliseconds) 30000))
+  (let loop ()
+    (with-handlers ([exn:fail:kernel? void]) (turns 1))
+    (unless (or (window-closed? w) (> (current-inexact-monotonic-milliseconds) end)) (loop)))
+  (check-true (window-closed? w))
+  (check-equal? (full-screens) '()))
