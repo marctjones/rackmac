@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Who is running, for whom, and in which run (docs/KERNEL.md §2 rule 4, §9.1). Only kernel modules can set any of it: the
 ;; public modules export readers.
+(require (only-in "awake.rkt" awake-ms))
 (provide (struct-out owner) (struct-out limits) default-limits kernel-custodian kernel-owner person-owner
          held? same-owner? owner-ended? owner-rank current-owner keep-for kept-value
          (struct-out active-run) current-run run-stopped-evt call-in-kernel
@@ -91,7 +92,8 @@
 ;; The time a call has left. It rests while another owner's code runs, which has a time of its own: so nobody pays for
 ;; another's slowness, and no deadline ends another's work half-way. Written only by the thread of the call.
 ;; What counts is the time that the call's thread worked, and not that of other threads and programs that had the processor meanwhile, so that a
-;; busy computer ends no call (#941). One that waits works no time at all, so it ends when `longest` has passed.
+;; busy computer ends no call (#941). One that waits works no time at all, so it ends when `longest` has passed, by a clock that stands still while
+;; the computer sleeps.
 ;; A collection of memory stops everything and is rarely the doing of the one who is called, so its time is left out. At least
 ;; half of what passes counts: nobody gets more than twice the time.
 (struct clock (ms longest state) #:authentic)   ; state: a box of a tally
@@ -99,7 +101,7 @@
 ;; while it rests.
 (struct tally (thread passed worked collected since) #:authentic)
 (struct reading (now work collections) #:authentic)
-(define (read-now thread) (reading (current-inexact-monotonic-milliseconds) (if thread (current-process-milliseconds thread) 0) (current-gc-milliseconds)))
+(define (read-now thread) (reading (awake-ms) (if thread (current-process-milliseconds thread) 0) (current-gc-milliseconds)))
 (define (tally-now c)
   (define t (unbox (clock-state c)))
   (define since (tally-since t))

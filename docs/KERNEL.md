@@ -852,7 +852,7 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
    Collections of memory are left out of a part's time too, up to half of what passes: one of 132 ms was measured in a key, and a listener has 100.
    So is the time in which other threads or programs had the processor: only what the call's own thread worked counts, so a busy computer ends no call.
    A call that waits, as for a lock, works no time, and is ended when it has taken ten times as long as it may work, but no longer than 10 s, or its own limit when that is more:
-   a listener that waits for ever is ended after 1 s.
+   a listener that waits for ever is ended after 1 s. The time that the computer sleeps does not count (`private/awake.rkt`), nor does it for a service's deadline or `program-run`.
 5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
    half-way; Stop does end it.
 6. A chain of parts calling each other may be 50 deep.

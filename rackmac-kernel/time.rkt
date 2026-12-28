@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Time: the command loop, Stop and tasks (docs/KERNEL.md §10).
 (require racket/contract/base racket/place
-         "private/ambient.rkt" "private/command.rkt" "private/context.rkt" "private/key-chord.rkt" "private/loop.rkt" "private/pool.rkt"
+         "private/ambient.rkt" "private/awake.rkt" "private/command.rkt" "private/context.rkt" "private/key-chord.rkt" "private/loop.rkt" "private/pool.rkt"
          "private/run-log.rkt" "private/task.rkt" "private/value.rkt")
 
 (define count/c exact-nonnegative-integer?)
@@ -24,4 +24,6 @@
   [schedule-after (->* (count/c (-> any)) (#:name symbol?) task?)]
   [task-cancel! (-> task? void?)]
   [task-done-evt (-> task? evt?)]
+  [awake-ms (-> real?)]
+  [awake-alarm-evt (-> real? evt?)]
   [place-apply (-> (or/c module-path? path?) symbol? place-message-allowed? any/c)]))
