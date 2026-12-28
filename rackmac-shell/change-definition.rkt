@@ -19,7 +19,7 @@
 ;; ---- the files -----------------------------------------------------------------------------------------
 
 (define (original-file id file) (build-path shipped-folder (symbol->string id) file))
-(define (defined-in path name) (findf (lambda (d) (eq? name (definition-name d))) (definitions-in (file->bytes path))))
+(define (defined-in path name) (findf (lambda (d) (eq? name (module-definition-name d))) (module-definitions (file->bytes path))))
 
 (define (manifest-of folder) (file->value (build-path folder "part.rktd")))
 (define (changes-in folder)
@@ -35,7 +35,7 @@
   (define folder (or (changes-folder id) (free-folder (format "changed-~a" id))))
   (define original (or (defined-in (original-file id file) name) (raise-arguments-error 'change-definition! "it is not defined there" "name" name "file" file)))
   (define mine (build-path folder file))
-  (define entry (list file name (definition-hash original)))
+  (define entry (list file name (module-definition-hash original)))
   (define before (if (file-exists? (build-path folder "part.rktd")) (changes-in folder) '()))
   (define there (findf (change-of? file name) before))
   (make-directory* folder)
@@ -43,11 +43,11 @@
     (define now (if (file-exists? mine) (file->bytes mine) (string->bytes/utf-8 first-line)))
     (call-with-output-file mine #:exists 'truncate/replace (lambda (out) (for ([b (in-list (cons now pieces))]) (write-bytes b out)))))
   (cond
-    [(not there) (add! #"\n" (definition-text original) #"\n")]
+    [(not there) (add! #"\n" (module-definition-text original) #"\n")]
     ;; an update brought another: both are there to compare, and the person's counts from now on
     [(not (equal? there entry))
      (add! (string->bytes/utf-8 (format "\n;; Rackmac's own ~a, as it is since an update:\n" name))
-           (regexp-replace* #rx#"(?m:^)" (definition-text original) #";; ") #"\n")]
+           (regexp-replace* #rx#"(?m:^)" (module-definition-text original) #";; ") #"\n")]
     [else (void)])
   (unless (equal? there entry) (write-changes! folder id (append (remove there before) (list entry))))
   mine)
@@ -57,8 +57,8 @@
   (define its (defined-in mine name))
   (when its
     (define content (file->bytes mine))
-    (define rest (regexp-replace #rx#"^\r?\n" (subbytes content (definition-to its)) #""))
-    (call-with-output-file mine #:exists 'truncate/replace (lambda (out) (write-bytes (subbytes content 0 (definition-from its)) out) (write-bytes rest out))))
+    (define rest (regexp-replace #rx#"^\r?\n" (subbytes content (module-definition-to its)) #""))
+    (call-with-output-file mine #:exists 'truncate/replace (lambda (out) (write-bytes (subbytes content 0 (module-definition-from its)) out) (write-bytes rest out))))
   (define left (filter (lambda (c) (not ((change-of? file name) c))) (changes-in folder)))
   (write-changes! folder (second (assq 'id (cddr (manifest-of folder)))) left)
   (pair? left))
@@ -87,15 +87,15 @@
   (define caret (sel-range-from (selection-main (view-state-selection (hash-ref (workspace-views (context-workspace ctx)) (context-view ctx))))))
   (define at (bytes-length (string->bytes/utf-8 (substring text 0 (min caret (string-length text))))))
   (define d (with-handlers ([exn:fail? (lambda (_) #f)])
-              (findf (lambda (d) (<= (definition-from d) at (definition-to d))) (definitions-in (string->bytes/utf-8 text)))))
-  (and d (definition-name d)))
+              (findf (lambda (d) (<= (module-definition-from d) at (module-definition-to d))) (module-definitions (string->bytes/utf-8 text)))))
+  (and d (module-definition-name d)))
 
 (define (show-definition! path name)
   (define view (open-file! path))
   (define record (and view (view-record (current-workspace) view)))
   (define its (and record (defined-in path name)))
   (when its
-    (define at (string-length (bytes->string/utf-8 (subbytes (file->bytes path) 0 (definition-from its)))))
+    (define at (string-length (bytes->string/utf-8 (subbytes (file->bytes path) 0 (module-definition-from its)))))
     (when (<= at (string-length (rope->string (document-text (document-record-value record))))) (update-view! view #:selection (selection-single at at)))))
 
 ;; ---- the commands --------------------------------------------------------------------------------------

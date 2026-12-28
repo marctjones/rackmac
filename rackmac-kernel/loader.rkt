@@ -54,9 +54,9 @@
   [forget-provider! (-> symbol? void?)]
   [read-part-manifest (-> path-string? (values part-manifest? string?))]
   ;; the definitions in a module's text, for changing one of a shipped part's
-  [struct definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text bytes?]) #:omit-constructor]
-  [definitions-in (-> bytes? (listof definition?))]
-  [definition-hash (-> definition? string?)]))
+  [struct module-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text bytes?]) #:omit-constructor]
+  [module-definitions (-> bytes? (listof module-definition?))]
+  [module-definition-hash (-> module-definition? string?)]))
 
 ;; What a part asks for, and the hash that an approval of it names, without running anything of it.
 (define (read-part-manifest path)
