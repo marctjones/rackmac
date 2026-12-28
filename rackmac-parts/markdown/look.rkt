@@ -1,26 +1,15 @@
-#lang racket/base
+#lang rackmac/part
 ;; How Markdown looks in a text view, as decorations of its text: Formatted, with the marks hidden or shown as what they mean,
 ;; and Source, with every character there.
 ;;
-;; formatted-look goes through the whole document, so it runs in the background (markdown.rkt). source-look and look-headings
+;; formatted-look goes through the whole document, so it runs in the background (kind.rkt). source-look and look-headings
 ;; make nothing anew: they read what formatted-look made, which moves with every edit.
-(require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-join string-normalize-spaces string-split)
-         (only-in "../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
-                  decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
-                  rope? rope-ref-string shown-as-content style-range styled-style styled? text-style)
-         (only-in "../rackmac-kernel/main.rkt" document-record-derived document-record-value document-record?) (only-in "../rackmac-kernel/part/text.rkt" document-text)
-         (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
-         (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
-         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text])
-         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-code/main.rkt" "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/outline.rkt" item-line-form item-line-keyword outline-item-item outline-item-pos outline-items) (only-in "../rackmac-markdown/tables.rkt" blocks-in))
-(provide (contract-out [formatted-look (-> md:document? decoration-set?)]
-                       ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
-                       [look-at (-> document-record? exact-nonnegative-integer? list?)]
-                       [link-in-brackets-at? (-> document-record? exact-nonnegative-integer? boolean?)]
-                       [inlines-look (-> string? (listof md:inline?) decoration-set?)]
-                       [source-look (-> decoration-set? decoration-source/c)]
-                       [heading-marks (-> decoration-set? decoration-set?)]      ; of a look, all that look-headings needs
-                       [look-headings (-> decoration-set? rope? (listof (list/c (integer-in 1 6) string? exact-nonnegative-integer?)))]))
+(require racket/list racket/match racket/string rackmac/code rackmac/editor rackmac/elements rackmac/in-text rackmac/markdown rackmac/text "chart.rkt" "diagram.rkt")
+(provide formatted-look       ; a tree -> decorations
+         inlines-look         ; a text, and inlines that have their places in it -> decorations
+         source-look          ; a formatted look -> a source of decorations
+         headings-look        ; a tree -> of its look, all that look-headings needs
+         look-headings)       ; a look and its text -> (list level words place) each
 
 ;; ---- styles -----------------------------------------------------------------------------------------
 
@@ -41,19 +30,20 @@
 ;; The box of a task, drawn, since the system shows the character of a ticked one as an emoji. The grey is seen on a light and on a
 ;; dark ground, as a picture has no theme. Made when a note first has one: there is nothing to draw with before the program runs.
 (define grey "#808080")
-(define (box description . lines)     ; each (list x1 y1 x2 y2)
-  (delay/sync
-   (inline-image #:width 14 #:height 13 #:description description
-                 (render-picture 14 13 #:scale 4       ; fine enough for any screen
-                                 (lambda (g)
-                                   (stroke-rounded-rect! g grey 1.2 1.5 1.2 11 11 2)
-                                   (for ([line (in-list lines)]) (apply stroke-line! g grey 1.5 line)))))))
-(define open-box (box "to do"))
-(define done-box (box "done" '(4 7.2 6.2 9.4) '(6.2 9.4 10.2 4.8)))
-(define cancelled-box (box "cancelled" '(4.6 4.6 9.4 9.4) '(9.4 4.6 4.6 9.4)))
-(define begun-box (box "in progress" '(4.4 7 9.6 7)))
-(define (task-box state)
-  (force (case state [(done) done-box] [(cancelled) cancelled-box] [(in-progress) begun-box] [else open-box])))
+(define boxes (make-hasheq))      ; state -> picture
+(define (box-of state)
+  (define-values (description lines)     ; each (list x1 y1 x2 y2)
+    (case state
+      [(done) (values "done" '((4 7.2 6.2 9.4) (6.2 9.4 10.2 4.8)))]
+      [(cancelled) (values "cancelled" '((4.6 4.6 9.4 9.4) (9.4 4.6 4.6 9.4)))]
+      [(in-progress) (values "in progress" '((4.4 7 9.6 7)))]
+      [else (values "to do" '())]))
+  (inline-image #:width 14 #:height 13 #:description description
+                (render-picture 14 13 #:scale 4       ; fine enough for any screen
+                                (lambda (g)
+                                  (stroke-rounded-rect! g grey 1.2 1.5 1.2 11 11 2)
+                                  (for ([line (in-list lines)]) (apply stroke-line! g grey 1.5 line))))))
+(define (task-box state) (hash-ref! boxes state (lambda () (box-of state))))
 
 ;; ---- Formatted --------------------------------------------------------------------------------------
 
@@ -61,14 +51,18 @@
   (define blocks (md:document-children doc))
   (define notes (document-footnotes doc))
   (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! blocks)) blocks
-           (lambda (mark) (let ([its (footnote-of notes mark)]) (values (and its (raised (footnote-number its))) (footnote-start? notes mark))))))
-;; That of inlines alone, in a text that has their places: the cells of a table (markdown-table.rkt). A footnote's mark has the number there that it is written with.
+           (numbered notes)))
+(define ((numbered notes) mark) (let ([its (footnote-of notes mark)]) (values (and its (raised (footnote-number its))) (footnote-start? notes mark))))
+;; That of inlines alone, in a text that has their places: the cells of a table. A footnote's mark has the number there that it is written with.
 (define (inlines-look text inlines)
   (look-of text (lambda (_block! inline!) (for-each inline! inlines))))
 
 (define (as-written mark)
   (define label (md:footnote-ref-label mark))
   (values (and (regexp-match? #px"^[1-9][0-9]*$" label) (raised (string->number label))) #f))
+
+;; The same procedure each time, or a table would be shown anew with each look.
+(define cells-look (kept-as-handed inlines-look))
 
 ;; go: is given what notes how a block looks, and an inline. its-blocks: those of the note; a table or a chart that is one of them, or in a list or a quote, shows as such.
 ;; number-of: the mark of a footnote -> what shows for it, or #f where it shows as typed, and whether the footnote's words begin there.
@@ -163,7 +157,7 @@
     (define before (hash-ref pictures target 0))
     (hash-set! pictures target (add1 before))
     (replace! (md:inline-start x) (md:inline-end x)
-              (inline-view (inputs picture-in-text-type #:key (list 'picture target before) #:target target #:words (md:inlines->text (md:image-children x))))))
+              (inline-view (inputs picture-in-text-type #:key (list 'picture target before) #:target target #:words (inlines->text (md:image-children x))))))
   (define (escapes! tokens)
     (for ([t (in-list tokens)])
       (define from (md:token-start t))
@@ -248,7 +242,7 @@
        (for ([s (in-list (code-colours text b))]) (style! (first s) (second s) (third s)))]
       [(and (md:table? b) (memq b views))
        (define number (index-of views b eq?))
-       (stand! b (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look inlines-look)))]
+       (stand! b (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look cells-look)))]
       [(md:table? b)       ; its columns line up as they are typed
        (style! from to 'code)
        (dim-tokens!)
@@ -289,8 +283,8 @@
 ;; Nothing for any other note, whose headings the parser has read by the words of the note.
 (define (section-states text blocks)
   (if (and (pair? blocks) (regexp-match? #rx"(?m:^[ >]*#.*{[^\n]*workflow)" text))
-      (for/hasheqv ([i (in-list (outline-items text))] #:when (eq? (item-line-form (outline-item-item i)) 'heading)) (values (outline-item-pos i) (item-line-keyword (outline-item-item i))))
-      (hasheqv)))
+      (for/hash ([i (in-list (outline-items text))] #:when (eq? (item-line-form (outline-item-item i)) 'heading)) (values (outline-item-pos i) (item-line-keyword (outline-item-item i))))
+      (hash)))
 
 ;; The words of a block of code whose first line names a language that Rackmac knows: (list from to style) each.
 (define (code-colours text b)
@@ -337,27 +331,20 @@
                 #:when shown)
       shown))
   (if (< from to) (cons (style-range from to source #:priority 1) marks) marks))
-;; ---- at a place ------------------------------------------------------------------------------------
-
-;; The decorations that a place is in or at an end of.
-(define (look-at record position)
-  (define look (hash-ref (document-record-derived record) 'markdown-look #f))
-  (if (decoration-set? look)
-      (filter (lambda (d) (<= (decoration-from d) position (decoration-to d))) (decorations-in look (max 0 (sub1 position)) (add1 position)))
-      '()))
-(define (link-in-brackets-at? record position)
-  (define text (document-text (document-record-value record)))
-  (for/or ([d (in-list (look-at record position))])
-    (define spec (decoration-spec d))
-    (and (eq? (decoration-kind d) 'mark) (styled? spec) (eq? (styled-style spec) 'link) (< (decoration-from d) (decoration-to d))
-         (string=? (rope-ref-string text (decoration-from d) (add1 (decoration-from d))) "["))))
 
 ;; ---- the headings -----------------------------------------------------------------------------------
 
-;; The headings of a look, and what is shown in place of the marks in them. It is much smaller than the look, and moves with the text as that does.
-(define (heading-marks look)
-  (define headings (filter heading-level-of (decoration-set->list look)))
-  (decoration-set (append headings (append* (for/list ([d (in-list headings)]) (replaced-in look (decoration-from d) (decoration-to d)))))))
+;; The headings of a note's look, and what is shown in place of the marks in them. It is much smaller than the look, is made in a part of the time, and moves with the text as that does.
+(define (headings-look doc)
+  (define headings (filter md:heading? (md:document-children doc)))       ; those that are in the outline
+  (define notes #f)
+  (define look
+    (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! headings)) headings
+             (lambda (mark)
+               (unless notes (set! notes (document-footnotes doc)))
+               ((numbered notes) mark))))
+  (define styled-ones (filter heading-level-of (decoration-set->list look)))
+  (decoration-set (append styled-ones (append* (for/list ([d (in-list styled-ones)]) (replaced-in look (decoration-from d) (decoration-to d)))))))
 (define (replaced-in look from to) (filter (lambda (d) (eq? (decoration-kind d) 'replace)) (decorations-in look from to)))
 
 ;; Each heading's level, its words without the marks, and where it starts. A heading with no words yet is left out. look: one, or the marks of its headings.

@@ -51,7 +51,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
-and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, and @tt{rackmac/markdown}, which needs @tt{(documents read)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, and @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -129,6 +129,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{key-binding} @racket[key-chord] @racket[invocation-template] "for a command of somebody else's, the grant to call it")
        (list @tt{key-sequence} @elem{a list of @racket[key-chord]s} @racket[invocation-template] "the same")
        (list @tt{setting} "a symbol, the setting's own" @racket[make-setting-spec] "nothing")
+       (list @tt{mode} "a symbol, the mode's own" @racket[mode-spec] "nothing")
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@racket[make-text-kind] or @racket[make-document-kind]} "nothing")
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[outline-entry]} "nothing")
        (list @tt{outline-place} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and the view's scroll, that gives the position of the heading there, or @tt{#f}} "nothing")
@@ -225,6 +226,13 @@ sentence and whether the person may change the document all the same.}
 
 @example|{
 (register! 'document-kind 'log (make-text-kind 'log #:doc "What a program wrote down." #:files '("*.log") #:read-only? #t))
+}|
+@defproc[(mode-spec [name symbol?] [title string?] [doc string?] [kinds (listof symbol?)]) any/c]{
+A way to show a document, which is on or off in each view, and which entries can be for alone, with @racket[in-mode]. @tt{kinds} are the kinds of document that it is for, none for any. The command @tt{switch-mode} turns
+it on in the view that it is run in, or off again. A part calls that one with the grant @tt{(call (command switch-mode))}.}
+
+@example|{
+(register! 'mode 'plain-log (mode-spec 'plain-log "Plain Log" "Shows a log without colours." '(log)))
 }|
 @defproc[(document-name [record document-record?]) (or/c #f string?)]{The name of the file that the document is from, or @racket[#f] when it is from none.}
 

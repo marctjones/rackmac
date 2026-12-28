@@ -172,7 +172,15 @@ of an SVG drawing does not show, and `drawing-things` and what is beside it chan
 opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
-Markdown’s kind, look, and commands live in `rackmac-parts/markdown`. A copy of that part carries them. The part reads a note and draws its look through the grants it was given. The parse is `rackmac-markdown/`, which reads the note and gives values.
+`rackmac/markdown` (`rackmac-shell/markdown.rkt`) needs `(documents read)`. It reads a note and registers nothing. The names of `rackmac-markdown/main.rkt` start with `md:` there. `(parsed value)` is the tree of a note's value, which is
+made once for each text. `link-at`, `document-footnotes` and `outline-items` find what is in one, and `chart-of`, `view-words`, `diagram-of` say what a block of code asks for that shows as something else. The kind, the look and what is drawn in a note are the Markdown part's
+(`rackmac-parts/markdown`), so a copy of the part carries them. The `add-markdown-…!` in the library are the commands that are not in the part yet (rackmac #1036). They go one by one.
+
+`rackmac/in-text` (`rackmac-shell/in-text.rkt`) needs `(view elements)`. It is for an element of a part's own that stands in a text, in an `inline-view` of its decorations, and gives what a part has no name of Rally's for (section 5), as narrow as it can be:
+`look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
+for what `rackmac/markdown` read.
+
+A part turns a mode of its own on and off with the command `switch-mode`, with the grant `(call (command switch-mode))`: `(run-named-command 'switch-mode ctx 'markdown-source)`.
 
 ### What a part adds to the window (#975)
 

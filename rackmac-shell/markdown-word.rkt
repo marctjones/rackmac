@@ -6,7 +6,7 @@
          (only-in "../rally/rally/platform/paper.rkt" default-paper-size paper-size-height paper-size-width)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-images) "../rackmac-notes/word.rkt"
-         (only-in "../rackmac-docx/main.rkt" docx? open-docx) "elsewhere.rkt" "entries.rkt" "exporting.rkt" "links.rkt" "markdown-chart.rkt" "markdown-diagram.rkt" "markdown-results.rkt" "menus.rkt" (only-in "photo.rkt" jpeg-turn) (only-in "settings.rkt" set-setting! setting-now) (only-in "picture-change.rkt" no-change)
+         (only-in "../rackmac-docx/main.rkt" docx? open-docx) "elsewhere.rkt" "entries.rkt" "exporting.rkt" "links.rkt" "note-blocks.rkt" "note-drawings.rkt" (only-in "../rackmac-markdown/flowchart.rkt" drawing-h drawing-w flowchart-words) (only-in "../rackmac-sheets/chart.rkt" chart-words) "markdown-results.rkt" "menus.rkt" (only-in "photo.rkt" jpeg-turn) (only-in "settings.rkt" set-setting! setting-now) (only-in "picture-change.rkt" no-change)
          (only-in "picture-made.rkt" changed-file) "shown-picture.rkt" (only-in "text-picture.rkt" names-local-picture?) "workspace.rkt")
 (provide add-markdown-word!
          (contract-out
@@ -85,9 +85,9 @@
       (define (drawn b)
         (cond [(chart-block? b)
                (define c (chart-of text blocks b))
-               (if (string? c) c (let-values ([(w h) (chart-extent)]) (cons (drawn->picture w h (lambda (g) (draw-chart! g c w h))) (chart-says c))))]
+               (if (string? c) c (let-values ([(w h) (chart-extent)]) (cons (drawn->picture w h (lambda (g) (draw-chart! g c w h))) (chart-words c))))]
               [(and (md:code-block? b) (diagram-of text b))
-               => (lambda (f) (let-values ([(w h) (diagram-extent f)]) (cons (drawn->picture w h (lambda (g) (draw-diagram! g f w))) (diagram-says f))))]
+               => (lambda (f) (let* ([d (diagram-drawing f)] [w (drawing-w d)]) (cons (drawn->picture w (drawing-h d) (lambda (g) (draw-diagram! g d w))) (flowchart-words f))))]
               [else #f]))
       (proc doc (lambda (target) (hash-ref pictures target #f)) drawn))))
 (define (note->word text path title #:template [template #f])
