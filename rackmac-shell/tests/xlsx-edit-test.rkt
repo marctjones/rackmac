@@ -349,6 +349,7 @@
   (menu-with! 'sheet-comment "Done")
   (check-true (says? #rx"Count again\n\n.*:\nDone$"))
   (menu-with! 'sheet-copy "Goods (2)")
+  (until "the copy" (lambda () (equal? (sheet-name (selected-sheet)) "Goods (2)")))       ; a busy computer may still be at the command
   (define all (begin (saved view) (read-sheets (open-workbook (file->bytes (document-path view))))))
   (check-equal? (map sheet-name all) '("Goods" "Goods (2)" "Sums"))
   (check-equal? (map (lambda (s) (length (sheet-comments s))) all) '(1 1 0))

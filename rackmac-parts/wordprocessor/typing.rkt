@@ -6,29 +6,29 @@
 ;; one between two paragraphs that are not in the same cell, nor the last, nor the end of a section, which has the settings of its pages. Neither is part of a field: all of it or none. Nothing
 ;; is typed in a field, or in words that a tracked change has deleted. While changes are tracked, tracked.rkt says what becomes of an edit.
 (require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "page-breaks.rkt" "table-changes.rkt" "tracked.rkt")
-(provide typed paragraph-end changeable? deletable whole-stretches ranges-in dressed)
+(provide typed allowed-change paragraph-end changeable? deletable whole-stretches ranges-in dressed)
 
 ;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done. What Undo puts back, or a file gives, says itself where pages start.
 (define (typed e document)
-  (define made (allowed-change e document))
   (define note (edit-note e))
+  (define made (allowed-change (edit-change e) note document))
   (if (and (document-change? made) (not (memq (hash-ref note 'purpose 'edit) '(undo redo))) (not (hash-ref note 'wordprocessor-read #f)))
       (with-page-starts document made)
       made))
-(define (allowed-change e document)
-  (define change (edit-change e))
+;; note: what goes with the change: its author, and what it is for. A command that puts more on top of this asks for it, and commits what comes of that as it is.
+(define (allowed-change change note document)
   (define asked (if (document-change? change) (document-change-edits change) '()))
   (cond
     ;; what Undo puts back was there before; a command for formatting puts in no text, and one for tables says itself what its text is
-    [(or (null? asked) (hash-ref (edit-note e) 'wordprocessor-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
-    [(row-by-tab document asked (and (tracking? document) (list (author-of e) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (other-format document))) row))]
+    [(or (null? asked) (hash-ref note 'wordprocessor-structure #f) (memq (hash-ref note 'purpose 'edit) '(undo redo background))) change]
+    [(row-by-tab document asked (and (tracking? document) (list (author-of note) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (other-format document))) row))]
     [else
-     (define each (if (hash-ref (edit-note e) 'each-letter #f) (append-map (lambda (one) (by-look document one)) asked) asked))
+     (define each (if (hash-ref note 'each-letter #f) (append-map (lambda (one) (by-look document one)) asked) asked))
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort each < #:key first))))
-     (define-values (its-next others) (after-heading document allowed (and (tracking? document) (not (other-format document)) (author-of e))))
+     (define-values (its-next others) (after-heading document allowed (and (tracking? document) (not (other-format document)) (author-of note))))
      (cond [(null? allowed) #f]
            [(tracking? document)
-            (define-values (made sets) (tracked-edits document allowed (author-of e) (time-stamp)))
+            (define-values (made sets) (tracked-edits document allowed (author-of note) (time-stamp)))
             (and (or (pair? made) (pair? sets)) (dressed document made (append its-next sets) others))]
            [else (dressed document allowed its-next others)])]))
 ;; An edit whose letters each take the place of one (rackmac #1012), as edits of letters that look the same, so that each new one has the look of the old.
@@ -40,7 +40,7 @@
        (remove-duplicates (sort (list* from to (for*/list ([r (in-list (property-set-in (document-properties document) from to))] [place (in-list (list (first r) (second r)))] #:when (< from place to)) place)) <)))
      (for/list ([a (in-list places)] [b (in-list (rest places))]) (list a b (substring string (- a from) (- b from))))]
     [else (list one)]))
-(define (author-of e) (hash-ref (edit-note e) 'author "Author"))
+(define (author-of note) (hash-ref note 'author "Author"))
 
 ;; Enter at the end of a paragraph whose style asks for another one after it, as a heading's does: the new, empty paragraph has that. In the
 ;; text it is the one that keeps the old break. What to set and to take away there; nothing for any other edit. me: who it is a tracked change of, or #f.
