@@ -10,7 +10,7 @@
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
          "../rackmac-code/racket-text.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" file-that-defines) (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          (only-in "../rackmac-sheets/encoding.rkt" utf-8->text)
-         "code-language.rkt" (only-in "completing.rkt") "entries.rkt" "files.rkt" "jumps.rkt" "look.rkt" (only-in "menus.rkt") "names/known.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
+         "code-language.rkt" (only-in "completing.rkt") "entries.rkt" "files.rkt" "jumps.rkt" "look.rkt" (only-in "menus.rkt") "names/known.rkt" "parts.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
 (provide show-documentation show-definition
          (contract-out
           ;; What the name at a place of a view's text is, or #f.
@@ -28,13 +28,6 @@
   (and record (text? (document-record-value record)) (eq? (language-of record) 'racket) record))
 
 ;; ---- the files round this one -----------------------------------------------------------------------
-
-;; Of a library's source that is shown: view -> its file. Only the window's thread changes it.
-(define sources (hasheqv))
-(define (path-of view)
-  (define record (view-record (signal-peek workspace-signal) view))
-  (define source (and record (document-record-source record)))
-  (cond [(path? source) source] [else (hash-ref sources view #f)]))
 
 ;; The file that a program names, or #f. Only one below or beside the program's folder, by names of plain letters: what a file says must not make Rackmac
 ;; ask another computer for something.
@@ -56,8 +49,33 @@
   (cond [(and had (string=? (car had) words)) (cdr had)]
         [else (define names (provided-names words)) (set! provided (hash-set provided file (cons words names))) names]))
 
+;; For a file with the person's version of a definition of Rackmac's own (own-definitions.rkt), the module that it goes into; else #f. Kept for as long as the
+;; manifest beside it stays as it was, as above.
+(define modules (hash))
+(define (module-round file)
+  (define folder (and file (part-of-file file)))
+  (define manifest (and folder (build-path folder "part.rktd")))
+  (define written (and manifest (file-or-directory-modify-seconds manifest #f (lambda () #f))))
+  (define had (hash-ref modules file #f))
+  (cond [(not written) #f]
+        [(and had (eqv? (car had) written)) (cdr had)]
+        [else
+         (define its (with-handlers ([exn:fail? (lambda (_) #f)]) (patches-of folder)))
+         (define name (path->string (file-name-from-path file)))
+         (define p (and its (findf (lambda (p) (string=? (patch-file p) name)) (map car (cdr its)))))
+         (define module (and p (build-path shipped-folder (symbol->string (car its)) (patch-module p))))
+         (set! modules (hash-set modules file (cons written module)))
+         module]))
+
 ;; What the text gets from elsewhere: (list place name-here name-there ...) for each thing it requires, the language last, since what is required goes before it.
+;; What goes into a module of Rackmac's own has all names of that.
 (define (imported text path)
+  (define round (module-round path))
+  (define its (required text path))
+  (cond [round (define words (text-of-file round))
+               (append its (list (cons round (map (lambda (n) (cons (name-use-name n) (name-use-name n))) (defined-names words)))) (required words round))]
+        [else its]))
+(define (required text path)
   (define all (imports text))
   (for*/list ([i (in-list (if (pair? all) (append (rest all) (list (first all))) '()))]
               [place (in-value (if (symbol? (import-module i)) (import-module i) (file-named (import-module i) path)))] #:when place)
@@ -73,7 +91,7 @@
   (and typed (not (char-numeric? (string-ref typed 0))) (<= (rope-length rope) longest-text) (racket-record view)
        (let* ([text (rope->string rope)] [use (name-at text at)])
          (and use (= (name-use-to use) at) (string=? (name-use-name use) typed)
-              (let ([found (fitting typed text at (path-of view))]) (and found (cons (caar m) found)))))))
+              (let ([found (fitting typed text at (path-shown view))]) (and found (cons (caar m) found)))))))
 
 ;; A word that is a name already offers nothing, so that Return after it begins a line. Nor does a name that is being given.
 (define (fitting typed text at path)
@@ -109,7 +127,7 @@
     [(not use) #f]
     [(and round (not (and own (= (definition-from own) (name-use-from round))))) (meaning name 'here name (cons (name-use-from round) (name-use-to round)) name "It is bound by a form round this place.")]
     [own (meaning name 'here name (cons (definition-from own) (definition-to own)) (definition-header own) (or (definition-words own) ""))]
-    [else (for*/first ([i (in-list (imported text (path-of view)))] [n (in-value (assoc name (cdr i)))] #:when n) (from-elsewhere name (car i) (cdr n)))]))
+    [else (for*/first ([i (in-list (imported text (path-shown view)))] [n (in-value (assoc name (cdr i)))] #:when n) (from-elsewhere name (car i) (cdr n)))]))
 
 ;; What the manuals say; or else the definition itself with the comment above it.
 (define (from-elsewhere name place its-name)
@@ -161,7 +179,7 @@
      (leaving!)
      (define its (cond [(not source) view]
                        ;; a library's is not the person's to change, and neither is what it requires
-                       [(or (symbol? place) (hash-ref sources view #f)) (library-view! (car source) text)]
+                       [(or (symbol? place) (shown-to-read? view) (shipped-module (car source))) (source-view! (car source) text)]
                        [else (open-file! (car source))]))
      (when its
        (show-view! its)
@@ -183,14 +201,6 @@
          (or (regexp-match-positions (pregexp (string-append "\\((?:define|struct)[^\\s()]*\\s+\\(*(" quoted ")(?=[\\s()\\]])")) text)
              (regexp-match-positions (pregexp (string-append "(?<=[\\s(\\[])(" quoted ")(?=[\\s()\\]])")) text))))
   (cond [d (cons (definition-from d) (definition-to d))] [found (second found)] [else (cons 0 0)]))
-
-(define (library-view! path text)
-  (define w (signal-peek workspace-signal))
-  (set! sources (for/hasheqv ([(v p) (in-hash sources)] #:when (view-record w v)) (values v p)))
-  (or (for/first ([(v p) (in-hash sources)] #:when (equal? p path)) v)
-      (let ([view (open-copy! (path->string (file-name-from-path path)) (string->bytes/utf-8 text) #:to-read? #t)])
-        (when view (set! sources (hash-set sources view path)))
-        view)))
 
 ;; ---- Show Documentation -----------------------------------------------------------------------------
 

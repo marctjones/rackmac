@@ -8,7 +8,10 @@
                   text-document text-style text-view text-view-scroll-to! text-view-select!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          "compare-lines.rkt" (only-in "entries.rkt" menu-item) "files.rkt" (only-in "code-language.rkt" colours-in language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" "window.rkt" "workspace.rkt")
-(provide compare-documents (contract-out [compare-window (-> (or/c #f window?))]))
+(provide compare-documents
+         (contract-out
+          [compare-window (-> (or/c #f window?))]
+          [compare-texts! (->* (string? string? string? string?) (#:language (or/c #f symbol?)) void?)]))      ; the name and the text of each
 
 (define-command (compare-documents [other file-to-read-type #:prompt "The document to compare with"])
   #:title "Compare Two &Documents\u2026" #:help "Shows this text and that of a file side by side, with what differs marked." #:repeatable? #f
@@ -20,13 +23,17 @@
          [theirs (with-handlers ([exn:fail? (lambda (_) #f)]) (content-from-bytes record bytes))])      ; #f: it cannot be read as this document's kind
     (unless (text? theirs) (raise-user-error (format "\u201C~a\u201D is not a text." (name-of path))))
     (define-values (a b) (values (lines-of (context-value ctx)) (lines-of theirs)))
-    (define pairs (lines-beside a b))
     (define language (and (eq? (document-record-kind record) 'code) (language-of record)))
     (define source (document-record-source record))
-    (define sides
-      (list (make-side (if (path? source) (name-of source) "This document") a b pairs line-pair-left line-pair-right "\u2212" language)
-            (make-side (name-of path) b a pairs line-pair-right line-pair-left "+" language)))
-    (call-soon (lambda () (open-compare-window! sides (differences pairs))))))
+    (compare-lines! (if (path? source) (name-of source) "This document") a (name-of path) b language)))
+(define (compare-texts! name-a a name-b b #:language [language #f])
+  (compare-lines! name-a (string-split a "\n" #:trim? #f) name-b (string-split b "\n" #:trim? #f) language))
+(define (compare-lines! name-a a name-b b language)
+  (define pairs (lines-beside a b))
+  (define sides
+    (list (make-side name-a a b pairs line-pair-left line-pair-right "\u2212" language)
+          (make-side name-b b a pairs line-pair-right line-pair-left "+" language)))
+  (void (call-soon (lambda () (open-compare-window! sides (differences pairs))))))
 (void (register! 'menu-item 'compare-documents (menu-item 'compare-documents 'tools 5 20)))
 (define (name-of path) (path->string (file-name-from-path path)))
 ;; Without the first half of a line end of two characters.

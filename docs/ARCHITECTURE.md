@@ -183,9 +183,8 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `markdown-*.rkt`, `markdown-as-shell.rkt` | What of Markdown still runs as the shell, until it is in the part (#1036) |
 | `pdf.rkt`, `pdf-program.rkt` | Reading a PDF. The PDF part is `rackmac-parts/pdf` and is not in the list `start.rkt` loads. No Excise program is in the tree |
 | `follow-command.rkt` | Follow the Next Command: whose code a command calls, how long that took and in which functions, in the panel Followed Command |
-| `change-definition.rkt` | Change This Definition and Use Rackmac's Own Definition: one definition of a shipped part, in a file of the person's |
 | `part-checks.rkt` | Check This Part: what a part says is expected of it (registry kind `part-check`), run, and the panel Checks |
-| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command and Customize a Copy, What Does This Do? |
+| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `own-definitions.rkt`, `shown-source.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command, Customize a Copy and Change This Definition, What Does This Do? |
 | `derive-again.rkt` | How a part has a `derived` value worked out again |
 | `spelling.rkt` | The system's spelling checker for parts, and which text of which kinds is prose |
 | `copied.rkt` | Tells parts of each text that is copied in Rackmac |

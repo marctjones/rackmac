@@ -965,6 +965,28 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 @tt{keep-place!} is told where the person is, such as @tt{'("Costs" 11 2)}, in the form that @tt{goes!} takes. Go Back uses it too, and @tt{place-left} gives that when the file is opened again, after Rackmac was closed or with Reopen Closed Tab, or
 @racket[#f]. The file may have changed since, so look whether it has that place.}
 
+@deftogether[(@defproc[(chosen-value [title (or/c string? (-> string?))] [text (or/c string? (-> string?))] [data any/c]) chosen-value?]
+              @defproc[(chosen-value? [v any/c]) boolean?]
+              @defproc[(chosen-value-in [context any/c] [its? (-> any/c any/c)]) any/c]
+              @defproc[(chosen-value-data [v any/c] [its? (-> any/c any/c)]) any/c])]{
+What is chosen in a view of the part's own, for @tt{chosen!} of a @racket[document-pane]. Menus show its title, and Copy takes its text. A procedure in place of either is called when somebody asks, and
+runs as the part. @tt{data} is what the part knows the choice by. Only the part that made the value gets it back: @racket[chosen-value-in] gives that of the first one chosen where a command was run which
+@tt{its?} takes, and @racket[chosen-value-data] that of a value the command was given. Both give @racket[#f] for none.}
+@defproc[(tell-person! [words string?]) void?]{Says a sentence in the line of messages, as a warning, after the message of the command that is at work. For what a person should know of something that was done; raise an error for what was not.}
+
+@example[#:libraries '(rackmac/shell)]|{
+(struct cells (row count))
+(define two (chosen-value "Row 3" (lambda () "Tea\t3.50") (cells 3 2)))
+(chosen-value? two)
+(cells-count (chosen-value-data two cells?))
+(define (count-cells context)
+  (define its (chosen-value-in context cells?))
+  (tell-person! (format "~a cells are chosen." (if its (cells-count its) 0))))
+(register! 'command 'count-cells
+           (make-command 'count-cells count-cells #:title "Count Cells" #:help "Says how many cells are chosen."
+                         #:applies (lambda (context) (and (chosen-value-in context cells?) #t))))
+}|
+
 @example[#:libraries '(racket/list rackmac/shell rackmac/text) #:needs '((documents read))]|{
 (register! 'command 'tidy-lines
            (make-command 'tidy-lines (lambda (context) (void)) #:title "Tidy Lines" #:help "Puts the chosen lines in order."))
