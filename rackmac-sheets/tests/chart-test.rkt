@@ -189,6 +189,7 @@
   (check-equal? (list (axis-line (group-up g)) (axis-grid (group-up g))) '("#868686" "#868686"))
   (check-equal? (lettering-ink (axis-title-look (group-up g))) "#ff0000")
   (check-false (axis-title-turned? (group-up g)))
+  (check-equal? (vector-ref (chart-edge (with-lines "" "<c:spPr><a:ln><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></c:spPr>")) 0) 0.75 "a line that says no width")
   (check-false (chart-edge (with-lines "" "")))
   (check-false (chart-edge (with-lines "" (line "<a:noFill/>")))))
 

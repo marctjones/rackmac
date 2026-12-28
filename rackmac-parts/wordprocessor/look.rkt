@@ -1,8 +1,8 @@
 #lang rackmac/part
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
-(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "table-changes.rkt")
-(provide wordprocessor-look label-style wordprocessor-pictures headings notes link-of heading-of-entry shows-picture? picture-words title-of commented small)
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "page-breaks.rkt" "table-changes.rkt")
+(provide wordprocessor-look break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -105,8 +105,6 @@
       [(inserted) (if (break-only? from to) '() (style from to added 2))]
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
       [(word-object) (if (shows? value) '() (append* (for/list ([at (in-range from to)]) (object at value))))]     ; wordprocessor-pictures shows it
-      [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
-      [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
       [(word-borders) (on-lines from to (lambda (at) (boxed at (borders-of value) (its-ground at))))]
       [(word-shading) (on-lines from to (lambda (at) (and (not (at-borders at)) (boxed at #f value))))]
       [(word-tabs) (let ([stops (stops-of value)]) (if (null? stops) '() (on-lines from to (lambda (at) (line-decoration (line-of at) #:tab-stops stops)))))]
@@ -147,6 +145,23 @@
             (for/list ([p (in-list all)])
               (look-of (first p) (second p) (third p) (fourth p))))))
 
+;; Page breaks and section breaks, which show as words where there are no pages to see them by.
+(define (break-marks document) (marks-of-breaks document (lambda (_at _section) #f)))
+;; On pages the page that starts there says it, and the letter of a page break shows as nothing. One that starts no page, such as one in the middle of a
+;; line, keeps its words, or nobody would know of it.
+(define (break-marks-on-pages document) (marks-of-breaks document (lambda (at section) (or (and section (not (new-page? section))) (page-starts-at-break? document at)))))
+;; seen?: whether something else shows the break at this place; section is how the section after it begins, #f for a page break.
+(define (marks-of-breaks document seen?)
+  (decoration-set
+   (for*/list ([p (in-list (property-set->list (document-properties document)))]
+               [section (in-value (and (eq? (third p) 'word-section) (fourth p)))]
+               #:when (or section (and (eq? (third p) 'word-break) (eq? (fourth p) 'page)))
+               [at (in-range (first p) (second p))]
+               [seen (in-value (seen? at section))] #:unless (and section seen))
+     (cond [section (virtual-text at (section-break-words section) #:style 'dim)]
+           ;; a step for the caret without a width, and not hidden, since Backspace leaves what is hidden where it is
+           [seen (replace-range at (add1 at) "\u200B")]
+           [else (replace-range at (add1 at) "\u2014\u2009page break\u2009\u2014" #:style 'dim)]))))
 (define (section-break-words start)
   (string-append "\u2014\u2009section break" (case start [(continuous) ", same page"] [(even-page) ", even page"] [(odd-page) ", odd page"] [(column) ", next column"] [else ", next page"]) "\u2009\u2014"))
 (define (bracketed s) (string-append "[" s "]"))

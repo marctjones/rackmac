@@ -26,6 +26,7 @@
 
 (define (polygon . points)
   (append (list (list* 'move (car points))) (for/list ([p (in-list (cdr points))]) (list* 'line p)) '((close))))
+(define (there-and-back . points) (append (apply polyline points) (for/list ([p (in-list (cdr (reverse points)))]) (list* 'line p)) '((close))))
 (define (polyline . points) (cons (list* 'move (car points)) (for/list ([p (in-list (cdr points))]) (list* 'line p))))
 ;; Curves along an ellipse with this middle and these radii, from an angle on by so many degrees, clockwise. It starts where the pen is.
 (define (arc cx cy rx ry from sweep)
@@ -82,6 +83,31 @@
     (define-values (top bottom) (values (* b (/ (- 1 thick) 2)) (* b (/ (+ 1 thick) 2))))
     (define tip (list (list (- a head) top) (list (- a head) 0) (list a (/ b 2)) (list (- a head) b) (list (- a head) bottom)))
     (apply polygon (append (if both? (list (list head bottom) (list head b) (list 0 (/ b 2)) (list head 0) (list head top)) (list (list 0 bottom) (list 0 top))) tip)))
+  ;; A box of a by b whose right side goes over into an arrow.
+  (define (callout-arrow a b)
+    (define-values (thick wide long) (values (* side (part "adj1" 25000) 1/2) (* side (part "adj2" 25000)) (* side (part "adj3" 25000))))
+    (define-values (x y) (values (* a (part "adj4" 64977)) (/ b 2)))
+    (polygon (list 0 0) (list x 0) (list x (- y thick)) (list (- a long) (- y thick)) (list (- a long) (- y wide)) (list a y) (list (- a long) (+ y wide)) (list (- a long) (+ y thick)) (list x (+ y thick))
+             (list x b) (list 0 b)))
+  ;; A band that rises at the left of a box of a by b and comes down as an arrow at its right: two half ellipses, one beside the other, with their middles at the bottom.
+  (define (curved-arrow a b)
+    (define wide (min (/ a 1) (* side (part "adj2" 50000 100))))
+    (define-values (thick long) (values (min wide (* side (part "adj1" 25000))) (min b (* side (part "adj3" 25000 100)))))
+    (define r (max 0.01 (- (/ a 2) (/ (+ thick wide) 4))))
+    (define end (radians->degrees (asin (min 1 (/ long (max 0.01 b))))))      ; where the arrow's head begins on the way down
+    (define meet (radians->degrees (acos (min 1 (/ thick 2 r)))))             ; where the two cross
+    (define (along x from to) (for/list ([i (in-range 25)]) (on-ellipse x b r b (+ from (* (/ i 24) (- to from))))))
+    (define outer (car (on-ellipse (+ r thick) b r b (- end))))
+    (define middle (- outer (/ thick 2)))
+    (apply polygon (append (along r 180 270) (along (+ r thick) 270 (- 360 end))
+                           (list (list (+ middle (/ wide 2)) (- b long)) (list middle b) (list (- middle (/ wide 2)) (- b long)))
+                           (along r (- 360 end) (- 360 meet)) (along (+ r thick) (+ 180 meet) 180))))
+  ;; A sheet that is rolled up at its lower left and its upper right.
+  (define (scroll a b by)
+    (define r (/ by 2))
+    (append (list (list 'move by (- b by)) (list 'line by r)) (arc (+ by r) r r r 180 90) (list (list 'line (- a r) 0)) (arc (- a r) r r r -90 180)
+            (list (list 'line (- a by) by) (list 'line (- a by) (- b r))) (arc (- a by r) (- b r) r r 0 90) (list (list 'line r b)) (arc r (- b r) r r 90 180) '((close))
+            (there-and-back (list (- a by) by) (list (+ by r) by)) (there-and-back (list by (- b by)) (list by (- b r)) (list r (- b r)))))
   (define (laid steps f) (for/list ([s (in-list steps)]) (map-step s f)))
   ;; A balloon: its outline, drawn out to the point that adj1 and adj2 say from the middle.
   (define (balloon steps text)
@@ -237,6 +263,98 @@
     [("curvedConnector3" "curvedConnector4" "curvedConnector5")
      (define x (* w (free "adj1" 50000)))
      (lines (list (list 'move 0 0) (list 'curve (/ x 2) 0 x (/ h 4) x (/ h 2)) (list 'curve x (* 3/4 h) (/ (+ x w) 2) h w h)))]
+    ;; lines inside a shape go there and back, so that they have nothing to fill
+    [("cube")
+     (define by (* side (part "adj" 25000)))
+     (define-values (r b) (values (- w by) (- h by)))
+     (shape (append (polygon (list 0 by) (list by 0) (list w 0) (list w b) (list r h) (list 0 h)) (there-and-back (list 0 by) (list r by) (list r h)) (there-and-back (list r by) (list w 0)))
+            (list 0 by r b))]
+    [("rightArrowCallout") (shape (callout-arrow w h) (list 0 0 (* w (part "adj4" 64977)) h))]
+    [("leftArrowCallout") (define wide (* w (part "adj4" 64977))) (shape (laid (reverse-polygon (callout-arrow w h)) (lambda (x y) (values (- w x) y))) (list (- w wide) 0 wide h))]
+    [("downArrowCallout") (shape (laid (reverse-polygon (callout-arrow h w)) (lambda (x y) (values y x))) (list 0 0 w (* h (part "adj4" 64977))))]
+    [("upArrowCallout") (define high (* h (part "adj4" 64977))) (shape (laid (callout-arrow h w) (lambda (x y) (values y (- h x)))) (list 0 (- h high) w high))]
+    [("leftUpArrow")
+     (define-values (thick wide long) (values (* side (part "adj1" 25000) 1/2) (* side (part "adj2" 25000 1/2)) (* side (part "adj3" 25000))))
+     (define-values (x y) (values (- w wide) (- h wide)))
+     (shape (polygon (list 0 y) (list long (- y wide)) (list long (- y thick)) (list (- x thick) (- y thick)) (list (- x thick) long) (list (- x wide) long) (list x 0) (list w long)
+                     (list (+ x thick) long) (list (+ x thick) (+ y thick)) (list long (+ y thick)) (list long h)))]
+    [("bentUpArrow")
+     (define-values (thick wide long) (values (* side (part "adj1" 25000)) (* side (part "adj2" 25000 1/2)) (* side (part "adj3" 25000 1/2))))
+     (define x (- w wide))
+     (define-values (l r top) (values (- x (/ thick 2)) (+ x (/ thick 2)) (- h thick)))
+     (shape (polygon (list 0 top) (list l top) (list l long) (list (- x wide) long) (list x 0) (list w long) (list r long) (list r h) (list 0 h)) (list 0 top r thick))]
+    [("bentArrow")
+     (define-values (thick wide long) (values (* side (part "adj1" 25000 1/2)) (* side (part "adj2" 25000 1/2)) (* side (part "adj3" 25000 1/2))))
+     (define bend (min (* side (part "adj4" 43750)) (- w long)))
+     (define-values (top inner x) (values (- wide (/ thick 2)) (max 0 (- bend thick)) (- w long)))
+     (shape (append (list (list 'move 0 h) (list 'line 0 (+ top bend))) (arc bend (+ top bend) bend bend 180 90)
+                    (list (list 'line x top) (list 'line x 0) (list 'line w wide) (list 'line x (* 2 wide)) (list 'line x (+ top thick)) (list 'line (+ thick inner) (+ top thick)))
+                    (arc (+ thick inner) (+ top thick inner) inner inner -90 -90) (list (list 'line thick h) '(close))))]
+    [("curvedDownArrow") (shape (curved-arrow w h))]
+    [("curvedUpArrow") (shape (laid (reverse-polygon (curved-arrow w h)) (lambda (x y) (values x (- h y)))))]
+    [("curvedRightArrow") (shape (laid (reverse-polygon (curved-arrow h w)) (lambda (x y) (values y x))))]
+    [("curvedLeftArrow") (shape (laid (curved-arrow h w) (lambda (x y) (values (- w y) x))))]
+    [("sun")
+     (define r (- 1/2 (part "adj" 25000 47/100)))
+     (define-values (near broad) (values (- 1/2 (* 3/4 (- 1/2 (* 0.924 r)))) (* 0.42 r)))
+     (shape (append (ellipse (/ w 2) (/ h 2) (* r w) (* r h))
+                    (append* (for/list ([i (in-range 8)])
+                               (define a (* i pi 1/4))
+                               (define (at x y) (list (* w (+ 1/2 (- (* x (cos a)) (* y (sin a))))) (* h (+ 1/2 (+ (* x (sin a)) (* y (cos a)))))))
+                               (polygon (at near (- broad)) (at 1/2 0) (at near broad)))))
+            (inside (* w (- 1/2 (* 0.7 r))) (* h (- 1/2 (* 0.7 r)))))]
+    [("moon")
+     (define in (* w (- 1 (part "adj" 50000 7/8))))
+     (shape (append (list (list 'move w h)) (arc w (/ h 2) w (/ h 2) 90 180) (arc w (/ h 2) in (/ h 2) -90 -180) '((close))) (list (* 0.2 w) (* 0.2 h) (max 0 (- (* 0.8 w) in)) (* 0.6 h)))]
+    [("smileyFace")
+     (define-values (eye-x eye-y down) (values (* w 1125/21600) (* h 1125/21600) (* h (max -0.047 (min 0.047 (free "adj" 4653))))))
+     (define-values (l r y) (values (* w 4969/21600) (* w 16640/21600) (- (* h 16515/21600) down)))
+     (define (mouth t) (list (+ l (* t (- r l))) (+ y (* 8 down t (- 1 t)))))
+     (shape (append (ellipse (/ w 2) (/ h 2) (/ w 2) (/ h 2)) (ellipse (* w 7340/21600) (* h 7570/21600) eye-x eye-y) (ellipse (* w 14260/21600) (* h 7570/21600) eye-x eye-y)
+                    (apply there-and-back (for/list ([i (in-range 13)]) (mouth (/ i 12)))))
+            oval-text)]
+    [("lightningBolt")
+     (shape (apply polygon (for/list ([p (in-list '((8472 0) (12860 6080) (11050 6797) (16577 12007) (14767 12877) (21600 21600) (10012 14915) (12222 13987) (5022 9705) (7602 8382) (0 3890)))])
+                             (list (* w (/ (first p) 21600)) (* h (/ (second p) 21600)))))
+            (list (* 0.4 w) (* 0.38 h) (* 0.22 w) (* 0.24 h)))]
+    [("mathEqual")
+     (define-values (thick apart) (values (* h (part "adj1" 23520 0.36745)) (* h (part "adj2" 11760) 1/2)))
+     (define (bar y) (polygon (list (* 0.1325 w) y) (list (* 0.8675 w) y) (list (* 0.8675 w) (+ y thick)) (list (* 0.1325 w) (+ y thick))))
+     (shape (append (bar (- (/ h 2) apart thick)) (bar (+ (/ h 2) apart))))]
+    [("snipRoundRect")
+     (define-values (r cut) (values (* side (part "adj1" 16667 1/2)) (* side (part "adj2" 16667 1/2))))
+     (shape (append (list (list 'move 0 h) (list 'line 0 r)) (arc r r r r 180 90) (list (list 'line (- w cut) 0) (list 'line w cut) (list 'line w h) '(close))) (list (* 0.29 r) (* 0.29 r) (- w (* 0.29 r) (/ cut 2)) (- h (* 0.29 r))))]
+    [("flowChartPunchedCard") (shape (polygon (list 0 (/ h 5)) (list (/ w 5) 0) (list w 0) (list w h) (list 0 h)) (list 0 (/ h 5) w (* 4/5 h)))]
+    [("flowChartPunchedTape")
+     (define-values (x y) (values (/ w 4) (/ h 10)))
+     (shape (append (list (list 'move 0 y)) (arc x y x y 180 -180) (arc (* 3 x) y x y 180 180) (list (list 'line w (* 9 y))) (arc (* 3 x) (* 9 y) x y 0 -180) (arc x (* 9 y) x y 0 180) '((close)))
+            (list 0 (* 2 y) w (* 6 y)))]
+    [("flowChartMagneticTape")
+     (define-values (rx ry) (values (/ w 2) (/ h 2)))
+     (shape (append (list (list 'move rx h)) (arc rx ry rx ry 90 315) (list (list 'line w (* 0.854 h)) (list 'line w h) '(close))) oval-text)]
+    [("flowChartOr" "flowChartSummingJunction")
+     (define-values (rx ry) (values (/ w 2) (/ h 2)))
+     (define (across angle) (there-and-back (on-ellipse rx ry rx ry angle) (on-ellipse rx ry rx ry (+ angle 180))))
+     (define turned (if (string=? name "flowChartOr") 0 45))
+     (shape (append (ellipse rx ry rx ry) (across turned) (across (+ turned 90))) oval-text)]
+    [("flowChartMultidocument")
+     (define (x v) (* w (/ v 21600)))
+     (define (y v) (* h (/ v 21600)))
+     (define (corners . vs) (let next ([vs vs]) (if (null? vs) '() (cons (list (x (car vs)) (y (cadr vs))) (next (cddr vs))))))
+     (shape (append (list (list 'move (x 0) (y 3675))) (for/list ([p (in-list (corners 1532 3675 1532 1815 2972 1815 2972 0 21600 0 21600 14392 20000 14467 20000 16252 18595 16352 18595 18022))]) (cons 'line p))
+                    (list (list 'curve (x 9298) (y 18022) (x 9298) (y 23542) (x 0) (y 20782)) '(close))
+                    (apply there-and-back (corners 1532 3675 18595 3675 18595 16352)) (apply there-and-back (corners 2972 1815 20000 1815 20000 14467)))
+            (list 0 (y 3675) (x 18595) (y 14347)))]
+    [("verticalScroll") (define by (* side (part "adj" 12500 1/4))) (shape (scroll w h by) (list by by (max 0 (- w (* 2 by))) (max 0 (- h by by))))]
+    [("horizontalScroll") (define by (* side (part "adj" 12500 1/4))) (shape (laid (scroll h w by) (lambda (x y) (values y x))) (list by by (max 0 (- w (* 2 by))) (max 0 (- h by by))))]
+    [("borderCallout1" "borderCallout2" "borderCallout3")
+     (define usual (if (string=? name "borderCallout1") '(18750 -8333 112500 -38333) '(18750 -8333 18750 -16667 100000 -16667 112963 -8333)))
+     (define count (case name [("borderCallout2") 3] [("borderCallout3") 4] [else 2]))
+     (define points
+       (for/list ([i (in-range count)])
+         (define (its k) (free (format "adj~a" (+ (* 2 i) k 1)) (if (and (= count 3) (= i 2)) (if (= k 0) 112500 -46667) (list-ref usual (+ (* 2 i) k)))))
+         (list (* w (its 1)) (* h (its 0)))))
+     (shape (append box (apply there-and-back points)))]
     [else (outline box full #f #f)]))
 
 ;; How far a line from x, y goes that way until it leaves an ellipse round 0, 0, or 0 when it does not meet it.

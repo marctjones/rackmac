@@ -44,9 +44,13 @@
   (add-layout-commands! here)
   (add-reference-commands! here)
   (register! 'derived 'wordprocessor-look (derived wordprocessor-look 40) #:scope here #:doc "How a .docx document looks: fonts, sizes, colours, numbers.")
+  (register! 'derived 'wordprocessor-breaks (derived break-marks 40) #:scope here #:doc "The page breaks and section breaks of a .docx document, in words.")
+  (register! 'derived 'wordprocessor-breaks-on-pages (derived break-marks-on-pages 40) #:scope here #:doc "The same where the document is on pages, which show most of them.")
   (register! 'derived 'wordprocessor-numbers (derived wordprocessor-numbers 40) #:scope here #:doc "The numbers and bullets of a .docx document.")
   (register! 'derived 'wordprocessor-pictures (derived wordprocessor-pictures 40) #:scope here #:doc "The pictures of a .docx document.")
   (register! 'text-decorations 'wordprocessor (lambda (record) (filter values (list (its 'wordprocessor-look record) (its 'wordprocessor-numbers record) (its 'wordprocessor-pictures record)))) #:scope here)
+  (register! 'page-decorations 'wordprocessor
+             (lambda (record pages?) (filter values (list (its (if pages? 'wordprocessor-breaks-on-pages 'wordprocessor-breaks) record)))) #:scope here)
   (register! 'text-pages 'wordprocessor (lambda (record) (pages-in (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
   (register! 'text-outline 'wordprocessor (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)

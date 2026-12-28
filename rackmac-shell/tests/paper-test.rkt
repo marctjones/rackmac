@@ -3,8 +3,8 @@
 ;; page, and what the status line says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
-         (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" font-size) (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
+         (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" font-size) (only-in "../../rally/rally/test.rkt" press! window-run-frame!)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec shown-as-content shown-as? line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
          (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes)
@@ -77,6 +77,50 @@
   (define same (opened "same.docx" (made (lambda (d) (with-section-break d 4 'continuous)))))
   (check-equal? (starts same) '())
   (close-all!))
+
+;; What of a document's breaks the view shows: words, and 'nothing for a page break that takes no room.
+(define (breaks-shown view)
+  (for*/list ([d (in-list (decorations-for (record-of view) (current-workspace) view))] #:when (decoration-set? d) [m (in-list (decoration-set->list d))]
+              [said (in-value (let ([spec (decoration-spec m)]) (if (shown-as? spec) (shown-as-content spec) spec)))]
+              #:when (and (string? said) (regexp-match? #rx"break|\u200B" said)))
+    (if (string=? said "\u200B") 'nothing (second (regexp-match #px"((?:page|section) break[^\u2009]*)" said)))))
+
+;; They are worked out a moment after a change.
+(define (check-breaks view expected) (until (format "~s" expected) (lambda () (frame!) (equal? (breaks-shown view) expected))))
+
+(test-case "breaks are said in words on one long page, and on pages only where no page starts at them"
+  (define view (opened "marks.docx" (made (lambda (d) (with-section-break d 4 'next-page)))))
+  (check-breaks view '())
+  (break! view "Two")
+  (check-breaks view '(nothing))
+  (define mark (at view "\f"))
+  (check-equal? (run! view 'show-continuous) 'done)
+  (check-breaks view '("section break, next page" "page break"))
+  (check-equal? (run! view 'show-pages) 'done)
+  (check-breaks view '(nothing))
+  (edit! view mark (add1 mark) "")
+  (check-breaks view '())
+  (close-all!)
+  ;; nothing starts a page in the middle of a line, so there the words stay
+  (define inside (opened "inside.docx" (package->bytes (make-package (doc-xml "<w:p><w:r><w:t>One</w:t><w:br w:type=\"page\"/><w:t>two</w:t></w:r></w:p><w:p/>")))))
+  (check-breaks inside '("page break"))
+  (close-all!))
+
+(test-case "a page break that shows as nothing goes with Backspace and with Delete"
+  (for* ([before (in-list '("Two" "One"))] [key (in-list '(backspace delete))] #:unless (and (string=? before "One") (eq? key 'delete)))
+    (define view (opened (format "~a-~a.docx" before key) plain))
+    (break! view before)
+    (check-breaks view '(nothing))
+    (define here (if (eq? key 'backspace) (at view before) (sub1 (at view "\f"))))
+    (update-view! view #:selection (selection-single here here))
+    (frame!)
+    (define presses
+      (let loop ([n 0])
+        (cond [(or (= n 4) (not (string-contains? (text-in view) "\f"))) n]
+              [else (press! shell key) (frame!) (loop (add1 n))])))
+    (check-true (< 0 presses 4) (format "~a ~a: ~s" before key (text-in view)))
+    (check-breaks view '())
+    (close-all!)))
 
 (test-case "sections on other paper are shown as the longest one, and the status line says so"
   (define view

@@ -9,7 +9,10 @@
 ;;
 ;; Those of selection-decorations are also given what is selected in the view, or #f, and are asked again when that moves: so they should be
 ;; quick, and give the same set as before while nothing about it is another.
-(require racket/contract/base racket/list (only-in "../rally/rally/editor.rkt" decoration-source/c) "../rackmac-kernel/main.rkt" "workspace.rkt")
+;;
+;; Those of page-decorations are also given whether the view shows the document on its pages (paper.rkt), for what only one of the two needs, such as a mark for
+;; where a page ends.
+(require racket/contract/base racket/list (only-in "../rally/rally/editor.rkt" decoration-source/c) "../rackmac-kernel/main.rkt" "paper.rkt" "workspace.rkt")
 (provide text-decorations-kind
          (contract-out
           [decorations-for (-> document-record? workspace? view-id? (listof decoration-source/c))]
@@ -19,13 +22,17 @@
 (define-registry-kind text-decorations
   #:key symbol? #:value (-> document-record? (listof decoration-source/c)) #:combine 'all #:access '(documents read)
   #:doc "Decorations that a text view shows for a document: styles, folds, marks in the gutter.")
+(define-registry-kind page-decorations
+  #:key symbol? #:value (-> document-record? boolean? (listof decoration-source/c)) #:combine 'all #:access '(documents read)
+  #:doc "Decorations that are others when a text view shows the document on its pages.")
 (define-registry-kind selection-decorations
   #:key symbol? #:value (-> document-record? any/c (listof decoration-source/c)) #:combine 'all #:access '(documents read)
   #:doc "Decorations that follow what is selected too, or where the caret is.")
 
 ;; Those of every name that applies in the view. One that fails gives none, and leaves the text and the others' to be seen; the
 ;; kernel has reported the failure to the extension it is from.
-(define (decorations-for record w view) (given 'text-decorations w view record))
+(define (decorations-for record w view)
+  (append (given 'text-decorations w view record) (given 'page-decorations w view record (and (paper-in record w view) #t))))
 (define (selection-decorations-for record w view selection) (given 'selection-decorations w view record selection))
 (define (given kind w view . arguments)
   (for*/list ([e (in-list (remove-duplicates (resolve-every kind (scope-chain w (current-registry) view)) eq? #:key entry-key))]

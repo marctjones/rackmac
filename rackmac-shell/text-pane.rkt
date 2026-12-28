@@ -123,6 +123,7 @@
   (define looks
     (computed (lambda ()
                 (signal-ref modes)
+                (signal-ref paper)
                 (decorations-for (signal-ref record) (signal-peek shown-signal) view))))
   (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown-signal))
   (define selection-looks

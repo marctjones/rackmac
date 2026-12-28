@@ -25,7 +25,8 @@
   (cond
     [(and fill? (member kind '("cxnSp" "pic"))) (raise-user-error (if (string=? kind "pic") "A picture has no fill color." "A line has no fill color. Choose Line Color instead."))]
     [(member kind '("sp" "cxnSp" "pic"))
-     (with-look "spPr" (lambda (look) (if fill? (filled look a (cdr change) '("xfrm" "custGeom" "prstGeom")) (lined look a change))))]
+     ((if fill? without-ground values)
+      (with-look "spPr" (lambda (look) (if fill? (filled look a (cdr change) '("xfrm" "custGeom" "prstGeom")) (lined look a change)))))]
     [(string=? kind "tc")
      (unless fill? (raise-user-error "The lines of a table cannot be changed here."))
      (define its (if (first-named e "tcPr") e (struct-copy x e [kids (append (x-kids e) (list (x (a "tcPr") '() '())))])))
@@ -33,6 +34,8 @@
      (struct-copy x its [kids (swap (x-kids its) look (filled look a (cdr change) '("lnL" "lnR" "lnT" "lnB" "lnTlToBr" "lnBlToTr" "cell3D")))])]
     [else (raise-user-error "Choose a shape, a line or a cell of a table first.")]))
 
+;; PowerPoint fills a shape that says so with what the slide has there, whatever else it says.
+(define (without-ground e) (and e (struct-copy x e [attrs (filter (lambda (a) (not (eq? (car a) 'useBgFill))) (x-attrs e))])))
 ;; The element with this fill in the place of its own, after what comes before a fill in it.
 (define (filled e a color before)
   (define fill (if (eq? color 'none) (x (a "noFill") '() '()) (x (a "solidFill") '() (list (x (a "srgbClr") (list (cons 'val (string-upcase (substring color 1)))) '())))))

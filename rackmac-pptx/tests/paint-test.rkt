@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The fill of a shape and of a table's cell, and the colour and width of a line. The files are made here.
-(require rackunit racket/list "../main.rkt" "../file.rkt" "../paint.rkt" "../things.rkt" "../../rackmac-docx/xml.rkt" "../../rackmac-slides/main.rkt" "../../rackmac-flow/main.rkt" "build.rkt" "deck.rkt")
+(require rackunit racket/list racket/string "../main.rkt" "../file.rkt" "../paint.rkt" "../things.rkt" "../../rackmac-docx/xml.rkt" "../../rackmac-slides/main.rkt" "../../rackmac-flow/main.rkt" "build.rkt" "deck.rkt")
 
 (define (frame-now q) (last (slide-frames (first (deck-slides (deck-of q))))))
 (define (with thing) (with-slide-thing p (slide-name 1) thing))
@@ -23,6 +23,11 @@
   (check-false (its (painted lined '(line . none)) 'line))
   (check-equal? (vector-ref (its (painted (painted lined '(line . none)) '(line . "#123456")) 'line) 0) 3.0 "its width was kept"))
 
+(test-case "a shape that was filled with the slide's background gets the color"
+  (define old (deck-file (list (sheet "sld" (string-replace (shape #:look (string-append (box 0 0 9 9) (rect-form "rect"))) "<p:sp>" "<p:sp useBgFill=\"1\">")))))
+  (define p (open-presentation old))
+  (define now (frame-now (with-slide-paint p "ppt/slides/slide1.xml" (place p) '(fill . "#00ff00"))))
+  (check-equal? (hash-ref (frame-attrs now) 'fill) "#00ff00"))
 (test-case "a text box, a line and a picture"
   (check-equal? (its (painted (with 'text-box) '(fill . "#ffff00")) 'fill) "#ffff00")
   (check-equal? (vector-ref (its (painted (with 'line) '(line . "#ff0000")) 'line) 1) "#ff0000")

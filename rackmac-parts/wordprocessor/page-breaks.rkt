@@ -3,9 +3,9 @@
 ;; says it of itself ('word-page-before), a page break stands in the text as a letter, or a section ends that the next one follows on a new page. So it is never
 ;; said by hand, but follows from these: for all of a document when it is read, and after a change for the lines round what changed.
 ;;
-;; A page starts between two lines only. A page break with words at both sides of it in one line is shown and starts none (rackmac #1025).
+;; A page starts between two lines only. A page break with words at both sides of it in one line is shown and starts none (rally #611).
 (require racket/list rackmac/text)
-(provide with-page-starts with-its-page-starts)
+(provide with-page-starts with-its-page-starts page-starts-at-break? new-page?)
 
 (define (with-its-page-starts document)
   (define-values (sets _removals) (corrections document 0 (rope-length (document-text document))))
@@ -47,6 +47,19 @@
           [starts? (values (cons (list at (add1 at) 'page-break-before #t) sets) removals)]
           [(< at (rope-length text)) (values sets (cons (list at (add1 at) 'page-break-before) removals))]
           [else (values sets removals)])))
+
+;; Whether a page starts right at the page break or the section break at this place: with its line, when nothing but breaks is before it there, or with the line below, when
+;; nothing but breaks is behind it.
+(define (page-starts-at-break? document at)
+  (define text (document-text document))
+  (define properties (document-properties document))
+  (define line (rope-offset->line text at))
+  (define (only-breaks? from to) (for/and ([c (in-string (rope-ref-string text from to))]) (char=? c #\page)))
+  (define (starts? line)
+    (and (<= 1 line (rope-line-count text))
+         (let ([end (rope-line-end text line)]) (and (< end (rope-length text)) (hash-ref (property-set-at properties end) 'page-break-before #f)))))
+  (or (and (only-breaks? (rope-line->offset text line) at) (starts? line))
+      (and (only-breaks? at (rope-line-end text line)) (starts? (add1 line)))))
 
 ;; Whether a section that begins so begins on a new page.
 (define (new-page? how) (memq how '(next-page even-page odd-page)))

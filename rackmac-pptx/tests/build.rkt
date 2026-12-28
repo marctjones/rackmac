@@ -51,8 +51,8 @@
 (define layout
   (sheet "sldLayout" (string-append (shape #:ph "type=\"title\"") (shape #:ph "idx=\"7\"" #:look (box 40 140 400 300) #:body "<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr sz=\"2000\"/></a:lvl1pPr></a:lstStyle><a:p/>"))))
 
-;; A deck with these slides; more: other parts. rels: relations that every slide has beside its layout's.
-(define (deck-file slides #:more [more '()] #:rels [rels '()])
+;; A deck with these slides; more: other parts; layout: another one. rels: relations that every slide has beside its layout's.
+(define (deck-file slides #:more [more '()] #:rels [rels '()] #:layout [its-layout layout])
   (zipped
    (append
     (list (cons "[Content_Types].xml" "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>")
@@ -64,7 +64,7 @@
           (cons "ppt/theme/theme1.xml" theme)
           (cons "ppt/slideMasters/slideMaster1.xml" master)
           (cons "ppt/slideMasters/_rels/slideMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme1.xml") '("rId2" "slideLayout" "../slideLayouts/slideLayout1.xml")))
-          (cons "ppt/slideLayouts/slideLayout1.xml" layout)
+          (cons "ppt/slideLayouts/slideLayout1.xml" its-layout)
           (cons "ppt/slideLayouts/_rels/slideLayout1.xml.rels" (relations '("rId1" "slideMaster" "../slideMasters/slideMaster1.xml"))))
     (append* (for/list ([s (in-list slides)] [i (in-naturals 1)])
                (list (cons (format "ppt/slides/slide~a.xml" i) s)

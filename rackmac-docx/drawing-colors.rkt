@@ -11,8 +11,8 @@
   [read-color-map (-> (or/c #f x?) hash?)]
   [struct palette ([theme theme?] [map hash?] [own (or/c #f string?)])]     ; own: what the colour phClr, for "that of the shape", stands for
   [color-in (-> (or/c #f x?) palette? (or/c #f string?))]                   ; of the first colour in an element
-  ;; What an element that holds a fill is filled with: a colour, (list 'linear degrees stops), (list 'radial stops middle), with stops as (cons part colour) and the
-  ;; middle as parts of the width and the height, (list 'picture relation-id crop how), 'none, 'group for that of the group round it, or #f when it says nothing.
+  ;; What an element that holds a fill is filled with: a colour, (list 'linear degrees stops turns?), (list 'radial stops middle), with stops as (cons part colour) and the
+  ;; middle as parts of the width and the height, turns?: whether it is mirrored and turned with its shape, (list 'picture relation-id crop how), 'none, 'group for that of the group round it, or #f when it says nothing.
   ;; how: a hash that may have 'opacity; 'into, the parts at the left, top, right and bottom that a picture leaves free or, below 0, goes beyond; 'tile, (list x y
   ;; across down align), for one that is repeated: moved by x and y in points, that many times its size, and where the first one is, such as "tl"; 'colors, the
   ;; two between which its light and dark are; 'levels, (cons more times), what is added to its light and how far that is spread from the middle;
@@ -182,7 +182,7 @@
             (define (side k) (or (part-in to k) 0.0))
             (define (between a b) (held (/ (+ a (- 1 b)) 2)))
             (list 'radial stops (if to (cons (between (side 'l) (side 'r)) (between (side 't) (side 'b))) '(0.5 . 0.5)))]
-           [else (list 'linear (/ (or (number-in (first-named f "lin") 'ang) 0) 60000.0) stops)])]
+           [else (list 'linear (/ (or (number-in (first-named f "lin") 'ang) 0) 60000.0) stops (not (member (x-attr f 'rotWithShape "1") '("0" "false"))))])]
     [("pattFill") (mixed (color-in (first-named f "fgClr") p) (color-in (first-named f "bgClr") p))]
     [else
      (define blip (first-named f "blip"))
