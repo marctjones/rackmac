@@ -21,6 +21,7 @@
         (list/c 'button string? (-> any/c any))))
 (define side/c (or/c 'sidebar 'right 'bottom))
 (define zone/c (listof (cons/c (or/c string? 'page 'pages) boolean?)))      ; words, the page's number or that of all pages, and whether they are bold
+(define day/c #px"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 (define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
 
 (provide
@@ -79,6 +80,16 @@
   [struct open-task
     ([text string?] [note string?] [due (or/c #f string?)] [days (or/c #f exact-integer?)] [warn (or/c #f exact-nonnegative-integer?)] [starts (or/c #f exact-integer?)]
      [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)] [waits (listof string?)])]
+  ;; What an entry of the kind `text-tasks` gives (text-tasks.rkt). place: where its line starts, or a place in that line. days are "2027-01-08". warn: days before it is due that it wants
+  ;; to be seen. find gives the open ones. change is given the text, the place of one, and what is to become of it: done, in progress, cancelled, or due on a day or none. It
+  ;; gives the edits, in order, or words that say why it cannot be.
+  [struct text-task
+    ([place exact-nonnegative-integer?] [title string?] [due (or/c #f day/c)] [start (or/c #f day/c)] [warn (or/c #f exact-nonnegative-integer?)]
+     [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]
+  [struct task-format
+    ([find (-> string? (listof text-task?))]
+     [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f day/c)))
+                 (or/c string? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?] [box? boolean?])]
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
@@ -293,6 +304,8 @@
 ;; until then, less than 0 when it is late, or #f. warn: how many days before that it wants to be seen, or #f. starts: the days until it can be begun, or #f.
 ;; waits: the names of the tasks that have to be done before.
 (struct open-task (text note due days warn starts priority state waits) #:transparent)
+(struct text-task (place title due start warn priority state) #:transparent)
+(struct task-format (find change) #:transparent)
 
 ;; What the service `panels` is asked to draw. It is given the words of the rows, and not what they stand for.
 ;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.

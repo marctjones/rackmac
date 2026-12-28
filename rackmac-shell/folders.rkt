@@ -13,10 +13,12 @@
          (only-in "../rally/rally/platform/files.rkt" file-change-kind reveal! stop-watch! watch-folder)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/kernel.rkt" file-delete! file-facts file-trash! file-write! folder-file) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "file-names.rkt" "files.rkt" "keys.rkt" "links.rkt" "menus.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
+         "entries.rkt" "file-names.rkt" "files.rkt" "keys.rkt" "links.rkt" "menus.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "text-tasks.rkt" "workspace.rkt")
 (provide (contract-out
           ;; proc: is given a grant to read each note, by the names of their files, on the window's thread, once the folders were listed.
-          [call-with-notes! (-> (-> (listof grant?) any) void?)]
+          ;; tasks?: with the files that a part knows the tasks of (text-tasks.rkt), which are no notes.
+          [call-with-notes! (->* ((-> (listof grant?) any)) (#:tasks? any/c) void?)]
+          [listed-task-files (-> hash?)]               ; the notes and those files, as below
           [listed-notes (-> hash?)]                    ; path -> grant, as they were listed last; a signal's value
           [any-notes-folder? (-> boolean?)]
           [first-notes-folder (-> (or/c #f path?))]
@@ -35,12 +37,12 @@
          add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note open-listed-file delete-file-here show-in-folder copy-path show-all-files show-only-notes show-library
          note-file-type other-file-type listed-file-type folder-with-notes-type)
 
-;; (list-notes folders whole answer): it calls answer with the rows, from any thread, once it has looked. whole: those of the folders whose other files the
-;; person wants to see too.
+;; (list-notes folders whole endings answer): it calls answer with the rows, from any thread, once it has looked. whole: those of the folders whose other files the
+;; person wants to see too. endings: those of the names of the files that are listed in the others, in small letters.
 (define slot-doc "Lists the notes, or all files, in the folders that a person added.")
 (void
  (register! 'service-slot 'folders
-            (make-service-slot 'folders (-> (listof grant?) (listof grant?) (-> (listof panel-item?) any) any) #f #:deadline 200 #:doc slot-doc)
+            (make-service-slot 'folders (-> (listof grant?) (listof grant?) (listof string?) (-> (listof panel-item?) any) any) #f #:deadline 200 #:doc slot-doc)
             #:doc slot-doc)
  (register! 'setting 'services.folders
             (make-setting-spec 'services.folders symbol? 'default #:doc "Which provider the service folders uses.")))
@@ -121,6 +123,7 @@
 (define items (signal '() #:equal? eq?))
 (define listed (hash))         ; path -> the grant that is its row's value, of every file
 (define notes (hash))          ; the same of the notes
+(define with-tasks (hash))     ; of the notes and the files that a part knows the tasks of
 (define (index-of items)
   (for/fold ([found (hash)]) ([i (in-list items)])
     (define v (panel-item-value i))
@@ -142,6 +145,7 @@
   (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the folders of notes were not listed: ~a" (exn-message e)))])
     ((service-ref 'folders (context-scope (make-context (signal-peek workspace-signal) #:source 'menu)))
      (map grant-of (signal-peek kept)) (for/list ([path (in-list (signal-peek kept))] #:when (member path (signal-peek whole))) (grant-of path))
+     (append note-endings (task-endings))
      (kernels-own answered)))
   (void))
 (define waiting '())           ; for the first list
@@ -149,25 +153,31 @@
 (define (show! new)
   (set! listed (index-of new))
   (set! notes (for/hash ([(path g) (in-hash listed)] #:when (note-name? path)) (values path g)))
+  (sort-out-tasks!)
   (signal-set! items new)
   (set! listed? #t)
   (define those (reverse waiting))
   (set! waiting '())
-  (for ([proc (in-list those)]) (call-with-notes! proc))
+  (for ([again (in-list those)]) (again))
   (read-tags!))
-(define (call-with-notes! proc)
-  (cond [listed? (proc (map (lambda (path) (hash-ref notes path)) (sort (hash-keys notes) string<? #:key string-foldcase)))]
-        [else (set! waiting (cons proc waiting))
+(define (sort-out-tasks!)
+  (set! with-tasks (for/hash ([(path g) (in-hash listed)] #:when (or (note-name? path) (task-format-of (string->path path)))) (values path g))))
+(define (call-with-notes! proc #:tasks? [tasks? #f])
+  (define its (if tasks? with-tasks notes))
+  (cond [listed? (proc (map (lambda (path) (hash-ref its path)) (sort (hash-keys its) string<? #:key string-foldcase)))]
+        [else (set! waiting (cons (lambda () (call-with-notes! proc #:tasks? tasks?)) waiting))
               (note-items #f)])
   (void))
 (define (listed-notes) (signal-ref items) notes)
+(define (listed-task-files) (signal-ref items) with-tasks)
 (define (any-notes-folder?) (pair? (signal-peek kept)))
 (define (all-notes-folders) (map string->path (signal-peek kept)))
 (define (first-notes-folder) (and (any-notes-folder?) (string->path (first (signal-peek kept)))))
 
 ;; They are listed when the panel first shows, and again when another part provides the service, when something in them was added or deleted,
 ;; and, as not every disk says so, when a note that is not among them has been saved.
-(define provider (following (lambda (chain) (provider-of 'folders chain)) active-view))
+;; Also when a part that knows the tasks of a kind of file came or went.
+(define provider (following (lambda (chain) (cons (provider-of 'folders chain) (task-formats))) active-view))
 (define listing? #f)
 (define tag-rows (signal '() #:equal? eq?))
 (define tags-asked 0)

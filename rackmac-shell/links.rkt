@@ -4,7 +4,7 @@
 ;;
 ;; - An address of the web or of mail goes to the system's browser or mail program. Where the words that show are another address, the
 ;;   person is told the real one first.
-;; - A note opens here. One that is not there can be made.
+;; - A note opens here. One that is not there can be made. A text of a kind that a part of the person's brought opens here too.
 ;; - A file that can only be a document opens with the system. Any other is shown in its folder, and nothing starts it.
 ;; - A place on the network or on another disk is refused before anything asks the system about it: on Windows the asking alone sends
 ;;   the person's name and a proof of their password there.
@@ -138,6 +138,11 @@
 (define documents
   #px"(?i:[.](?:pdf|docx|xlsx|pptx|odt|ods|odp|rtf|csv|tsv|png|jpe?g|gif|webp|heic|tiff?|bmp|mp3|m4a|wav|mp4|m4v|mov))$")
 
+(define (own-kind? path)
+  (define kind (kind-for path))
+  (define e (registry-lookup 'document-kind (document-kind-name kind)))
+  (and e (memq (owner-from (entry-owner e)) '(person installed)) (kind-is-a? (document-kind-name kind) 'text (current-registry)) (not (regexp-match? documents (name-of path)))))
+
 (define find-note (lambda (_path _target answer) (answer #f)))
 (define (find-notes-with! proc) (set! find-note proc))
 
@@ -147,7 +152,7 @@
     [(directory-exists? path) (reveal! path)]
     [(file-exists? path)
      (cond [(line-named heading path) => (lambda (line) (let ([view (open-file! path)]) (when view (void (run-from-window! view 'go-to-line line)))))]
-           [(regexp-match? notes name) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
+           [(or (regexp-match? notes name) (own-kind? path)) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
            [else (open-outside! path)])]
     [(and (regexp-match? notes name) (not (problem-with-name name)) (directory-exists? (or (path-only path) path)))
      (find-note path target

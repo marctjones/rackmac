@@ -1,9 +1,9 @@
 #lang rackmac/part
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
-;; looks.rkt shows it, links.rkt says where a link leads, and edits.rkt says what each command changes. Opening a file, clicking in it and
+;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
 (require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/characters rackmac/editor rackmac/days
-         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt")
+         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt")
 (provide start)
 
 (define here (in-kind 'org))
@@ -225,6 +225,9 @@
                            #:arguments (list (make-argument 'place number-type) document-argument))
              #:scope here)
   (register! 'text-links 'org link-at #:scope here)
+  ;; Of files that need not be open, so none of them takes a place among the readings that are kept.
+  (register! 'text-tasks 'org (task-format (lambda (s) (tasks-in (read-document s with-characters)))
+                                           (lambda (s place what) (task-change (read-document s with-characters) place what (today) (clock-time)))))
   (add-text-commands!)
   (add-heading-commands!)
   (add-task-commands!)

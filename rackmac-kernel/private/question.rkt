@@ -132,6 +132,7 @@
     ['(documents titles) "See the names of your open documents"]
     ['(documents read) "Read every open document"]
     ['(documents change) "Read and change every open document"]
+    ['(notes tasks) "Read the files of its own kinds in your folders of notes, and change them when you change a task in Today"]
     ['(provide documents) "Keep all your open documents. A fault in it can damage them; the copy from before stays until you accept it"]
     ['(provide history) "Keep all that you can undo. The copy from before stays until you accept it"]
     [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given" name name)]

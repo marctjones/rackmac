@@ -11,13 +11,17 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 
 **Collapsing** a section to its heading is Rackmac's own, in the menu View and by the triangle beside the heading, and works from the outline that this gives. A heading that is moved while it is collapsed opens.
 
-**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda; run code; export.
+**Tasks in Today:** the `.org` files in your folders of notes are listed there, and the panel Today has their open tasks among those of your notes. There a task can be done, started, cancelled or given another day. A deadline is the day
+that it is due, or else the scheduled day. Under one that says `COMMENT`, or has the tag `ARCHIVE`, nothing is a task.
+
+**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export.
 
 | File | What it is |
 |---|---|
 | `parser.rkt` | Reads Org text, and after an edit only what the edit touched. Knows nothing of Rackmac |
 | `edits.rkt`, `lists.rkt`, `tables.rkt`, `dates.rkt` | What each command changes, as a list of replacements. They know nothing of Rackmac |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
+| `tasks.rkt` | Which tasks a file has for Today, and what becomes of one there |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 

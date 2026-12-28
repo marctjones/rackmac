@@ -192,6 +192,12 @@ Every part may add these, with nothing asked for but what the last column says. 
 moves over the text and when the command `open-link` looks for one at the caret, so it reads what is parsed already where it can. Where a link leads, and what may open, is decided in `links.rkt` alone: a part gives the
 target as it is written and opens nothing. `link-layer.rkt` lies round the pane, so an editor of a part's own has the click too, if it draws with a text view.
 
+### Tasks
+
+`text-tasks` (`rackmac-shell/text-tasks.rkt`) is how a kind of text says which tasks its files have: a `task-format`, with one procedure that finds the open ones in a text and one that says what changes when one is done,
+started, cancelled or given another day. It is registered under the name of a kind that the same part brought, with the grant `(notes tasks)`. Rackmac lists such files among the notes, reads them with what is open and not saved,
+looks again when one changes, and writes. So a part shows tasks in Today without a grant for any file, and gets no text of a kind that is not its own.
+
 ### The editor
 
 The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one view of a text, and gives an `element-view`. Rackmac's own is `rackmac-parts/editor`, which has Find in it.

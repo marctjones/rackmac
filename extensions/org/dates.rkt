@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Dates: when a task is planned or due, what its repeats do when it is done, and a date in the text. As in edits.rkt. A day is "2027-01-08".
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide set-planning planned-at change-state set-date date-at)
+(provide set-planning planned-at planned change-state set-date date-at)
 
 ;; ------------------------------------------------------------------------------------------------ days as numbers
 
@@ -43,8 +43,13 @@
   (and m (values m)))
 (define (planned-at d place word)      ; -> the day, or #f
   (define h (heading-at d place))
-  (define m (and h (its-stamp (org-text-text d) h word)))
-  (and m (let ([t (regexp-match stamp-rx (org-text-text d) (car (second m)))]) (and t (third t)))))
+  (define its (and h (planned (org-text-text d) h word)))
+  (and its (car its)))
+;; The same of a heading in the text s, with what else the date says: its repeat and how long before it is to be seen.
+(define (planned s h word)             ; -> (cons day more), or #f
+  (define m (its-stamp s h word))
+  (define t (and m (regexp-match stamp-rx s (car (second m)))))
+  (and t (cons (third t) (fifth t))))
 
 ;; word: "SCHEDULED" or "DEADLINE". The task at `place` has this day there, or none for #f. Its repeats stay, and its time does, which
 ;; Emacs drops. A task with a day to come is not closed any more.

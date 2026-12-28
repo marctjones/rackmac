@@ -151,6 +151,10 @@ For opening and editing:
 
 For links, capture and the agenda:
 
+*Built since (2026-12-28), for every extension, as `text-tasks` ([ELEMENTS.md](ELEMENTS.md), "Tasks"): Rackmac reads and writes the files in the person's folders of notes, with what is open and not saved, looks again when one
+changes, and shows the tasks in Today. So an agenda needs no grant for a folder, no index and no notice of changes. Links to files of an extension's kind open in Rackmac, and `rackmac/days` has the local date and time. Still
+missing are a timer and a notification, and capture into and moving between such files. The list as it was:*
+
 - Nothing opens a file at a place. A link to a `.org` file is shown in Finder.
 - An extension cannot see which files are open, so it could change a file on disk that has unsaved edits in a tab.
 - A folder the person picks is not remembered, and an extension has no data folder for an index ([#908](https://github.com/marctjones/rackmac/issues/908)).

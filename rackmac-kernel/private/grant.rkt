@@ -41,6 +41,7 @@
     [(list 'program (? full-path?)) #t]
     [(list 'environment (? string?)) #t]
     [(list 'documents (or 'titles 'read 'change)) #t]
+    [(list 'notes 'tasks) #t]
     [(list 'provide (? symbol?)) #t]
     [(list (or 'wrap 'replace 'call) (? name?)) #t]
     [(list 'view (or 'data 'elements)) #t]

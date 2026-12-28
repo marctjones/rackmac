@@ -91,6 +91,7 @@ is called with a hash from each request to its grant. A command that needs less 
        (list @tt{(clipboard-read)} "Reading the clipboard")
        (list @tt{(open-with-system)} "Opening links and files in other programs")
        (list @tt{(observe-input)} "Being told of the keys that are pressed")
+       (list @tt{(notes tasks)} "Saying which tasks are in the files of the part's own kinds, in the folders of notes")
        (list @tt{(documents titles)} "The names of the open documents")
        (list @tt{(documents read)} "The above, and what is in every open document")
        (list @tt{(documents change)} "The above, and changing every open document")
@@ -133,6 +134,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{outline-place} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and the view's scroll, that gives the position of the heading there, or @tt{#f}} "nothing")
        (list @tt{text-pages} "a symbol" @elem{a procedure of a document's record that gives a @racket[paper-look], to have it shown on pages, or @tt{#f}. It is asked on every key} @tt{(documents read)})
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
+       (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
@@ -436,7 +438,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{toolbar} @elem{What is @racket[offered]. Gives a list of entries} "100")
        (list @tt{status} @elem{A list of @racket[offered-segment]. Gives the names of those to show, from the start of the line; @racket['message] has to be among them} "100")
        (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @racket[panel-item], each with the number of its heading, from 0, for a value} "200")
-       (list @tt{folders} @elem{A list of grants for folders, those of them whose files are all to be shown and not only the notes, and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
+       (list @tt{folders} @elem{A list of grants for folders, those of them whose files are all to be shown and not only the notes, the endings of the names of the files that are listed in the others, such as @tt{"md"}, and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
        (list @tt{today} @elem{A list of @racket[open-task]. Gives a list of @racket[panel-item], each task's with its number, from 0, for a value} "200")
        (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @racket[panel-request]; gives a view} "200")
        (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
@@ -1032,6 +1034,30 @@ not before @tt{starts} days from now. @tt{waits} has the names of what has to be
 (define call (open-task "Call Bob" "Lease" "Friday" 3 #f #f 'high 'open '()))
 (map panel-item-cells (by-note (list call)))
 (list (open-task-days call) (open-task-warn call) (open-task-starts call) (open-task-priority call) (open-task-state call))
+}|
+
+@defstruct*[text-task ([place exact-nonnegative-integer?] [title string?] [due (or/c #f string?)] [start (or/c #f string?)] [warn (or/c #f exact-nonnegative-integer?)]
+                       [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]{
+An open task in a text of a part's own kind. @tt{place} is in its line. @tt{due} and @tt{start} are days, such as @tt{"2027-01-08"}, and @tt{warn} is how many days before it is due it wants to be seen.}
+@defstruct*[task-format ([find (-> string? (listof text-task?))]
+                         [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f string?))) (or/c string? list?))])]{
+What an entry of the kind @tt{text-tasks} holds, under the name of the part's own kind of text. Rackmac lists files of that kind in the person's folders of notes, reads them, with what is open
+and not saved, and shows their tasks in Today. @tt{change} is given a text, the place of a task and what is to become of it. It gives edits, each @tt{(list from to words)}, or words for the person that say why it cannot be.
+The part opens no file. It is called on a thread beside the window's:}
+
+@example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
+(define (places text) (map car (regexp-match-positions* #px"(?m:^\\[ \\] )" text)))
+(define (find text)
+  (for/list ([at (in-list (places text))])
+    (text-task at (car (regexp-match #rx"[^\n]*" text (+ at 4))) #f #f #f #f 'open)))
+(define (change _text place what)
+  (if (eq? what 'done) (list (list (+ place 1) (+ place 2) "x")) "A task list only knows open and done."))
+(register! 'document-kind 'errands (make-text-kind 'errands #:doc "A list of errands." #:files '("*.errands")))
+(register! 'text-tasks 'errands (task-format find change))
+(define t (car (find "Today:\n[ ] Call the printer\n")))
+(list (text-task-place t) (text-task-title t) (text-task-due t) (text-task-start t) (text-task-warn t) (text-task-priority t) (text-task-state t))
+((task-format-change (task-format find change)) "" (text-task-place t) 'done)
+(task-format-find (task-format find change))
 }|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and

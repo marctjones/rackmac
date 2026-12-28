@@ -8,7 +8,8 @@
 (define (start _grants) (provide-service! 'folders list-notes))
 
 ;; On a thread of its own, since a disk can be slow.
-(define (list-notes folders whole answer)
+(define (list-notes folders whole endings answer)
+  (define (note? name) (let ([m (regexp-match #px"[.]([^.]+)$" name)]) (and m (member (string-foldcase (cadr m)) endings) #t)))
   (start-work (lambda () (answer (map (lambda (f) (top f (if (memq f whole) (lambda (_name) #t) note?))) folders))))
   (void))
 
@@ -45,4 +46,3 @@
     (define its (folder-subfolder folder name 'read))
     (define below (rows its lists? left depth))
     (and (pair? below) (panel-item name (list name) its below #f))))
-(define (note? name) (regexp-match? #px"(?i:[.](?:md|markdown|txt))$" name))

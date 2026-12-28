@@ -250,6 +250,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
   when there is nothing to fix.
 - **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note, and one on its box, or Space, marks it done. The menu of a right click starts or
   cancels it, or gives it another day; the note changes, open or not. A task with `start` and a day is not there before it.
+  A part can bring the tasks of another kind of file, such as an Org file, and then such files in the folders are listed and have their tasks there too.
 - **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open.
 - **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
 - **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
