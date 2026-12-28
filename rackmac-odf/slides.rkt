@@ -1,7 +1,7 @@
 #lang racket/base
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a .pptx file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
+(require (only-in net/uri-codec uri-decode) racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
          (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) (only-in "as-word.rkt" tab-stops) "chart.rkt" "crop.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
 (provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
 
@@ -28,6 +28,28 @@
   (define masters (for/hash ([e (in-list (elements-of (element common 'office:master-styles) 'style:master-page))]) (values (x-attr e 'style:name "") e)))
   (define pages (elements-of body 'draw:page))
   (define page-count (number->string (length pages)))
+  (define numbers          ; a slide's name -> its number; LibreOffice says page3, or Slide 3, of one without a name
+    (for*/fold ([h (hash)]) ([(p i) (in-parallel pages (in-naturals 1))] [name (in-list (let ([name (x-attr p 'draw:name)]) (if name (list name) (list (format "page~a" i) (format "Slide ~a" i)))))])
+      (if (hash-has-key? h name) h (hash-set h name i))))
+  ;; Where a link goes, as rackmac-pptx/main.rkt has it, or #f for nowhere.
+  (define (target-of href)
+    (define to (place-of href))
+    (define name (and (string-prefix? to "#") (substring to 1)))
+    (cond [(string=? to "") #f]
+          [(not name) to]
+          [(or (hash-ref numbers name #f) (hash-ref numbers (uri-decode name) #f)) => (lambda (n) (list 'slide n))]
+          [else #f]))
+  ;; What a click on a shape does in a show, when that is to go somewhere.
+  (define (click-of e)
+    (define its
+      (for/or ([k (in-list (elements-of (element e 'office:event-listeners) 'presentation:event-listener))])
+        (and (regexp-match? #rx"(?:^|:)click$" (x-attr k 'script:event-name "")) k)))
+    (and its (case (x-attr its 'presentation:action)
+               [("next-page") 'next] [("previous-page") 'previous] [("first-page") 'first] [("last-page") 'last]
+               [("show") (target-of (x-attr its 'xlink:href ""))]
+               [else #f])))
+  (define (leading frames target)          ; what is in a group may lead elsewhere itself
+    (if target (for/list ([f (in-list frames)]) (if (hash-ref (frame-attrs f) 'link #f) f (struct-copy frame f [attrs (hash-set (frame-attrs f) 'link target)]))) frames))
   (define-values (width height) (page-size common (and (pair? pages) (hash-ref masters (x-attr (car pages) 'draw:master-page-name "") #f))))
 
   ;; ---- what is left of the room for a file, and what is read once
@@ -233,7 +255,7 @@
               [(text:s) (set! space? #f) (say (make-string (count-of (x-attr k 'text:c) 1 1000) #\space) (with-more its link))]
               [(text:tab) (set! space? #f) (say "\t" (with-more its link))]
               [(text:line-break) (set! space? #t) (list (atom 'break #f "\n" (place-marks its)))]
-              [(text:a) (let ([to (place-of (x-attr k 'xlink:href ""))]) (all (x-kids k) its (if (string=? to "") link to)))]
+              [(text:a) (all (x-kids k) its (or (target-of (x-attr k 'xlink:href "")) link))]
               [(office:annotation text:note text:bookmark text:soft-page-break) '()]
               [(text:ruby) (let ([base (element k 'text:ruby-base)]) (if base (all (x-kids base) its link) '()))]
               [else
@@ -253,14 +275,16 @@
          [(or (equal? (x-attr e 'presentation:placeholder) "true") (member (x-attr e 'draw:display) '("none" "printer"))) '()]
          [(and master? (member (x-attr e 'presentation:class) '("title" "subtitle" "outline" "notes" "page" "handout"))) '()]
          [else
-          (case (x-name e)
-            [(draw:g draw:a) (frames-of (x-elements e) st ground fields #:master? master?)]
-            [(draw:frame) (read-frame e st ground fields)]
-            [(draw:custom-shape draw:rect draw:circle draw:ellipse draw:line draw:connector draw:measure draw:polyline draw:polygon draw:regular-polygon draw:path draw:caption)
-             (read-shape e st ground fields)]
-            [(dr3d:scene) (lose! 'object "A drawing in three dimensions is not shown.") (instead-of e "3-D drawing")]
-            [(draw:control) (lose! 'object "A field or a button of a form is not shown.") '()]
-            [else '()])]))))
+          (define made
+            (case (x-name e)
+              [(draw:g draw:a) (frames-of (x-elements e) st ground fields #:master? master?)]
+              [(draw:frame) (read-frame e st ground fields)]
+              [(draw:custom-shape draw:rect draw:circle draw:ellipse draw:line draw:connector draw:measure draw:polyline draw:polygon draw:regular-polygon draw:path draw:caption)
+               (read-shape e st ground fields)]
+              [(dr3d:scene) (lose! 'object "A drawing in three dimensions is not shown.") (instead-of e "3-D drawing")]
+              [(draw:control) (lose! 'object "A field or a button of a form is not shown.") '()]
+              [else '()]))
+          (leading made (if (eq? (x-name e) 'draw:a) (target-of (x-attr e 'xlink:href "")) (click-of e)))]))))
 
   ;; Where something is: (values matrix width height), with the matrix from its own top left to the slide's.
   (define (place-in e)

@@ -37,7 +37,9 @@
   (define (leads x y) (let ([link (shown-slide-link-at shown 1 x y)]) (list (cdr link) (shown-slide-link-place shown 1 (car link)))))
   (check-equal? (leads 200 115) '("the first slide" 0))
   (check-equal? (leads 130 315) '("go back" 0))
-  (check-false (shown-slide-link-place shown 0 "https://example.org/report")))
+  (check-false (shown-slide-link-place shown 0 "https://example.org/report"))
+  ;; in files of other programs a slide goes by its number
+  (check-equal? (map (lambda (n) (shown-slide-link-place shown 0 (list 'slide n))) '(0 1 2 3)) '(#f 0 1 #f)))
 
 (start-shell!)
 (define shell (open-shell!))

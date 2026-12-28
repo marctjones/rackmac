@@ -24,8 +24,8 @@
 
 (define (check-keynote bs) (check-iwork bs 'keynote))
 
-;; What reading a file goes by. frames, letters: how many are left. used: number of a picture -> its bytes, of those that are shown.
-(struct reading (k pictures used customs cells [frames #:mutable] [letters #:mutable]))
+;; What reading a file goes by. places: the number of a slide's object, or of its node -> the slide's number, counted from 1. frames, letters: how many are left. used: number of a picture -> its bytes, of those that are shown.
+(struct reading (k pictures used customs cells places [frames #:mutable] [letters #:mutable]))
 
 (define (read-keynote bs)
   (define k (open-iwork bs))
@@ -35,9 +35,10 @@
   (define show (named-in k root 2))
   (define (extent field usual) (let ([v (float-in (message-in show 4) field usual)]) (if (<= 10 v 20000) v usual)))
   (define-values (width height) (values (extent 1 1024.0) (extent 2 768.0)))
-  (define r (reading k (make-pictures k) (make-hash) (custom-formats k (list (named-in k root 4) (named-in k shared 7) (named-in k shared 12))) (make-purse most-cells) most-frames most-letters))
+  (define nodes (slide-nodes k (message-in show 3)))
+  (define r (reading k (make-pictures k) (make-hash) (custom-formats k (list (named-in k root 4) (named-in k shared 7) (named-in k shared 12))) (make-purse most-cells) (places-of k nodes) most-frames most-letters))
   (define-values (slides losses _shown)
-    (for/fold ([slides '()] [losses '()] [number 1]) ([node (in-list (slide-nodes k (message-in show 3)))] [id (in-range 1 (add1 most-slides))])
+    (for/fold ([slides '()] [losses '()] [number 1]) ([node (in-list nodes)] [id (in-range 1 (add1 most-slides))])
       (define hidden? (true-in? (object k node) 4))
       (define-values (made lost)
         (with-handlers ([exn:fail? (lambda (e)
@@ -46,6 +47,18 @@
           (read-slide r (reference-in (object k node) 2) id number hidden? width height)))
       (values (cons made slides) (append (reverse (for/list ([l (in-list (remove-duplicates lost))]) (flow-loss id (car l) (cdr l)))) losses) (if hidden? number (add1 number)))))
   (slides-view (make-deck (reverse slides) #:size (cons width height) #:meta (hasheq 'pictures (for/hash ([(n v) (in-hash (reading-used r))]) (values n v)))) (reverse losses)))
+
+;; Where a link goes, as rackmac-pptx/main.rkt has it, or #f. Keynote writes one inside the presentation as an address that is only a question; one that names a slide in
+;; a way that is not known leads nowhere here.
+(define (target-of r address)
+  (define inside (and address (regexp-match #rx"^[?]slide=(.*)$" address)))
+  (cond [(or (not address) (string=? address "")) #f]
+        [(not inside) (string->immutable-string address)]
+        [else (case (second inside)
+                [("next" "+1") 'next] [("previous" "-1") 'previous] [("first") 'first] [("last") 'last]
+                [else (let ([place (hash-ref (reading-places r) (string->number (second inside) 10) #f)]) (and place (list 'slide place)))])]))
+(define (places-of k nodes)
+  (for*/hash ([(node i) (in-parallel nodes (in-naturals 1))] [n (in-list (list node (reference-in (object k node) 2)))] #:when n) (values n i)))
 
 ;; In order. Files of before have a tree, where a slide can have others under it.
 (define (slide-nodes k tree)
@@ -111,7 +124,8 @@
 (define (read-frames r numbers own? shown-number next! lose!)
   (define k (reading-k r))
   (define (frame-at kind d content attrs)
-    (frame (next!) kind (box (drawn-x d) (drawn-y d) (drawn-width d) (drawn-height d)) content attrs))
+    (define link (target-of r (drawn-link d)))
+    (frame (next!) kind (box (drawn-x d) (drawn-y d) (drawn-width d) (drawn-height d)) content (if link (hash-set attrs 'link link) attrs)))
   (define (instead d words) (list (frame-at 'shape d empty-flow-doc (hasheq 'instead words))))
   (define (degrees-of d) (let ([a (- (drawn-angle d))]) (- a (* 360 (floor (/ a 360))))))
   (define (place-of d) (place (drawn-x d) (drawn-y d) (drawn-width d) (drawn-height d) (degrees-of d) (odd? (drawn-flips d)) (odd? (quotient (drawn-flips d) 2))))
@@ -238,7 +252,7 @@
       (normalize-inlines
        (append*
         (for/list ([c (in-list (paragraph-pieces p))])
-          (define link (cdr (or (assq 'link (piece-around c)) '(link . #f))))
+          (define link (target-of r (cdr (or (assq 'link (piece-around c)) '(link . #f)))))
           (define marks (marks-of (piece-letters c) link))
           (define o (piece-object c))
           (when (ormap (lambda (a) (pair? (car a))) (piece-around c)) (lose! 'comment "Comments are not shown."))

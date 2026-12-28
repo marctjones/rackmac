@@ -250,6 +250,8 @@
 (define (shown-slide-link-place v i target)
   (define count (shown-slides-count v))
   (cond [(symbol? target) (let ([to (show-step i target #:count count #:hidden? (lambda (k) (shown-slide-hidden? v k)))]) (and (exact-integer? to) to))]
+        ;; of a .pptx file by the slide's name in it, of the others by its number
+        [(and (pair? target) (exact-integer? (second target))) (and (<= 1 (second target) count) (sub1 (second target)))]
         [(pair? target) (for/first ([k (in-range count)] #:when (string=? (shown-slide-name v k) (second target))) k)]
         [else #f]))
 (define (slide-grips b near) (frame-grips (list->box b) near))

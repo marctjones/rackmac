@@ -90,6 +90,18 @@
   (check-equal? (lost v 3) '(chart animation))
   (check-equal? (look (last (slide-frames (third slides))) 'instead) "Chart"))
 
+(test-case "links: to other slides, as a show goes, and out of the file"
+  (define (linked n address) `(,n 2032 ((1 ((1 "x"))) (2 ,address))))
+  (define (shape n address) `(,n 2011 ,(text-shape (geometry 0.0 0.0 10.0 10.0) #f #:style 50 #:more `((4 ,address)) #:path (path 10.0 10.0 '(1 0.0 0.0) '(2 10.0 0.0) '(2 10.0 10.0) '(5)))))
+  (define v
+    (read-keynote (keynote-file `((#f (1 ((1 40))) (42 ,@(ref 10 11 12 13))) (#f (1 ((1 40)))))
+                                `(,@styles (10 2011 ,(text-shape (geometry 0.0 0.0 100.0 60.0) 15)) ,(text 15 "abcd" `(11 ,(runs '(0 20001) '(1 20002) '(2 20003) '(3 20004))))
+                                  ,(linked 20001 "?slide=next") ,(linked 20002 "?slide=200") ,(linked 20003 "https://example.org/") ,(linked 20004 "?slide=nobody")
+                                  ,(shape 11 "?slide=first") ,(shape 12 "?slide=201") ,(shape 13 "https://example.org/")))))
+  (define frames (slide-frames (first (deck-slides (slides-view-deck v)))))
+  (check-equal? (map (lambda (i) (hash-ref (inline-marks i) 'link #f)) (text-block-content (first (flow-doc-blocks (frame-content (first frames)))))) '(next (slide 2) "https://example.org/" #f))
+  (check-equal? (map (lambda (f) (hash-ref (frame-attrs f) 'link #f)) frames) '(#f first (slide 2) "https://example.org/")))
+
 (define png #"\211PNG\r\n\32\nand so on")
 (test-case "pictures, groups, films, lines and tables"
   (define things

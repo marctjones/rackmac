@@ -21,7 +21,7 @@
 ;;   'crop         of a picture              'how     as of a fill      'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
 ;;   'chart        of a frame that is one: a chart of rackmac-sheets/chart.rkt
-;;   'link         where a click on it leads: link-target of text.rkt
+;;   'link         where a click on it leads: link-target of text.rkt; from the readers of other formats (list 'slide number) for a slide, counted from 1
 ;;   'place        of what is on the slide itself: where it is (body.rkt). 'words: of a shape or a table's cell that a person can type in, the letters as the
 ;;                 file has them; 'looks: how they look (text.rkt). 'picture?: whether it is a picture that can be replaced
 ;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited

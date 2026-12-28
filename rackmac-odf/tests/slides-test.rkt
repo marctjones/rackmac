@@ -89,6 +89,23 @@
   (check-equal? (count atom? (text-block-content b)) 1)
   (check-not-false (for/or ([i (text-block-content b)]) (equal? (hash-ref (inline-marks i) 'link #f) "https://example.com/"))))
 
+(test-case "links: to other slides by their names, as a show goes, of shapes and groups, and one that leads nowhere"
+  (define (named name . inside) (format "<draw:page ~a draw:style-name=\"dp1\" draw:master-page-name=\"M\">~a</draw:page>" name (string-append* inside)))
+  (define (a href) (format "<text:a xlink:href=\"~a\">x</text:a>" href))
+  (define (click action) (format "<office:event-listeners><presentation:event-listener script:event-name=\"dom:click\" presentation:action=~a/></office:event-listeners>" action))
+  (define (rectangle action) (format "<draw:rect ~a>~a</draw:rect>" box (click action)))
+  (define d
+    (deck-of (odf 'slides (string-append
+                           (named "draw:name=\"One\"" (text-box "<text:p>" (a "#Two &amp; more") (a "#page3") (a "#Gone") (a "https://example.org/") "</text:p>")
+                                  (rectangle "\"next-page\"") (rectangle "\"show\" xlink:href=\"#Two &amp; more\"") (rectangle "\"sound\"")
+                                  (format "<draw:a xlink:href=\"https://example.org/\"><draw:rect ~a/></draw:a>" box)
+                                  (format "<draw:g>~a<draw:rect ~a/>~a</draw:g>" (click "\"last-page\"") box (rectangle "\"first-page\"")))
+                           (named "draw:name=\"Two &amp; more\"") (named "")))))
+  (define frames (slide-frames (first (deck-slides d))))
+  (define pieces (append-map (lambda (i) (list (hash-ref (inline-marks i) 'link #f))) (text-block-content (first (blocks (first frames))))))
+  (check-equal? pieces '((slide 2) (slide 3) #f "https://example.org/"))
+  (check-equal? (map (lambda (f) (attr f 'link)) (rest frames)) '(next (slide 2) #f "https://example.org/" last first)))
+
 (test-case "fills and lines"
   (define (filled says #:common [common ""]) (first-frame (odf 'slides (page (format "<draw:rect draw:style-name=\"g\" ~a/>" box)) #:automatic (graphic "g" says) #:common common)))
   (check-equal? (attr (filled "draw:fill=\"solid\" draw:fill-color=\"#abcdef\" draw:opacity=\"50%\"") 'fill) "#80abcdef")
