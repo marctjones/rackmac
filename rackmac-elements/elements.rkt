@@ -154,7 +154,9 @@
          grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-editing? grid-view-left
          grid-view-selection grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-drop? grid-place/c
          data-grid? data-grid-view data-grid-cell-bar
-         cell-edit cell-edit? cell-edit-range cell-edit-text cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters
+         cell-border cell-border? cell-border-top cell-border-right cell-border-bottom cell-border-left
+         cell-edit cell-edit? cell-edit-range cell-edit-text cell-line cell-line? cell-line-color cell-line-kind cell-line-width cell-selection
+         cell-style cell-style-border cell-style-fill cell-style-overflow? cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters
          grid-range grid-range? grid-range-top grid-range-left grid-range-bottom grid-range-right grid-range-cells grid-range-contains?
          grid-range-count
          grid-selection grid-selection? grid-selection-row grid-selection-column grid-selection-end-row grid-selection-end-column

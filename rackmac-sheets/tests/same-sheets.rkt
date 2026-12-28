@@ -26,7 +26,7 @@
       (unless (or by-the-clock? (and x (cell-formula x) (or (not y) (not (cell-formula y)) (eq? (cell-value x) '?)))) (check-equal? (cell-text b r c) (cell-text a r c) at))
       (if (and x (cell-formula x) (not (and y (cell-formula y)))) (set! gone (add1 gone)) (check-equal? (cell-content b r c) (cell-content a r c) at))
       (define (shape s x) (let ([l (look-at s r c x)]) (list (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-color l) (look-fill l) (look-align l) (look-vertical l) (look-wrap? l)
-                                                            (sort (map (lambda (b) (symbol->string (car b))) (look-borders l)) string<?) (and (look-size l) (/ (round (* 22 (inexact->exact (look-size l)))) 22)))))
+                                                            (sort (look-borders l) symbol<? #:key border-side) (and (look-size l) (/ (round (* 22 (inexact->exact (look-size l)))) 22)))))
       (check-equal? (shape b y) (shape a x) at)))
   (check-equal? gone lost)
   words)

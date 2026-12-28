@@ -234,8 +234,8 @@
             (bitwise-bit-set? align 3)
             (for/list ([side '(left right top bottom)] [style (list (bitwise-and lines 15) (bitwise-and (quotient lines 16) 15) (bitwise-and (quotient lines 256) 15) (quotient lines 4096))]
                        [c (list (bitwise-and side-colors 127) (bitwise-and (quotient side-colors 128) 127) (bitwise-and more 127) (bitwise-and (quotient more 128) 127))]
-                       #:unless (zero? style))
-              (cons side (color c)))
+                       #:when (<= 1 style (length border-kinds)))
+              (border side (color c) (list-ref border-kinds (sub1 style))))
             (and f (not (string=? (font-name f) "")) (<= 1 (font-size f) 409) (cons (font-name f) (font-size f))))))
   (list->vector (if (null? all) (list plain-look) all)))
 (define (seen? l) (or (look-fill l) (pair? (look-borders l))))

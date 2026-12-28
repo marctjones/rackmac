@@ -177,7 +177,7 @@
     (values (lambda (x) (hash-ref! places x (lambda () (set! all (cons x all)) (hash-count places)))) (lambda () (reverse all))))
   (define-values (font fonts) (numbering))
   (define-values (fill fills) (numbering))
-  (define-values (border borders) (numbering))
+  (define-values (edges all-edges) (numbering))
   (define-values (code codes) (numbering))
   (define-values (xf xfs) (numbering))
   (define known (make-hasheq))
@@ -192,10 +192,10 @@
                                         (if (look-font l) (format "<name val=\"~a\"/></font>" (escaped (car (look-font l)))) "<name val=\"Calibri\"/><family val=\"2\"/></font>"))))
                  (define its-fill (if (look-fill l) (fill (format "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF~a\"/><bgColor indexed=\"64\"/></patternFill></fill>" (string-upcase (substring (look-fill l) 1)))) 0))
                  (define its-border
-                   (border (string-append "<border>"
+                   (edges (string-append "<border>"
                                           (string-append* (for/list ([side (in-list '(left right top bottom))])
-                                                            (define there (assq side (look-borders l)))
-                                                            (if there (format "<~a style=\"thin\">~a</~a>" side (if (cdr there) (color (cdr there)) "<color auto=\"1\"/>") side) (format "<~a/>" side))))
+                                                            (define there (findf (lambda (b) (eq? (border-side b) side)) (look-borders l)))
+                                                            (if there (format "<~a style=\"~a\">~a</~a>" side (border-kind there) (if (border-color there) (color (border-color there)) "<color auto=\"1\"/>") side) (format "<~a/>" side))))
                                           "<diagonal/></border>")))
                  (define its-code (number-format-code (look-format l)))
                  (define alignment
@@ -211,7 +211,7 @@
   (define (styles)
     (string-append (format "<styleSheet xmlns=\"~a\">" main)
                    (if (null? (codes)) "" (section "numFmts" (for/list ([c (in-list (codes))] [i (in-naturals 164)]) (format "<numFmt numFmtId=\"~a\" formatCode=\"~a\"/>" i (escaped c)))))
-                   (section "fonts" (fonts)) (section "fills" (fills)) (section "borders" (borders))
+                   (section "fonts" (fonts)) (section "fills" (fills)) (section "borders" (all-edges))
                    (section "cellStyleXfs" '("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>"))
                    (section "cellXfs" (let ([all (xfs)]) (if (> (length all) most-styles) (take all most-styles) all))) "</styleSheet>"))
   (values styles style-of))

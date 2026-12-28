@@ -23,8 +23,8 @@
   (for* ([r (sheet-rows a)] [c (sheet-columns a)])
     (check-equal? (cell-text b r c) (cell-text a r c))
     (define-values (x y) (values (look-at a r c (cell-at a r c)) (look-at b r c (cell-at b r c))))
-    (check-equal? (list (look-bold? y) (look-italic? y) (look-underline? y) (look-color y) (look-wrap? y) (length (look-borders y)) (look-size y))
-                  (list (look-bold? x) (look-italic? x) (look-underline? x) (look-color x) (look-wrap? x) (length (look-borders x)) (look-size x)))))
+    (check-equal? (list (look-bold? y) (look-italic? y) (look-underline? y) (look-color y) (look-wrap? y) (map border-kind (look-borders y)) (look-size y))
+                  (list (look-bold? x) (look-italic? x) (look-underline? x) (look-color x) (look-wrap? x) (map border-kind (look-borders x)) (look-size x)))))
 
 ;; ---- by hand ----------------------------------------------------------------------------------------
 

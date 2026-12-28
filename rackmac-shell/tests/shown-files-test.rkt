@@ -2,7 +2,8 @@
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and a .xlsx file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" cell-style-text grid-source-cell-style [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
+         (only-in "../../rally/rally/main.rkt" cell-border-bottom cell-border-left cell-border-top cell-line-color cell-line-kind cell-line-width
+                  cell-style-border cell-style-overflow? cell-style-text grid-source-cell-style [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-size element-visible? property shortcut-mod size-h size-w)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
@@ -119,6 +120,27 @@
   (check-equal? (text-style-family (text-look 0)) "Calibri")
   (check-= (* 13 (text-style-size (text-look 0))) (* 11 4/3) 0.01)
   (check-equal? (list (text-style-family (text-look 1)) (text-style-size (text-look 1))) '(#f 2)))
+
+(test-case "cells have the file's borders, and words go on over empty cells while numbers do not"
+  (define styles (string-append "<fonts><font/></fonts><fills><fill/><fill/><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFFF00\"/></patternFill></fill></fills>"
+                                "<borders><border/><border><top style=\"thin\"><color rgb=\"FF000000\"/></top><bottom style=\"thick\"><color rgb=\"FFFF0000\"/></bottom></border></borders>"
+                                "<cellXfs><xf/><xf borderId=\"1\"/><xf borderId=\"1\" fillId=\"2\"/><xf><alignment wrapText=\"1\"/></xf></cellXfs>"))
+  (define (words at style) (format "<c r=\"~a\" s=\"~a\" t=\"inlineStr\"><is><t>A title that is longer than its column</t></is></c>" at style))
+  (define cells (string-append "<sheetData><row r=\"1\">" (words "A1" 0) "<c r=\"C1\"><v>2</v></c><c r=\"D1\" s=\"1\"><v>3</v></c><c r=\"E1\" s=\"2\"/></row><row r=\"2\">" (words "A2" 3) "</row></sheetData>"))
+  (computed (opened "borders.xlsx" (workbook-of (list (list "Data" "visible" cells)) #:styles styles)) 'xlsx-sheets)
+  (define (style r c) (grid-source-cell-style (property (shown grid-view?) 'source) r c))
+  (check-true (cell-style-overflow? (style 0 0)))
+  (check-false (cell-style-overflow? (style 1 0)))
+  (check-false (let ([s (style 0 2)]) (and s (cell-style-overflow? s))))
+  (define (lines r c)
+    (define b (cell-style-border (style r c)))
+    (for/list ([its (list (cell-border-top b) (cell-border-bottom b) (cell-border-left b))]) (and its (list (cell-line-width its) (cell-line-color its) (cell-line-kind its)))))
+  ;; black is the window's ink, but on a fill it stays what it is
+  (check-equal? (lines 0 3) '((1 #f solid) (3 "#ff0000" solid) #f))
+  (check-equal? (lines 0 4) '((1 "#000000" solid) (3 "#ff0000" solid) #f))
+  (computed (opened "words.csv" "A title that is long,,7\n") 'csv-sheet)
+  (check-true (cell-style-overflow? (style 0 0)))
+  (check-false (style 0 2)))
 
 (test-case "the charts of a sheet show beside its table, and can be hidden"
   (define view (opened "charts.xlsx" (book-with rent columns pie (chart-xml "<c:radarChart/>"))))

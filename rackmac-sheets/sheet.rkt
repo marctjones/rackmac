@@ -7,6 +7,8 @@
 (define index/c exact-nonnegative-integer?)
 (define kind/c (or/c 'text 'number 'ymd 'dmy 'mdy))      ; the last three: days, by what comes first
 (define color/c (or/c #f string?))        ; "#rrggbb"
+(define border-kinds '(thin medium dashed dotted thick double hair mediumDashed dashDot mediumDashDot dashDotDot mediumDashDotDot slantDashDot))
+(define border-kind/c (apply or/c border-kinds))
 (provide
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
  ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
@@ -15,7 +17,9 @@
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
                 [color color/c] [fill color/c] [align (or/c #f 'start 'center 'end)] [vertical (or/c 'top 'center 'bottom)] [wrap? boolean?]
-                [borders (listof (cons/c (or/c 'left 'right 'top 'bottom) color/c))] [font (or/c #f (cons/c string? (>/c 0)))])]
+                [borders (listof border?)] [font (or/c #f (cons/c string? (>/c 0)))])]
+  [struct border ([side (or/c 'left 'right 'top 'bottom)] [color color/c] [kind border-kind/c])]
+  [border-kinds (listof symbol?)]                                             ; as Excel's files name them, in the order of the numbers that its old files have, from 1
   [plain-look look?]
   [struct merge ([top index/c] [left index/c] [bottom index/c] [right index/c])]
   [make-merges (-> (listof merge?) merges?)]
@@ -29,6 +33,7 @@
   [for-cells (-> sheet? index/c index/c index/c index/c (-> index/c cell? any) void?)]      ; those that are in top left bottom right, each with its row, in order
   [look-of (-> sheet? (or/c #f cell?) look?)]
   [look-at (-> sheet? index/c index/c (or/c #f cell?) look?)]                 ; of a place, whose cell it is given: the row's or the column's when there is none
+  [borders-at (-> sheet? index/c index/c look? (listof border?))]             ; of a place, whose look it is given: merged cells have at the first of them those round all
   [cell-shown (-> sheet? (or/c #f cell?) (values string? color/c))]           ; the text, and the colour that its number format gives
   [cell-text (-> sheet? index/c index/c string?)]
   [cell-content (-> sheet? index/c index/c string?)]                          ; what is behind the text: a formula, or the value itself
@@ -53,9 +58,10 @@
 ;; in the sheet's looks. formula: without the =.
 (struct cell (column value style formula) #:authentic)
 (struct line (row cells) #:authentic)     ; cells in the order of their columns
-;; size: a factor of the sheet's usual size, or #f. align: #f when the value decides. borders: the sides that have one. font: the name that the file says, and
+;; size: a factor of the sheet's usual size, or #f. align: #f when the value decides. borders: of the sides that have one; a border's color is #f for that of ordinary text. font: the name that the file says, and
 ;; the size in points; #f where it says none.
 (struct look (format bold? italic? underline? strike? size color fill align vertical wrap? borders font) #:transparent)
+(struct border (side color kind) #:transparent)
 (define plain-look (look general-format #f #f #f #f #f #f #f #f 'bottom #f '() #f))
 (struct merge (top left bottom right) #:transparent)
 ;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
@@ -161,6 +167,18 @@
       (look-of s found)
       (let ([looks (sheet-looks s)] [i (hash-ref (sheet-row-looks s) r (lambda () (hash-ref (sheet-column-looks s) c 0)))])
         (if (< i (vector-length looks)) (vector-ref looks i) plain-look))))
+
+;; A file keeps the line at the right of merged cells with the last of them, and the line below with the lowest.
+(define (borders-at s r c l)
+  (define m (and (not (eq? (sheet-merges s) no-merges))
+                 (for/first ([m (in-list (merges-in (sheet-merges s) r c r c))] #:when (and (= (merge-top m) r) (= (merge-left m) c))) m)))
+  (cond
+    [m
+     (define (line side row column)
+       (for/first ([its (in-list (list (look-at s row column (cell-at s row column)) l))] #:when (side-of its side)) (side-of its side)))
+     (filter values (list (side-of l 'left) (line 'right r (merge-right m)) (side-of l 'top) (line 'bottom (merge-bottom m) c)))]
+    [else (look-borders l)]))
+(define (side-of l side) (findf (lambda (b) (eq? (border-side b) side)) (look-borders l)))
 
 ;; The number in the file of what shows at i, and back. Each hidden one before it moves it by one.
 (define (file-number hidden i)

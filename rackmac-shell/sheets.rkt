@@ -261,5 +261,5 @@
 (provide row-number column-number sheet-rows sheet-columns sheet-frozen-rows sheet-frozen-columns cell-text
          sheet-width sheet-widths sheet-height sheet-heights sheet-hidden-columns sheet-looks sheet-lines sheet-merges
          sheet-most-rows sheet-most-columns visible-index cell-at cell-align cell-value cell-shown cell-column
-         look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap? look-vertical look-font
+         look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap? look-vertical look-font look-borders border-side border-color border-kind borders-at
          no-merges merges-in merge-top merge-left merge-bottom merge-right text-to-edit line-row line-cells)

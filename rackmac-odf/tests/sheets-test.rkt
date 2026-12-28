@@ -79,7 +79,7 @@
   (check-equal? (list up up-color down down-color) '("1,234.50 €" #f "-3.00 €" "#ff0000"))
   (define l (look-of s (cell-at s 0 0)))
   (check-equal? (list (look-bold? l) (look-size l) (look-align l) (look-vertical l) (look-wrap? l) (look-borders l))
-                '(#t 2.0 center center #t ((right . "#112233") (top . "#112233") (bottom . "#112233"))))
+                (list #t 2.0 'center 'center #t (for/list ([side '(right top bottom)]) (border side "#112233" 'thin))))
   (check-equal? (look-font l) '("Times New Roman" . 20.0))
   (check-equal? (hash-ref (sheet-widths s) 0) 142.0))
 

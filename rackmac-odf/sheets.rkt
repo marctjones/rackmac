@@ -72,8 +72,18 @@
         (equal? (box 'fo:wrap-option) "wrap")
         (for*/list ([side (in-list '(left right top bottom))]
                     [b (in-value (border-of (or (box (string->symbol (format "fo:border-~a" side))) (box 'fo:border))))] #:when b)
-          (cons side (third b)))
+          (border side (let ([c (third b)]) (and (not (string=? c "#000000")) c)) (kind-of (first b) (second b))))
         (let ([name (font-of st l)] [size (or size usual-size)]) (and name (<= 1 size 409) (cons name size)))))
+;; The kind of Excel's nearest to a line of so many points. LibreOffice writes Excel's thin, medium and thick as 0.74, 1.76 and 2.49.
+(define (kind-of width style)
+  (define wide? (>= width 1.5))
+  (case style
+    [(double double-thin groove ridge) 'double]
+    [(dotted) (if wide? 'mediumDashed 'dotted)]
+    [(dashed fine-dashed) (if wide? 'mediumDashed 'dashed)]
+    [(dash-dot) (if wide? 'mediumDashDot 'dashDot)]
+    [(dash-dot-dot) (if wide? 'mediumDashDotDot 'dashDotDot)]
+    [else (cond [(< width 0.2) 'hair] [(not wide?) 'thin] [(< width 2.2) 'medium] [else 'thick])]))
 (define (seen? l) (or (look-fill l) (pair? (look-borders l))))
 
 ;; ---- the rows and columns that stay in view ---------------------------------------------------------

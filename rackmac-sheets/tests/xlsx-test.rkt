@@ -71,6 +71,20 @@
   (check-equal? (look-font l) '("Cambria" . 22))
   (check-false (look-font (look-at s 3 3 #f)) "the file does not name it"))
 
+(test-case "borders: their kind and colour, and round merged cells those of the last ones"
+  (define s (sheet-with #:styles (string-append "<fonts><font/></fonts><fills><fill/></fills><borders><border/>"
+                                                "<border><left style=\"thin\"><color indexed=\"64\"/></left><right/><top style=\"none\"/><bottom style=\"double\"><color rgb=\"FFFF0000\"/></bottom></border>"
+                                                "<border><right style=\"mediumDashed\"/><top style=\"no such\"/></border></borders>"
+                                                "<cellXfs><xf/><xf borderId=\"1\"/><xf borderId=\"2\"/></cellXfs>")
+                        "<sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>1</v></c><c r=\"B1\" s=\"2\"/></row><row r=\"3\"><c r=\"A3\" s=\"1\"/><c r=\"B3\" s=\"2\"/></row></sheetData><mergeCells><mergeCell ref=\"A3:B3\"/></mergeCells>"))
+  (define (at r c) (borders-at s r c (look-at s r c (cell-at s r c))))
+  (check-equal? (at 0 0) (list (border 'left #f 'thin) (border 'bottom "#ff0000" 'double)))
+  (check-equal? (at 0 1) (list (border 'right #f 'mediumDashed)))
+  (check-equal? (at 2 0) (list (border 'left #f 'thin) (border 'right #f 'mediumDashed) (border 'bottom "#ff0000" 'double)))
+  (define-values (again _words) (new-workbook (list s)))
+  (define back (first (read-sheets (open-workbook again))))
+  (check-equal? (look-borders (look-of back (cell-at back 0 0))) (at 0 0)))
+
 (test-case "a theme's colour made lighter or darker keeps its hue"
   (define (fill-with color)
     (define s (sheet-with #:styles (string-append "<fonts><font/></fonts><fills><fill/><fill/><fill><patternFill patternType=\"solid\"><fgColor " color "/></patternFill></fill></fills>"

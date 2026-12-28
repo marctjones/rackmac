@@ -40,8 +40,9 @@
   (define fills (for/vector ([e (in-list (kids (kid root 'fills) 'fill))]) (fill-of (kid e 'patternFill) color-of)))
   (define borders
     (for/vector ([e (in-list (kids (kid root 'borders) 'border))])
-      (for*/list ([side (in-list '(left right top bottom))] [s (in-value (kid e side))] #:when (and s (not (equal? (x-attr s 'style "none") "none"))))
-        (cons side (color-of (kid s 'color))))))
+      (for*/list ([side (in-list '(left right top bottom))] [s (in-value (kid e side))] [kind (in-value (and s (string->symbol (x-attr s 'style "none"))))] #:when (memq kind border-kinds))
+        (define color (kid s 'color))
+        (border side (and color (not (equal? (x-attr color 'indexed) "64")) (color-of color)) kind))))
   (define usual-size (or (number-in (kid (vector-ref-or fonts 0) 'sz) 'val) 11))
   (define all (kids (kid root 'cellXfs) 'xf))
   (define made

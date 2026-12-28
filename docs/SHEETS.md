@@ -137,9 +137,11 @@ says so. What a file says of its own dimensions is not believed. Nothing outside
 
 ## 6. What is not drawn yet
 
-Seen on 2026-12-25, when ten workbooks that Excel saved were drawn off screen and laid beside LibreOffice's pages: **a long text does not run on over the empty cells beside it** (rally #485), so that a title in a narrow first column is only "…"; **borders of cells**
-(rally #484); **the indent of a text** in its cell (rally #515); and a mark on a cell that has a comment (rally #500). The first two are what tells a sheet here from one in Excel at the first look. The reader has the borders already.
-Rally draws the first two since 0.28, and Rackmac has 0.31 since 2026-12-28, but the sheets part does not ask for them yet (`cell-style` in `rackmac-parts/sheets/grid.rkt`).
+Seen on 2026-12-25, when ten workbooks that Excel saved were drawn off screen and laid beside LibreOffice's pages: **the indent of a text** in its cell (rally #515), and a mark on a cell that has a comment (rally #500).
+
+Since 2026-12-28 **words that are longer than their column go on over the empty cells beside them** and **cells have their borders** (rally #484, #485; `style-of` in `rackmac-parts/sheets/grid.rkt`). Numbers do not go on. A border keeps the kind that Excel's files name
+(`border` in `sheet.rkt`), also from `.xls` and `.ods` files and into a new workbook. Rally draws three widths, and lines that are whole, dashed or dotted, so a double line is one thick line, and dashes with dots are dashes. A black border is in the window's ink,
+so that it shows in a dark window, unless its cell has a fill. Merged cells have the lines that the file keeps with the outer ones of them (`borders-at`). Lines from corner to corner are not read. A sheet for which Excel hides the grid lines shows them here.
 
 A width in characters is 8 pixels for each and 8 for the cell's margins (`width->pixels` in `sheet.rkt`), so that a number that Excel shows whole is whole here too. Columns under one character shrink to 4 pixels.
 
@@ -172,7 +174,7 @@ compared each saved file with its original, part by part and cell by cell. What 
 behind when their cells were sorted. A link inside the file (`location`) does not follow moved rows, as in Excel.
 
 On the same day 68 workbooks, most of them from the same test files, were drawn here and laid beside LibreOffice 24.2's pictures of the same sheets, and looked at. Mended were shaded theme colours, which had come out grey, the marks of
-lines in charts, the ends of a chart's axis, and numbers that a format's only condition leaves out. What tells the two apart at the first look is Rally's: borders, long texts that run on over empty cells, and numbers too long for their
+lines in charts, the ends of a chart's axis, and numbers that a format's only condition leaves out. What tells the two apart at the first look is Rally's: numbers too long for their
 cell, which end in "…" where Excel rounds them or shows ####. Letters of several looks in one cell have that of the cell.
 
 **No file that was saved here has been opened in Excel.**

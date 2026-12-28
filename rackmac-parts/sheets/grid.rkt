@@ -73,7 +73,7 @@
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
 (define (source-of now changes?)
-  (define styles (make-hash))         ; (cons look colour) -> its cell-style or #f
+  (define styles (make-hash))         ; (list look colour borders words?) -> its cell-style or #f
   (define asked #f)                   ; the looks that were asked about last, and whether they are plain: the first bold cell can come at any time
   (define (plain-now? s)
     (unless (and asked (eq? (car asked) (sheet-looks s))) (set! asked (cons (sheet-looks s) (plain? s))))
@@ -90,13 +90,16 @@
                #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
                #:cell-style (cell-by-block now
                                            (lambda (s r c)
+                                             (define found (cell-at s r c))
+                                             ;; words, and not numbers, go on over the empty cells beside them
+                                             (define words? (and found (string? (cell-value found))))
                                              (cond
-                                               [(plain-now? s) #f]
+                                               [(plain-now? s) (and words? (not (eq? (cell-align s found) 'end)) plain-words)]     ; a CSV file's numbers are words too, at the right
                                                [else
-                                                (define found (cell-at s r c))
                                                 (define l (look-at s r c found))
+                                                (define borders (borders-at s r c l))
                                                 (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
-                                                (hash-ref! styles (cons l color) (lambda () (style-of l color)))])))
+                                                (hash-ref! styles (list l color borders words?) (lambda () (style-of l color borders words?)))])))
                #:merges (lambda (range)
                           (let ([s (signal-peek now)])
                             (if (eq? (sheet-merges s) no-merges)
@@ -114,21 +117,41 @@
             wrapped))
       (hasheqv)))
 ;; No cell has a look of its own, as in a CSV file.
-(define (plain? s) (not (for/or ([l (in-vector (sheet-looks s))]) (and (style-of l #f) #t))))
+(define (plain? s) (not (for/or ([l (in-vector (sheet-looks s))]) (and (style-of l #f (look-borders l) #f) #t))))
+(define plain-words (cell-style #:overflow? #t))
 
-;; #f for a look that is only a number format. A colour that the number asks for wins. On a fill without one the ink is black or white, since
+;; borders: those to draw. words?: whether the cell has words. #f for a look that is only a number format. A colour that the number asks for wins. On a fill without one the ink is black or white, since
 ;; the window's own may be either.
-(define (style-of l number-color)
+(define (style-of l number-color borders words?)
   (define fill (look-fill l))
   (define color (or number-color (look-color l) (and fill (if (light? fill) "#000000" "#ffffff"))))
   ;; the widths of the columns are for the file's font: in another one, larger than the grid's own, numbers would be cut
   (define its-font (let ([f (look-font l)]) (and f (font-there? (car f)) f)))
   (define times (if its-font (* 4/3 1/13 (cdr its-font)) (look-size l)))         ; of the grid's own font, which has 13 pixels
   (define size (and times (max 1/4 (min 8 times))))
-  (and (or color fill size its-font (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom)))
+  (define dressed? (or color fill size its-font (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom))))
+  (and (or dressed? words? (pair? borders))
        (cell-style #:text (text-style #:color color #:weight (and (look-bold? l) 'bold) #:slant (and (look-italic? l) 'italic)
                                       #:underline (and (look-underline? l) 'line) #:strike (and (look-strike? l) 'line) #:family (and its-font (car its-font)) #:size size)
-                   #:fill fill #:wrap? (look-wrap? l) #:vertical-align (look-vertical l))))
+                   #:fill fill #:wrap? (look-wrap? l) #:overflow? (and words? (not (look-wrap? l)))
+                   #:vertical-align (if dressed? (look-vertical l) 'center)         ; as the cells beside it that have no style
+                   #:border (and (pair? borders) (border-of borders fill)))))
+;; Black is the ink's own colour, which the window's look decides unless the cell has a fill.
+(define (border-of borders fill)
+  (define ink (and fill (if (light? fill) "#000000" "#ffffff")))
+  (define (line side)
+    (define its (findf (lambda (b) (eq? (border-side b) side)) borders))
+    (and its
+         (cell-line #:color (let ([c (border-color its)]) (if (and c (not (string=? c "#000000"))) c ink))
+                    #:width (case (border-kind its)
+                              [(medium mediumDashed mediumDashDot mediumDashDotDot slantDashDot) 2]
+                              [(thick double) 3]         ; Rally draws no double line
+                              [else 1])
+                    #:kind (case (border-kind its)
+                             [(hair dotted) 'dotted]
+                             [(dashed mediumDashed dashDot mediumDashDot dashDotDot mediumDashDotDot slantDashDot) 'dashed]
+                             [else 'solid]))))
+  (cell-border #:top (line 'top) #:right (line 'right) #:bottom (line 'bottom) #:left (line 'left)))
 (define (light? color)
   (define (channel i) (string->number (substring color i (+ i 2)) 16))
   (> (+ (* 299 (channel 1)) (* 587 (channel 3)) (* 114 (channel 5))) 140000))
