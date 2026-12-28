@@ -2,7 +2,7 @@
 ;; Paste with Formatting in a document that has formatting itself, such as a .docx: what another program copied comes in with its bold, links, headings, lists and
 ;; alignment. Paste puts only the words of another program there, as in a note (docs/DECISIONS.md, 2026-12-18), and what was copied in Rackmac as it was (arrivals.rkt).
 ;; A kind of document that has a styled-paste of its own puts the command in its Edit menu.
-;; A note has a command of its own, which makes Markdown of it (markdown-arrivals.rkt).
+;; A note has a command of its own, which makes Markdown of it (rackmac-parts/markdown/arrivals.rkt, brought-in.rkt).
 (require racket/list racket/string
          (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal-peek)
          (only-in "../rally/rally/editor.rkt" rope-length rope->string)

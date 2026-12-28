@@ -1,14 +1,14 @@
 #lang rackmac/part
 ;; What is done with the views of a note: a new one, another question, its results as a plain table, and a note of ready-made ones.
-(require racket/list racket/string rackmac/markdown rackmac/shell "note.rkt")
+(require racket/list racket/string rackmac/markdown rackmac/shell "editing.rkt")
 (provide add-view-commands!)
 
 (define (view-here ctx)
-  (define at (caret-of ctx))
-  (findf (lambda (b) (and (view-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-in (md:document-children (tree-of ctx)))))
+  (define at (caret-in ctx))
+  (findf (lambda (b) (and (view-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-in (md:document-children (tree-in ctx)))))
 (define (the-view ctx) (or (view-here ctx) (error "There is no view at the caret. Click beside one, or choose Insert View.")))
 ;; The line break that the block ends with, or "".
-(define (last-break text b) (if (regexp-match? #rx"\n$" (substring text (md:block-start b) (md:block-end b))) (its-line-break text) ""))
+(define (last-break text b) (if (regexp-match? #rx"\n$" (substring text (md:block-start b) (md:block-end b))) (line-break-in text) ""))
 ;; Each clause on a line of its own, as it is easiest to read in other programs.
 (define (as-lines query break)
   (regexp-replace* #px"(?i:,?\\s+(?=(?:where|group by|sort by|limit|show|total|order:)(?:\\s|$)))(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)" (string-normalize-spaces query) break))
@@ -21,14 +21,14 @@
   (put-below! ctx (lambda (break) (block-of question break)) #f "Table of Time"))
 
 (define (insert-view ctx question) (put-below! ctx (lambda (break) (block-of question break)) #f "Insert View"))
-(define (question-now ctx) (let ([b (and (note? ctx) (view-here ctx))]) (if b (view-words (text-of ctx) b) "")))
+(define (question-now ctx) (let ([b (and (in-writable-note? ctx) (view-here ctx))]) (if b (view-words (string-in ctx) b) "")))
 (define (change-view ctx question)
-  (define-values (b text) (values (the-view ctx) (text-of ctx)))
-  (change! ctx (list (list (md:block-start b) (md:block-end b) (string-append (block-of question (its-line-break text)) (last-break text b)))) "Change View"))
+  (define-values (b text) (values (the-view ctx) (string-in ctx)))
+  (change! ctx (list (list (md:block-start b) (md:block-end b) (string-append (block-of question (line-break-in text)) (last-break text b)))) #:label "Change View"))
 ;; The window reads all notes for it, which this part cannot.
 (define (freeze-view ctx)
-  (define-values (b text) (values (the-view ctx) (text-of ctx)))
-  (run-named-command 'put-answer ctx (view-words text b) (md:block-start b) (md:block-end b) (its-line-break text) (last-break text b)))
+  (define-values (b text) (values (the-view ctx) (string-in ctx)))
+  (run-named-command 'put-answer ctx (view-words text b) (md:block-start b) (md:block-end b) (line-break-in text) (last-break text b)))
 
 ;; ---- ready-made views -------------------------------------------------------------------------------
 

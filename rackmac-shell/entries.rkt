@@ -2,7 +2,7 @@
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
 (require racket/contract/base racket/path (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
-         (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
+         (only-in "../rackmac-kernel/command.rkt" context?) (only-in "../rackmac-kernel/part/text.rkt" document?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
          (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "chosen.rkt" "derive-again.rkt" "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
@@ -20,7 +20,6 @@
         (list/c 'choice-of (-> (non-empty-listof (cons/c any/c string?))))
         (list/c 'button string? (-> any/c any))))
 (define side/c (or/c 'sidebar 'right 'bottom))
-(define zone/c (listof (cons/c (or/c string? 'page 'pages) boolean?)))      ; words, the page's number or that of all pages, and whether they are bold
 (define day/c #px"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 (define minutes/c (or/c #f (integer-in 0 1439)))
 (define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
@@ -69,7 +68,8 @@
     ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
      [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)] [paragraph-space (or/c 'both 'larger)])]
   [struct paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]
-  [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines (listof (list/c zone/c zone/c zone/c))])]
+  [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (or/c 'page 'pages)))]
+                      [distance (or/c #f (>=/c 0))] [height (or/c #f (>=/c 0))])]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
@@ -270,8 +270,9 @@
 ;; For print (printing.rkt), where each part of a text can have paper of its own: from..to is on this one. start: on the next page, or the next with an even or an odd number.
 ;; number: what its first page has, #f where they go on.
 (struct paper-section (from to start number look) #:transparent)
-;; A header or a footer. on: which pages it is on, 'default for all the others. lines: of each what stands at the left, in the middle and at the right.
-(struct page-edge (side on lines) #:transparent)
+;; A header or a footer. on: which pages it is on, 'default for all the others. text: a document. numbers: which of its words are the page's number or how many pages there are, (list from to which)
+;; each. distance: how far it is from the edge of the paper, #f for the middle of the margin. height: about how high it is, so that one that its margin has no room for moves the text away.
+(struct page-edge (side on text numbers distance height) #:transparent)
 ;; name: what the status line says, or a procedure of the view's modes that gives it. several: such documents, where settings can be for them alone. new: the title of the File
 ;; menu's entry that makes an empty one, or #f; order: its place among those.
 (struct kind-words (name several new order) #:transparent)

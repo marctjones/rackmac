@@ -20,7 +20,7 @@
   [struct shape-group ([spot spot?] [room (list/c real? real? real? real?)] [shapes list?])]
   ;; What gives the drawing of a w:drawing, w:pict, w:object or mc:AlternateContent of this document; #f when nothing in it can be drawn. words-of: the text and the
   ;; settings of blocks of the document.
-  [drawings-of (-> docx? (-> list? (cons/c string? list?)) (-> x? (or/c #f drawing?)))]
+  [drawings-of (->* (docx? (-> list? (cons/c string? list?))) (#:part string?) (-> x? (or/c #f drawing?)))]
   ;; A drawing as lists, vectors, strings, bytes, numbers and symbols that cannot change, as a property of a text has to be; and back.
   [drawing->data (-> drawing? any/c)]
   [data->drawing (-> any/c drawing?)]))
@@ -35,8 +35,8 @@
 (define deepest 30)              ; groups in groups, and drawings in the words of drawings
 (define depth (make-parameter 0))
 
-(define (drawings-of d text-of)
-  (define relations (part-targets (docx-pkg d) (docx-main d)))
+(define (drawings-of d text-of #:part [part (docx-main d)])
+  (define relations (part-targets (docx-pkg d) part))
   ;; worked out for the first drawing, as most documents have none
   (define colors
     (delay

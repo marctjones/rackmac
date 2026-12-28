@@ -2,7 +2,7 @@
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "page-breaks.rkt" "table-changes.rkt")
-(provide wordprocessor-look comment-marks break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper link-of heading-of-entry shows-picture? picture-words title-of commented small)
+(provide wordprocessor-look comment-marks edge-pictures break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -69,7 +69,8 @@
 
 ;; ---- the look ---------------------------------------------------------------------------------------
 
-(define (wordprocessor-look document)
+;; close?: whether a paragraph that does not say how far apart its lines are has them close, also where no other says it.
+(define (wordprocessor-look document #:close? [close? #f])
   (define text (document-text document))
   (define properties (document-properties document))
   (define words (rope->string text))
@@ -141,7 +142,7 @@
   (define all (property-set->list properties))
   (define spaced (for*/hash ([p (in-list all)] #:when (eq? (third p) 'word-line-spacing) [at (in-range (first p) (second p))]) (values at #t)))
   (decoration-set
-   (append* (if (hash-empty? spaced) '() (close-lines spaced))
+   (append* (if (and (hash-empty? spaced) (not close?)) '() (close-lines spaced))
             (for/list ([p (in-list all)])
               (look-of (first p) (second p) (third p) (fourth p))))))
 
@@ -196,10 +197,11 @@
   (values (max 1 (* factor wide)) (max 1 (* factor high)) factor))
 (define (room-for detail scale) (let-values ([(w h _factor) (size-of detail)]) (* 4 w h scale scale)))
 
-;; The pictures and charts of the last document that was looked at, so that an edit reads none again: a picture's bytes -> (list size shown words).
+;; The pictures and charts of the last document that was looked at, so that an edit reads none again, and those of headers: a picture's bytes -> (list size shown words).
 ;; words: what a chart or a drawing says, or #f. A drawing's has its own width and height after them, as one that is only text boxes is as high as its words.
 (define read-before (hasheq))
-(define (shown-at value w h scale factor)
+(define read-for-edges (hasheq))
+(define (shown-at value w h scale factor read-before)
   (define detail (third value))
   (define size (list w h scale))
   (define before (hash-ref read-before (fifth detail) #f))
@@ -215,6 +217,18 @@
         [else (list size (picture-shown (fifth detail) w h scale) #f)]))
 
 (define (wordprocessor-pictures document)
+  (define-values (made pictures) (pictures-of document read-before))
+  (set! read-before pictures)
+  made)
+;; Those of a header or footer. It is asked for page after page, as each has another number, and each document has other ones.
+(define most-for-edges 20)
+(define (edge-pictures document)
+  (define-values (made pictures) (pictures-of document read-for-edges))
+  (set! read-for-edges
+        (for/fold ([all (if (> (hash-count read-for-edges) most-for-edges) (hasheq) read-for-edges)]) ([(bytes it) (in-hash pictures)]) (hash-set all bytes it)))
+  made)
+;; -> their decorations, and what was read
+(define (pictures-of document read-before)
   (define found
     ;; two of the same beside each other are one range
     (for*/list ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-object) (shows? (fourth p)))
@@ -228,7 +242,7 @@
       (define detail (third value))
       (define needs (room-for detail scale))
       (define-values (w h factor) (size-of detail))
-      (define it (if (<= needs room) (shown-at value w h scale factor) (list #f #f #f)))
+      (define it (if (<= needs room) (shown-at value w h scale factor read-before) (list #f #f #f)))
       (define shown (second it))
       (define label (if (third it) (bracketed (third it)) (picture-words value detail)))
       (values (cons (replace-range (first p) (second p)
@@ -236,8 +250,7 @@
                     made)
               (if shown (- room needs) room)
               (if (first it) (hash-set pictures (fifth detail) it) pictures))))
-  (set! read-before pictures)
-  (decoration-set made))
+  (values (decoration-set made) pictures))
 
 ;; ---- the headings -----------------------------------------------------------------------------------
 

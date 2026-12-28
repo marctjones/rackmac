@@ -11,7 +11,7 @@
 (provide
  (struct-out page) pages-in paper-sections-in sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
  typed-address
- story-kind story-type story-here? story-words story-lines
+ story-kind story-type story-here? story-words
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  word-language-tag word-language-type
  (contract-out

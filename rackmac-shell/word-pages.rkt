@@ -5,9 +5,9 @@
 ;; text, and the status line says so. This is worked out as the file is read, so typing never waits for it: what is typed can make another section the longest, and
 ;; that shows when the document is opened again.
 (require racket/contract/base racket/list
-         (only-in "../rackmac-docx/main.rkt" page-bottom page-height page-left page-right page-top page-width story-kind story-lines story-type story-words word-text? word-text-settings word-text-string)
-         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list rope-length)
-         "entries.rkt" "word-places.rkt")
+         (only-in "../rackmac-docx/main.rkt" page-bottom page-height page-left page-right page-top page-width story-distance story-kind story-text story-type story-words word-text? word-text-settings word-text-string)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document property-set->list rope-length string->rope)
+         (only-in racket/string string-split) "edge-height.rkt" "entries.rkt" "word-places.rkt")
 (provide (contract-out
           [note-pages! (-> bytes? word-text? void?)]          ; of a file that was noted (word-places.rkt), for as long as somebody has these very bytes
           [paper-sections-in (-> any/c list?)]                 ; its paper-sections, for print; '() when they cannot be told
@@ -17,7 +17,10 @@
 (define (note-pages! bytes t)
   (define sections (sections-of-file bytes))
   (define-values (spacing space) (values (usual-spacing t) (paragraph-space-of-file bytes)))
-  (hash-set! noted bytes (cons (look-of t sections spacing space) (for/list ([s (in-list sections)]) (look-with s s spacing space #f)))))
+  ;; the look of all of it and that of a section can have the same ones
+  (define edges (make-hash))
+  (define (edge story wide) (hash-ref! edges (cons story wide) (lambda () (edge-of story wide bytes))))
+  (hash-set! noted bytes (cons (look-of t sections spacing space edge) (for/list ([s (in-list sections)]) (look-with s s spacing space #f edge)))))
 (define (pages-in document) (let ([file (file-of document)]) (and file (car (hash-ref noted file '(#f))))))
 
 ;; What breaks there are is asked of the document as it is now, and their paper of the file. One that goes on on the same page is part of what is before it, and one on other paper cannot.
@@ -42,16 +45,16 @@
                    (rest made)))))]))
 
 (define (pixels twips) (max 0 (/ twips 15)))
-(define (look-of t sections spacing space)
+(define (look-of t sections spacing space edge)
   (cond
     [(null? sections) #f]
     [else
      (define which (min (longest t) (sub1 (length sections))))
      (define its (list-ref sections which))
      (define (same? s) (and (equal? (sides s) (sides its)) (equal? (words s) (words its))))
-     (look-with (first sections) its spacing space (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which))))]))
+     (look-with (first sections) its spacing space (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which))) edge)]))
 ;; one: the section with the first page; its: the one with the others. #f for paper of no size.
-(define (look-with one its spacing space note)
+(define (look-with one its spacing space note edge)
   (define p (word-section-page its))
   (define-values (width height) (values (pixels (page-width p)) (pixels (page-height p))))
   (define (on-first? s) (eq? (story-type s) 'first))
@@ -61,8 +64,29 @@
                    (or (word-section-starts-at one) 1)
                    (word-section-first-page? one) (word-section-even-pages? its)
                    (for/list ([s (in-list (append (filter on-first? (word-section-stories one)) (filter-not on-first? (word-section-stories its))))])
-                     (page-edge (story-kind s) (story-type s) (story-lines s)))
+                     (edge s (max 1 (pixels (- (page-width p) (page-left p) (page-right p))))))
                    note space)))
+
+;; A header or a footer with the file that it is from, as a document has it (rackmac-parts/wordprocessor/file.rkt), so that the numbers of its lists are found.
+(define (edge-of story wide bytes)
+  (define t (story-text story))
+  (define words (word-text-string t))
+  (define settings (word-text-settings t))
+  (page-edge (story-kind story) (story-type story)
+             (make-document (string->rope words) (cons (list 0 (string-length words) 'word-file bytes) (map without-guides settings)))
+             (for*/list ([s (in-list settings)] #:when (eq? (third s) 'word-field)
+                         [name (in-value (string-downcase (first (append (string-split (fourth s)) '("")))))]
+                         [which (in-value (cond [(string=? name "page") 'page] [(member name '("numpages" "sectionpages")) 'pages] [else #f]))] #:when which)
+               (list (first s) (second s) which))
+             (pixels (story-distance story)) (edge-height t wide)))
+;; Rally shows a person who edits where the cells are of a table without lines, also in a header, which nobody edits there (rally #628). A line that is not seen is not shown so.
+(define unseen (list 1/100 "#00000000"))
+(define (without-guides s)
+  (define (seen l) (if (eq? l 'none) unseen l))
+  (case (third s)
+    [(table-lines) (list (first s) (second s) (third s) (map seen (fourth s)))]
+    [(cell-top cell-end cell-bottom cell-start) (list (first s) (second s) (third s) (seen (fourth s)))]
+    [else s]))
 (define (sides s) (let ([p (word-section-page s)]) (list (page-width p) (page-height p) (page-top p) (page-bottom p) (page-left p) (page-right p))))
 (define (words s) (for/list ([o (in-list (word-section-stories s))] #:unless (eq? (story-type o) 'first)) (list (story-kind o) (story-type o) (story-words o))))
 

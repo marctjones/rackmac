@@ -8,7 +8,7 @@
 ;; An element this module does not know is 'placeholder with its own name as the detail, never
 ;; dropped. The file keeps all of them byte for byte whatever their status.
 (require racket/list racket/string "xml.rkt")
-(provide local-name find-desc named? picture-in chart-in classify-run-item classify-inline classify-block what-label what-status snippet text-in)
+(provide local-name find-desc named? has-text-box? picture-in chart-in classify-run-item classify-inline classify-block what-label what-status snippet text-in)
 
 (define (local-name e) (let* ([s (symbol->string (x-name e))] [i (let loop ([k (sub1 (string-length s))]) (cond [(< k 0) #f] [(char=? (string-ref s k) #\:) k] [else (loop (sub1 k))]))])
                          (if i (substring s (add1 i)) s)))
@@ -124,7 +124,8 @@
 (define (classify-block e)
   (case (x-name e)
     [(w:sectPr w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd w:moveFromRangeStart w:moveFromRangeEnd
-      w:moveToRangeStart w:moveToRangeEnd w:commentRangeStart w:commentRangeEnd
+      w:moveToRangeStart w:moveToRangeEnd w:commentRangeStart w:commentRangeEnd w:customXmlInsRangeStart w:customXmlInsRangeEnd
+      w:customXmlDelRangeStart w:customXmlDelRangeEnd w:customXmlMoveFromRangeStart w:customXmlMoveFromRangeEnd w:customXmlMoveToRangeStart w:customXmlMoveToRangeEnd
       w:tcPr w:tblPr w:tblGrid w:trPr w:tblPrEx) #f]               ; positions and table structure, not content
     [(w:altChunk) (cons 'imported #f)]
     [(w:sdt) (cons 'content-control (snippet (text-in e)))]

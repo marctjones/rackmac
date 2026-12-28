@@ -99,7 +99,14 @@
   ;; On paper a text is in the lines of its document, and only how large the pages are is the person's.
   (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (paper-text-size (signal-ref letters))) (text-look-font l)))) #:equal? equal?))
   (define spacing (computed (lambda () (let ([p (signal-ref paper)]) (if p (paper-look-line-spacing p) (text-look-line-spacing (signal-ref look)))))))
-  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters))))) #:equal? eq?))
+  (define edge-looks
+    (computed (lambda ()
+                (signal-ref changes)
+                (define w (signal-ref shown-signal))
+                (define r (view-record w view))
+                (and r (edge-looks-for r w view)))
+              #:equal? eq?))
+  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters) #:looks (signal-ref edge-looks))))) #:equal? eq?))
   (define zoom (computed (lambda () (if (signal-ref paper) (text-look-larger (signal-ref look)) 1))))
   (define paragraph-space
     (computed (lambda ()
