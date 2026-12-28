@@ -14,7 +14,9 @@
 (define (error-place source e)
   (define at (if (pair? e) e (error-line e)))
   (define file (and at (build-path (if (directory-exists? source) source (or (path-only (path->complete-path source)) (current-directory))) (car at))))
-  (and file (file-exists? file) (cons (simplify-path file) (cdr at))))
+  ;; the part's files may have changed since, also to what is no part
+  (define line (and file (file-exists? file) (with-handlers ([exn:fail? (lambda (_) (cdr at))]) (written-line source (car at) (cdr at)))))
+  (and line (cons (simplify-path file) line)))
 (define (report-place r)
   (define o (report-owner r))
   (define source (or (owner-source o) (report-subject r)))

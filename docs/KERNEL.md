@@ -958,7 +958,7 @@ minor collection first. It is not known whether the large one is then avoided or
 - **A program that keeps running** (`program-start`) belongs to its grant. It ends with the grant, with the part, with the run that started it when that is stopped, and with `(stop-programs!)`, which
   the shell calls for Stop: ⌘. and the menu, but not Escape. `(running-programs)` says whose they are. They are entries of the kind `running-program`, which no part can add or read. `program-run` is ended in the same ways.
 - **What such a program writes is not kept by the kernel.** One piece of at most 64 KB is read, and the next when the part has taken it, so the system has a program wait that writes faster than its part reads.
-  Its memory is limited only when `#:memory-mb` says so, through the host door `limited-program` (Rally's `launch-worker`): on Linux without systemd the system limits addresses and not memory, which some programs do not bear.
+  Its memory is limited only when `#:memory-mb` says so, through the host door `limited-program` (Rally's `launch-worker`). On Windows every program goes through that door, since only so what it started ends with it. On Linux without systemd the system limits addresses and not memory, which some programs do not bear.
 - **`network-connect`, `program-run`, `program-write!` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
 - **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
 - **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
@@ -994,6 +994,10 @@ minor collection first. It is not known whether the large one is then avoided or
   shipped part are its own. That it may take the place is one request more, `(replace (part <id>))`, which the person approves like any other; without it the copy is not loaded.
   The copy is loaded before the shipped part ends, and the other way round, so there is no moment without either, and when the copy does not load the shipped part goes on. Turning the copy off,
   withdrawing its approval, or the kernel's ending it brings the shipped part back; the kind `shipped-part` has how. A copy that was on trial and not kept is not used at the next start.
+- **Some definitions of a shipped part** (#1060): a folder whose manifest is `(part 1 (id <id>) (changes ("main.rkt" name "<hash>") ...))` is that shipped part, with the person's definitions
+  of these names, from their file `main.rkt`, in place of its own (`private/definitions.rkt`). What else their file has comes at the end of the module. It is put together anew each time it is read, so what an
+  update brings to the rest is there, and it is approved and loaded as a copy is: the hash that an approval names is of the whole, so after an update it is asked about again.
+  The hash in the manifest is of Rackmac's own definition. When that is another now, the part is not loaded and says so. No position in such a module is that of the person's file.
 - **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
@@ -1066,6 +1070,11 @@ For each invocation, in order of arrival:
 | `run?` and accessors | | E |
 | `recent-runs` | `(-> exact-nonnegative-integer? (listof run?))` | S: for recording and Repeat |
 | `last-run` | `(-> (or/c #f run?))` | S: the palette itself is never last; the command chosen in it is |
+| `follow-next!`, `stop-following!` | `(-> (-> symbol? any) (-> trace? any) void?)` | S: follows the next command that the first says yes to, and gives the second its `trace` |
+
+**Following a command** (#686, `private/trace.rkt`). There is one place where an owner's code is entered (§9.2), so one place tells of every call from one owner into another:
+whose code, what, how deep, how long, how long without the calls it made, and whether it failed. Meanwhile a thread of the kernel's looks each millisecond at what the innermost of
+these calls is doing, which says in which functions the time went, also inside a part. So the times are a little longer than without. While nothing is followed, a call costs one look into a box.
 
 The loop never waits on a person (§7.3) and never waits on a worker (§10.3). A command of the shell's that moves the caret waits for the interface thread, which answers
 also while it waits for a command itself (`ask-window!` in `rackmac-shell/workspace.rkt`). Rally's interface thread sends invocations and

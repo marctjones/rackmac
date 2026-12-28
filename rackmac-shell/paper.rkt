@@ -16,9 +16,14 @@
 (provide show-pages show-continuous
          (contract-out
           [paper-in (-> document-record? workspace? view-id? (or/c #f paper-look?))]        ; as the person has chosen; #f for one long page
-          [paragraph-space-in (-> document-record? workspace? view-id? (or/c 'both 'larger))]   ; what is left between two paragraphs, on pages or not
-          [setup-of (-> paper-look? font? any/c)]                                           ; its page-setup, with letters in this font
-          [paper-text-size (-> font? (>/c 0))]                                              ; the size of a text view's letters on it, as a multiple of that font's
+           [paper-of (-> document-record? workspace? view-id? (or/c #f paper-look?))]        ; whatever the person has chosen: what it is printed on
+           [paragraph-space-in (-> document-record? workspace? view-id? (or/c 'both 'larger))]   ; what is left between two paragraphs, on pages or not
+           ;; Its page-setup, with letters in this font. For the screen a pixel of the paper is a pixel of the window. #:print? is for paper of the true size.
+           ;; count: how many pages there are of all, for one section of several.
+           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?)) any/c)]
+           [paper-text-size (-> font? (>/c 0))]                                              ; the size of a text view's letters on it, as a multiple of that font's
+           [sections-for (-> document-record? workspace? view-id? (listof paper-section?))]     ; the parts that are printed on paper of their own; '() for one that has none
+           [notes-for (-> document-record? workspace? view-id? list?)]                          ; the mark and the words of each footnote and endnote
           [note-page! (-> view-id? any/c (or/c #f paper-look?) void?)]                      ; the element that shows the text; #f when it is not on pages
           [page-words (-> any/c (or/c #f string?))]))                                       ; what the status line says of a view
 
@@ -34,7 +39,9 @@
   (if its (paper-look-paragraph-space its) 'both))
 (define (paper-in record w view)
   (define chain (scope-chain w (current-registry) view))
-  (define its (and (setting-ref 'editor.pages chain) (offered-paper chain record)))
+  (and (setting-ref 'editor.pages chain) (paper-of record w view)))
+(define (paper-of record w view)
+  (define its (offered-paper (scope-chain w (current-registry) view) record))
   (and its (room-on? its) its))
 ;; Less than this holds no word and no line, and the text view takes no such paper.
 (define (room-on? p)
@@ -65,7 +72,9 @@
 (define (paper-text-size letters) (/ usual-size (font-size letters)))
 (define room-round 6)      ; above and below a header, at least
 
-(define (setup-of p letters)
+(define (setup-of p letters #:print? [print? #f] #:count [count #f])
+  (define per-point (if print? 4/3 1))        ; pixels of the text to a point: it is laid out at 96 to the inch, and a point is a 72nd
+  (define (scaled n) (/ n per-point))
   (define its-letters (font-with letters #:size usual-size))
   (define-values (top right bottom left) (apply values (paper-look-margins p)))
   (define high (let-values ([(_w h) (text-size "Xg" its-letters)]) (* h (paper-look-line-spacing p))))
@@ -73,17 +82,19 @@
   (define (room-for side margin)
     (define lines (for/fold ([n 0]) ([e (in-list (paper-look-edges p))] #:when (eq? (page-edge-side e) side)) (max n (length (page-edge-lines e)))))
     (if (zero? lines) margin (max margin (min (/ (paper-look-height p) 3) (+ (* lines high) (* 2 room-round))))))
-  (page-setup #:paper (cons (paper-look-width p) (paper-look-height p))
-              #:margins (list (room-for 'header top) right (room-for 'footer bottom) left)
-              #:header (edge-of p 'header) #:footer (edge-of p 'footer)))
+  (page-setup #:scale per-point
+              #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
+              #:margins (map scaled (list (room-for 'header top) right (room-for 'footer bottom) left))
+              #:header (edge-of p 'header count) #:footer (edge-of p 'footer count)))
 
 ;; What stands in a margin of page n of so many. The text view lays each out once for as long as it is given the same one, so they are kept.
 (define most-kept 100)
-(define (edge-of p side)
+(define (edge-of p side whole-count)
   (define wide (- (paper-look-width p) (second (paper-look-margins p)) (fourth (paper-look-margins p))))
   (define kept (make-hash))
   (and (ormap (lambda (e) (eq? (page-edge-side e) side)) (paper-look-edges p))
-       (lambda (n count)
+       (lambda (n its-count)
+         (define count (or whole-count its-count))
          (when (>= (hash-count kept) most-kept) (hash-clear! kept))
          (hash-ref! kept (cons n count) (lambda () (edge-text p side n count wide))))))
 (define (edge-text p side n count wide)
@@ -119,6 +130,20 @@
               (put (put with-line 'align align) 'tab-stops stops)
               (add1 end))))
   (rich-text (string->rope (apply string-append (reverse words))) properties))
+
+;; ---- for print (printing.rkt) ----------------------------------------------------------------------------
+
+(define-registry-kind paper-sections
+  #:key symbol? #:value (-> document-record? (listof paper-section?)) #:combine 'all #:access '(documents read)
+  #:doc "The parts of a document that are printed on paper of their own, in order.")
+(define-registry-kind paper-notes
+  #:key symbol? #:value (-> document-record? (listof (cons/c string? string?))) #:combine 'all #:access '(documents read)
+  #:doc "The footnotes and endnotes of a document, which are printed after its text: the mark and the words of each.")
+(define ((asked kind) record w view)
+  (define e (let ([all (resolve-every kind (scope-chain w (current-registry) view))]) (and (pair? all) (first all))))
+  (if e (with-handlers ([exn:fail? (lambda (_e) '())]) ((entry-value e) record)) '()))
+(define sections-for (asked 'paper-sections))
+(define notes-for (asked 'paper-notes))
 
 ;; ---- which page it is ---------------------------------------------------------------------------------
 

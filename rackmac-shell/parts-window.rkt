@@ -90,7 +90,8 @@
   (define (on!) (load-with-approval! path #:owner shown #:on-allowed (lambda (_id) (done!))))
   (column #:gap 6 #:align 'stretch
           (text (format "~a \u2014 ~a" id (state-words state)))
-          (case (own-part-copy p)
+          (case (if (pair? (own-part-copy p)) 'changes (own-part-copy p))
+            [(changes) (note (format "Rackmac's own, but for your ~a. Turn it off to have all of Rackmac's own back." (string-join (map symbol->string (own-part-copy p)) ", ")))]
             [(current) (note "Your copy of Rackmac's own. While it is on, it is used in its place. Turn it off to have Rackmac's own back.")]
             [(older) (note "Your copy of Rackmac's own, which has changed since you made it: what is new there is not in yours.")]
             [else #f])
@@ -123,7 +124,7 @@
 (define (edit! folder)
   (define-values (main) (with-handlers ([exn:fail? (lambda (_) "part.rktd")])
                           (define-values (manifest _hash) (read-part-manifest folder))
-                          (part-manifest-main manifest)))
+                          (if (pair? (part-manifest-changes manifest)) (first (first (part-manifest-changes manifest))) (part-manifest-main manifest))))
   (void (open-file! (build-path folder main)))
   (void (open-shell!)))
 

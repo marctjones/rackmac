@@ -1485,6 +1485,29 @@ that the calling code is in.
 (current-run-id)
 ]}
 
+@deftogether[(
+@defproc[(follow-next! [which? (-> symbol? any)] [tell (-> trace? any)]) void?]
+@defproc[(stop-following!) void?]
+@defstruct*[trace ([command symbol?] [ms real?] [calls (listof traced-call?)] [left-out exact-nonnegative-integer?] [places (listof traced-place?)])
+            #:omit-constructor]
+@defstruct*[traced-call ([owner symbol?] [role symbol?] [subject any/c] [depth exact-nonnegative-integer?] [ms real?] [own-ms real?] [failed? boolean?])
+            #:omit-constructor]
+@defstruct*[traced-place ([name (or/c #f symbol?)] [site (or/c #f srcloc?)] [ms real?] [all-ms real?])
+            #:omit-constructor]
+)]{
+Follows the next command whose name @racket[which?] says yes to, once, and calls @racket[tell] with what was seen, on a thread of its own. @racket[stop-following!] takes that back
+when no such command has begun.
+
+A @racket[traced-call] is a call from one owner's code into another's: into whose, in which role, and what was called. @racket[trace-calls] has them in the order they began,
+the first 5000, and @racket[trace-left-out] says how many more there were. @racket[traced-call-own-ms] leaves out the calls that it made itself. A
+@racket[traced-place] is a function that was seen running, by looking at the command every millisecond. @racket[traced-place-ms] is about how long it was the innermost
+one, and @racket[traced-place-all-ms] is with what it called.
+
+@examples[#:eval ev
+(follow-next! (lambda (name) (eq? name 'no-such-command)) (lambda (t) (writeln (trace-ms t))))
+(stop-following!)
+]}
+
 @defproc[(start-kernel!) void?]{
 Says that everything to be loaded is loaded: runs the hook @racketidfont{kernel-started}.
 
@@ -1630,7 +1653,8 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 @deftogether[(
 @defstruct*[part-manifest ([id symbol?] [provides (listof list?)] [needs (listof request?)]
                            [compartment (or/c 'language 'place 'process)] [main string?]
-                           [copy-of (or/c #f string?)])
+                           [copy-of (or/c #f string?)]
+                           [changes (or/c #f (listof (list/c string? symbol? string?)))])
             #:omit-constructor]
 @defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
@@ -1639,12 +1663,41 @@ What a manifest says. What it asks for is not granted by being asked. Only the @
 wrong in a manifest is an exception that names the field.
 
 @racket[part-manifest-copy-of] is for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Such a part asks, besides what it
-needs, to take that part's place.
+needs, to take that part's place. @racket[part-manifest-changes] is for one that is the shipped part but for some definitions: for each the file, the name, and the
+@racket[module-definition-hash] of the shipped one that it is in place of.
 
 @examples[#:eval ev
 (part-manifest-compartment (part-declaration adder))
 (part-manifest-needs (part-declaration adder))
 (part-manifest-copy-of (part-declaration adder))
+]}
+
+@deftogether[(
+@defstruct*[module-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text bytes?])
+            #:omit-constructor]
+@defproc[(module-definitions [module bytes?]) (listof module-definition?)]
+@defproc[(module-definition-hash [d module-definition?]) string?]
+)]{
+The definitions in the text of a module of a part's, in their order, without running or expanding it: the forms after the first line whose head begins with @tt{define}. Places are
+counted in bytes. The hash is of the definition's text as it stands.
+
+@examples[#:eval ev
+(define ds (module-definitions #"#lang rackmac/part\n(define (twice n) (* 2 n))\n(define two 2)\n"))
+(map module-definition-name ds)
+(module-definition-text (car ds))
+(string-length (module-definition-hash (car ds)))
+]}
+
+@defproc[(written-line [part path-string?] [file string?] [line exact-positive-integer?]) (or/c #f exact-positive-integer?)]{
+A line of a module of the part in that folder, as the module runs, to the line of the person's file where it is written. They are the same but for a part that is the shipped
+one with some definitions of the person's: there it is @racket[#f] for a line that is not the person's.
+
+@examples[#:eval ev
+(define written (make-temporary-directory))
+(with-output-to-file (build-path written "part.rktd") (lambda () (write '(part 1 (id written)))))
+(with-output-to-file (build-path written "main.rkt") (lambda () (displayln "#lang rackmac/part\n(provide start)\n(define (start granted) (void))")))
+(written-line written "main.rkt" 3)
+(delete-directory/files written)
 ]}
 
 @deftogether[(

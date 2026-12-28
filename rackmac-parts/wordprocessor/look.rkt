@@ -2,7 +2,7 @@
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "page-breaks.rkt" "table-changes.rkt")
-(provide wordprocessor-look break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes link-of heading-of-entry shows-picture? picture-words title-of commented small)
+(provide wordprocessor-look comment-marks break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -109,7 +109,7 @@
       [(word-shading) (on-lines from to (lambda (at) (and (not (at-borders at)) (boxed at #f value))))]
       [(word-tabs) (let ([stops (stops-of value)]) (if (null? stops) '() (on-lines from to (lambda (at) (line-decoration (line-of at) #:tab-stops stops)))))]
       [(word-line-spacing) (on-lines from to (lambda (at) (line-decoration (line-of at) #:line-spacing (spacing-of value (or (at-size at) 10)))))]
-      [else (if (and (pair? key) (not (resolved? value))) (style from to commented 2) '())]))      ; (comment . id)
+      [else '()]))
   (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
   (define (line-of place) (rope-line->offset text (rope-offset->line text place)))
 
@@ -144,6 +144,10 @@
    (append* (if (hash-empty? spaced) '() (close-lines spaced))
             (for/list ([p (in-list all)])
               (look-of (first p) (second p) (third p) (fourth p))))))
+
+;; Under the words of a comment that is not dealt with. Apart from the look, as it is not for paper.
+(define (comment-marks document)
+  (decoration-set (for/list ([p (in-list (property-set->list (document-properties document)))] #:when (and (pair? (third p)) (not (resolved? (fourth p))))) (style-range (first p) (second p) commented #:priority 2))))
 
 ;; Page breaks and section breaks, which show as words where there are no pages to see them by.
 (define (break-marks document) (marks-of-breaks document (lambda (_at _section) #f)))
@@ -342,6 +346,12 @@
                   (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
                 (append* pages) notes changes formatted reformatted rows columns)
         < #:key third))
+;; The mark and the words of each footnote and endnote, in the order of the text.
+(define (notes-for-paper document)
+  (define numbers (note-numbers document))
+  (for*/list ([p (in-list (sort (property-set->list (document-properties document)) < #:key first))] #:when (and (eq? (third p) 'word-object) (memq (first (fourth p)) '(footnote endnote))))
+    (cons (hash-ref numbers (first p)) (second (third (fourth p))))))
+
 ;; Such as "A4, landscape".
 (define (page-words p)
   (define-values (short long) (values (min (page-width p) (page-height p)) (max (page-width p) (page-height p))))

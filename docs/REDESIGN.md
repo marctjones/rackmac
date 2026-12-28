@@ -422,7 +422,7 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 | **Redefine a command or a named function** | Register it again. The name is looked up at each call, so the next call gets the new one |
 | **Go round one** | A wrap is an entry with its own name and part, shown in Explain, removed with its part. It needs `wrap` |
 | **Replace a whole part** | Give another part its names. The person chooses, and the shipped one stays as the fallback |
-| **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both |
+| **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both. Built: Tools > Change This Definition (KERNEL.md §9.6) |
 | **Load a changed part again** | The steps of replacing. The kernel holds the documents, so ending the part that shows them loses nothing |
 | **Run Selection** | Runs in the person's own live part, with that part's grants. Selecting and running stays the approval (entry 11); what changes is that it gets the live part's list, and `full` only if the person gave that part `full`. A list shows what it changed, with Keep and Undo All |
 
@@ -742,7 +742,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Nothing |
 | 8 Library and ports | All of it, printing too | Previews that run a document, which are not in the plan: the sandbox (rally #414) |
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Editing a formula in its cell (rally #481). Until then a field above the grid can stand in |
-| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF from the pages (rally #524), footnotes (rally #520), sections (rally #521) |
+| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28). Footnotes at the foot of the page (rally #520), sections in the window (rally #621) |
 | 11 Rarer formats | All of it | Nothing |
 | PDF | Nothing | The sandbox (rally #414) |
 | Other people's parts | Asking at first use, a record of where a part came from | Parts that draw: rally #411 and #412. Everything else: the sandbox (rally #414) |

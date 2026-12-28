@@ -1,5 +1,5 @@
 #lang racket/base
-;; Views: a question about tasks, notes or sections in a small language of English words (docs/OUTLINE-FORMAT.md, section 14), and its answer.
+;; Views: a question about tasks, notes, sections or the time spent in a small language of English words (docs/OUTLINE-FORMAT.md, section 14), and its answer.
 ;;
 ;;   tasks where due before next monday and not done
 ;;   group by note
@@ -11,13 +11,14 @@
 (provide
  (contract-out
   [struct day ([number exact-integer?])]                     ; a field's value that is a day; the others are numbers, strings, booleans, lists of strings, and #f
-  ;; kind: 'task, 'note or 'section, or 'template, which is never found: the names of its fields can be asked for before a note has them. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
-  [struct record ([kind (or/c 'task 'note 'section 'template)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
+  ;; kind: 'task, 'note, 'section or 'time, what was spent on one thing on one day, or 'template, which is never found: the names of its fields can be asked for before a note has them. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
+  [struct record ([kind (or/c 'task 'note 'section 'time 'template)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
   ;; cells: a value for each column. days: for a calendar and a timeline, the numbers of its first and its last day, or #f when it has none.
   [struct row ([record record?] [cells list?] [days (or/c #f (cons/c exact-integer? exact-integer?))])]
-  [struct group ([name any/c] [rows (listof row?)])]         ; name: the value that they share, or #f when the view does not group
+  ;; name: the value that they share, or #f when the view does not group. totals: as an answer's, of the group alone.
+  [struct group ([name any/c] [rows (listof row?)] [totals (or/c #f list?)])]
   ;; found: how many there are, of which a limit may show fewer. totals: a number or #f for each column, or #f when none was asked for.
-  [struct answer ([kind (or/c 'task 'note 'section)] [layout (or/c 'list 'table 'board 'calendar 'timeline 'habits)] [columns (listof string?)] [grouped-by (or/c #f string?)] [groups (listof group?)]
+  [struct answer ([kind (or/c 'task 'note 'section 'time)] [layout (or/c 'list 'table 'board 'calendar 'timeline 'habits)] [columns (listof string?)] [grouped-by (or/c #f string?)] [groups (listof group?)]
                   [found exact-nonnegative-integer?] [totals (or/c #f list?)])]
   ;; today: "2027-01-08". me: the person's name in notes, without @. this: the title of the note that the view is in. function: as for formula-results.
   ;; Raises exn:fail:user, with words for the person, for what cannot be read.
@@ -27,14 +28,14 @@
 (struct day (number) #:transparent)
 (struct record (kind fields id source))
 (struct row (record cells days))
-(struct group (name rows))
+(struct group (name rows totals))
 (struct answer (kind layout columns grouped-by groups found totals))
 
 (define (refuse . words) (raise-user-error (apply format words)))
 
 ;; ---- the clauses ------------------------------------------------------------------------------------
 
-(define kinds '(("tasks" . task) ("notes" . note) ("sections" . section)))
+(define kinds '(("tasks" . task) ("notes" . note) ("sections" . section) ("time" . time)))
 (define clause-start #px"(?i:(?<![\\w.])(where|group\\s+by|sort\\s+by|limit|show(?:\\s+as)?|total)(?!\\w)|(?<![\\w.])(order):)")
 
 ;; What a text in quotes says starts no clause.
@@ -184,12 +185,12 @@
                (cond [(before? ka kb) (not (cdr (first keys)))] [(before? kb ka) (cdr (first keys))] [else (next (rest keys))])])])))
 
 (define defaults
-  (hasheq 'task '(("title" "due" "note") ("due" "priority")) 'note '(("title" "folder" "modified") ("title")) 'section '(("title" "note") ("note"))))
+  (hasheq 'task '(("title" "due" "note") ("due" "priority")) 'note '(("title" "folder" "modified") ("title")) 'section '(("title" "note") ("note")) 'time '(("title" "note" "day" "hours") ("day" "times"))))
 
 (define (ask-view text records #:today today #:me me #:this this #:function [function (lambda (_) #f)])
   (when (> (string-length text) 4000) (refuse "This view is too long."))
   (define-values (what said) (clauses-of text))
-  (define kind (cond [(assoc what kinds) => cdr] [else (refuse "A view starts with tasks, notes or sections, such as: tasks where not done")]))
+  (define kind (cond [(assoc what kinds) => cdr] [else (refuse "A view starts with tasks, notes, sections or time, such as: tasks where not done")]))
   (define (clause name) (let ([c (assoc name said)]) (and c (if (string=? (cdr c) "") (refuse "Something is missing after \u201C~a\u201D." name) (cdr c)))))
   (define mine (filter (lambda (r) (eq? (record-kind r) kind)) records))
   (define values-of (for*/fold ([all (hash)]) ([r (in-list mine)] [(n v) (in-hash (record-fields r))]) (if (hash-ref all n #f) all (hash-set all n v))))
@@ -232,27 +233,30 @@
   ;; The day that something happens comes before the one that it is due, and a note's own date before the one that its file was changed.
   (define (days-of r)
     (define (first-day names) (for/or ([n (in-list names)]) (let ([v (field-of r n)]) (and (day? v) (day-number v)))))
-    (define one (and (memq layout '(calendar timeline)) (first-day (if by (list by) '("on" "due" "date" "modified")))))
+    (define one (and (memq layout '(calendar timeline)) (first-day (if by (list by) '("on" "due" "date" "modified" "day")))))
     (cond [(or by (eq? layout 'calendar)) (and one (cons one one))]
           [(eq? layout 'timeline)
            (define-values (from to) (values (first-day '("start")) (first-day '("due" "end" "on" "date"))))
            (cond [(and from to) (cons (min from to) (max from to))] [(or from to) => (lambda (d) (cons d d))] [else #f])]
           [else #f]))
+  (define (sums its)
+    (and summed (for/list ([c (in-list columns)]) (and (member c summed) (for/sum ([r (in-list its)]) (let ([v (field-of r c)]) (if (real? v) v 0)))))))
+  ;; a sum is of all that were found, also of those past the limit
+  (define (groups-of r) (let ([v (field-of r grouped-by)]) (cond [(blank? v) '(#f)] [(list? v) v] [else (list v)])))
   (define (in-groups)
     (define all
-      (for*/fold ([all (hash)]) ([r (in-list shown)] [v (in-list (let ([v (field-of r grouped-by)]) (cond [(blank? v) '(#f)] [(list? v) v] [else (list v)])))])
+      (for*/fold ([all (hash)]) ([r (in-list shown)] [v (in-list (groups-of r))])
         (hash-update all v (lambda (its) (cons r its)) '())))
     (define-values (none some) (partition not (hash-keys all)))
     (for/list ([v (in-list (append (sort some (lambda (a b) (before? (key-of grouped-by a) (key-of grouped-by b)))) none))])
-      (group v (map as-row (reverse (hash-ref all v))))))
-  (answer kind layout columns grouped-by (cond [grouped-by (in-groups)] [(null? shown) '()] [else (list (group #f (map as-row shown)))]) (length found)
-          (and summed (for/list ([c (in-list columns)])
-                        (and (member c summed) (for/sum ([r (in-list found)]) (let ([v (field-of r c)]) (if (real? v) v 0))))))))
+      (group v (map as-row (reverse (hash-ref all v))) (sums (filter (lambda (r) (member v (groups-of r))) found)))))
+  (answer kind layout columns grouped-by (cond [grouped-by (in-groups)] [(null? shown) '()] [else (list (group #f (map as-row shown) #f))]) (length found) (sums found)))
 
 (define (known-fields kind)
   (case kind
     [(task) (append predicates '("title" "note" "folder" "heading" "state" "keyword" "due" "start" "on" "at" "closed" "created" "every" "estimate" "priority" "tag" "person" "id" "waits for" "done days"))]
     [(note) '("title" "folder" "modified" "tag" "open tasks" "done tasks" "overdue tasks" "estimate" "type")]
+    [(time) '("title" "note" "folder" "day" "hours" "times" "month" "this week" "last week" "this month" "last month")]
     [else '("title" "note" "folder" "level" "tag" "person" "open tasks" "done tasks" "overdue tasks" "estimate")]))
 
 (define (value-words v)

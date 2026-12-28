@@ -201,6 +201,8 @@
   (check-equal? (file->bytes (build-path folder "own.txt")) #"own"))
 
 (define (sublist? start whole) (and (<= (length start) (length whole)) (equal? start (take whole (length start)))))
+;; Without the \\?\ that Windows needs before a path with an unusual name.
+(define (plain path) (regexp-replace #rx"^[\\][\\][?][\\]([a-zA-Z]:)" path "\\1"))
 (test-case "whatever the name, a file in the folder or nothing"
   (define gen:name
     (gen:map (gen:list (gen:one-of '(".." "." "/" "//" "\\" "~" "~/" "old" "note.txt" "outside.txt" "OLD" " " "\0" "é" "..." "%2e%2e")) #:max-length 7)
@@ -212,7 +214,7 @@
        (with-handlers ([exn:fail? (lambda (_) #f)])
          (with-grant (folder-request notes 'read) (lambda (g) (second (grant-request (folder-file g name)))))))
      (check-false (reads-outside? notes name))
-     (when got (check-true (sublist? (explode-path notes) (explode-path (simplify-path got))) got)))))
+     (when got (check-true (sublist? (explode-path notes) (explode-path (simplify-path (plain got)))) got)))))
 
 ;; ---- what no part is given --------------------------------------------------------------------------
 
@@ -390,7 +392,8 @@
        (program-stop! p)
        (define end (let loop () (define n (next p)) (if (eq? (first n) 'ended) n (loop))))
        (list both? end (call-as-the-person* (lambda () (list (goes-on? its) (goes-on? childs)))))))
-   '(#t (ended #f) (#f #f))))
+   ;; what it started is there ended by the program that has the window: rackmac-shell/tests/program-end-test.rkt
+   `(#t (ended #f) (#f ,(eq? (system-type) 'windows)))))
 
 (test-on-unix "all of it comes, however much and however short the program ran"
   (for ([_ 40]) (check-equal? (with-script "echo a; echo b >&2" (lambda (p _g) (list (next p) (next p) (next p)))) '((output #"a\n") (errors #"b\n") (ended 0))))
@@ -492,21 +495,22 @@
       (lambda () (check-equal? (limited said) (list #"a\n" code)))))
   (check-equal? asked '("/bin/sh" ("-c" "echo a") 50)))
 
+(define git (if (eq? (system-type) 'windows) "C:\\Tools\\git.exe" "/usr/bin/git"))      ; a whole path; nothing here runs it
 (test-case "a program that a part asks for by name is the one that the person pointed to, and none before that"
   (define q '(program "git"))
   (check-true (request? q))
-  (check-false (request? '(program "git" "/usr/bin/git")) "a part cannot say itself which one")
+  (check-false (request? `(program "git" ,git)) "a part cannot say itself which one")
   (for ([bad '("../git" "bin/git" "" "-x" "a b")]) (check-false (request? (list 'program bad))))
   (define (given approved)
     (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved approved))
     (hash-ref (owner-grants (compartment-owner c)) q #f))
   (check-false (given '()))
   (check-false (given (list q)))
-  (check-false (given '((program "/usr/bin/git"))))
-  (check-false (given '((program "hg" "/usr/bin/hg"))))
-  (define g (given '((program "git" "/usr/bin/git"))))
+  (check-false (given `((program ,git))))
+  (check-false (given `((program "hg" ,git))))
+  (define g (given `((program "git" ,git))))
   (check-equal? (grant-request g) q)
-  (check-equal? (grant-program g) (string->path "/usr/bin/git")))
+  (check-equal? (grant-program g) (string->path git)))
 (test-on-unix "a program that was pointed to runs"
   (define q '(program "echo"))
   (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved '((program "echo" "/bin/echo"))))
@@ -524,16 +528,16 @@
   (check-equal? (question-before asked) '())
   (check-false (program-from-before 'asks-git q))
   (check-exn exn:fail? (lambda () (answer-question! asked (list q))) "it has to be said which")
-  (check-exn #rx"did not ask" (lambda () (answer-question! asked '((program "hg" "/usr/bin/hg")))))
-  (define p (load-part! folder #:limits long-limits #:approval (answer-question! asked '((program "git" "/usr/bin/git")))))
+  (check-exn #rx"did not ask" (lambda () (answer-question! asked `((program "hg" ,git)))))
+  (define p (load-part! folder #:limits long-limits #:approval (answer-question! asked `((program "git" ,git)))))
   (check-equal? (part-started p) 2 "and what every part has")
   (end-part! p)
   (check-false (part-question folder) "it is not asked again")
   (void (write! q '(clipboard-read)))
   (check-equal? (question-before (part-question folder)) (list q))
-  (check-equal? (program-from-before 'asks-git q) "/usr/bin/git")
-  (for ([words (list (request-words q) (request-words '(program "git" "/usr/bin/git")) (request-words '(program "/usr/bin/git")))]
-        [rx '(#rx"program git that you point to" #rx"program /usr/bin/git, which" #rx"program /usr/bin/git, which")])
+  (check-equal? (program-from-before 'asks-git q) git)
+  (for ([words (list (request-words q) (request-words `(program "git" ,git)) (request-words `(program ,git)))]
+        [rx (list #rx"program git that you point to" (regexp (regexp-quote (format "program ~a, which" git))) (regexp (regexp-quote (format "program ~a, which" git))))])
     (check-regexp-match rx words)))
 
 ;; ---- the environment, the clipboard and the system ----------------------------------------------------

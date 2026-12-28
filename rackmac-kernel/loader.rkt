@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
-(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt"
+(require racket/contract/base "private/ambient.rkt" "private/definitions.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt"
          "private/question.rkt" "private/start.rkt" "private/trying.rkt")
 
 (provide
@@ -19,7 +19,8 @@
   [call-part (->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)]
   [end-part! (-> part? void?)]
   [struct part-manifest
-    ([id symbol?] [provides (listof list?)] [needs (listof request?)] [compartment (or/c 'language 'place 'process)] [main string?] [copy-of (or/c #f string?)])
+    ([id symbol?] [provides (listof list?)] [needs (listof request?)] [compartment (or/c 'language 'place 'process)] [main string?] [copy-of (or/c #f string?)]
+     [changes (or/c #f (listof (list/c string? symbol? string?)))])
     #:omit-constructor]
   [exn:fail:rackmac:part? (-> any/c boolean?)]
   [exn:fail:rackmac:part-field (-> exn:fail:rackmac:part? symbol?)]
@@ -53,7 +54,13 @@
   [part-off? (-> symbol? boolean?)]
   [keep-provider! (-> symbol? void?)]
   [forget-provider! (-> symbol? void?)]
-  [read-part-manifest (-> path-string? (values part-manifest? string?))]))
+  [read-part-manifest (-> path-string? (values part-manifest? string?))]
+  ;; a line of the file as it runs -> that line as the person wrote it, or #f
+  [written-line (-> path-string? string? exact-positive-integer? (or/c #f exact-positive-integer?))]
+  ;; the definitions in a module's text, for changing one of a shipped part's
+  [struct module-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text bytes?]) #:omit-constructor]
+  [module-definitions (-> bytes? (listof module-definition?))]
+  [module-definition-hash (-> module-definition? string?)]))
 
 ;; What a part asks for, and the hash that an approval of it names, without running anything of it.
 (define (read-part-manifest path)
