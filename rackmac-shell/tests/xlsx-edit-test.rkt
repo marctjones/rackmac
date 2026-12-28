@@ -205,7 +205,10 @@
   (click! (find shell #:role 'tab #:name "Goods"))
   (go! (shown-grid) 0 0)
   (define (named name . arguments) (apply run-in-focus! view name #:subject (signal-peek subject-signal) arguments))
-  (check-eq? (named 'sheet-delete) 'failed "the other sheet uses it")
+  (define before (messages))
+  (check-not-eq? (named 'sheet-delete) 'done "the other sheet uses it")
+  (until "the message why not" (lambda () (not (equal? (messages) before))))       ; a busy computer may still be at the command
+  (check-equal? (length (find-all shell #:role 'tab #:name "Goods")) 1)
   (named 'sheet-rename "Our goods")
   (until "the new name" (lambda () (frame!) (pair? (find-all shell #:role 'tab #:name "Our goods"))))
   (check-equal? (second (saved view)) '(("38")))
@@ -345,11 +348,11 @@
   (go! grid 2 1)
   (define (menu-with! name . arguments) (check-not-eq? (apply run-in-focus! view name #:subject (signal-peek subject-signal) arguments) 'failed (symbol->string name)) (frame!))
   (menu-with! 'sheet-comment "Count again")
-  (check-true (says? #rx"^Comment by .*: Count again$"))
+  (until "the comment" (lambda () (says? #rx"^Comment by .*: Count again$")))       ; a busy computer may still be at the command, here and below
   (menu-with! 'sheet-comment "Done")
-  (check-true (says? #rx"Count again\n\n.*:\nDone$"))
+  (until "the answer" (lambda () (says? #rx"Count again\n\n.*:\nDone$")))
   (menu-with! 'sheet-copy "Goods (2)")
-  (until "the copy" (lambda () (equal? (sheet-name (selected-sheet)) "Goods (2)")))       ; a busy computer may still be at the command
+  (until "the copy" (lambda () (equal? (sheet-name (selected-sheet)) "Goods (2)")))
   (define all (begin (saved view) (read-sheets (open-workbook (file->bytes (document-path view))))))
   (check-equal? (map sheet-name all) '("Goods" "Goods (2)" "Sums"))
   (check-equal? (map (lambda (s) (length (sheet-comments s))) all) '(1 1 0))

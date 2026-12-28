@@ -19,6 +19,7 @@
                        [link-in-brackets-at? (-> document-record? exact-nonnegative-integer? boolean?)]
                        [inlines-look (-> string? (listof md:inline?) decoration-set?)]
                        [source-look (-> decoration-set? decoration-source/c)]
+                       [heading-marks (-> decoration-set? decoration-set?)]      ; of a look, all that look-headings needs
                        [look-headings (-> decoration-set? rope? (listof (list/c (integer-in 1 6) string? exact-nonnegative-integer?)))]))
 
 ;; ---- styles -----------------------------------------------------------------------------------------
@@ -333,13 +334,18 @@
 
 ;; ---- the headings -----------------------------------------------------------------------------------
 
-;; Each heading's level, its words without the marks, and where it starts. A heading with no words yet is left out.
+;; The headings of a look, and what is shown in place of the marks in them. It is much smaller than the look, and moves with the text as that does.
+(define (heading-marks look)
+  (define headings (filter heading-level-of (decoration-set->list look)))
+  (decoration-set (append headings (append* (for/list ([d (in-list headings)]) (replaced-in look (decoration-from d) (decoration-to d)))))))
+(define (replaced-in look from to) (filter (lambda (d) (eq? (decoration-kind d) 'replace)) (decorations-in look from to)))
+
+;; Each heading's level, its words without the marks, and where it starts. A heading with no words yet is left out. look: one, or the marks of its headings.
 (define (look-headings look text)
-  (define (marks-in from to) (filter (lambda (d) (eq? (decoration-kind d) 'replace)) (decorations-in look from to)))
   (for*/list ([d (in-list (decoration-set->list look))]
               [level (in-value (heading-level-of d))]
               #:when level
-              [words (in-value (words-in text (decoration-from d) (decoration-to d) (marks-in (decoration-from d) (decoration-to d))))]
+              [words (in-value (words-in text (decoration-from d) (decoration-to d) (replaced-in look (decoration-from d) (decoration-to d))))]
               #:unless (string=? words ""))
     (list level words (decoration-from d))))
 (define (heading-level-of d)
