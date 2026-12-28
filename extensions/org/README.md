@@ -14,6 +14,8 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 **Tasks in Today:** the `.org` files in your folders of notes are listed there, and the panel Today has their open tasks among those of your notes. There a task can be done, started, cancelled or given another day. A deadline is the day
 that it is due, or else the scheduled day. Under one that says `COMMENT`, or has the tag `ARCHIVE`, nothing is a task.
 
+**Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
+
 **What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export.
 
 | File | What it is |

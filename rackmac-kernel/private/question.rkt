@@ -137,6 +137,7 @@
     ['(provide history) "Keep all that you can undo. The copy from before stays until you accept it"]
     [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given" name name)]
     [(list 'replace (list 'part name)) (format "Take the place of Rackmac's own part \u201c~a\u201d. All that Rackmac's own is trusted with, it is trusted with" name)]
+    [(list 'replace (list 'key-binding key)) (format "Use the key ~a, which another command has too" key)]
     [(list 'replace n) (format "Replace the ~a" (named n))]
     [(list 'wrap n) (format "Step in before and after the ~a" (named n))]
     ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]
