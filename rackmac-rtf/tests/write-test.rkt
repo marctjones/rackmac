@@ -174,3 +174,19 @@
   (define b (through rich (lambda (d) (with-picture d (after "Some") red '(20 . 10) "A red one" #f))))
   (has? b "\\pngblip" "\\picwgoal300" "\\pichgoal150")
   (check-true (string-contains? (regexp-replace* #px"\\s" (string-downcase (bytes->string/latin-1 b)) "") (bytes->hex-string red))))
+
+(test-case "the language of text is written, and one that is not known here stays as the file has it"
+  (define b (string->bytes/latin-1 "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}{\\stylesheet{\\lang1033 Normal;}}\\pard\\plain\\f0\\fs24\\lang1033 one {\\lang1031\\langnp1031 zwei} {\\lang65000 tri} {\\noproof xq}\\par}"))
+  (check-equal? (settings-of b 'word-language) '((0 4 "en-US") (4 8 "de-DE") (8 9 "en-US") (12 13 "en-US") (13 15 none) (15 16 "en-US")))
+  (check-equal? (edited b) b)
+  (define typed-in (edited b (typed 10 10 "x")))
+  (has? typed-in "\\lang65000" "\\noproof" "\\lang1031\\langnp1031")
+  (define changed (edited b (set-to 0 4 'word-language "fr-CH") (set-to 4 8 'word-language "en-US") (set-to 9 12 'word-language 'none) (set-to 13 15 'word-language "cy-GB")))
+  (check-equal? (settings-of changed 'word-language) '((0 4 "fr-CH") (4 9 "en-US") (9 12 none) (12 13 "en-US") (13 15 "cy-GB") (15 16 "en-US")))
+  (check-false (regexp-match? #rx#"lang65000|langnp1031" changed)))
+
+(test-case "a reference to a place in paragraphs that are only shown is not to nothing"
+  (define b (string->bytes/latin-1 "{\\rtf1\\ansi\\pard See {\\field{\\*\\fldinst REF Here}{\\fldrslt there}} and {\\field{\\*\\fldinst REF Nowhere}{\\fldrslt gone}}\\par{\\field{\\*\\fldinst TOC}{\\fldrslt one\\par{\\*\\bkmkstart Here}there{\\*\\bkmkend Here}\\par two}}\\par}"))
+  (check-equal? (filter (lambda (f) (equal? (first f) "REF")) (map (lambda (f) (list (field-type f) (field-status f))) (docx-fields (open-docx (rtf->word b))))) '(("REF" not-checked) ("REF" missing-target)))
+  (check-equal? (edited b) b)
+  (has? (edited b (typed 0 0 "x")) "xSee" "{\\*\\bkmkstart Here}there{\\*\\bkmkend Here}"))

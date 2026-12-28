@@ -1,11 +1,11 @@
 #lang racket/base
 ;; What a part may reach outside Rackmac (private/doors.rkt, private/places.rkt, rackmac #946): each door with its grant and without,
 ;; that nothing leads out of a folder, and what no part is ever given. The kernel has a home of this test's own here.
-(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/tcp openssl
+(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/string racket/tcp openssl
          "../main.rkt" (except-in "../private/doors.rkt" file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
          (only-in "../private/ambient.rkt" owner-grants)
          (only-in "../private/compartment.rkt" call-in-compartment compartment-owner make-compartment start-work)
-         (prefix-in kernel: (only-in "../private/grant.rkt" revoke-grant!))
+         (prefix-in kernel: (only-in "../private/grant.rkt" revoke-grant!)) (only-in "../private/grant.rkt" grant-program)
          (only-in "../private/register.rkt" add-owner!))
 
 ;; ---- a home, a person's folder and parts ----------------------------------------------------------
@@ -95,6 +95,7 @@
         (list 'folder-make! (folder-request (at "made") 'read-write) folder-make!)
         (list 'network-connect '(network "127.0.0.1" 9) network-connect)
         (list 'program-run (list 'program (text (at "program"))) (lambda (g) (program-run g '())))
+        (list 'program-start (list 'program (text (at "program"))) (lambda (g) (program-start g '())))
         (list 'environment-read '(environment "HOME") environment-read)
         (list 'clipboard-text '(clipboard-read) clipboard-text)
         (list 'open-with-system '(open-with-system) (lambda (g) (open-with-system g "https://example.com/")))))
@@ -321,6 +322,185 @@
                (in-work (lambda () (define-values (_code output _errors) (program-run (grant-for program) '() #:in (grant-for folder))) output)))))
   (check-equal? said (bytes-append (path->bytes notes) #"\n")))
 
+;; Stands in for the window's program while thunk runs.
+(define (with-host-door name proc thunk)
+  (define id (register! 'host-door name proc))
+  (dynamic-wind void thunk (lambda () (unregister! id))))
+
+;; ---- a program that keeps running -------------------------------------------------------------------
+
+;; What use gives, on a thread of the part's, with a program that it started: /bin/sh with this script.
+(define shell-program '(program "/bin/sh"))
+(define (with-script script use)
+  (with-grant shell-program (lambda (g) (in-work (lambda () (use (program-start g (list "-c" script)) g))))))
+(define (next p) (sync (program-next-evt p)))
+;; All that it still says of one kind, and its end.
+(define (rest-of p [kind 'output] [said #""])
+  (define n (next p))
+  (cond [(eq? (first n) 'ended) (list said (second n))]
+        [else (rest-of p kind (if (eq? (first n) kind) (bytes-append said (second n)) said))]))
+(define (process-there? id) (zero? (call-as-the-person* (lambda () (let-values ([(p out in err) (subprocess #f #f #f "/bin/sh" "-c" (format "kill -0 ~a" id))]) (close-output-port in) (subprocess-wait p) (close-input-port out) (close-input-port err) (subprocess-status p))))))
+(define (call-as-the-person* thunk) (define answer (box #f)) (call-as-the-person (lambda () (set-box! answer (thunk)))) (unbox answer))
+(define (soon? there?) (let loop ([left 200]) (or (there?) (and (positive? left) (begin (sleep 0.05) (loop (sub1 left)))))))
+(define (number-in said) (string->number (string-trim (bytes->string/utf-8 said))))
+
+(test-on-unix "what a program writes comes while it runs, and what it is told goes in"
+  (check-equal?
+   (with-script "echo ready; while read line; do echo \"you said $line\"; done; echo bye >&2; exit 4"
+     (lambda (p _g)
+       (define hello (next p))
+       (program-write! p #"one\n")
+       (define first-answer (next p))
+       (program-write! p #"two\n")
+       (define second-answer (next p))
+       (program-close-input! p)
+       (define wrong (next p))
+       (list hello first-answer second-answer wrong (next p) (next p))))
+   '((output #"ready\n") (output #"you said one\n") (output #"you said two\n") (errors #"bye\n") (ended 4) (ended 4))))
+(test-on-unix "all of it comes, however much and however short the program ran"
+  (for ([_ 40]) (check-equal? (with-script "echo a; echo b >&2" (lambda (p _g) (list (next p) (next p) (next p)))) '((output #"a\n") (errors #"b\n") (ended 0))))
+  (define said (with-script "i=0; while [ $i -lt 40000 ]; do echo 0123456789012345678; i=$((i+1)); done" (lambda (p _g) (rest-of p))))
+  (check-equal? (bytes-length (first said)) 800000)
+  (check-equal? (second said) 0))
+(test-on-unix "a program that writes without end waits for the part, and is ended by it"
+  (check-equal?
+   (with-script "echo $$; exec yes"
+     (lambda (p _g)
+       (define id (number-in (first (regexp-match #rx#"^[0-9]+" (second (next p))))))
+       (sleep 0.3)
+       (define there? (process-there? id))
+       (program-stop! p)
+       (define end (next p))
+       (program-stop! p)
+       (list there? end (soon? (lambda () (not (process-there? id))))
+             (with-handlers ([exn:fail? (lambda (e) (regexp-match? #rx"was ended" (exn-message e)))]) (program-write! p #"x")))))
+   '(#t (ended #f) #t #t)))
+(test-on-unix "what the program started ends with it"
+  (check-true
+   (with-script "sleep 600 & echo $!; wait"
+     (lambda (p _g)
+       (define id (number-in (second (next p))))
+       (program-stop! p)
+       (soon? (lambda () (not (process-there? id))))))))
+(test-on-unix "a program ends though something that it started holds its ports"
+  (check-equal? (with-script "sleep 5 & echo a" (lambda (p _g) (list (next p) (next p)))) '((output #"a\n") (ended 0))))
+(test-on-unix "a write that the program does not read is refused once it has ended, and holds nobody for good"
+  (check-equal? (with-script "exec sleep 600"
+                  (lambda (p _g)
+                    (define writing (start-work (lambda () (with-handlers ([exn:fail? void]) (program-write! p (make-bytes 1000000 65))))))
+                    (sleep 0.2)
+                    (program-stop! p)
+                    (and (sync/timeout 20 writing) 'over)))
+                'over)
+  (check-regexp-match #rx"takes no more input|was ended"
+                      (with-script "exit 0" (lambda (p _g) (next p) (program-write! p (make-bytes 1000000 65))))))
+
+(test-on-unix "a program is ended when its grant is taken back, and when the part ends"
+  (define id #f)
+  (check-equal? (with-script "echo $$; exec sleep 600"
+                  (lambda (p g)
+                    (set! id (number-in (second (next p))))
+                    (call-as-the-person (lambda () (kernel:revoke-grant! g)))
+                    (next p)))
+                '(ended #f))
+  (check-true (soon? (lambda () (not (process-there? id)))))
+  (with-script "echo $$; exec sleep 600" (lambda (p _g) (set! id (number-in (second (next p))))))
+  (check-true (soon? (lambda () (not (process-there? id)))))
+  (check-true (soon? (lambda () (null? (running-programs))))))
+
+(test-on-unix "Stop ends the programs of all parts, also those that no command waits for, and the kernel knows whose they are"
+  (define (forever use) (with-script "exec sleep 600" use))
+  (check-equal? (forever (lambda (p _g)
+                           (define listed (call-as-the-person* running-programs))
+                           (call-as-the-person stop-programs!)
+                           (list listed (next p) (soon? (lambda () (null? (call-as-the-person* running-programs)))))))
+                (list (list (cons 'tester (string->path "/bin/sh"))) '(ended #f) #t))
+  (check-regexp-match #rx"was stopped"
+                      (with-grant '(program "/bin/sleep")
+                        (lambda (g)
+                          (in-work (lambda ()
+                                     (start-work (lambda () (sleep 0.3) (call-as-the-person stop-programs!)))
+                                     (program-run g '("600"))))))))
+(test-on-unix "a program is ended with the command that started it, when that is stopped, and else outlives it"
+  (define (run-one name body)
+    (define-values (started end) (values (make-semaphore) (box #f)))
+    (as-part (list shell-program)
+             (lambda (grant-for)
+               (define p #f)
+               (register! 'command name
+                          (make-command name (lambda (_ctx) (set! p (program-start (grant-for shell-program) '("-c" "exec sleep 600"))) (semaphore-post started) (body))
+                                        #:title "Go" #:help "Starts a program."))
+               (define ran (make-channel))
+               (call-as-the-person (lambda () (void (thread (lambda () (channel-put ran (run-command name (make-context (current-workspace)))))))))
+               (semaphore-wait started)
+               (when (eq? name 'waits) (call-as-the-person stop!))
+               (define outcome (sync ran))
+               (set-box! end (list outcome (sync/timeout 1 (program-next-evt p))))
+               (void)))
+    (unbox end))
+  (check-equal? (run-one 'waits (lambda () (sleep 600))) '(stopped (ended #f)))
+  (check-equal? (run-one 'returns void) '(done #f)))
+(test-on-unix "a part has no more than eight programs at a time"
+  (check-regexp-match #rx"tester may have 8 programs"
+                      (with-script "exec sleep 600" (lambda (_p g) (for ([_ 8]) (program-start g '("-c" "exec sleep 600"))))))
+  (check-true (soon? (lambda () (null? (running-programs))))))
+(test-on-unix "a limit on memory is the window's program's to set"
+  (define (limited end) (with-grant shell-program (lambda (g) (in-work (lambda () (rest-of (program-start g '("-c" "echo a") #:memory-mb 50)))))))
+  (check-regexp-match #rx"there is no window" (limited #f))
+  (define asked #f)
+  (for ([said '(#f #t unknown)] [code '(0 memory 0)])
+    (with-host-door 'limited-program
+      (lambda (path words megabytes)
+        (set! asked (list (path->string path) words megabytes))
+        (define-values (process out in err) (apply subprocess #f #f #f path words))
+        (values process out in err (lambda () said)))
+      (lambda () (check-equal? (limited said) (list #"a\n" code)))))
+  (check-equal? asked '("/bin/sh" ("-c" "echo a") 50)))
+
+(test-case "a program that a part asks for by name is the one that the person pointed to, and none before that"
+  (define q '(program "git"))
+  (check-true (request? q))
+  (check-false (request? '(program "git" "/usr/bin/git")) "a part cannot say itself which one")
+  (for ([bad '("../git" "bin/git" "" "-x" "a b")]) (check-false (request? (list 'program bad))))
+  (define (given approved)
+    (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved approved))
+    (hash-ref (owner-grants (compartment-owner c)) q #f))
+  (check-false (given '()))
+  (check-false (given (list q)))
+  (check-false (given '((program "/usr/bin/git"))))
+  (check-false (given '((program "hg" "/usr/bin/hg"))))
+  (define g (given '((program "git" "/usr/bin/git"))))
+  (check-equal? (grant-request g) q)
+  (check-equal? (grant-program g) (string->path "/usr/bin/git")))
+(test-on-unix "a program that was pointed to runs"
+  (define q '(program "echo"))
+  (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved '((program "echo" "/bin/echo"))))
+  (define o (compartment-owner c))
+  (add-owner! o)
+  (check-equal? (call-in-compartment c #:deadline-ms 60000 (lambda () (in-work (lambda () (define-values (_code said _wrong) (program-run (hash-ref (owner-grants o) q) '("hello"))) said)))) #"hello\n")
+  (unload-owner! o))
+(test-case "the approval of a program by name has its path, and the next question knows it"
+  (define folder (at "asks-git"))
+  (define q '(program "git"))
+  (define (write! . needs) (put! (build-path folder "part.rktd") (string->bytes/utf-8 (format "~s" `(part 1 (id asks-git) (needs ,@needs))))))
+  (void (write! q) (put! (build-path folder "main.rkt") #"#lang rackmac/part\n(provide start)\n(define (start grants) (hash-count grants))\n"))
+  (define asked (part-question folder))
+  (check-equal? (question-requests asked) (list q))
+  (check-equal? (question-before asked) '())
+  (check-false (program-from-before 'asks-git q))
+  (check-exn exn:fail? (lambda () (answer-question! asked (list q))) "it has to be said which")
+  (check-exn #rx"did not ask" (lambda () (answer-question! asked '((program "hg" "/usr/bin/hg")))))
+  (define p (load-part! folder #:limits long-limits #:approval (answer-question! asked '((program "git" "/usr/bin/git")))))
+  (check-equal? (part-started p) 2 "and what every part has")
+  (end-part! p)
+  (check-false (part-question folder) "it is not asked again")
+  (void (write! q '(clipboard-read)))
+  (check-equal? (question-before (part-question folder)) (list q))
+  (check-equal? (program-from-before 'asks-git q) "/usr/bin/git")
+  (for ([words (list (request-words q) (request-words '(program "git" "/usr/bin/git")) (request-words '(program "/usr/bin/git")))]
+        [rx '(#rx"program git that you point to" #rx"program /usr/bin/git, which" #rx"program /usr/bin/git, which")])
+    (check-regexp-match rx words)))
+
 ;; ---- the environment, the clipboard and the system ----------------------------------------------------
 
 (test-case "a part reads the one variable it was given"
@@ -329,10 +509,6 @@
   (check-false (with-grant '(environment "RACKMAC_DOORS_TEST_NOT_SET") environment-read))
   (environment-variables-set! (current-environment-variables) #"RACKMAC_DOORS_TEST" #f))
 
-;; Stands in for the window's program while thunk runs.
-(define (with-host-door name proc thunk)
-  (define id (register! 'host-door name proc))
-  (dynamic-wind void thunk (lambda () (unregister! id))))
 (define (read-clipboard) (with-grant '(clipboard-read) (lambda (g) (in-work (lambda () (clipboard-text g))))))
 (test-case "a part reads the clipboard with its grant, where there is a window"
   (check-regexp-match #rx"there is no window" (read-clipboard))

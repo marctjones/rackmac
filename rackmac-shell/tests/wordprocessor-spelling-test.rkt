@@ -1,11 +1,11 @@
 #lang racket/base
 ;; Spelling in .docx documents (rackmac #1014): in the language that the document says, not in what is deleted, and with corrections that keep what is said of
 ;; the word. The dictionaries are isolated.rkt's: the system's checker is never asked.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to selection-cursor)
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
+         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to selection-cursor selection-single)
          (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) "../../rackmac-docx/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list property-set-at)
-         "../files.rkt" "../spelling.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" (only-in "../docx.rkt" word-language-type) "../files.rkt" "../spelling.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (void (open-shell!))
@@ -20,6 +20,9 @@
     (and language (list (cons "word/styles.xml" (string-append "<?xml version=\"1.0\"?><w:styles " wml-namespaces "><w:docDefaults><w:rPrDefault><w:rPr>" (lang language)
                                                                "</w:rPr></w:rPrDefault></w:docDefaults></w:styles>")))))
   (or (open-file! (put! name (docx-bytes body #:parts (or styles '())))) (error 'opened "~a: ~a" name (messages))))
+;; An empty document in the format that the name says.
+(define (opened* name)
+  (open-file! (put! name (case (path-get-extension name) [(#".odt") (empty-odf-bytes 'text)] [(#".rtf") (empty-rtf-bytes)] [else (docx-bytes (p))]))))
 (define (wrong view) (map misspelled-word (misspellings-of (record-of view))))
 (define (caret! view at) (update-view! view #:selection (selection-cursor at)) (turns))
 (define (place view words) (caar (regexp-match-positions (regexp-quote words) (text-in view))))
@@ -113,6 +116,53 @@
   (check-equal? (wrong view) '("the"))
   (check-equal? (said view 14 'word-language) "de")
   (check-saved view "typed.docx" 'word-language))
+
+(define (languages view)
+  ((presentation-type-candidates word-language-type) (make-context (current-workspace) #:view view #:source 'menu)))
+(define (language! view name [from #f] [to from])
+  (when from (update-view! view #:selection (selection-single from to)) (turns))
+  (define its (or (findf (lambda (l) (equal? (present-title l) name)) (languages view)) (error 'language! "no ~a" name)))
+  (check-equal? (run! view 'wordprocessor-language its) 'done (format "~a" (messages)))
+  (turns 5))
+
+(test-case "the whole document is said to be in another language, and spelling follows"
+  (for ([name '("whole.docx" "whole.odt" "whole.rtf")])
+    (define view (opened* name))
+    (type! view "das haus ist\nhier" 0)
+    (when (equal? name "whole.docx") (language! view "English (United States)"))
+    (check-equal? (length (wrong view)) 4 name)
+    (language! view "German (Germany)")
+    (check-equal? (wrong view) '())
+    (check-equal? (present-title (first (languages view))) "German (Germany)" "the one that the document has comes first")
+    (check-equal? (count (lambda (l) (equal? (present-title l) "German (Germany)")) (languages view)) 1)
+    (type! view "\nthe" (sub1 (string-length (text-in view))))
+    (check-equal? (wrong view) '("the") "what is typed is in it too")
+    (document-save! (file-of view))
+    (define saved (file->bytes (file name)))
+    (define read (docx->text (open-docx (case name [("whole.odt") (odt->word saved)] [("whole.rtf") (rtf->word saved)] [else saved]))))
+    (check-equal? (remove-duplicates (for/list ([s (in-list (word-text-settings read))] #:when (eq? (third s) 'word-language)) (fourth s))) '("de-DE") name)
+    (run! view 'undo)
+    (run! view 'undo)
+    (check-equal? (length (wrong view)) 4 "one step of undo")))
+
+(test-case "selected words are said to be in a language, or not to be checked, also while changes are tracked"
+  (define view (opened "some.docx" #:language "en-GB" (p (r "the haus ") (r "caat" "<w:b/>") (r " mzt"))))
+  (check-equal? (run! view 'wordprocessor-track-changes) 'done)
+  (language! view "German (Germany)" 4 8)
+  (check-equal? (wrong view) '("caat" "mzt"))
+  (language! view "None: Do Not Check Spelling" 9 13)
+  (check-equal? (wrong view) '("mzt"))
+  (check-equal? (for/list ([key '(inserted deleted word-was)]) (said view 5 key)) '(#f #f #f))
+  (check-saved view "some.docx" 'word-language 'bold)
+  (language! view "English (United Kingdom)" 9 13)
+  (check-equal? (wrong view) '("caat" "mzt")))
+
+(test-case "an empty document gets a language for what will be typed, and keeps it in the file"
+  (define view (opened "empty.docx" (p)))
+  (language! view "German (Germany)")
+  (check-saved view "empty.docx" 'word-language)
+  (type! view "das haus" 0)
+  (check-equal? (wrong view) '()))
 
 (test-case "a long document is asked for a part at a time, and the places are right"
   (define view (opened "long.docx" (string-append* (for/list ([i (in-range 1500)]) (p (r "the cat sat on the mat and " (lang "en-GB")) (r (if (zero? (modulo i 100)) "caat" "mat")))))))

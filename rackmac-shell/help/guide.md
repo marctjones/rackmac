@@ -77,6 +77,8 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 **Edit > Paste with Formatting** keeps the headings, lists, tables, links and bold words of what you copied in Word, a browser or a mail. Paste puts only the words there.
 
+**File > Export as Web Page** saves a note as one file that any browser opens, with its pictures in it. It is for a web site, or for somebody who has neither Rackmac nor Word. It loads nothing from the network, so nobody learns that it was read.
+
 **File > Import Word Document as a Note** goes the other way: it makes a note of a `.docx`, `.odt`, `.rtf` or `.doc` file, and keeps its pictures in a folder beside the note. Tracked changes are accepted. Comments, page headers and other things a note has no place for are left out, and the message afterwards names them. The document stays as it is.
 
 ## Get something back
@@ -94,8 +96,9 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Make it yours
 
-- **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set.
+- **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set. The choice at its top says for what: all documents, one kind of document, or one folder and the folders in it.
 - **Change Shortcut** gives a command other keys. Keyboard Shortcuts in the View menu lists them all.
+- When you run a command from Find a Command or the toolbar, its shortcut is said once at the bottom of the window. Remind me of shortcuts in Settings turns that off.
 - **Add to Toolbar** gives any command a button.
 - **Record Actions** in the Tools menu records what you type and do, and Play Recording does it again.
 - **New Command** in the Tools menu is for people who program: it writes a small program that you can change while Rackmac runs.

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Settings window (rackmac #965): finding a setting, one of them back to its usual value, and the lines of a part.
-(require "isolated.rkt" (except-in "support.rkt" type!) rackunit
+(require "isolated.rkt" (except-in "support.rkt" type!) rackunit racket/file racket/path
          (only-in "../../rally/rally/main.rkt" window-close!)
          (only-in "../../rally/rally/test.rkt" act! click! find find-all press! type! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../settings.rkt" "../settings-window.rkt" "../window.rkt" (only-in "../workspace.rkt" run!))
@@ -55,6 +55,35 @@
   (choose-from! "Settings For" "All documents")
   (until "all lines" (lambda () (shows? 'combo-box "Appearance")))
   (reset-settings! '(editor.text-size))
+  (close-all!))
+
+(test-case "a folder has values of its own, for what is in it and in the folders in it, and a kind's go before them"
+  (define (looks view) (setting-in-view 'editor.text-size (current-workspace) view))
+  (define work (build-path folder "work"))
+  (make-directory* (build-path work "old"))
+  (define-values (outside inner note) (values (open-file! (put! "c.md" "note")) (open-file! (put! "work/old/b.md" "note")) (open-file! (put! "work/a.md" "note"))))
+  (turns)
+  (choose-from! "Settings For" "Folder work")
+  (until "what a folder can have" (lambda () (not (shows? 'combo-box "Appearance"))))
+  (check-true (shows? 'label #rx"^For what is in this folder"))
+  (check-false (shows? 'switch "Keep a log of tasks") "that is one for all notes")
+  (set-setting! 'editor.text-size 150 work)
+  (until "its button" (lambda () (shows? 'button "As in All Documents: Text size")))
+  (check-equal? (map looks (list note inner outside)) '(150 150 100))
+  (check-equal? (folders-with-settings) (list (path->directory-path work)))
+  (check-equal? (run! inner 'bigger-text) 'done)
+  (check-equal? (map looks (list note inner outside)) '(175 175 100) "it is the folder's size that changes")
+  (set-setting! 'editor.text-size 200 (build-path work "old"))
+  (check-equal? (map looks (list note inner outside)) '(175 200 100) "the nearest folder")
+  (reset-settings! '(editor.text-size) (build-path work "old"))
+  (set-setting! 'editor.text-size 75 'markdown)
+  (check-equal? (map looks (list note inner outside)) '(75 75 75) "the kind's")
+  (reset-settings! '(editor.text-size) 'markdown)
+  (press-button "As in All Documents: Text size")
+  (until "the folder to follow" (lambda () (equal? (map looks (list note inner outside)) '(100 100 100))))
+  (check-equal? (folders-with-settings) '())
+  (choose-from! "Settings For" "All documents")
+  (until "all lines" (lambda () (shows? 'combo-box "Appearance")))
   (close-all!))
 
 (test-case "a part's line comes and goes with the part"

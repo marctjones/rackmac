@@ -17,23 +17,33 @@
 ;; `update-fields` changes only those, a REF to bookmarked text, and a plain SEQ, each into the same
 ;; form it had. It updates only fields whose begin, separator and end sit in runs of their own at
 ;; the top level of one paragraph with no tracked change in the result; others are listed.
-(require racket/list racket/string "xml.rkt" "model.rkt" "numbering.rkt" "revisions.rkt")
+(require racket/list racket/promise racket/string "package.rkt" "xml.rkt" "model.rkt" "numbering.rkt" "revisions.rkt")
 (provide (struct-out field) docx-fields update-fields paragraph-references)
 
 ;; kind: 'complex or 'simple; switches: list of strings ("r" "h" ...); target: bookmark name or #f;
 ;; expected: what it should read, when known; updatable?: whether update-fields may change it.
-;; ordinal: its place among the fields that end in that paragraph.
-(struct field (para-id ordinal kind type instr switches target result status expected updatable?) #:transparent)
+;; ordinal: its place among the fields that end in that paragraph. within: which of the paragraph's kids are its result, (from . to), or #f where it has none in one paragraph.
+(struct field (para-id ordinal kind type instr switches target result status expected updatable? within) #:transparent)
 
 (define (normalize s) (string-normalize-spaces (or s "")))
 
 (define (parse-instr s)
-  (define toks (regexp-match* #px"\"[^\"]*\"|\\S+" (string-trim s)))
+  (define toks (map (lambda (t) (string-trim t "\"")) (regexp-match* #px"\"[^\"]*\"|\\S+" (string-trim s))))
   (define type (if (pair? toks) (string-upcase (car toks)) ""))
   (define rest (if (pair? toks) (cdr toks) '()))
   (define target (and (pair? rest) (not (string-prefix? (car rest) "\\")) (car rest)))
   (define switches (for/list ([t (in-list rest)] #:when (string-prefix? t "\\")) (string-downcase (substring t 1))))
-  (values type target switches))
+  (define looks (for/list ([t (in-list rest)] [next (in-list (if (pair? rest) (cdr rest) '()))] #:when (equal? t "\\*")) (string-downcase next)))
+  (values type target switches looks))
+;; Words as a field shows them that asks for a look, such as \\* Upper.
+(define (looking s looks)
+  (for/fold ([s s]) ([l (in-list looks)])
+    (case l
+      [("upper") (string-upcase s)]
+      [("lower") (string-downcase s)]
+      [("firstcap") (regexp-replace #px"^\\p{Ll}" s string-upcase)]
+      [("caps") (regexp-replace* #px"(?<!\\S)\\p{Ll}" s string-upcase)]
+      [else s])))
 
 ;; ---- bookmarks -----------------------------------------------------------------------------
 
@@ -172,7 +182,11 @@
 (define (docx-fields d)
   (define body (docx-body d))
   (define accepted (accept-all body))
-  (define marks (bookmarks accepted))
+  (define marks (for/hash ([(name its) (in-hash (bookmarks accepted))]) (values (string-foldcase name) its)))      ; Word takes A and a for the same
+  (define (marked target) (and target (hash-ref marks (string-foldcase target) #f)))
+  ;; Whether something has this name where `bookmarks` does not look: in a content control, a note or a header, or given by a SET or ASK field.
+  (define elsewhere (delay (names-elsewhere d accepted)))
+  (define (gone-or-elsewhere target) (if (and target (hash-has-key? (force elsewhere) (string-foldcase target))) 'not-checked 'missing-target))
   (define labels (docx-numbering-labels d))
   (define full (full-forms d labels))
   (define state (make-hasheq))
@@ -180,7 +194,7 @@
   (append*
    (for/list ([p (in-list (all-paragraphs body))])
      (for/list ([f (in-list (paragraph-fields p state))] [ordinal (in-naturals)])
-       (define-values (type target switches) (parse-instr (caddr f)))
+       (define-values (type target switches looks) (parse-instr (caddr f)))
        (define result-kids (cadddr f))
        (define result (and result-kids (para-text (para #f '() #f result-kids))))
        (define numeric? (ormap (lambda (s) (member s '("r" "n" "w"))) switches))
@@ -189,19 +203,22 @@
          (cond
            [(not result) (values (if (member type word-types) 'word-updates 'not-checked) #f)]
            [(member type page-types)
-            (if (and (equal? type "PAGEREF") target (not (hash-ref marks target #f)))
-                (values 'missing-target #f)
+            (if (and (equal? type "PAGEREF") target (not (marked target)))
+                (values (gone-or-elsewhere target) #f)
                 (values 'page-dependent #f))]
            [(member type word-types) (values 'word-updates #f)]
            [(equal? type "REF")
-            (define bm (and target (hash-ref marks target #f)))
+            (define bm (marked target))
             (cond
+              [(not bm) (values (gone-or-elsewhere target) #f)]
               ;; what a bookmark of Word's own was round is deleted: it stands in another paragraph now, which is not what was meant
-              [(or (not bm) (and (string=? (cdr bm) "") (regexp-match? #rx"^_Ref" target))) (values 'missing-target #f)]
-              [(member "p" switches) (values 'not-checked #f)]
+              [(and (string=? (cdr bm) "") (regexp-match? #rx"^(?i:_ref)" target)) (values 'missing-target #f)]
+              [(ormap (lambda (s) (member s '("p" "f" "d"))) switches) (values 'not-checked #f)]
               [(not numeric?)
-               (define want (normalize (cdr bm)))
-               (values (if (equal? (normalize result) want) 'current 'stale) want)]
+               (define want (looking (normalize (cdr bm)) looks))
+               (cond [(equal? (normalize result) want) (values 'current want)]
+                     [(string=? want "") (values 'not-checked #f)]      ; it is round no words, such as round a picture
+                     [else (values 'stale want)])]
               [else
                (define l (hash-ref labels (car bm) #f))
                (define r (normalize result))
@@ -231,7 +248,29 @@
                (values (if (equal? (normalize result) want) 'current 'stale) want)])]
            [else (values 'not-checked #f)]))
        (field (para-id p) ordinal (car f) type (string-trim (caddr f)) switches target result status expected
-              (and (eq? status 'stale) expected cleanish? #t))))))
+              (and (eq? status 'stale) expected cleanish? #t)
+              (let ([at (list-ref f 4)])
+                (cond [(not result-kids) #f]
+                      [(span*? at) (cons (add1 (span*-sep at)) (span*-end at))]
+                      [else (cons at (add1 at))])))))))
+
+;; The names of all bookmarks and SET and ASK fields, whatever they are in, as the keys of a hash.
+(define (names-elsewhere d accepted)
+  (define names (make-hash))
+  (define (name! s) (hash-set! names (string-foldcase s) #t))
+  (define (look! e)
+    (when (x? e)
+      (case (x-name e)
+        [(w:bookmarkStart) (name! (x-attr e 'w:name ""))]
+        [(w:instrText) (code! (x-text e))]
+        [(w:fldSimple) (code! (x-attr e 'w:instr ""))])
+      (for-each look! (x-kids e))))
+  (define (code! s) (let ([m (regexp-match #px"^\\s*(?i:SET|ASK)\\s+\"?([^\\s\"]+)" s)]) (when m (name! (second m)))))
+  ;; what a paragraph has at its own level `bookmarks` has seen, so what is new here is in something else
+  (for ([b (in-list accepted)]) (look! (block->x b)))
+  (for ([name (in-list (package-names (docx-pkg d)))] #:when (regexp-match? #rx"^word/(footnotes|endnotes|header[0-9]*|footer[0-9]*|comments)[.]xml$" name))
+    (look! (xdoc-root (package-xdoc (docx-pkg d) name))))
+  names)
 
 ;; ---- updating --------------------------------------------------------------------------------
 

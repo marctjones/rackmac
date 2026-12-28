@@ -88,17 +88,20 @@
     (let* ([id (val rpr 'w:rStyle)] [e (and id (style-named s id))])
       (if e (letters-over s (let ([based (val e 'w:basedOn)]) (if (and based (not (equal? based id)) (style-named s based)) (letters-over s look (kid (style-named s based) 'w:rPr)) look)) (kid e 'w:rPr)) look)))
   (define marked (kid rpr 'w:highlight))
-  (define new
+  (define unchecked (kid rpr 'w:noProof))
+  (define said
     (for/fold ([look with-style]) ([e (in-list (if rpr (x-elements rpr) '()))])
       (define v (x-attr e 'w:val))
       (define (set key value) (hash-set look key value))
       (case (x-name e)
         [(w:rFonts) (let ([f (or (x-attr e 'w:ascii) (x-attr e 'w:hAnsi))]) (if f (set 'font f) look))]
         [(w:b) (set 'bold (on? e))] [(w:i) (set 'italic (on? e))] [(w:caps) (set 'caps (on? e))] [(w:smallCaps) (set 'small-caps (on? e))] [(w:strike w:dstrike) (set 'strike (on? e))]
+        [(w:lang) (if v (set 'language (and (not (string=? v "")) v)) look)]
         [(w:vanish) (set 'hidden (on? e))] [(w:color) (set 'color (color v))] [(w:sz) (if (int v) (set 'size (int v)) look)] [(w:u) (set 'underline (not (equal? v "none")))]
         [(w:shd) (set 'fill (color (x-attr e 'w:fill)))] [(w:vertAlign) (set 'position (and (member v '("superscript" "subscript")) v))]
         [(w:rPrChange) ((side-cannot s) "a tracked change of how letters look can only be kept in a .docx file. Turn off Track Changes, and then change them")]
         [else look])))
+  (define new (if (and unchecked (on? unchecked)) (hash-set said 'language "zxx") said))
   (if marked (if (equal? (x-attr marked 'w:val) "none") new (hash-set new 'fill (hash-ref highlights (x-attr marked 'w:val) #f))) new))
 
 (define (paragraph-over look ppr)
@@ -161,7 +164,7 @@
   (define (its-number e) (int (x-attr e 'rtf:n)))
   (define (letters rpr inserted deleted)
     (define look (letters-over s style-letters rpr))
-    (values (int (val rpr 'rtf:look)) (hash-set* (hash-remove look 'language) 'inserted inserted 'deleted deleted)))
+    (values (int (val rpr 'rtf:look)) (hash-set* look 'inserted inserted 'deleted deleted)))
   (define (one-thing e in-run? number look more) (list 'thing (its-number e) e (and in-run? number) look more))
   (define (items-of kids inserted deleted)
     (append*

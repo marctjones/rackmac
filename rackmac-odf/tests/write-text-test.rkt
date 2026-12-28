@@ -183,3 +183,32 @@
 
 (test-case "a template that has only styles is not called damaged"
   (refused #rx"only styles" (lambda () (odt->word (odf-bytes 'text (list (cons "styles.xml" "<x/>")) #:type #"application/vnd.oasis.opendocument.text-template")))))
+
+(define (text-style name . attributes) (format "<style:style style:name=\"~a\" style:family=\"text\"><style:text-properties~a/></style:style>" name (string-append* attributes)))
+(define (span style s) (format "<text:span text:style-name=\"~a\">~a</text:span>" style s))
+(define many-languages
+  (odf 'text
+       #:common "<style:default-style style:family=\"paragraph\"><style:text-properties fo:language=\"en\" fo:country=\"US\"/></style:default-style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:text-properties fo:language=\"fr\" fo:country=\"FR\"/></style:style>"
+       #:automatic (string-append (text-style "De" " fo:language=\"de\" fo:country=\"CH\"") (text-style "No" " fo:language=\"zxx\" fo:country=\"none\"") (text-style "Cy" " fo:language=\"cy\" fo:country=\"none\"")
+                                  (text-style "Sr" " fo:language=\"sr\" fo:script=\"Latn\" fo:country=\"RS\" style:rfc-language-tag=\"sr-Latn-RS\"") (text-style "Ca" " fo:language=\"ca\" fo:country=\"ES\" style:rfc-language-tag=\"ca-ES-valencia\"")
+                                  (text-style "At" " fo:country=\"AT\"") (text-style "Bold" " fo:font-weight=\"bold\""))
+       (string-append (p (string-append "one " (span "De" "zwei") (span "No" "xq") (span "Cy" "tri") (span "Sr" "cet") (span "Ca" "cinc") (span "De" (span "At" "vier") ) (span "De" (span "Bold" "acht")))) (p "deux" "Quote") (p "" "Quote"))))
+
+(test-case "the languages that styles name are read, through all of their chain"
+  (check-equal? (words many-languages) "one zweixqtricetcincvieracht\ndeux\n\n")
+  (check-equal? (settings-of many-languages 'word-language)
+                '((0 4 "en-US") (4 8 "de-CH") (8 10 none) (10 13 "cy") (13 16 "sr-Latn-RS") (16 20 "ca-ES-valencia") (20 24 "de-AT") (24 28 "de-CH") (28 29 "en-US") (29 35 "fr-FR")))
+  (check-equal? (edited many-languages) many-languages)
+  ;; a file that LibreOffice wrote has one for all of its text
+  (check-equal? (remove-duplicates (map third (settings-of (sample "report.odt") 'word-language))) '("en-US")))
+
+(test-case "a language is written, and the others stay"
+  (define b (edited many-languages (set-to 0 3 'word-language "de-DE") (set-to 13 16 'word-language "pt-BR") (set-to 16 20 'word-language 'none) (set-to 29 33 'word-language "en-US") (set-to 34 35 'word-language "it-IT")))
+  (check-equal? (settings-of b 'word-language)
+                '((0 3 "de-DE") (3 4 "en-US") (4 8 "de-CH") (8 10 none) (10 13 "cy") (13 16 "pt-BR") (16 20 none) (20 24 "de-AT") (24 28 "de-CH") (28 33 "en-US") (33 34 "fr-FR") (34 35 "it-IT")))
+  (define c (part-text b "content.xml"))
+  (check-true (string-contains? c "fo:language=\"de\" fo:country=\"DE\""))
+  (check-false (regexp-match? #rx"=\"#f\"" c))
+  ;; checked again, and a tag that the format has no other place for
+  (define again (edited b (set-to 16 20 'word-language "ca-ES-valencia") (set-to 8 10 'word-language "sr-Cyrl-RS")))
+  (check-equal? (filter (lambda (s) (memv (first s) '(8 16))) (settings-of again 'word-language)) '((8 10 "sr-Cyrl-RS") (16 20 "ca-ES-valencia"))))

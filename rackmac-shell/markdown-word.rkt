@@ -13,7 +13,11 @@
           ;; The file, and the targets of the pictures that are not in it; or a sentence that says why there is none. path: the note's file, if it has one. It takes its time: for a thread of
           ;; its own. template: a document's, as template-in gives it.
           [template-in (-> path? (or/c string? docx?))]        ; or a sentence that says why it cannot be used. For a thread of its own too
-          [note->word (->* (string? (or/c #f path?) (or/c #f string?)) (#:template (or/c #f docx?)) (or/c string? (cons/c bytes? (listof string?))))]))
+          [note->word (->* (string? (or/c #f path?) (or/c #f string?)) (#:template (or/c #f docx?)) (or/c string? (cons/c bytes? (listof string?))))]
+          ;; For another format than Word (markdown-web.rkt). proc: is given the parsed note, picture and drawn, which are those of note->docx. For a thread of its own.
+          [call-with-drawings (-> string? (or/c #f path?) (-> md:document? procedure? procedure? any) any)]
+          [without (-> (listof string?) string?)]           ; the end of a sentence that says which pictures are not in the file
+          [is-note? (-> any/c any/c)]))
 
 (define most-bytes (* 100 1024 1024))
 (define finer 3)                ; how many pixels a chart has for each that it is wide, so that it is sharp on paper
@@ -69,7 +73,9 @@
 
 ;; ---- the file ----------------------------------------------------------------------------------------
 
-(define (note->word text path title #:template [template #f])
+;; For a note that leaves for another program. picture: gives what a picture's target names, or #f. drawn: gives the picture of a chart or a diagram and what it says, a sentence that
+;; says why there is none, or #f for another block.
+(define (call-with-drawings text path proc)
   (define doc (md:parse-document text #:extensions md:all-extensions))
   (define blocks (md:document-children doc))
   (elsewhere 'write-word #:parallel? #f      ; Rally draws one thing at a time
@@ -83,9 +89,13 @@
               [(and (md:code-block? b) (diagram-of text b))
                => (lambda (f) (let-values ([(w h) (diagram-extent f)]) (cons (drawn->picture w h (lambda (g) (draw-diagram! g f w))) (diagram-says f))))]
               [else #f]))
+      (proc doc (lambda (target) (hash-ref pictures target #f)) drawn))))
+(define (note->word text path title #:template [template #f])
+  (call-with-drawings text path
+    (lambda (doc picture drawn)
       (define paper (default-paper-size))
       (define-values (made missing)
-        (note->docx doc #:title title #:template template #:paper (cons (paper-size-width paper) (paper-size-height paper)) #:picture (lambda (target) (hash-ref pictures target #f)) #:drawn drawn))
+        (note->docx doc #:title title #:template template #:paper (cons (paper-size-width paper) (paper-size-height paper)) #:picture picture #:drawn drawn))
       (cons made missing))))
 
 (define export!

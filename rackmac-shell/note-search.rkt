@@ -1,10 +1,11 @@
 #lang racket/base
 ;; Two panels about all the notes in the folders that the person added: what a search found (rackmac #898), and what links to the note in front. Each has the
 ;; notes as rows, with the lines in question below them.
-(require racket/contract/base racket/list racket/path racket/string
+(require racket/contract/base racket/list racket/path racket/set racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-set-ids document-set-ref document-title signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/editor.rkt" rope->string search-matches selection-single string->rope text-search)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
+         (prefix-in md: (only-in "../rackmac-markdown/main.rkt" all-extensions parse-document)) (only-in "../rackmac-markdown/headings.rkt" doc-heading-text document-headings slug)
          (only-in "../rackmac-markdown/outline.rkt" item-line-field-value item-line-kind outline-item-item outline-item-workflow outline-tasks)
          (only-in "document-pane.rkt" searched-in show-place!) "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-query.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
 (provide search-notes search-open-tabs open-tab-place search-folder replace-in-all-notes replace-what-was-found find-lost-links open-note-place
@@ -376,20 +377,33 @@
 
 ;; ---- links that lead nowhere ----------------------------------------------------------------------------
 
-;; To a note that there is not, or to a picture or another file that is not there. An address of the web is not looked at, and a heading is not either.
+;; To a note, a picture or another file that is not there, or to a heading that its note does not have. An address of the web is not looked at. In what is no Markdown a
+;; heading is not either, nor is a line, as in code.rkt#L12.
 (define (lost-links notes left-out)
   (define index (notes-index notes left-out))
-  (define (lost? l) (and (note-link-path l) (not (link-note index l)) (not (there? (note-link-path l)))))
+  (define texts (for/hash ([n (in-list notes)] #:when (regexp-match? #rx"(?i:[.](md|markdown))$" (path->string (note-text-path n)))) (values (file-key (note-text-path n)) n)))
+  (define headings (make-hash))      ; the key of a note's file -> its headings as links name them, once a link asks for one
+  (define (headings-of key n) (hash-ref! headings key (lambda () (heading-slugs (note-text-text n)))))
+  (define (lost? n l)
+    (define path (note-link-path l))
+    (define to (if path (link-note index l) (note-text-path n)))
+    (define heading (note-link-heading l))
+    (define its-note (and to heading (hash-ref texts (file-key to) #f)))
+    (cond [(and path (not to) (not (there? path))) #t]
+          [(and its-note (not (and path (regexp-match? #px"^L[0-9]+$" heading)))) (not (set-member? (headings-of (file-key to) its-note) (slug heading)))]
+          [else #f]))
   (define (there? p) (or (file-exists? p) (directory-exists? p)))
   (define lost
-    (for*/list ([n (in-list notes)] [places (in-value (for/list ([l (in-list (note-text-links n))] #:when (lost? l)) (cons (note-link-from l) (note-link-to l))))] #:when (pair? places))
+    (for*/list ([n (in-list notes)] [places (in-value (for/list ([l (in-list (note-text-links n))] #:when (lost? n l)) (cons (note-link-from l) (note-link-to l))))] #:when (pair? places))
       (cons (length places) (lambda () (note-row n (sort places < #:key car))))))
   (define-values (links in) (values (apply + (map car lost)) (length lost)))
   (append (list (said 'said (if (zero? links) "Every link leads somewhere" (format "~a nowhere, in ~a" (if (= links 1) "1 link leads" (format "~a links lead" links)) (if (= in 1) "1 note" (format "~a notes" in))))))
           (for/list ([l (in-list lost)] [_ (in-range most-notes)]) ((cdr l)))
           (not-looked-at left-out)))
+(define (heading-slugs text)
+  (for/set ([h (in-list (document-headings (md:parse-document text #:extensions md:all-extensions)))]) (slug (doc-heading-text h))))
 (define-command (find-lost-links)
-  #:title "Find Links That Lead No&where" #:help "Lists the links in all your notes to notes, pictures and other files that are not there."
+  #:title "Find Links That Lead No&where" #:help "Lists the links in all your notes to notes, headings, pictures and other files that are not there."
   (if (any-notes-folder?) (call-soon (lambda () (look! lost-links))) (raise-user-error no-folder)))
 
 ;; ---- what links here ------------------------------------------------------------------------------------
