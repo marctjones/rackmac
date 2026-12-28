@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The tasks in all the notes of the person's folders (rackmac #899): the panel Today, what is done to a task there, the note that a line is captured into, and
 ;; the log of what was done. What a line means is docs/OUTLINE-FORMAT.md's to say, and rackmac-markdown/outline.rkt reads it. The commands for the
-;; task at the caret are in markdown-tasks.rkt. Files of other kinds have their tasks here too, when a part knows them (text-tasks.rkt); such a file is read and written here,
+;; task at the caret are the Markdown part's (rackmac-parts/markdown/tasks.rkt). Files of other kinds have their tasks here too, when a part knows them (text-tasks.rkt); such a file is read and written here,
 ;; and the part says what is in it.
 ;;
 ;; How the tasks are arranged says the service `today`, whose provider is a part. It is given each task as an open-task (entries.rkt), and the value of a row
@@ -12,7 +12,7 @@
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
          "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" appointment-row appointments-on calendar-rows) "note-changes.rkt" "note-texts.rkt" (only-in "note-timing.rkt" task-ended!) "note-waits.rkt" "text-tasks.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
+(provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task record-task-move
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
           ;; The edits that make the line of an item another one, no more than what is different.
@@ -55,6 +55,17 @@
   (cond [(no-day? words) #f]
         [(day-from-words words (today))]
         [else (raise-user-error (not-a-day words))]))
+
+;; For whoever changed the task at the caret of a note: task-moved! for the note of this context. item: the task as it was.
+(define-presentation-type task-of-a-note
+  #:contract outline-item? #:noun "task of a note" #:parent #f #:examples (list (first (outline-tasks "- [ ] Call"))) #:doc "A task as it stands in the text of a note.")
+(define-command (record-task-move [item task-of-a-note-type] [kind symbol-type])
+  #:title "Record a Task\u2019s Change" #:help "Writes in the log what became of a task, and says when one that repeats is due again."
+  #:applies context-record
+  (let ([source (document-record-source (context-record ctx))])
+    (unless (memq kind '(open in-progress done cancelled)) (raise-argument-error 'record-task-move "a state of a task" kind))
+    (call-soon (lambda () (task-moved! (and (path? source) source) item kind)))
+    (void)))
 
 ;; ---- the log ------------------------------------------------------------------------------------------
 

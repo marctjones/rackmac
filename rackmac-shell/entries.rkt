@@ -115,6 +115,8 @@
   ;; What an entry of the kind `text-sections` gives (section-moves.rkt). find: the section that a place is in, with its heading and all under it, as (list from to title). headings: those
   ;; of the text, in order. move is given a text, the place of a section in it, and the text and the place of the heading that it goes under, or #f for the top level. It gives
   ;; where in that text it goes and what is put there, or words that say why it cannot be.
+  ;; What an entry of the kind `line-break` gives (commands.rkt): edits, each (list from to words), in place of the line break; where the caret goes, in the text after them; and what Undo calls it.
+  [struct line-break ([edits (non-empty-listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))] [caret exact-nonnegative-integer?] [label string?])]
   ;; What an entry of the kind `text-archives` gives (section-archive.rkt). finished: the sections of a text that are done, in order, as section-format's find gives one. archive is given a text, the
   ;; places of the sections that go, and the file's name. It gives the name of the file beside it that they go to, or #f for the same one; what is in that file when it is made; and what is
   ;; asked with its text, without the sections, where they go and what is put there. Or words that say why it cannot be.
@@ -368,6 +370,7 @@
 (struct text-task (place title due start warn priority state) #:transparent)
 (struct task-format (find change add dates) #:transparent)
 (struct text-date (place title what task? day time end-time repeats lead) #:transparent)
+(struct line-break (edits caret label))
 (struct section-format (find headings move) #:transparent)
 (struct archive-format (finished archive) #:transparent)
 

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What every command that edits a text does it with, and the one that a text view sends as a person types. Undo and Redo are the
 ;; history part's.
-(require racket/contract/base racket/list racket/string "workspace.rkt"
+(require racket/contract/base racket/list racket/string (only-in "entries.rkt" line-break-caret line-break-edits line-break-label line-break?) "workspace.rkt"
          (only-in "../rally/rally/editor.rkt" selection? sel-range-empty? sel-range-from selection-cursor selection-main)
          (only-in "../rally/rally/main.rkt" signal signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
@@ -108,7 +108,24 @@
 (define-command (edit-text [edits text-edits-type] [version number-type #:optional])
   #:title "Type" #:help "Changes the text as it was typed, pasted or deleted."
   #:applies (lambda (ctx) (text? (context-value ctx)))
-  (edit-document! ctx edits #:base (or version (document-record-version (context-record ctx))) #:label "Typing" #:typing? #t))
+  (let* ([now (document-record-version (context-record ctx))]
+         [place (and (or (not version) (= version now)) (line-break-place edits))]
+         [instead (and place (at-line-break ctx place))])
+    (if instead
+        (edit-document! ctx (line-break-edits instead) #:label (line-break-label instead) #:carets (selection-cursor (line-break-caret instead)))
+        (edit-document! ctx edits #:base (or version now) #:label "Typing" #:typing? #t))))
+
+;; What a line break does in a text of some kind, where that is more than a line break: in a list of a note it begins the next item.
+(define-registry-kind line-break
+  #:key symbol? #:value (procedure-arity-includes/c 2) #:access '(documents read)
+  #:doc "What a single line break does in a text of a kind: given the document's record and the place, a line-break to make instead, or #f.")
+;; Where a single line break is put in, when that is all the edits do.
+(define (line-break-place edits)
+  (and (= (length edits) 1) (equal? (rest (first edits)) (list (first (first edits)) "\n")) (first (first edits))))
+(define (at-line-break ctx place)
+  (for/or ([e (in-list (resolve-every 'line-break (context-scope ctx)))])
+    (define made (with-handlers ([exn:fail? (lambda (_) #f)]) ((entry-value e) (context-record ctx) place)))      ; its failure is reported, and Enter is still Enter
+    (and (line-break? made) made)))
 
 ;; The same for what is replaced by a search, however many places: one step of undo, which no typing joins.
 (define-command (replace-text [edits text-edits-type] [version number-type #:optional])
