@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/promise
          (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string)
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-sheets/encoding.rkt" utf-8->text) (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          (only-in "../rackmac-markdown/outline.rkt" item-line-kind outline-item-item outline-item-workflow outline-item? outline-tasks) "note-links.rkt" "workspace.rkt")
 (provide (contract-out
           [struct note-text ([file grant?] [text string?] [the-links promise?] [the-tasks promise?])]
@@ -88,7 +88,7 @@
       [(and had (equal? (car had) facts)) (let ([n (cdr had)]) (if (grant-live? (note-text-file n)) n (struct-copy note-text n [file file])))]
       [(or (> (hash-ref facts 'size) most-bytes) (cloud-only? path)) #f]
       [else
-       (define n (make file (bytes->string/utf-8 (file-read file))))
+       (define n (make file (or (utf-8->text (file-read file)) (raise-user-error "It is not in UTF-8."))))
        ;; the time of a change is in whole seconds: one that was changed just now can change again and look the same
        (if (> (- (current-seconds) (hash-ref facts 'modified)) 2) (hash-set! kept path (cons facts n)) (hash-remove! kept path))
        n])))

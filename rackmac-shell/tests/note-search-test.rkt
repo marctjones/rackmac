@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
          (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-cursor selection-main)
          (only-in "../../rally/rally/test.rkt" current-choice-answer)
-         "../../rackmac-kernel/main.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../folders.rkt" "../note-changes.rkt" "../note-links.rkt" "../note-search.rkt" "../panel.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt" only-to-read!) (except-in "../entries.rkt" panel) "../files.rkt" "../folders.rkt" "../note-changes.rkt" "../note-links.rkt" "../note-search.rkt" "../panel.rkt" "../workspace.rkt")
 
 (define here (build-path folder "Notes" "a.md"))
 (define (renamed text name) (for/list ([l (in-list (links-in text here))]) (let ([e (renamed-link text l name)]) (string-append (substring text 0 (first e)) (third e) (substring text (second e))))))
@@ -327,6 +327,41 @@
   (close-all!))
 
 (define (offer) (chosen-subject (list (presented (panel-item-value (first (rows 'note-search))) (address 'workspace '(note-search)) 0 #f))))
+(define (replace-all! view from to places)
+  (check-equal? (run! view 'replace-in-all-notes from to) 'done)
+  (until "the places" (lambda () (found? places)))
+  (answering "Replace All" (check-equal? (run! #f 'replace-what-was-found #:subject (offer)) 'done) (turns)))
+(test-case "a note that begins with the mark of a program on Windows keeps it, and Undo Replace knows the note whether it is open or not"
+  (define marked "\uFEFFQuokka here, Quokka there\r\n")
+  (write! (note "Marked.md") marked)
+  (run! #f 'refresh-notes)
+  (until "it in the folder" (lambda () (file-row "Marked.md")))
+  (replace-all! #f "Quokka" "Emu" "Replace 2 places in 1 note\u2026")
+  (check-equal? (now "Marked.md") "\uFEFFEmu here, Emu there\r\n")
+  (define view (open-file! (note "Marked.md")))
+  (answering "Undo Replace" (check-equal? (run! #f 'undo-rename) 'done) (turns))
+  (until "the words of before" (lambda () (equal? (now "Marked.md") marked)))
+  (replace-all! view "Quokka" "Emu" "Replace 2 places in 1 note\u2026")
+  (until "them saved" (lambda () (equal? (now "Marked.md") "\uFEFFEmu here, Emu there\r\n")))
+  (close-all!)
+  (answering "Undo Replace" (check-equal? (run! #f 'undo-rename) 'done) (turns))
+  (check-equal? (now "Marked.md") marked))
+(test-case "a change that waits for its turn and is refused then is not in the file"
+  (write! (note "Refused.md") "Numbat\n")
+  (run! #f 'refresh-notes)
+  (until "it in the folder" (lambda () (file-row "Refused.md")))
+  (define view (open-file! (note "Refused.md")))
+  (define change (note-change (note "Refused.md") "Numbat\n" (list (list 0 6 "Emu"))))
+  (hold! view)
+  (replace-in-notes! "Numbat" "Emu" (list change))
+  (define number (document-record-ref (view-record (current-workspace) view)))
+  (only-to-read! number '("A test says so." #t))
+  (let-go!)
+  (until "the note as it was" (lambda () (equal? (text-in view) "Numbat\n")))
+  (turns)
+  (check-equal? (now "Refused.md") "Numbat\n")
+  (close-all!))
+
 (define (replacing-by . answers)       ; "One by One", and then these; gives what was asked
   (define asked '())
   (parameterize ([current-choice-answer

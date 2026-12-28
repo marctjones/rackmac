@@ -4,6 +4,7 @@
 (provide
  (contract-out
   [bytes->text (-> bytes? string?)]
+  [utf-8->text (-> bytes? (or/c #f string?))]            ; without a byte order mark; #f for what is not UTF-8
   ;; In the encoding that the bytes of before had; UTF-8 without any. A character that the old Windows encoding does not have makes it
   ;; UTF-8 with a byte order mark, which Excel needs to see that it is.
   [text->bytes (-> string? (or/c #f bytes?) bytes?)]))
@@ -24,6 +25,8 @@
     [(utf-16le) (from-utf-16 bs #f)]
     [(utf-16be) (from-utf-16 bs #t)]
     [else (build-string (bytes-length bs) (lambda (i) (windows-character (bytes-ref bs i))))]))
+
+(define (utf-8->text bs) (and (bytes-utf-8-length bs) (bytes->text bs)))
 
 (define (text->bytes text before)
   (case (if before (encoding-of before) 'utf-8)

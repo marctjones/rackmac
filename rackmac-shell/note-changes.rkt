@@ -8,7 +8,7 @@
 (require racket/contract/base racket/file racket/list racket/match racket/path racket/string file/sha1
          (only-in "../rally/rally/main.rkt" ask-choice call-soon document-save! document-set-ref document-unsaved signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/text.rkt" apply-edits edit) (only-in "../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" write-whole-file!)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" write-whole-file!) (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes)
          (only-in "../rackmac-kernel/part/kernel.rkt" file-read file-write! folder-file folder-rename!)
          "files.rkt" "folders.rkt" "menus.rkt" "new-names.rkt" "note-texts.rkt" "typing.rkt" "versions.rkt" "workspace.rkt")
 (provide undo-rename
@@ -72,7 +72,12 @@
 
 ;; ---- the texts -------------------------------------------------------------------------------------------
 
-(define (on-disk path) (call-with-writing path (lambda (g way) (bytes->string/utf-8 (file-read (folder-file g way))))))
+;; As the text of an open note is: without the mark that some programs on Windows put first, and in whatever encoding the file has.
+(define (text-of bytes)
+  (define text (bytes->text bytes))
+  (unless (equal? (text->bytes text bytes) bytes) (raise-user-error "its file is damaged, or is no text"))
+  text)
+(define (on-disk path) (call-with-writing path (lambda (g way) (text-of (file-read (folder-file g way))))))
 (define (text-now path) (or (open-text path) (on-disk path)))
 
 ;; Gives the note the text that edits make of `before`. Raises when it has another one now.
@@ -85,17 +90,17 @@
           (define view (view-of-file path))
           (define d (document-set-ref files view))
           (define saved? (not (signal-peek (document-unsaved d))))
-          ;; one that waits for its turn is in the text that is shown, and in what is saved
-          (unless (memq (send-edits! view 'replace-text edits) '(done running)) (raise-user-error "it cannot be changed now"))
-          (when saved? (call-soon (lambda () (document-save! d)))))]
+          ;; one that waits for its turn may still be refused, and is then not to be in the file
+          (define (save!) (when saved? (call-soon (lambda () (show-latest!) (document-save! d)))))
+          (unless (memq (send-edits! view 'replace-text edits save!) '(done running)) (raise-user-error "it cannot be changed now")))]
     [else
-     (define new (string->bytes/utf-8 (apply-edits before (map (lambda (e) (apply edit e)) edits))))
      (call-with-writing path
        (lambda (g way)
          (define file (folder-file g way))
          (define was (file-read file))
          (define its-time (file-or-directory-modify-seconds path))
-         (check (bytes->string/utf-8 was))         ; right before it is written
+         (check (text-of was))         ; right before it is written
+         (define new (text->bytes (apply-edits before (map (lambda (e) (apply edit e)) edits)) was))
          (file-write! file new)
          (when (keeps-versions? path) (saved! path (cons was its-time) new))))]))
 ;; Does each, and gives the names of those that failed, which are told.

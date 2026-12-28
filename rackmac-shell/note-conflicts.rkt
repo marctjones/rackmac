@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" button call-soon column computed open-window radio-group row scroll-area signal signal-observe! signal-peek signal-ref signal-set! text window-close!
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-trash! folder-file) "../rackmac-notes/conflicts.rkt"
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-sheets/encoding.rkt" utf-8->text) (only-in "../rackmac-kernel/part/kernel.rkt" file-trash! folder-file) "../rackmac-notes/conflicts.rkt"
          "files.rkt" "folders.rkt" "look.rkt" "menus.rkt" "note-changes.rkt" "note-texts.rkt" "version-store.rkt" "versions.rkt" "workspace.rkt")
 (provide merge-copies
          (contract-out
@@ -76,7 +76,7 @@
 ;; The texts that the note had here, the newest first.
 (define (earlier-texts path)
   (for*/list ([v (in-list (versions-of kept-versions path))] [bytes (in-value (version-bytes kept-versions path (version-id v)))] #:when bytes
-              [s (in-value (with-handlers ([exn:fail? (lambda (_) #f)]) (bytes->string/utf-8 bytes)))] #:when s)
+              [s (in-value (utf-8->text bytes))] #:when s)
     s))
 
 (define (shown-lines lines) (if (null? lines) "(nothing here)" (string-join (map (lambda (l) (if (string=? (string-trim l) "") " " l)) lines) "\n")))
