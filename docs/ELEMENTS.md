@@ -144,7 +144,7 @@ and `(new-docling)` an empty one. `docling-mark` finds what every such file has 
 
 `rackmac/mail` (`rackmac-shell/mail.rkt`) needs no grant either: `read-mail-document` makes a text of a saved message, and `attachments-in`, `attachment-at` and `attachment-content` are for what came with it ([MAIL.md](MAIL.md)).
 
-`rackmac/old-office` (`rackmac-shell/old-office.rkt`) needs no grant: `old-doc->docx` makes the bytes of a `.docx` of a .doc file, or says why it cannot ([OLD-OFFICE.md](OLD-OFFICE.md)).
+`rackmac/old-office` (`rackmac-shell/old-office.rkt`) needs no grant: `old-doc->docx` makes the bytes of a `.docx` of a .doc file, or says why it cannot ([OLD-OFFICE.md](OLD-OFFICE.md)); `copy-name` and `file-name-of` give the name for a copy and that of the file a command is about.
 
 `rackmac/pages` (`rackmac-shell/pages.rkt`) needs none too: `read-web-page` makes a text of a file's bytes, or a sentence that says why it cannot be shown, and `page-file` gives the bytes back ([PAGES.md](PAGES.md)).
 

@@ -59,7 +59,8 @@
   (define d (context-document ctx))
   (define s (call-service 'documents 'read d))
   (define text (document-text (snapshot-value s)))
-  (define edits (csv-change text change))
+  ;; which only matters for a table of one column: it has nothing between columns yet
+  (define edits (csv-change text change #:tabs? (regexp-match? #rx"(?i:[.](?:tsv|tab))$" (file-name-of ctx))))
   (unless (null? edits)
     (define made (call-service 'documents 'commit-one d (snapshot-version s) (text-change (snapshot-value s) edits) (hasheq 'label label)))
     (unless made (error "The table cannot be changed here."))

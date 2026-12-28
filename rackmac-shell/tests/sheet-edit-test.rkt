@@ -108,6 +108,13 @@
   (check-equal? (text-in empty) "first\n")
   (close-all!))
 
+(test-case "a second column in a .tsv file of one is set off by tabs"
+  (define-values (view grid) (opened "one.tsv" "Name\nTea\n"))
+  (go! grid 1 0)
+  (menu! view 'sheet-column-right)
+  (check-equal? (text-in view) "Name\t\nTea\t\n")
+  (close-all!))
+
 (test-case "Delete, Fill Down, and rows and columns from the menu"
   (define-values (view grid) (opened "menu.csv" "a,b,c\n1,2,3\n4,5,6\n"))
   (define (after) (begin0 (text-in view) (run! view 'undo) (frame!)))

@@ -1,10 +1,10 @@
 #lang racket/base
-;; OpenDocument spreadsheets, .ods (part 3, chapter 9), as the sheets of rackmac-sheets. The cells are read in one pass, without a tree. Nothing is worked out:
-;; a formula shows what the program that wrote the file had for it.
+;; OpenDocument spreadsheets, .ods (part 3, chapter 9), as the sheets of rackmac-sheets. The cells are read in one pass, without a tree. A formula
+;; shows what the program that wrote the file had for it; only those that ask for the day or the time are worked out again.
 ;;
 ;; A file says of a cell or a row how many times it is there, and LibreOffice fills every sheet up that way to the last row and column. What is empty is
 ;; therefore never written out, only counted.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt" (only-in "../rackmac-sheets/formula.rkt" column->letters spread) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?)
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt" (only-in "../rackmac-sheets/clock.rkt" as-of-now) (only-in "../rackmac-sheets/formula.rkt" column->letters spread) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?)
          "chart.rkt" "crop.rkt" "data-style.rkt" "package.rkt" "styles.rkt" "words.rkt")
 (provide (contract-out [read-odf-sheets (->* (bytes?) (#:most-cells exact-positive-integer?) (listof sheet?))]))      ; those that show; or exn:fail:user
 
@@ -29,7 +29,13 @@
   (define looks (make-look-table st))
   (define found (scan-sheets bs st looks most))
   (define all (look-table-looks looks))
-  (define shown (filter values (for/list ([d (in-list found)]) (and (draft-shown? d) (draft->sheet d all (hash-ref shown-as (draft-name d) '(0 0 #t)) f st)))))
+  ;; the sheets as they are read, the hidden ones too, since formulas use them
+  (define plain (for/vector ([d (in-list found)]) (draft->sheet d all (hash-ref shown-as (draft-name d) '(0 0 #t)))))
+  (define now
+    (if (ormap draft-cut found)
+        plain
+        (as-of-now plain #:hidden (for/vector ([d (in-list found)]) (list->vector (rows-hidden d))) #:filtered? (for/vector ([d (in-list found)]) (draft-filtered? d)) #:date1904? #f)))
+  (define shown (for/list ([d (in-list found)] [s (in-vector now)] #:when (draft-shown? d)) (finished s d f st)))
   (when (null? shown) (refuse-file "it has no sheets."))
   (with-hidden-sheets shown (count (lambda (d) (not (draft-shown? d))) found)))
 
@@ -105,9 +111,10 @@
 ;; ---- one pass over the file -------------------------------------------------------------------------
 
 ;; What a sheet is while it is read. lines: (cons row cells), the last first, with cells as sheet.rkt has them. heights: (list from to pixels). cut: the row
-;; where there were too many cells, or #f. charts: (list folder row column width height), and pictures the same with a file and then the name of the frame's style. rest: where rows are hidden down to the end, or #f.
+;; where there were too many cells, or #f. charts: (list folder row column width height), and pictures the same with a file and then the name of the frame's style. rest: where rows are hidden down to the end, or #f. filtered?: whether
+;; a filter hides some.
 (struct draft (name shown? [lines #:mutable] [widths #:mutable] [heights #:mutable] [row-looks #:mutable] [column-looks #:mutable] [hidden-rows #:mutable]
-                    [hidden-columns #:mutable] [merges #:mutable] [charts #:mutable] [pictures #:mutable] [notes #:mutable] [cut #:mutable] [rest #:mutable]))
+                    [hidden-columns #:mutable] [merges #:mutable] [charts #:mutable] [pictures #:mutable] [notes #:mutable] [cut #:mutable] [rest #:mutable] [filtered? #:mutable]))
 
 (define (scan-sheets bs st looks most)
   (define sheets '())
@@ -139,7 +146,7 @@
   (define (open-sheet! from to)
     (define name (or (attribute bs from to #"table:name") "Sheet"))
     (define shown? (not (equal? (said (style-look st "table" (attribute bs from to #"table:style-name")) 'style:table-properties 'table:display) "false")))
-    (set! d (draft (string->immutable-string name) shown? '() (hasheqv) '() (hasheqv) (hasheqv) '() '() '() '() '() '() #f #f))
+    (set! d (draft (string->immutable-string name) shown? '() (hasheqv) '() (hasheqv) (hasheqv) '() '() '() '() '() '() #f #f #f))
     (set!-values (row column) (values 0 0))
     (set! merge-count 0)
     (set! column-defaults '())
@@ -172,6 +179,7 @@
     (set! cells '())
     (set! row-times (times from to #"table:number-rows-repeated" last-row))
     (set! row-hidden? (and (member (attribute bs from to #"table:visibility") '("collapse" "filter")) #t))
+    (when (equal? (attribute bs from to #"table:visibility") "filter") (set-draft-filtered?! d #t))
     (set! row-height (height-of (attribute bs from to #"table:style-name")))
     (set! row-default (attribute bs from to #"table:default-cell-style-name")))
   (define (close-row!)
@@ -310,29 +318,32 @@
 
 ;; ---- a sheet ----------------------------------------------------------------------------------------
 
-(define (draft->sheet d looks shown-as f st)
+(define (rows-hidden d) (append* (for/list ([h (in-list (reverse (draft-hidden-rows d)))]) (range (car h) (cdr h)))))
+;; As the file has it, with the rows and columns that are hidden.
+(define (draft->sheet d looks shown-as)
   (define lines (list->vector (reverse (draft-lines d))))
   (define merges (apart (draft-merges d)))
   (define rows (max (if (zero? (vector-length lines)) 0 (add1 (line-row (vector-ref lines (sub1 (vector-length lines)))))) (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-bottom m))))))
   (define columns
     (max (for/fold ([n 0]) ([l (in-vector lines)]) (define its (line-cells l)) (max n (add1 (cell-column (vector-ref its (sub1 (vector-length its)))))))
          (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-right m))))))
-  (define hidden-rows (append* (for/list ([h (in-list (reverse (draft-hidden-rows d)))]) (range (car h) (cdr h)))))
   (define near (+ columns 50 (length (draft-hidden-columns d))))       ; what is said of columns further on is about nothing that shows
   (define (by-column h) (for/hasheqv ([(c v) (in-hash h)] #:when (< c near)) (values c v)))
   ;; the height that most rows have is the sheet's own
   (define usual (let ([all (for/fold ([h (hasheqv)]) ([r (in-list (draft-heights d))]) (hash-update h (third r) (lambda (n) (+ n (- (second r) (first r)))) 0))])
                   (if (hash-empty? all) usual-height (car (argmax cdr (hash->list all))))))
   (define heights (for*/hasheqv ([h (in-list (draft-heights d))] #:unless (= (third h) usual) [r (in-range (first h) (second h))]) (values r (third h))))
-  (define-values (charts unknown) (charts-of d f))
-  (define s
-    (make-sheet (draft-name d) lines rows columns looks #:widths (by-column (draft-widths d)) #:heights heights #:width usual-width #:height usual
+  (make-sheet (draft-name d) lines rows columns looks #:widths (by-column (draft-widths d)) #:heights heights #:width usual-width #:height usual
            #:row-looks (draft-row-looks d) #:column-looks (by-column (draft-column-looks d)) #:most-rows (max rows (or (draft-rest d) last-row)) #:most-columns last-column
-           #:frozen-rows (min (first shown-as) rows) #:frozen-columns (second shown-as) #:grid-lines? (third shown-as) #:merges (make-merges merges) #:charts charts #:pictures (pictures-of d f st)
-           #:notes (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
-                   (reverse (draft-notes d)) unknown
-                   (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))))
-  (with-hidden s hidden-rows (reverse (draft-hidden-columns d))))
+           #:frozen-rows (min (first shown-as) rows) #:frozen-columns (second shown-as) #:grid-lines? (third shown-as) #:merges (make-merges merges)))
+;; What a person sees of it, with what lies on it.
+(define (finished s d f st)
+  (define-values (charts unknown) (charts-of d f))
+  (define notes
+    (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
+            (reverse (draft-notes d)) unknown
+            (if (for*/or ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '())))
+  (with-hidden (struct-copy sheet s [charts charts] [pictures (pictures-of d f st)] [notes notes]) (rows-hidden d) (reverse (draft-hidden-columns d))))
 
 (define most-picture-bytes (* 128 1024 1024))      ; of all pictures of a sheet
 (define (pixels v usual) (inexact->exact (round (if (and v (> v 0)) (max 8 (min 4000 (* 4/3 v))) usual))))

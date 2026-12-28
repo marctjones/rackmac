@@ -4,7 +4,7 @@
 ;; open-book looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-contents does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro and no link.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "pictures.rkt" "scan.rkt" "sheet.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "clock.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "pictures.rkt" "scan.rkt" "sheet.rkt")
 (provide
  max-large plain-characters
  (contract-out
@@ -21,7 +21,6 @@
   [table-path (-> book-file? table? (or/c #f string?))]               ; of the part that has it
   [asked-of (-> book-file? contents? string? (or/c 'value 'range) place? any/c)]      ; what a formula of no cell comes to; see calculate.rkt
   [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
-  [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   ;; Those that show, without what is hidden, and with their charts and pictures. The bytes: the whole workbook's (pictures.rkt).
   [shown-sheets (-> book-file? contents? bytes? (listof sheet?))]
   [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
@@ -71,14 +70,12 @@
   (define (cells-that ok?) (for*/list ([(s i) (in-indexed (contents-sheets made))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (ok? c)) (list i (line-row l) (cell-column c))))
   (define missing (cells-that (lambda (c) (eq? (cell-value c) '?))))
   ;; and the day may be another one than when the file was saved
-  (define by-the-clock (cells-that (lambda (c) (let ([f (cell-formula c)]) (and f (regexp-match? clock (cond [(string? f) f] [(moved? f) (moved-text f)] [else (spread-text f)])))))))
-  (define changed (remove-duplicates (append missing by-the-clock)))
+  (define changed (remove-duplicates (append missing (clock-cells (contents-sheets made)))))
   (cond [(null? changed) made]
         [else
          ;; what cannot be worked out here stays as the file has it
          (define results (filter (lambda (r) (not (eq? (fourth r) '?))) (worked-out-again b made changed)))
          (struct-copy contents made [sheets (with-values (contents-sheets made) results)])]))
-(define clock #px"(?i:\\b(?:TODAY|NOW)\\s*[(])")
 (define (texts-and-looks b)
   (define-values (p relations) (values (book-file-file b) (book-file-relations b)))
   (values (read-texts (office-part p (relation-target relations "sharedStrings") max-large))
@@ -133,23 +130,10 @@
                     (asked #:formula formula #:as as #:at at #:sheets sheets #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today))))
 ;; proc: is given all that formulas may ask of a workbook.
 (define (calculated b c proc)
-  (define-values (now offset) (let ([s (current-seconds)]) (values s (date-time-zone-offset (seconds->date s)))))
   (define filters (make-hasheqv))      ; asked for only by a formula that needs it
   (proc (contents-sheets c) (book-file-names b) (contents-tables c) (for/vector ([h (in-vector (contents-hidden c))]) (car h))
         (lambda (i) (hash-ref! filters i (lambda () (for/list ([f (in-list (all-filters b c i))] #:when (filter-active? f)) (cons (add1 (file-filter-top f)) (file-filter-bottom f))))))
-        (book-file-date1904? b) (+ (/ (+ now offset) 86400) (if (book-file-date1904? b) 24107 25569))))
-(define (with-values sheets results)
-  (define by-sheet
-    (for/fold ([all (hasheqv)]) ([r (in-list results)])
-      (hash-update all (first r) (lambda (h) (hash-update h (second r) (lambda (its) (hash-set its (third r) (fourth r))) (hasheqv))) (hasheqv))))
-  (for/vector #:length (vector-length sheets) ([s (in-vector sheets)] [i (in-naturals)])
-    (define its (hash-ref by-sheet i #f))
-    (if its
-        (with-cells s (for/hasheqv ([(r cells) (in-hash its)])
-                        (values r (for/hasheqv ([(c v) (in-hash cells)])
-                                    (define old (cell-at s r c))
-                                    (values c (cell c v (if old (cell-style old) 0) (and old (cell-formula old))))))))
-        s)))
+        (book-file-date1904? b) (time-now (book-file-date1904? b))))
 
 (define (shown-sheets b c bytes)
   (define all

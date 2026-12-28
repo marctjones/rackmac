@@ -111,6 +111,28 @@
   (check-equal? (map sheet-name (read-xls (bytes-of "formulas.xlsx"))) (map sheet-name (read-xls (bytes-of "formulas.xls"))))
   (check-equal? (map sheet-name (read-xls (empty-xls-bytes))) '("Sheet1")))
 
+(test-case "a formula with the date of today, and what hangs on it in other sheets and below hidden rows, is worked out as the file opens"
+  (define moves #xC000)
+  (define (today row column value) (formula row column value (bytes #x21 221 0)))
+  (define sheet-names (bytes-append (record #x1AE (n2 2 #x0401)) (record #x17 (n2 1 0 1 1))))
+  (define (both place other)
+    (bytes-append (begins 5) sheet-names (record #x85 (n4 place) (bytes 0 0 5 0) #"Items") (record #x85 (n4 other) (bytes 1 0 6 0) #"Hidden") end))
+  (define shows
+    (bytes-append (begins 16) (record #x208 (n2 0 0 5 255 0 0 32 0)) (today 0 0 40000.0)
+                  (formula 1 0 0.0 (bytes-append (bytes #x44) (n2 0 moves) (bytes #x1E) (n2 40000) (bytes 4)))                       ; =A1-40000, and row 1 is hidden
+                  (formula 2 0 1.0 (bytes-append (bytes #x5A) (n2 0 0 moves) (bytes #x1E) (n2 1) (bytes 3)))                          ; =Hidden!A1+1
+                  (formula 3 0 5.0 (bytes-append (bytes #x1E) (n2 1) (bytes #x1E) (n2 1) (bytes 3))) end))
+  (define hides (bytes-append (begins 16) (today 0 0 40000.0) end))
+  (define first-one (bytes-length (both 0 0)))
+  (define all (read-xls (write-compound (list (cons "Workbook" (bytes-append (both first-one (+ first-one (bytes-length shows))) shows hides))))))
+  (define s (first all))
+  (define day (cell-value (cell-at s 1 0)))
+  (check-equal? (length all) 1)
+  (check-equal? (for/list ([r 3]) (cell-content s r 0)) '("=A1-40000" "=Hidden!A1+1" "=1+1"))
+  (check-true (> day 40001))
+  (check-equal? (cell-value (cell-at s 0 0)) (- day 1 40000))
+  (check-equal? (cell-value (cell-at s 2 0)) 5 "the rest stays as the file has it"))
+
 (test-case "a sheet with too many cells ends, and says where"
   (define s (first (read-xls (bytes-of "formulas.xls") #:most-cells 100)))
   (check-true (<= (sheet-rows s) 50))

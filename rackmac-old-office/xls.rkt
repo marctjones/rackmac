@@ -1,9 +1,10 @@
 #lang racket/base
 ;; .xls files, of Excel 97 to 2003 ([MS-XLS]) as the sheets of rackmac-sheets. A file is one run of records: first those of the whole workbook, with its texts and
-;; looks, then those of each sheet. Nothing is worked out: a formula shows what the program that wrote the file had for it.
+;; looks, then those of each sheet. A formula shows what the program that wrote the file had for it; only those that ask for the day or the time are worked
+;; out again.
 ;;
 ;; Every number is somebody else's. A place outside the file raises exn:fail:user, and a sheet ends where there are too many cells.
-(require racket/contract/base racket/list racket/string (only-in racket/vector vector-memv) "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "../rackmac-sheets/main.rkt"
+(require racket/contract/base racket/list racket/string (only-in racket/vector vector-memv) "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "../rackmac-sheets/main.rkt" (only-in "../rackmac-sheets/clock.rkt" as-of-now)
          "../rackmac-sheets/formula.rkt" (only-in "../rackmac-sheets/sheet.rkt" width->pixels height->pixels) (prefix-in drawn: "drawing-records.rkt") (only-in "drawing-records.rkt" refuse) "xls-formula.rkt")
 (provide (contract-out
           [check-xls (-> bytes? any)]                                                                 ; quick; exn:fail:user says for the person why it cannot be opened
@@ -55,12 +56,19 @@
     [else
      (define book (book-of bs))
      (define g (read-globals book))
-     (define-values (sheets _left)
-       (for/fold ([sheets '()] [left most]) ([t (in-list (globals-tabs g))] #:when (tab-shown? t))
-         (define-values (s used) (read-sheet book t g left))
-         (values (cons s sheets) (max 0 (- left used)))))
-     (when (null? sheets) (refuse "This file has no sheets that show."))
-     (with-hidden-sheets (reverse sheets) (count (lambda (t) (not (tab-shown? t))) (globals-tabs g)))]))
+     (define-values (shown others) (partition tab-shown? (globals-tabs g)))
+     (when (null? shown) (refuse "This file has no sheets that show."))
+     ;; formulas use the hidden sheets too; when there is no room for all cells, those that show go first
+     (define-values (drafts left)
+       (for/fold ([drafts '()] [left most] #:result (values (reverse drafts) left)) ([t (in-list (append shown others))])
+         (define d (or (and (tab-shown? t) (read-sheet book t g left)) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (read-sheet book t g left))))
+         (values (cons d drafts) (if d (- left (draft-count d)) -1))))
+     (define now
+       (if (negative? left)       ; not all of it was read
+           (for/vector ([d (in-list drafts)]) (and d (draft-sheet d)))
+           (as-of-now (for/vector ([d (in-list drafts)]) (draft-sheet d)) #:hidden (for/vector ([d (in-list drafts)]) (list->vector (draft-hidden-rows d)))
+                      #:filtered? (for/vector ([d (in-list drafts)]) (draft-filtered? d)) #:date1904? (globals-date1904? g))))
+     (with-hidden-sheets (for/list ([_ (in-list shown)] [d (in-list drafts)] [s (in-vector now)]) (finished d s g)) (length others))]))
 
 ;; ---- the workbook -------------------------------------------------------------------------------------
 
@@ -242,7 +250,9 @@
 
 ;; ---- a sheet --------------------------------------------------------------------------------------------
 
-;; And how many cells it has: one more than most when not all were read.
+;; A sheet as the file has it, with the rows and columns that are hidden, which are also listed. filtered?: whether a filter hides rows. drawings: the bytes of what
+;; is drawn on it. count: how many cells it has, one more than most when not all were read.
+(struct draft (sheet hidden-rows hidden-columns filtered? drawings count))
 (define (read-sheet bs t g most)
   (define texts (globals-texts g))
   (define looks (globals-looks g))
@@ -252,6 +262,7 @@
   (define cut #f)
   (define-values (widths heights row-looks column-looks hidden-rows hidden-columns) (values (hasheqv) (hasheqv) (hasheqv) (hasheqv) '() '()))
   (define drawings '())                   ; the pieces of what is drawn on it, the newest first
+  (define filtered? #f)
   (define last-id #f)
   (define-values (width height rest-hidden? frozen? grid-lines? pane merged notes) (values 8.43 12.75 #f #f #t '(0 . 0) '() '()))
   (define (note! words) (unless (member words notes) (set! notes (cons words notes))))
@@ -346,6 +357,7 @@
                (define p (+ at 2 (* 8 k)))
                (define-values (r1 r2 c1 c2) (values (u16 bs p) (u16 bs (+ p 2)) (u16 bs (+ p 4)) (u16 bs (+ p 6))))
                (when (and (<= r1 r2) (<= c1 c2 (sub1 last-column)) (or (< r1 r2) (< c1 c2))) (set! merged (cons (merge r1 c1 r2 c2) merged))))]
+            [(#x9B) (set! filtered? #t)]
             [(#x1B0) (note! "Colours that depend on values (conditional formatting) are not shown.")]
             [else (void)]))
         (unless (<= new-depth 0) (loop end new-depth))))
@@ -369,12 +381,14 @@
            #:frozen-rows (if frozen? (min 30 (car pane) row-count) 0) #:frozen-columns (if frozen? (min last-column (cdr pane)) 0)
            #:merges (make-merges merges) #:date1904? (globals-date1904? g) #:grid-lines? grid-lines?
            #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))))
-  (define whole (with-hidden s (remove-duplicates (sort hidden-rows <)) hidden-now))
-  (define drawn (if (null? drawings) (cons '() #f) (placed-in (apply bytes-append (reverse drawings)))))
-  (values (struct-copy sheet whole
-                       [pictures (for*/list ([p (in-list (take-up-to (car drawn) most-pictures))] [its (in-value (place-picture whole p (hash-ref (globals-pictures g) (car p) #f)))] #:when its) its)]
-                       [notes (append (sheet-notes whole) (if (cdr drawn) '("Shapes on this sheet are not shown.") '()))])
-          count))
+  (draft s (remove-duplicates (sort hidden-rows <)) hidden-now filtered? (apply bytes-append (reverse drawings)) count))
+;; What a person sees of it, with the pictures that lie on it.
+(define (finished d s g)
+  (define whole (with-hidden s (draft-hidden-rows d) (draft-hidden-columns d)))
+  (define drawn (if (equal? (draft-drawings d) #"") (cons '() #f) (placed-in (draft-drawings d))))
+  (struct-copy sheet whole
+               [pictures (for*/list ([p (in-list (take-up-to (car drawn) most-pictures))] [its (in-value (place-picture whole p (hash-ref (globals-pictures g) (car p) #f)))] #:when its) its)]
+               [notes (append (sheet-notes whole) (if (cdr drawn) '("Shapes on this sheet are not shown.") '()))]))
 (define most-pictures 200)
 (define (take-up-to l n) (if (or (null? l) (zero? n)) '() (cons (car l) (take-up-to (cdr l) (sub1 n)))))
 ;; The corners are said in 1024ths of a column and 256ths of a row.

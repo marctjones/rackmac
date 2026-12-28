@@ -62,6 +62,21 @@
   (check-equal? (for/list ([c 5]) (cell-value (cell-at s 0 c))) '(46037.5 1.5 TRUE ? "1492-10-12"))
   (check-true (ormap (lambda (n) (regexp-match? #rx"formulas" n)) (sheet-notes s))))
 
+(test-case "a formula with the date of today, and what hangs on it in other sheets and below hidden rows, is worked out as the file opens"
+  (define (formula f value) (number value (format " table:formula=\"of:=~a\"" f)))
+  (define hidden "<style:style style:name=\"h\" style:family=\"table\"><style:table-properties table:display=\"false\"/></style:style>")
+  (define all
+    (book #:automatic hidden
+          (string-append (table "A" "<table:table-row table:visibility=\"collapse\">"
+                                "<table:table-cell office:value-type=\"date\" office:date-value=\"2009-07-06\" table:formula=\"of:=TODAY()\"/></table:table-row>"
+                                (row (formula "[.A1]-40000" 0) (formula "[$Hidden.A1]+1" 1) (formula "1+1" 3) (formula "TODAY()+NOSUCH(1)" 7)))
+                         (regexp-replace #rx"<table:table " (table "Hidden" (row (formula "TODAY()" 40000))) "<table:table table:style-name=\"h\" "))))
+  (define s (first all))
+  (define day (- (cell-value (cell-at s 0 1)) 1))
+  (check-equal? (length all) 1)
+  (check-true (> day 46000))
+  (check-equal? (for/list ([c 4]) (cell-value (cell-at s 0 c))) (list (- day 40000) (+ day 1) 3 7)))
+
 (test-case "what is there many times: values are written out, and the empty rest is not"
   (define s (first (time (book (table "A" "<table:table-column table:number-columns-repeated=\"16384\"/>"
                                       (row (number 7 " table:number-columns-repeated=\"3\"") "<table:table-cell table:number-columns-repeated=\"16381\"/>")

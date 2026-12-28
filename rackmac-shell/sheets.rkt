@@ -63,7 +63,7 @@
   [selection-active (-> selected-cells? (cons/c index/c index/c))]     ; the cell that has the ring
   ;; A text's table: as it was read, or read at once when it is short; #f for a long one that is still to be read.
   [csv-sheet-now (-> rope? (or/c #f sheet?))]
-  [csv-change (-> rope? change/c list?)]                      ; the edits of the text that make the change
+  [csv-change (->* (rope? change/c) (#:tabs? boolean?) list?)]  ; the edits of the text that make the change; tabs?: whether the file's name says tab
   [csv-changed! (-> rope? rope? change/c any)]                ; the first text became the second one by it: the table is then known sooner
   ;; See search in rackmac-sheets/sheet.rkt.
   [sheet-search (->* (sheet? string? #:from (cons/c index/c exact-integer?)) (#:case? boolean? #:whole? boolean? #:column (or/c #f index/c) #:back? boolean?)
@@ -79,7 +79,7 @@
 (define read-csv-sheet (kernels-own (lambda (text) (elsewhere 'read-csv (lambda () (table-of text))))))
 (define read-at-once 200000)      ; characters
 (define csv-sheet-now (kernels-own (lambda (text) (or (kept-table text) (and (<= (rope-length text) read-at-once) (table-of text))))))
-(define csv-change (kernels-own (lambda (text change) (csv-edits (rope->string text) change))))
+(define csv-change (kernels-own (lambda (text change #:tabs? [tabs? #f]) (csv-edits (rope->string text) change #:tabs? tabs?))))
 (define csv-changed!
   (kernels-own (lambda (old new change)
                  (define before (and (> (rope-length new) read-at-once) (kept-table old)))
