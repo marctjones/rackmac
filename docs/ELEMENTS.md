@@ -51,7 +51,7 @@ different things the same name, since the part language has no `only-in`. Nor do
   and ask for the cells of a block in one call. The sheets part's grid uses both: without them Page Down in a sheet takes twice as long.
 - **It has the limit of a callback, and one that hangs is ended.** A call that took too long is reported when it returns. One that has run for 2 seconds is broken off and fails, as if it had raised; making the view has 10. After three in a minute, or three that failed, the part is turned off. What Rally or the kernel does for the part in between is not counted. Stop does not reach such a call, since the window's own thread reads the key. What it allocates is not charged to the part (#940).
   The memory it takes is not charged to the part.
-- **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.
+- **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends, and what was put off with `call-soon` or `call-after` is then not done.
 
 ## 3. The keys
 
