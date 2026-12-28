@@ -4,6 +4,7 @@
 (require "isolated.rkt" rackunit compiler/find-exe racket/file racket/list racket/path racket/port racket/runtime-path racket/treelist
          (only-in "../../rally/rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! screens signal-peek)
          (only-in "../../rally/rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
+         (only-in "../../rally/rally/editor.rkt" sel-range-head selection-main)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
          "../files.rkt" "../settings.rkt" "../start.rkt" (only-in "../terminal.rkt" run-in-terminal-with!) "../workspace.rkt"
@@ -11,7 +12,7 @@
          (only-in "../host.rkt") (only-in "../assistant.rkt") (only-in "../copied.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt") (only-in "../shortcuts.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
-         hold! let-go! type! text-in unsaved? file-of close-all! open-views messages copies
+         hold! let-go! type! text-in line-in unsaved? file-of close-all! open-views messages copies
          part-folder load-approved! with-provider start-shell! run-until-ready)
 
 ;; ---- Rackmac ----------------------------------------------------------------------------------------
@@ -80,6 +81,10 @@
 (define (open-views) (signal-peek (document-set-ids files)))
 (define (unsaved? view) (signal-peek (document-unsaved (file-of view))))
 (define (text-in view) (rope->string (document-text (document-record-value (view-record (current-workspace) view)))))
+;; The line that the caret is in, from 1.
+(define (line-in view)
+  (define at (sel-range-head (selection-main (view-state-selection (view-of (current-workspace) view)))))
+  (add1 (for/sum ([c (in-string (substring (text-in view) 0 at))]) (if (char=? c #\newline) 1 0))))
 (define (type! view s [at 0]) (check-equal? (run! view 'edit-text (list (list at at s))) 'done))
 (define (close-all!) (for ([view (in-list (open-views))]) (answering "Don\u2019t Save" (document-set-close! files view))))
 (define (messages) (for/list ([m (in-treelist (workspace-messages (current-workspace)))]) (message-text m)))

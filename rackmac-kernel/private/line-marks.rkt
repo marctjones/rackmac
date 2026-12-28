@@ -5,7 +5,7 @@
 ;;
 ;; It needs nothing but what comes with every Racket, since it also runs in the program that runs a person's script (rackmac-shell/code-runner.rkt).
 (require syntax/kerncase (for-template '#%kernel))
-(provide mark-lines line-reached)
+(provide mark-lines line-reached lines-reached)
 
 (define key 'rackmac-line)
 
@@ -61,7 +61,10 @@
   (form expanded))
 (define (stx-first stx) (car (syntax-e stx)))
 
-;; The name and the line of the mark that was newest where it was raised, or #f.
+;; The name and the line of the mark that was newest where it was raised, or #f; and those of all that it was in, the newest first.
 (define (line-reached e)
   (define at (and (exn? e) (continuation-mark-set-first (exn-continuation-marks e) key)))
-  (and (pair? at) (string? (car at)) (exact-positive-integer? (cdr at)) at))
+  (and (mark? at) at))
+(define (lines-reached e)
+  (for/list ([m (in-list (if (exn? e) (continuation-mark-set->list (exn-continuation-marks e) key) '()))] #:when (mark? m)) m))
+(define (mark? v) (and (pair? v) (string? (car v)) (exact-positive-integer? (cdr v))))

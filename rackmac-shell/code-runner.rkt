@@ -3,7 +3,7 @@
 ;; (Rally's launch-sandboxed-worker). It has the language's own files and the file with its text, and nothing else: no files of the person's, no writing, no network, no other
 ;; program, no input. Where the system cannot hold it, it does not run. Which program runs it is decided here, and nothing in the note has a say in that.
 ;; Whoever calls this has asked the person first (code-approvals.rkt).
-(require racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
+(require (for-syntax racket/base racket/file compiler/cm-accomplice) racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
          (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess)
          (only-in "../rackmac-kernel/time.rkt" awake-alarm-evt) "application.rkt")
 (provide
@@ -20,6 +20,7 @@
   ;; without what a text could hide or steer with, and not longer than this, which without the numbers is what a note bears
   [clean-output (->* (string?) (#:lines exact-positive-integer? #:characters exact-positive-integer?) string?)]
   [as-module (-> string? string?)]
+  [line-in-output (-> string? (or/c #f exact-positive-integer?))]     ; that the last error in what a text printed is at, or #f when it names none
   ;; The program that runs a file of this language with the person's own rights, and its arguments before the file; or #f twice when it is not on this computer.
   [program-in-terminal (-> (apply or/c code-languages) (values (or/c #f path?) (or/c #f (listof string?))))]))
 
@@ -114,7 +115,7 @@
           (call-with-output-file file #:permissions #o600 (lambda (out) (write-string words out)))
           file)
         (define file (if racket? (put! "block.rkt" (as-module text)) (put! "block.py" text)))
-        (define before (if racket? (list (put! "start.rkt" (starter file))) '()))
+        (define before (if racket? (list (put! "start.rkt" (starter file)) (put! "line-marks.rkt" line-marks)) '()))
         ;; it ends with Rackmac, too
         (define w (parameterize ([current-subprocess-custodian-mode 'kill])
                     (launch-sandboxed-worker exe (append arguments (if racket? (list "-t" (path->string (car before)) "-u") '()) (list (path->string file)))
@@ -125,13 +126,35 @@
 ;; On the first line, so that a message names the lines as they are in the note. Comments may stand before a text's own #lang.
 (define (as-module text) (if (regexp-match? #px"^(?:\\s|;[^\n]*(?:\n|$)|#[|].*?[|]#)*(?:#lang\\s|#!|\\(module\\s)" text) text (string-append "#lang racket " text)))
 
+;; The text of the module that has the lines remembered: an application has no source files beside it.
+(define-syntax (text-of-line-marks stx)
+  (define file (simplify-path (path->complete-path "../rackmac-kernel/private/line-marks.rkt" (or (current-load-relative-directory) (current-directory)))))
+  (register-external-module file)
+  (datum->syntax stx (file->string file)))
+(define line-marks (text-of-line-marks))
+
 ;; What runs before a Racket file. Racket keeps back what is printed to a pipe until it has some thousands of characters, and here each comes at once, as
 ;; Python's -u has it. What the file's own language sets for printing is set here, since Racket does that only for the first file that it is given.
+;; An error names the lines of the file that ran, as Python's do, and not the functions of Racket's own that Racket names.
 (define (starter file)
   (format "~s\n"
           `(module start racket/base
+             (require (file ,(path->string (build-path (path-only file) "line-marks.rkt"))))
              (file-stream-buffer-mode (current-output-port) 'none)
-             (define its-language (list 'submod (string->path ,(path->string file)) 'configure-runtime))
+             (define its-file (string->path ,(path->string file)))
+             (define its-language (list 'submod its-file 'configure-runtime))
+             (define plain-compile (current-compile))
+             (current-compile
+              (lambda (form for-disk?)
+                (plain-compile (if (and (syntax? form) (equal? (syntax-source form) its-file)) (mark-lines (expand form) its-file "") form) for-disk?)))
+             (define show-error (error-display-handler))
+             (error-display-handler
+              (lambda (words e)
+                (define lines
+                  (let once ([all (map cdr (lines-reached e))] [last #f])
+                    (cond [(null? all) '()] [(eqv? (car all) last) (once (cdr all) last)] [else (cons (car all) (once (cdr all) (car all)))])))
+                (parameterize ([error-print-context-length 0]) (show-error words e))
+                (for ([n lines] [i 10]) (eprintf "  ~a line ~a\n" (if (eqv? i 0) "at" "from") n))))
              ;; what is wrong with the file is told when it runs
              (with-handlers ([void void]) (when (module-declared? its-language #t) (dynamic-require its-language #f))))))
 
@@ -180,6 +203,11 @@
               (write-bytes buffer kept 0 n)
               (semaphore-post news)
               (loop ports p (eqv? (bytes-ref buffer (sub1 n)) 10))])])))
+
+;; As Racket's reader and compiler, the starter above, and Python say it. Python names the innermost last, the starter first.
+(define (line-in-output s)
+  (define found (regexp-match* #px"(?m:^(?:block\\.rkt:(\\d+):|  at line (\\d+)$|  File \"block\\.py\", line (\\d+)))" s #:match-select cdr))
+  (and (pair? found) (string->number (ormap values (last found)))))
 
 ;; ---- what it printed --------------------------------------------------------------------------------
 
