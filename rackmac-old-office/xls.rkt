@@ -253,7 +253,7 @@
   (define-values (widths heights row-looks column-looks hidden-rows hidden-columns) (values (hasheqv) (hasheqv) (hasheqv) (hasheqv) '() '()))
   (define drawings '())                   ; the pieces of what is drawn on it, the newest first
   (define last-id #f)
-  (define-values (width height rest-hidden? frozen? pane merged notes) (values 8.43 12.75 #f #f '(0 . 0) '() '()))
+  (define-values (width height rest-hidden? frozen? grid-lines? pane merged notes) (values 8.43 12.75 #f #f #t '(0 . 0) '() '()))
   (define (note! words) (unless (member words notes) (set! notes (cons words notes))))
   (define shared (make-hash))             ; (cons row column) of the first cell -> (vector steps extra) or a spread
   (define waiting #f)                     ; the formula cell whose value or shared steps come in the records after it: (vector row column style value steps extra)
@@ -339,7 +339,7 @@
             [(#x55) (when (more? 2) (set! width (+ 0.71 (min 255 (u16 bs at)))))]
             [(#x99) (when (more? 2) (set! width (/ (u16 bs at) 256)))]
             [(#x225) (when (more? 4) (set! rest-hidden? (bitwise-bit-set? (u16 bs at) 1)) (set! height (/ (u16 bs (+ at 2)) 20)))]
-            [(#x23E) (when (more? 2) (set! frozen? (bitwise-bit-set? (u16 bs at) 3)))]
+            [(#x23E) (when (more? 2) (set! frozen? (bitwise-bit-set? (u16 bs at) 3)) (set! grid-lines? (bitwise-bit-set? (u16 bs at) 1)))]
             [(#x41) (when (more? 4) (set! pane (cons (u16 bs (+ at 2)) (u16 bs at))))]
             [(#xE5)
              (for ([k (in-range (min (u16 bs at) (quotient (- long 2) 8)))] #:when (< (length merged) max-merges))
@@ -367,7 +367,7 @@
     (make-sheet (tab-name t) lines row-count column-count looks #:widths (by-column widths) #:heights (for/hasheqv ([(r h) (in-hash heights)] #:unless (= h (height->pixels height))) (values r h)) #:width (width->pixels width) #:height (height->pixels height)
            #:row-looks row-looks #:column-looks (by-column column-looks) #:most-rows (if rest-hidden? row-count last-row) #:most-columns last-column
            #:frozen-rows (if frozen? (min 30 (car pane) row-count) 0) #:frozen-columns (if frozen? (min last-column (cdr pane)) 0)
-           #:merges (make-merges merges) #:date1904? (globals-date1904? g)
+           #:merges (make-merges merges) #:date1904? (globals-date1904? g) #:grid-lines? grid-lines?
            #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))))
   (define whole (with-hidden s (remove-duplicates (sort hidden-rows <)) hidden-now))
   (define drawn (if (null? drawings) (cons '() #f) (placed-in (apply bytes-append (reverse drawings)))))

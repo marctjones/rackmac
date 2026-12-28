@@ -84,7 +84,7 @@
   (check-equal? (hash-ref (sheet-widths s) 0) 142.0))
 
 (test-case "hidden rows and columns, merged cells and rows that stay in view"
-  (define s (first (book #:settings "<office:settings><config:config-item-set config:name=\"ooo:view-settings\"><config:config-item-map-indexed config:name=\"Views\"><config:config-item-map-entry><config:config-item-map-named config:name=\"Tables\"><config:config-item-map-entry config:name=\"A\"><config:config-item config:name=\"VerticalSplitMode\">2</config:config-item><config:config-item config:name=\"VerticalSplitPosition\">1</config:config-item></config:config-item-map-entry></config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings>"
+  (define s (first (book #:settings "<office:settings><config:config-item-set config:name=\"ooo:view-settings\"><config:config-item-map-indexed config:name=\"Views\"><config:config-item-map-entry><config:config-item-map-named config:name=\"Tables\"><config:config-item-map-entry config:name=\"A\"><config:config-item config:name=\"VerticalSplitMode\">2</config:config-item><config:config-item config:name=\"VerticalSplitPosition\">1</config:config-item><config:config-item config:name=\"ShowGrid\" config:type=\"boolean\">false</config:config-item></config:config-item-map-entry></config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings>"
                          (table "A" "<table:table-column/><table:table-column table:visibility=\"collapse\"/><table:table-column/>"
                                 (row (words "a") (words "hidden") (words "c"))
                                 "<table:table-row table:visibility=\"collapse\">" (words "hidden") "</table:table-row>"
@@ -93,7 +93,8 @@
   (check-equal? (texts s) '(("a" "c") ("wide" "") ("" "")))
   (check-equal? (row-number s 1) 2)
   (check-equal? (merges-in (sheet-merges s) 0 0 9 9) (list (merge 1 0 2 1)))
-  (check-equal? (sheet-frozen-rows s) 1))
+  (check-equal? (sheet-frozen-rows s) 1)
+  (check-false (sheet-grid-lines? s)))
 
 (test-case "formulas as Excel writes them"
   (for ([p '(("of:=SUM([.B2:.B4];1.5)" . "SUM(B2:B4,1.5)") ("of:=[$'Second sheet'.$A$1]*2" . "'Second sheet'!$A$1*2") ("of:=IF([.A1]=\"a;b\";[Other.C3];\"\")" . "IF(A1=\"a;b\",Other!C3,\"\")")

@@ -258,7 +258,7 @@
                     (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds) (its-charted charted) (its-summed summed) (its-totals totals)
                     (its-cells-to-merge cells-to-merge) (its-cells-to-unmerge cells-to-unmerge) (its-choices-at choices-at) (its-filter-chosen filter-chosen) (its-filters-cleared filters-cleared) (its-rows-to-hide rows-to-hide) (its-columns-to-hide columns-to-hide))
 (provide filter-choices? filter-choices-heading filter-choices-keys filter-counts)
-(provide row-number column-number sheet-rows sheet-columns sheet-frozen-rows sheet-frozen-columns cell-text
+(provide row-number column-number sheet-rows sheet-columns sheet-frozen-rows sheet-frozen-columns sheet-grid-lines? cell-text
          sheet-width sheet-widths sheet-height sheet-heights sheet-hidden-columns sheet-looks sheet-lines sheet-merges
          sheet-most-rows sheet-most-columns visible-index cell-at cell-align cell-value cell-shown cell-column
          look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap? look-vertical look-font look-borders border-side border-color border-kind borders-at

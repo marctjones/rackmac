@@ -32,6 +32,7 @@
   (define grid
     (grid-view #:source (source-of now changes?) #:name name #:grow 1 #:empty "Nothing in it"
                #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (signal-map columns-held now)
+               #:style-class (signal-map (lambda (s) (if (sheet-grid-lines? s) #f 'no-grid-lines)) now)     ; look.rkt has the class
                #:copy #f                 ; the table's, which knows formulas and looks
                #:column-width (sheet-width first-one)
                #:column-widths (computed (lambda ()

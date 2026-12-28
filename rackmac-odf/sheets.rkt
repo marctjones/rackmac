@@ -25,11 +25,11 @@
   (define f (open-odf bytes 'sheets))
   (define bs (bytes-with-usual-prefixes (office-part f "content.xml" content-most)))
   (define-values (st _masters) (read-styles f (tree-within bs #"office:automatic-styles") (tree-within bs #"office:font-face-decls")))
-  (define frozen (frozen-parts f))
+  (define shown-as (sheet-views f))
   (define looks (make-look-table st))
   (define found (scan-sheets bs st looks most))
   (define all (look-table-looks looks))
-  (define shown (filter values (for/list ([d (in-list found)]) (and (draft-shown? d) (draft->sheet d all (hash-ref frozen (draft-name d) '(0 . 0)) f)))))
+  (define shown (filter values (for/list ([d (in-list found)]) (and (draft-shown? d) (draft->sheet d all (hash-ref shown-as (draft-name d) '(0 0 #t)) f)))))
   (when (null? shown) (refuse-file "it has no sheets."))
   (with-hidden-sheets shown (count (lambda (d) (not (draft-shown? d))) found)))
 
@@ -86,9 +86,9 @@
     [else (cond [(< width 0.2) 'hair] [(not wide?) 'thin] [(< width 2.2) 'medium] [else 'thick])]))
 (define (seen? l) (or (look-fill l) (pair? (look-borders l))))
 
-;; ---- the rows and columns that stay in view ---------------------------------------------------------
+;; ---- the rows and columns that stay in view, and the lines between the cells ---------------------------------------------------------
 
-(define (frozen-parts f)      ; a sheet's name -> (cons rows columns)
+(define (sheet-views f)      ; a sheet's name -> (list rows columns grid-lines?)
   (define root (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree f "settings.xml")))
   (define (items e) (if e (filter x? (x-kids e)) '()))
   (define (its e name) (findf (lambda (k) (equal? (x-attr k 'config:name) name)) (items e)))
@@ -98,8 +98,9 @@
   (define (number e name) (let ([k (its e name)]) (if k (count-of (x-text k) 0 last-row) 0)))
   (for/hash ([t (in-list (items tables))])
     (values (x-attr t 'config:name "")
-            (cons (if (= (number t "VerticalSplitMode") 2) (min 30 (number t "VerticalSplitPosition")) 0)
-                  (if (= (number t "HorizontalSplitMode") 2) (min 100 (number t "HorizontalSplitPosition")) 0)))))
+            (list (if (= (number t "VerticalSplitMode") 2) (min 30 (number t "VerticalSplitPosition")) 0)
+                  (if (= (number t "HorizontalSplitMode") 2) (min 100 (number t "HorizontalSplitPosition")) 0)
+                  (let ([k (its t "ShowGrid")]) (not (and k (equal? (string-trim (x-text k)) "false"))))))))
 
 ;; ---- one pass over the file -------------------------------------------------------------------------
 
@@ -308,7 +309,7 @@
 
 ;; ---- a sheet ----------------------------------------------------------------------------------------
 
-(define (draft->sheet d looks frozen f)
+(define (draft->sheet d looks shown-as f)
   (define lines (list->vector (reverse (draft-lines d))))
   (define merges (apart (draft-merges d)))
   (define rows (max (if (zero? (vector-length lines)) 0 (add1 (line-row (vector-ref lines (sub1 (vector-length lines)))))) (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-bottom m))))))
@@ -326,7 +327,7 @@
   (define s
     (make-sheet (draft-name d) lines rows columns looks #:widths (by-column (draft-widths d)) #:heights heights #:width usual-width #:height usual
            #:row-looks (draft-row-looks d) #:column-looks (by-column (draft-column-looks d)) #:most-rows (max rows (or (draft-rest d) last-row)) #:most-columns last-column
-           #:frozen-rows (min (car frozen) rows) #:frozen-columns (cdr frozen) #:merges (make-merges merges) #:charts charts #:pictures (pictures-of d f)
+           #:frozen-rows (min (first shown-as) rows) #:frozen-columns (second shown-as) #:grid-lines? (third shown-as) #:merges (make-merges merges) #:charts charts #:pictures (pictures-of d f)
            #:notes (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
                    (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))))

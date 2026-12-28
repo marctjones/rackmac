@@ -78,7 +78,7 @@
                   (record #x3C (bytes 1) (n2 102 233 101) (n2 2) (bytes 8) (n2 1) #"ab" (n4 0))))
   (define s
     (first (read-xls (workbook texts
-                               (record #x23E (n2 #xBE) (make-bytes 16 0)) (record #x41 (n2 1 2 2 1 0))
+                               (record #x23E (n2 #xBC) (make-bytes 16 0)) (record #x41 (n2 1 2 2 1 0))
                                (record #xFD (n2 0 0 0) (n4 0)) (record #xFD (n2 1 0 0) (n4 1)) (record #xFD (n2 2 0 0) (n4 2))
                                (record #xBD (n2 0 1) (n2 0) (n4 (+ (* 4 1250) 3)) (n2 0) (n4 (+ (* 4 7) 2)) (n2 0) (n4 (bitwise-and #xFFFFFFFF (+ (* 4 -3) 2))) (n2 3))
                                (record #x27E (n2 1 1 0) (subbytes (real->floating-point-bytes 0.5 8 #f) 4))
@@ -89,7 +89,7 @@
   (check-equal? (for/list ([c '(1 2 3)]) (cell-value (cell-at s 0 c))) '(12.5 7 -3))
   (check-equal? (cell-text s 1 1) "0.5")
   (check-equal? (list (cell-content s 1 4) (cell-content s 2 4) (cell-text s 2 4)) '("=B2*2" "=B3*2" "9"))
-  (check-equal? (list (sheet-frozen-rows s) (sheet-frozen-columns s)) '(2 1))
+  (check-equal? (list (sheet-frozen-rows s) (sheet-frozen-columns s) (sheet-grid-lines? s)) '(2 1 #f))
   (check-equal? (map (lambda (c) (cell-value (cell-at s 3 c))) '(0 1)) '(|#N/A| TRUE)))
 
 (test-case "an empty cell that is written before or after the cell itself, and texts that are not there"

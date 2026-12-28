@@ -124,6 +124,11 @@
   (check-equal? (merges-in (sheet-merges s) 0 0 9 9) (list (merge 0 0 0 2)))      ; the second overlaps the first
   (check-equal? (sheet-frozen-rows s) 1)
   (check-equal? (hash-ref (sheet-widths s) 0) 168)
+  (check-true (sheet-grid-lines? s))
+  (define bare (sheet-with "<sheetViews><sheetView showGridLines=\"0\" workbookViewId=\"0\"/></sheetViews><sheetData/>"))
+  (check-false (sheet-grid-lines? bare))
+  (define-values (again _words) (new-workbook (list bare)))
+  (check-false (sheet-grid-lines? (first (read-sheets (open-workbook again)))) "a new workbook hides them too")
   (check-true (hash-has-key? (sheet-heights s) 0)))
 
 (test-case "sheets in the workbook's order, without the hidden ones"

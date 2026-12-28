@@ -383,6 +383,7 @@
           (set! merged (cons (merge (min (car a) (car b)) (min (cdr a) (cdr b)) (max (car a) (car b)) (max (cdr a) (cdr b))) merged)))))
 
   (define views 0)
+  (define grid-lines? #t)
   (define filter-at #f)            ; where the filter begins in the bytes; those of views that somebody has kept come after it
   (define kept-views? #f)
   (define rules-at #f)             ; where what the file allows begins, both as it always was said and as newer versions say more
@@ -398,7 +399,7 @@
                 [(#"autoFilter") (unless (or filter-at kept-views?) (set! filter-at (let back ([i from]) (if (= (bytes-ref bs i) 60) i (back (sub1 i))))))]
                 [(#"dataValidations") (unless rules-at (set! rules-at (let back ([i from]) (if (= (bytes-ref bs i) 60) i (back (sub1 i))))))]
                 [(#"customSheetViews") (set! kept-views? #t)]
-                [(#"sheetView") (set! views (add1 views))]
+                [(#"sheetView") (set! views (add1 views)) (when (and (= views 1) (member (attribute bs from to #"showGridLines") '("0" "false"))) (set! grid-lines? #f))]
                 [(#"pane")
                  (when (and (= views 1) (member (attribute bs from to #"state") '("frozen" "frozenSplit")))
                    (set! frozen-rows (min 30 (or (index-of from to #"ySplit") 0)))
@@ -440,7 +441,7 @@
   (values
    (make-sheet name made rows columns looks #:widths (by-column widths) #:heights heights #:width (width->pixels width) #:height (height->pixels height)
           #:row-looks row-looks #:column-looks (by-column column-looks) #:most-rows (if hide-rest? rows last-row) #:most-columns last-column
-          #:frozen-rows (min frozen-rows rows) #:frozen-columns frozen-columns #:merges (make-merges merges) #:date1904? date1904?
+          #:frozen-rows (min frozen-rows rows) #:frozen-columns frozen-columns #:merges (make-merges merges) #:date1904? date1904? #:grid-lines? grid-lines?
           #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))
           #:filters (let ([f (and filter-at (read-filter (subbytes bs filter-at) #f))]) (if f (list f) '()))
           #:rules (if rules-at (read-rules (subbytes bs rules-at)) '()))

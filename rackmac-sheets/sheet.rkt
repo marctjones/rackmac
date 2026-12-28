@@ -70,8 +70,9 @@
 ;; charts: placed-charts, from the top. comments: those of comments.rkt. filters: the file's own, as in file-filter.rkt. tables: its Excel tables, as in calculate.rkt; both count as the file does. whole: the sheet with its hidden rows and columns
 ;; too, when it is one of a workbook that shows, or of another file that has some; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts pictures kinds comments filters tables whole rules rulebook)
+               hidden-rows hidden-columns merges date1904? notes charts pictures kinds comments filters tables whole rules rulebook grid-lines?)
   #:authentic #:constructor-name whole-sheet)
+;; grid-lines?: whether the file has lines shown between the cells.
 ;; rules: what the file allows in its cells, as in allowed.rkt. rulebook: the same as it can be asked, of a sheet of a workbook that shows; or #f.
 ;; Each is a procedure of a row and a column of the file. lists?: whether there is a list to choose from. choices: (list what-shows what-is-typed-for-it) for each of
 ;; its values. prompt: what the file says at the cell, or #f. broken: #f when what is in the cell is allowed, or the words of the answer.
@@ -81,9 +82,10 @@
                     #:widths [widths (hasheqv)] #:heights [heights (hasheqv)] #:width [width 100] #:height [height 24]
                     #:row-looks [row-looks (hasheqv)] #:column-looks [column-looks (hasheqv)] #:most-rows [most-rows rows] #:most-columns [most-columns columns]
                     #:frozen-rows [frozen-rows 0] #:frozen-columns [frozen-columns 0] #:merges [merges no-merges] #:date1904? [date1904? #f]
-                    #:notes [notes '()] #:charts [charts '()] #:pictures [pictures '()] #:filters [filters '()] #:tables [tables '()] #:rules [rules '()])
+                    #:notes [notes '()] #:charts [charts '()] #:pictures [pictures '()] #:filters [filters '()] #:tables [tables '()] #:rules [rules '()]
+                    #:grid-lines? [grid-lines? #t])
   (whole-sheet name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-         (vector) (vector) merges date1904? notes charts pictures (hasheqv) '() filters tables #f rules #f))
+         (vector) (vector) merges date1904? notes charts pictures (hasheqv) '() filters tables #f rules #f grid-lines?))
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.

@@ -3,7 +3,7 @@
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" cell-border-bottom cell-border-left cell-border-top cell-line-color cell-line-kind cell-line-width
-                  cell-style-border cell-style-overflow? cell-style-text grid-source-cell-style [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
+                  cell-style-border cell-style-overflow? cell-style-text grid-source-cell-style grid-view-cell-rect [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-size element-visible? property shortcut-mod size-h size-w)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
@@ -141,6 +141,25 @@
   (computed (opened "words.csv" "A title that is long,,7\n") 'csv-sheet)
   (check-true (cell-style-overflow? (style 0 0)))
   (check-false (style 0 2)))
+
+;; The colour of a point of the window: a list of red, green and blue.
+(define (colour-at across k pixels x y) (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ (inexact->exact (floor (* k x))) (* (inexact->exact (floor (* k y))) across)))))))
+(test-case "a sheet whose file hides the grid lines has none, and one beside it has them"
+  (define cells "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>")
+  (define hides (string-append "<sheetViews><sheetView showGridLines=\"0\" workbookViewId=\"0\"/></sheetViews>" cells))
+  (define (colours-of name cells)      ; how many colours there are along the right edge and round it of a cell in the middle
+    (computed (opened name (workbook-of (list (list "Data" "visible" cells)))) 'xlsx-sheets)
+    (define grid (shown grid-view?))
+    (window-run-frame! shell)
+    (define frame (native-window-frame shell))
+    (define-values (across _high pixels) (picture-pixels ((drawing-backend-read-frame (frame-backend frame)) frame)))
+    (define (at x y) (colour-at across (/ across (root-width (window-root shell))) pixels x y))
+    (define r (element-absolute-bounds grid))
+    (define cell (grid-view-cell-rect grid 4 1))
+    (define y (+ (rect-y r) (rect-y cell) (/ (rect-h cell) 2)))
+    (length (remove-duplicates (for/list ([x (in-range -4 5)]) (at (+ (rect-x r) (rect-x cell) (rect-w cell) x) y)))))
+  (check-equal? (colours-of "lines.xlsx" cells) 2)
+  (check-equal? (colours-of "bare.xlsx" hides) 1))
 
 (test-case "the charts of a sheet show beside its table, and can be hidden"
   (define view (opened "charts.xlsx" (book-with rent columns pie (chart-xml "<c:radarChart/>"))))
@@ -508,7 +527,6 @@
   (define x0 (+ (rect-x b) (start-of (/ (shown-picture-width picture) 2) (shown-picture-width picture) zoom (rect-w b))))
   (define y0 (+ (rect-y b) (start-of (/ (shown-picture-height picture) 2) (shown-picture-height picture) zoom (rect-h b))))
   (values view zoom x0 y0 across k pixels))
-(define (colour-at across k pixels x y) (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ (inexact->exact (floor (* k x))) (* (inexact->exact (floor (* k y))) across)))))))
 (test-case "a large picture is drawn whole, in the middle"
   (define-values (view zoom x0 y0 across k pixels) (drawn wide))
   (define (at x y) (colour-at across k pixels (+ x0 (* zoom x)) (+ y0 (* zoom y))))

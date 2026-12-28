@@ -67,7 +67,7 @@
     (define out (open-output-bytes))
     (define (put . all) (for ([x (in-list all)]) (if (bytes? x) (write-bytes x out) (write-string x out))))
     (define-values (top left) (values (sheet-frozen-rows s) (sheet-frozen-columns s)))
-    (put (format "<worksheet xmlns=\"~a\"><sheetViews><sheetView workbookViewId=\"0\"" main))
+    (put (format "<worksheet xmlns=\"~a\"><sheetViews><sheetView~a workbookViewId=\"0\"" main (if (sheet-grid-lines? s) "" " showGridLines=\"0\"")))
     (if (= 0 top left)
         (put "/>")
         (put (format "><pane~a~a topLeftCell=\"~a~a\" activePane=\"~a\" state=\"frozen\"/></sheetView>" (if (zero? left) "" (format " xSplit=\"~a\"" left)) (if (zero? top) "" (format " ySplit=\"~a\"" top))
