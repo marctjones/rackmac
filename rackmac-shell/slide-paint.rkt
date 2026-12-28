@@ -3,7 +3,7 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/draw.rkt" call-with-clip call-with-clip-path call-with-opacity call-with-transform draw-image! fill-path! fill-rect! gfx? gfx-backing-scale gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient render-picture)
          "chart-paint.rkt"
-         (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows text-block-content text-block?)
+         (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks inline-marks table? row-attrs row-cells table-attrs table-rows text-block-content text-block?)
          "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt"
          "slide-text.rkt" "svg-pixels.rkt")
 (provide
@@ -12,6 +12,7 @@
   ;; that nobody filled in says so.
   [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?)) #:hints? boolean?) void?)]
   [slide-picture-names (-> slide? list?)]
+  [slide-link-at (-> slide? real? real? (or/c #f (cons/c string? string?)))]      ; the link at a point of the slide: where it leads, and its words
   ;; Of a frame that is a table: each cell, and where it is drawn on the slide.
   [table-cell-boxes (-> frame? (listof (cons/c any/c rect?)))]
   ;; A line of the program's own words, in the middle of so much room.
@@ -166,7 +167,44 @@
      (if (equal? (its 'fill) '(ground)) (draw-ground! g ground! steps x y) (fill! g (its 'fill) steps x y w h picture-of (its 'turn)))
      (when (eq? (frame-kind f) 'image) (draw-picture! g (frame-content f) (its 'crop) (its 'how (hasheq)) steps (its 'turn) x y w h picture-of))
      (line! g (its 'line) steps x y)
-     (when (and (text-frame? f) (its 'text-box)) (paint-text! g (flow-doc-blocks (frame-content f)) attrs x y find))]))
+     (for ([p (in-list (texts-of f))]) (draw-placed! g p find))]))
+
+;; ---- where words are --------------------------------------------------------------------------------
+
+;; A text, and where it is drawn in a room of w by h at x, y: from `top` on, its lines or its first column so wide. turn: how far the room is turned round its middle, clockwise, or #f.
+(struct placed (text x y w h top wide turn))
+(define (draw-placed! g p find)
+  (define-values (x y w h) (values (placed-x p) (placed-y p) (placed-w p) (placed-h p)))
+  (define (draw) (draw-set-text! g (placed-text p) x (placed-top p) (placed-wide p) #:find find))
+  (if (placed-turn p) (turned-in g x y w h draw (placed-turn p)) (draw)))
+(define (link-placed p px py)
+  (define-values (x y w h) (values (placed-x p) (placed-y p) (placed-w p) (placed-h p)))
+  (define-values (cx cy) (values (+ x (/ w 2)) (+ y (/ h 2))))
+  ;; the point as it is before the turn
+  (define back (* (or (placed-turn p) 0) -1/180 3.141592653589793))
+  (define-values (dx dy) (values (- px cx) (- py cy)))
+  (link-in-text (placed-text p) x (placed-top p) (placed-wide p) (+ cx (- (* dx (cos back)) (* dy (sin back)))) (+ cy (* dx (sin back)) (* dy (cos back)))))
+(define (top-of t attrs y h)
+  (define free (- h (set-text-height t)))
+  (+ y (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0])))
+(define (texts-of f)
+  (define-values (attrs box) (values (frame-attrs f) (frame-box f)))
+  (cond [(or (hash-ref attrs 'chart #f) (hash-ref attrs 'instead #f)) '()]
+        [(eq? (frame-kind f) 'table) (cell-texts (laid-table (first (flow-doc-blocks (frame-content f)))) (rect-x box) (rect-y box))]
+        [(and (text-frame? f) (hash-ref attrs 'text-box #f)) (list (shape-text (flow-doc-blocks (frame-content f)) attrs (rect-x box) (rect-y box)))]
+        [else '()]))
+;; What is drawn last is on top.
+(define (slide-link-at s x y)
+  (for/or ([f (in-list (reverse (append (hash-ref (slide-attrs s) 'under '()) (slide-frames s))))])
+    (define-values (its box) (values (hash-ref (frame-attrs f) 'link #f) (frame-box f)))
+    (or (and (has-link? f) (for/or ([p (in-list (texts-of f))]) (link-placed p x y)))
+        (and its (<= 0 (- x (rect-x box)) (rect-w box)) (<= 0 (- y (rect-y box)) (rect-h box)) (cons its "")))))
+(define (has-link? f)
+  (define (in? b)
+    (cond [(text-block? b) (for/or ([i (in-list (text-block-content b))]) (hash-ref (inline-marks i) 'link #f))]
+          [(table? b) (for*/or ([r (in-list (table-rows b))] [c (in-list (row-cells r))] [k (in-list (cell-children c))]) (in? k))]
+          [else #f]))
+  (and (or (text-frame? f) (eq? (frame-kind f) 'table)) (ormap in? (flow-doc-blocks (frame-content f)))))
 
 ;; A paragraph of the program's own words.
 (define (plain-line words [size 12.0] [color "#606060"])
@@ -182,7 +220,7 @@
   (when (<= (set-text-height t) h) (draw-set-text! g t (+ x 4) (+ y (/ (- h (set-text-height t)) 2)) (max 1 (- w 8)))))
 
 (define smallest 0.7)      ; that a text is made to fit, beyond what the file says
-(define (paint-text! g blocks attrs x y find)
+(define (shape-text blocks attrs x y)
   (define-values (bx by bw bh) (apply values (hash-ref attrs 'text-box)))
   (define fit (hash-ref attrs 'fit (vector 1.0 0.0 #f)))
   (define-values (count gap) (let ([columns (hash-ref attrs 'columns #f)]) (if columns (values (car columns) (cdr columns)) (values 1 0))))
@@ -201,11 +239,7 @@
       (cond [(and (vector-ref fit 2) (> (set-text-height t) (* 1.02 bh)) (> part least)) (let ([next (* 0.95 part)]) (smaller next (set-at next)))]
             [(eq? with-words blocks) t]
             [else (set-at part blocks)])))
-  (define free (- bh (set-text-height t)))
-  (define down (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0]))
-  (define (draw) (draw-set-text! g t (+ x bx) (+ y by down) wide #:find find))
-  (define turn (hash-ref attrs 'text-turn #f))
-  (if turn (turned-in g (+ x bx) (+ y by) bw bh draw turn) (draw)))
+  (placed t (+ x bx) (+ y by) bw bh (top-of t attrs (+ y by) bh) wide (hash-ref attrs 'text-turn #f)))
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 
@@ -241,6 +275,16 @@
   (for/list ([c (in-list (laid-table (first (flow-doc-blocks (frame-content f)))))])
     (cons (vector-ref c 0) (rect (+ (rect-x (frame-box f)) (vector-ref c 2)) (+ (rect-y (frame-box f)) (vector-ref c 3)) (vector-ref c 4) (vector-ref c 5)))))
 
+(define (cell-texts cells x y)
+  (for/list ([its (in-list cells)])
+    (define-values (c t cell-x cell-y w h) (vector->values its))
+    (define-values (left top right bottom) (apply values (hash-ref (cell-attrs c) 'insets '(7.2 3.6 7.2 3.6))))
+    (define-values (its-w its-h) (values (max 1 (- w left right)) (- h top bottom)))
+    (define turn (on-side? c))
+    ;; the room of words that stand on their side, before they are turned round its middle
+    (define-values (wide high) (if turn (values (max 1 its-h) its-w) (values its-w its-h)))
+    (define-values (from-x from-y) (values (+ x cell-x left (/ (- its-w wide) 2)) (+ y cell-y top (/ (- its-h high) 2))))
+    (placed t from-x from-y wide high (top-of t (cell-attrs c) from-y high) wide turn)))
 (define (paint-table! g t x y find)
   (define cells (laid-table t))
   (define (each draw)
@@ -248,17 +292,7 @@
   (each (lambda (c _t x y w h)
           (define fill (hash-ref (cell-attrs c) 'fill #f))
           (unless (and (pair? fill) (eq? (car fill) 'picture)) (when (or (string? fill) (pair? fill)) (fill! g fill (box-steps w h) x y w h (lambda _ #f))))))
-  (each (lambda (c t x y w h)
-          (define-values (left top right bottom) (apply values (hash-ref (cell-attrs c) 'insets '(7.2 3.6 7.2 3.6))))
-          (define-values (its-w its-h) (values (max 1 (- w left right)) (- h top bottom)))
-          (define turn (on-side? c))
-          ;; the room of words that stand on their side, before they are turned round its middle
-          (define-values (wide high) (if turn (values (max 1 its-h) its-w) (values its-w its-h)))
-          (define-values (from-x from-y) (values (+ x left (/ (- its-w wide) 2)) (+ y top (/ (- its-h high) 2))))
-          (define free (- high (set-text-height t)))
-          (define (draw)
-            (draw-set-text! g t from-x (+ from-y (case (hash-ref (cell-attrs c) 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0])) wide #:find find))
-          (if turn (turned-in g from-x from-y wide high draw turn) (draw))))
+  (for ([p (in-list (cell-texts cells x y))]) (draw-placed! g p find))
   (each (lambda (c _t x y w h)
           (define lines (hash-ref (cell-attrs c) 'lines #f))
           (when lines

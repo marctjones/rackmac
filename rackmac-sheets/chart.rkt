@@ -13,10 +13,10 @@
  (contract-out
   ;; groups: one for each kind of marks in it, such as columns with a line over them; the first drawn first. categories: words along the axis.
   ;; categories: strings. blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
-  ;; edge: the line round all of it, as that of a series. wall: what is behind the plot.
+  ;; edge: the line round all of it, as that of a series. wall: what is behind the plot. unlisted: the entries that the legend leaves out, by their places.
   [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories vector?] [blanks (or/c 'gap 'zero 'span)]
                  [legend (or/c #f 'right 'left 'top 'bottom)] [ground fill/c] [ink ink/c] [size (>/c 0)]
-                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)] [edge (or/c #f vector?)] [wall fill/c])]
+                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)] [edge (or/c #f vector?)] [wall fill/c] [unlisted (listof exact-nonnegative-integer?)])]
   ;; How words are written that differ from the chart's others. size: in points.
   [struct lettering ([ink ink/c] [size (>/c 0)] [bold? boolean?])]
   ;; Where the file puts what is in the chart, each (list left top width height) in parts of the chart, or #f. The title has only the first two. inner?: whether that
@@ -58,7 +58,7 @@
   [chart-of-bytes (-> bytes? (or/c #f bytes?) (or/c #f bytes?) (or/c chart? string?))]
   [chart-words (-> (or/c chart? string?) string?)]))          ; for who cannot see it: its title, its kind and its numbers
 
-(struct chart (title groups categories blanks legend ground ink size title-look legend-look places edge wall) #:transparent)
+(struct chart (title groups categories blanks legend ground ink size title-look legend-look places edge wall unlisted) #:transparent)
 (struct lettering (ink size bold?) #:transparent)
 (struct places (title legend plot inner?) #:transparent)
 (struct group (kind series stacked sideways? gap overlap hole turn across up second? to-ends?) #:transparent)
@@ -227,7 +227,8 @@
                  (define (whole l) (and l (third l) (fourth l) (> (third l) 0) (> (fourth l) 0) l))
                  (places (and title (take title 2)) (whole its-legend) (whole plot) (equal? (val (the area "layout" "manualLayout") "layoutTarget") "inner")))
                (let ([l (line-of (the root "spPr" "ln") p)]) (and l (string? (vector-ref l 1)) (vector (or (vector-ref l 0) usual-width) (vector-ref l 1) (vector-ref l 2) (vector-ref l 3) (vector-ref l 4))))
-               (fill-in (first-named area "spPr") p))])]))
+               (fill-in (first-named area "spPr") p)
+               (for*/list ([e (in-list (if legend (named legend "legendEntry") '()))] #:when (on? e "delete") [i (in-value (number e "idx"))] #:when (exact-nonnegative-integer? i)) i))])]))
 ;; (list left top width height), the last two #f when they are not there; #f for a place that the program chooses, or that is said as a move from there.
 (define (place-in e)
   (define l (the e "layout" "manualLayout"))

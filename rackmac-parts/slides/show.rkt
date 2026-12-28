@@ -188,12 +188,13 @@
   (define (put-in-box! m box)
     (flush-all!)
     (unless (memq ((document-pane-run! p) 'slide-put-in-box (name-now) (slide-thing-moved m box)) '(done running)) (slide-view-choose! large (slide-view-chosen large))))
+  (define (follow-link! target words) (slide-open-link! (document-pane-view p) target words))
   (define editing? (signal #f))
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 
   (define large
     (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)
-                #:on-delete (if to-read? void (on-thing 'slide-remove-thing)) #:on-copy copy! #:on-cut cut!))
+                #:on-link follow-link! #:on-delete (if to-read? void (on-thing 'slide-remove-thing)) #:on-copy copy! #:on-cut cut!))
   ((document-pane-attach! p) large)
   (define editor
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
@@ -232,7 +233,7 @@
   (define (follow! i) (when (eq? (hash-ref starters (document-pane-view p) #f) start) (go! i)))
   (define (start from)
     (flush-all!)
-    (start-slide-show! (now) #:index (if (eq? from 'first) (first-shown (now)) (signal-peek at)) #:on-slide follow!))
+    (start-slide-show! (now) #:index (if (eq? from 'first) (first-shown (now)) (signal-peek at)) #:on-slide follow! #:on-link follow-link!))
 
   (define find (make-finder now (lambda () (signal-peek at)) go! large))
   (define remarks

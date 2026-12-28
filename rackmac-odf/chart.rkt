@@ -72,7 +72,7 @@
             (case (its plot-look 'chart:treat-empty-cells) [("use-zero") 'zero] [("ignore") 'span] [else 'gap])
             (and legend (case (x-attr legend 'chart:legend-position "end") [("start") 'left] [("top" "top-start" "top-end") 'top] [("bottom" "bottom-start" "bottom-end") 'bottom] [else 'right]))
             (behind (look c))
-            #f (max 6 (min 24 (or (points (said text 'style:text-properties 'fo:font-size)) 10))) #f #f #f #f (behind (look (element (element c 'chart:plot-area) 'chart:wall))))]))
+            #f (max 6 (min 24 (or (points (said text 'style:text-properties 'fo:font-size)) 10))) #f #f #f #f (behind (look (element (element c 'chart:plot-area) 'chart:wall))) '())]))
 
 (define (series-from st s kind n name numbers xs look its)
   (define l (look s))

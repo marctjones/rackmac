@@ -4,7 +4,7 @@
 ;;
 ;; A paragraph's attrs: 'align ('left 'center 'right 'justify), 'margin and 'indent (of the first line, from the margin) in points, 'line, 'before and
 ;; 'after, each (cons 'points n) or (cons 'part n) of a line's height, 'bullet (vector text font colour part-of-the-text's-size) or #f, 'size of the
-;; text it would have, 'rtl?. A piece's marks: 'size 'font 'color 'bold 'italic 'underline 'strike 'script ('up or 'down) 'highlight 'link.
+;; text it would have, 'rtl?, 'tabs, a list of (cons how-far 'left 'center or 'right) in points from the box's side, and 'tab-step, how far apart tabs go after those. A piece's marks: 'size 'font 'color 'bold 'italic 'underline 'strike 'script ('up or 'down) 'highlight 'link.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/signs.rkt" (only-in "body.rkt" body-pieces))
 (provide
  (contract-out
@@ -23,6 +23,7 @@
   [struct paragraph-look ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [align symbol?] [bullet (or/c #f 'bullet 'number)] [level (integer-in 0 8)]
                           [margin real?] [indent real?] [stretches (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? hash?))] [end hash?])]
   [body-looks (-> (or/c #f x?) looks? palette? hash? (listof paragraph-look?))]         ; hash: what the part refers to, for links
+  [link-target (-> (or/c #f x?) hash? (or/c #f string?))]         ; the address outside that these properties of a piece or of a shape have a link to
   [font-named (-> (or/c #f string?) theme? (or/c #f string?))]
   ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod".
   [numbered (-> string? exact-integer? string?)]))
@@ -86,7 +87,12 @@
   (define rtl (x-attr e 'rtl))
   (define h* (if rtl (hash-set bulleted 'rtl? (true? rtl)) bulleted))
   (set-some h* 'align (case (x-attr e 'algn) [("l") 'left] [("ctr") 'center] [("r") 'right] [("just" "justLow" "dist" "thaiDist") 'justify] [else #f])
+            'tabs (let ([l (first-named e "tabLst")]) (and l (tabs-in l))) 'tab-step (let ([n (emu e 'defTabSz)]) (and n (>= n 1) n))
             'margin (emu e 'marL) 'indent (emu e 'indent) 'line (spacing e "lnSpc") 'before (spacing e "spcBef") 'after (spacing e "spcAft")))
+
+(define (tabs-in l)
+  (for*/list ([t (in-list (named l "tab"))] [at (in-value (emu t 'pos))] #:when at)
+    (cons at (case (x-attr t 'algn "l") [("ctr") 'center] [("r" "dec") 'right] [else 'left]))))
 
 ;; ---- a piece's look ---------------------------------------------------------------------------------
 
@@ -150,6 +156,7 @@
     (para (next!)
           (hasheq 'align (hash-ref look 'align) 'margin (max 0.0 (hash-ref look 'margin)) 'indent (hash-ref look 'indent) 'line (hash-ref look 'line)
                   'before (hash-ref look 'before) 'after (hash-ref look 'after) 'level level 'rtl? (hash-ref look 'rtl? #f)
+                  'tabs (hash-ref look 'tabs '()) 'tab-step (hash-ref look 'tab-step 72)
                   'size (hash-ref first-look 'size)
                   'bullet (and shown
                                (let-values ([(text font) (plain-bullet shown (hash-ref look 'bullet-font #f))])
@@ -181,7 +188,7 @@
 (define (level-of said) (let ([n (number-in said 'lvl)]) (if (and (exact-nonnegative-integer? n) (< n 9)) n 0)))
 
 (define (link-target properties links)
-  (define click (first-named properties "hlinkClick"))
+  (define click (and properties (first-named properties "hlinkClick")))
   (define r (and click (hash-ref links (x-attr click 'r:id "") #f)))
   (and r (string=? (car r) "hyperlink") (cdr r)))
 (define (pieces e base p links slide-number)

@@ -160,6 +160,17 @@
   (define (link-here ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-link c))))
   (add-format! 'slide-link "Lin&k\u2026" "Makes the chosen words a link, or gives the link here another address." "Link" words?
                (list (make-argument 'address string-type #:prompt "Address of a web page or an email address" #:default link-here)) 50 10 slide-file-with-link #:key "Mod+K")
+  (define (target-here ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-target c))))
+  (register! 'command 'slide-open-link
+             (make-command 'slide-open-link (lambda (ctx c)
+                                              (define to (slide-selection-target c))
+                                              (unless to (error "There is no link here."))
+                                              (define view (context-view ctx))
+                                              (call-soon (lambda () (slide-open-link! view (car to) (cdr to)))))
+                           #:title "&Open Link" #:help "Opens what the link here leads to." #:repeatable? #f #:applies (lambda (ctx) (and (target-here ctx) #t)) #:arguments (list chosen))
+             #:scope here)
+  (register! 'menu-item 'slide-open-link (menu-item 'slide-open-link 'slide-format 50 15) #:scope here)
+  (register! 'menu-item 'slide-open-link-here (menu-item 'slide-open-link 'context 5 10) #:scope here)
   (add-format! 'slide-remove-link "Remo&ve Link" "Makes the link here ordinary words again." "Remove Link" (lambda (ctx) (and (link-here ctx) #t)) '() 50 20 (lambda (p c) (slide-file-with-link p c #f)))
   (define (paint-argument) (make-argument 'color slide-paint-type #:prompt "Color"))
   (add-format! 'slide-fill-color "&Fill Color\u2026" "Fills the chosen shape or cell with the color you pick, or with none." "Fill Color" thing? (list (paint-argument)) 60 10

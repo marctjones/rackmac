@@ -36,6 +36,7 @@
   [borders-at (-> sheet? index/c index/c look? (listof border?))]             ; of a place, whose look it is given: merged cells have at the first of them those round all
   [cell-shown (-> sheet? (or/c #f cell?) (values string? color/c))]           ; the text, and the colour that its number format gives
   [cell-text (-> sheet? index/c index/c string?)]
+  [cell-fitted (-> sheet? cell? (-> string? any/c) (or/c #f string?))]        ; the text of a number where not every text fits: General leaves out decimals. #f when nothing fits
   [cell-content (-> sheet? index/c index/c string?)]                          ; what is behind the text: a formula, or the value itself
   [cell-align (-> sheet? (or/c #f cell?) (or/c 'start 'center 'end))]
   [row-number (-> sheet? index/c index/c)]
@@ -280,6 +281,13 @@
 (define (cell-text s r c)
   (define-values (text _color) (cell-shown s (cell-at s r c)))
   text)
+(define most-digits 10)       ; that General shows
+(define (cell-fitted s c fits?)
+  (define-values (text _color) (cell-shown s c))
+  (cond [(fits? text) text]
+        [(and (real? (cell-value c)) (eq? (look-format (look-of s c)) general-format))
+         (for*/first ([digits (in-range (sub1 most-digits) 0 -1)] [shorter (in-value (general-text (cell-value c) digits))] #:when (fits? shorter)) shorter)]
+        [else #f]))
 (define (cell-content s r c)
   (define found (cell-at s r c))
   (define v (and found (cell-value found)))

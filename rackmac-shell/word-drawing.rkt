@@ -169,6 +169,7 @@
   (define marks (marks-of said times))
   (hasheq 'align (hash-ref said 'align 'left) 'size (hash-ref marks 'size) 'margin (max 0 (points 'indent-start)) 'indent (points 'indent-first)
           'before (cons 'points (points 'space-before)) 'after (cons 'points (points 'space-after))
+          'tab-step 36 'tabs (for/list ([t (in-list (hash-ref said 'word-tabs '()))] #:when (second t)) (cons (/ (second t) 20) (case (first t) [("center") 'center] [("right" "end" "decimal") 'right] [else 'left])))
           'line (cond [(not spacing) '(part . 1.0)]
                       [(equal? (second spacing) "auto") (cons 'part (/ (first spacing) 240))]
                       [(equal? (second spacing) "exact") (cons 'points (/ (first spacing) 20))]

@@ -29,16 +29,18 @@
   (define (pressed e)
     (and (shortcut? e) (not (grid-view-editing? grid))
          (case (key-event-key e) [(#\c) (copied!) #t] [(#\x) (cut!) #t] [else #f])))
+  (define shown-widths
+    (computed (lambda ()
+                (define s (signal-ref now))
+                (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
+                  (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its))))))
   (define grid
-    (grid-view #:source (source-of now changes?) #:name name #:grow 1 #:empty "Nothing in it"
+    (grid-view #:source (source-of now changes? shown-widths (sheet-width first-one) (lambda () (look-ref (element-look grid) 'font))) #:name name #:grow 1 #:empty "Nothing in it"
                #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (signal-map columns-held now)
                #:style-class (signal-map (lambda (s) (if (sheet-grid-lines? s) #f 'no-grid-lines)) now)     ; look.rkt has the class
                #:copy #f                 ; the table's, which knows formulas and looks
                #:column-width (sheet-width first-one)
-               #:column-widths (computed (lambda ()
-                                           (define s (signal-ref now))
-                                           (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
-                                             (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its)))))
+               #:column-widths shown-widths
                #:on-column-resize sized
                #:row-height (signal-map (lambda (s)
                                           (define-values (heights usual wrapped) (values (sheet-heights s) (sheet-height s) (rows-that-wrap s)))
@@ -73,34 +75,46 @@
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
-(define (source-of now changes?)
+;; widths, usual-width: of the columns, in pixels. font: gives the grid's own.
+(define (source-of now changes? widths usual-width font)
   (define styles (make-hash))         ; (list look colour borders words?) -> its cell-style or #f
   (define asked #f)                   ; the looks that were asked about last, and whether they are plain: the first bold cell can come at any time
   (define (plain-now? s)
     (unless (and asked (eq? (car asked) (sheet-looks s))) (set! asked (cons (sheet-looks s) (plain? s))))
     (cdr asked))
+  (define (style-at s r c)
+    (define found (cell-at s r c))
+    ;; words, and not numbers, go on over the empty cells beside them
+    (define words? (and found (string? (cell-value found))))
+    (cond
+      [(plain-now? s) (and words? (not (eq? (cell-align s found) 'end)) plain-words)]     ; a CSV file's numbers are words too, at the right
+      [else
+       (define l (look-at s r c found))
+       (define borders (borders-at s r c l))
+       (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
+       (hash-ref! styles (list l color borders words?) (lambda () (style-of l color borders words?)))]))
+  ;; A number that is cut reads as another one.
+  (define (text-at sheet-and-widths r c)
+    (define-values (s widths) (values (car sheet-and-widths) (cdr sheet-and-widths)))
+    (define found (cell-at s r c))
+    (cond
+      [(and found (or (real? (cell-value found)) (and (string? (cell-value found)) (plain-now? s) (eq? (cell-align s found) 'end))))
+       (define its-style (style-at s r c))
+       (define its-font (if its-style (text-style-font (font) (cell-style-text its-style)) (font)))
+       (define room (- (for/sum ([column (in-inclusive-range c (last-column s r c))]) (hash-ref widths column usual-width)) (* 2 cell-inset)))
+       (or (cell-fitted s found (lambda (text) (<= (text-wide text its-font) (+ room 1/2)))) (hashes (text-wide (cell-text s r c) its-font) its-font))]
+      [else (cell-text s r c)]))
   (grid-source #:revision now
                #:rows (kept-while now (lambda (s) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
                #:columns (kept-while now (lambda (s) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
-               #:cell (cell-by-block now cell-text)
+               #:cell (cell-by-block (computed (lambda () (cons (signal-ref now) (signal-ref widths)))) text-at)
                #:cell-edit-text (lambda (r c) (text-to-edit (signal-peek now) r c))
                #:column-label (kept-while now (lambda (s c) (column-letters (column-number s c))))
                #:row-label (kept-while now (lambda (s r) (number->string (add1 (row-number s r)))))
                #:align (cell-by-block now (lambda (s r c) (cell-align s (cell-at s r c))))
                #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
-               #:cell-style (cell-by-block now
-                                           (lambda (s r c)
-                                             (define found (cell-at s r c))
-                                             ;; words, and not numbers, go on over the empty cells beside them
-                                             (define words? (and found (string? (cell-value found))))
-                                             (cond
-                                               [(plain-now? s) (and words? (not (eq? (cell-align s found) 'end)) plain-words)]     ; a CSV file's numbers are words too, at the right
-                                               [else
-                                                (define l (look-at s r c found))
-                                                (define borders (borders-at s r c l))
-                                                (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
-                                                (hash-ref! styles (list l color borders words?) (lambda () (style-of l color borders words?)))])))
+               #:cell-style (cell-by-block now style-at)
                #:merges (lambda (range)
                           (let ([s (signal-peek now)])
                             (if (eq? (sheet-merges s) no-merges)
@@ -108,6 +122,16 @@
                                 (for/list ([m (in-list (merges-in (sheet-merges s) (grid-range-top range) (grid-range-left range) (grid-range-bottom range)
                                                                   (grid-range-right range)))])
                                   (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m))))))))
+
+;; The last column of a cell, which may be merged with others.
+(define (last-column s r c)
+  (if (eq? (sheet-merges s) no-merges)
+      c
+      (for/fold ([to c]) ([m (in-list (merges-in (sheet-merges s) r c r c))]) (max to (merge-right m)))))
+(define cell-inset 6)           ; pixels, that Rally's grid leaves beside a cell's text
+(define (text-wide text font) (text-layout-width (lay-out-text (list (styled-run text font "#000000")))))
+;; In place of a number that has no room, as Excel does. They are as wide as the number, so that a double click on the column's edge makes it wide enough.
+(define (hashes wide font) (make-string (add1 (inexact->exact (ceiling (/ wide (text-wide "#" font))))) #\#))
 
 ;; The rows whose texts go on in more lines are as high as those are, unless the file has a height for them.
 (define (rows-that-wrap s)

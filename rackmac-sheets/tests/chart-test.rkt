@@ -137,11 +137,12 @@
     (chart-xml #:more (string-append "<c:title><c:tx><c:rich><a:p><a:pPr><a:defRPr/></a:pPr><a:r><a:rPr sz=\"1400\"/><a:t>Sales</a:t></a:r></a:p></c:rich></c:tx>" (format (at 0.1 0.2) "") "</c:title>")
                (string-append (format "<c:barChart>~a~a</c:barChart>" (ser 0 "Tea" quarters (numbers 1 2 3) (format "<c:spPr>~a<a:ln w=\"12700\">~a</a:ln></c:spPr>" solid solid)) ids)
                               "<c:catAx><c:axId val=\"1\"/><c:axPos val=\"b\"/><c:tickLblSkip val=\"1\"/>" (text "sz=\"800\" b=\"1\"" "rot=\"-2700000\"") "</c:catAx><c:valAx><c:axId val=\"2\"/><c:axPos val=\"l\"/></c:valAx>"
-                              "</c:plotArea><c:legend><c:legendPos val=\"r\"/>" (format (at 0.3 0.02) (size 0.4 0.1)) (text "sz=\"1200\"") "</c:legend><c:plotArea>")))
+                              "</c:plotArea><c:legend><c:legendPos val=\"r\"/>" (format (at 0.3 0.02) (size 0.4 0.1)) (text "sz=\"1200\"") "<c:legendEntry><c:idx val=\"2\"/><c:delete val=\"1\"/></c:legendEntry><c:legendEntry><c:idx val=\"0\"/></c:legendEntry></c:legend><c:plotArea>")))
   (define c (chart-of (string-replace xml "<c:plotArea><c:layout/>" (string-append "<c:plotArea>" (format (at 0.05 0.1 "<c:layoutTarget val=\"inner\"/>") (size 0.9 0.7))) #:all? #f)))
   (check-equal? (chart-places c) (places '(0.1 0.2) '(0.3 0.02 0.4 0.1) '(0.05 0.1 0.9 0.7) #t))
   (check-equal? (list (lettering-size (chart-title-look c)) (lettering-bold? (chart-title-look c))) '(14 #t))
   (check-equal? (list (lettering-size (chart-legend-look c)) (lettering-bold? (chart-legend-look c))) '(12 #f))
+  (check-equal? (chart-unlisted c) '(2))
   (define across (group-across (first (chart-groups c))))
   (check-equal? (list (axis-turn across) (axis-every across) (lettering-size (axis-look across)) (lettering-bold? (axis-look across))) '(-45 1 8 #t))
   (check-equal? (vector-ref (series-line (only c)) 0) 1.0))

@@ -176,6 +176,6 @@ behind when their cells were sorted. A link inside the file (`location`) does no
 
 On the same day 68 workbooks, most of them from the same test files, were drawn here and laid beside LibreOffice 24.2's pictures of the same sheets, and looked at. Mended were shaded theme colours, which had come out grey, the marks of
 lines in charts, the ends of a chart's axis, and numbers that a format's only condition leaves out. What tells the two apart at the first look is Rally's: numbers too long for their
-cell, which end in "…" where Excel rounds them or shows ####. Letters of several looks in one cell have that of the cell.
+cell. A number that has no room is never cut, as what is left would read as another one: with the format General it loses decimals, and with any other it is ####, which a double click on the edge of the column's name makes room for (`cell-fitted`, `rackmac-parts/sheets/grid.rkt`). A screen reader hears the #### too. Letters of several looks in one cell have that of the cell.
 
 **No file that was saved here has been opened in Excel.**

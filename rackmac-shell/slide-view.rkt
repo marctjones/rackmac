@@ -69,6 +69,7 @@
   [shown-slide-find (-> string? boolean? any/c)]
   ;; The place of what is at a point of the slide, or #f.
   [shown-slide-place-at (-> shown-slides? index/c real? real? real? (or/c #f list?))]
+  [shown-slide-link-at (-> shown-slides? index/c real? real? (or/c #f (cons/c string? string?)))]      ; the link at a point of the slide: where it leads, and its words
   [shown-slide-shape-box (-> shown-slides? index/c list? (or/c #f box/c))]
   [shown-slide-looks (-> shown-slides? index/c list? list?)]
   [shown-slide-stretches (-> shown-slides? index/c list? list?)]
@@ -243,6 +244,7 @@
     (or (and (eq? (frame-kind f) 'table)
              (for/first ([c (in-list (table-cell-boxes f))] #:when (box-around? (cdr c) px py 0)) (hash-ref (cell-attrs (car c)) 'place #f)))
         (hash-ref (frame-attrs f) 'place))))
+(define (shown-slide-link-at v i px py) (slide-link-at (nth v i) px py))
 (define (slide-grips b near) (frame-grips (list->box b) near))
 (define (slide-grip-under b x y reach) (grip-under (list->box b) x y reach))
 (define (slide-box-dragged b sides dx dy #:ratio? [ratio? #f]) (box->list (box-dragged (list->box b) sides dx dy #:ratio? ratio?)))

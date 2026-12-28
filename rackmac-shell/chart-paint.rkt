@@ -98,6 +98,8 @@
 ;; What stands for a pie's slice or a series: sign is 'square, 'dot, or 'line, and 'dotted-line for one with marks.
 (struct entry (words color sign) #:transparent)
 (define (legend-entries c)
+  (for/list ([e (in-list (all-entries c))] [i (in-naturals)] #:unless (memv i (chart-unlisted c))) e))
+(define (all-entries c)
   (define g (first (chart-groups c)))
   (if (eq? (group-kind g) 'pie)
       (let ([s (and (pair? (group-series g)) (first (group-series g)))])

@@ -2,7 +2,7 @@
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a .pptx file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) "chart.rkt" "crop.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
+         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) (only-in "as-word.rkt" tab-stops) "chart.rkt" "crop.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
 (provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
 
 (define most-frames 100000)
@@ -176,9 +176,12 @@
       (define in (level-indents sign))
       (define (length name) (or (points (say name)) 0.0))
       (define line (say 'fo:line-height))
+      (define margin (max 0.0 (+ (length 'fo:margin-left) (if sign (car in) 0.0))))
       (para (next-block!)
-            (hasheq 'align (case (say 'fo:text-align) [("center") 'center] [("end" "right") 'right] [("justify") 'justify] [else 'left])
-                    'margin (max 0.0 (+ (length 'fo:margin-left) (if sign (car in) 0.0)))
+            (hasheq 'tabs (for/list ([t (in-list (if style (tab-stops st style) '()))])       ; from the margin on
+                            (cons (+ margin (/ (first t) 20)) (case (second t) [("center") 'center] [("right" "decimal") 'right] [else 'left])))
+                    'align (case (say 'fo:text-align) [("center") 'center] [("end" "right") 'right] [("justify") 'justify] [else 'left])
+                    'margin margin
                     'indent (+ (length 'fo:text-indent) (if (and sign labelled?) (cdr in) 0.0))
                     'line (cond [(part-of-one line) => (lambda (n) (cons 'part (max 0.1 (min 20.0 n))))]
                                 [(points line) => (lambda (n) (if (positive? n) (cons 'points (min 1000.0 n)) '(part . 1.0)))]

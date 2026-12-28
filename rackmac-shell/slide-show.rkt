@@ -8,12 +8,12 @@
          "look.rkt" "slide-steps.rkt" "slide-view.rkt" "stop.rkt")
 (provide
  (contract-out
-  ;; on-slide: is given the place of each slide the show goes to.
-  [start-slide-show! (->* (shown-slides?) (#:index exact-nonnegative-integer? #:on-slide (-> exact-nonnegative-integer? any)) void?)]
+  ;; on-slide: is given the place of each slide the show goes to. on-link: where a link that was clicked leads, and its words.
+  [start-slide-show! (->* (shown-slides?) (#:index exact-nonnegative-integer? #:on-slide (-> exact-nonnegative-integer? any) #:on-link (or/c #f (-> string? string? any))) void?)]
   [end-slide-show! (-> void?)]
   ;; for tests, which have one display
   [open-show! (->* (shown-slides? exact-nonnegative-integer? (-> exact-nonnegative-integer? any) exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))
-                   (#:swap (or/c #f (-> any)) #:began real?) show?)]
+                   (#:swap (or/c #f (-> any)) #:began real? #:on-link (or/c #f (-> string? string? any))) show?)]
   [running-show (-> (or/c #f show?))]
   [show? (-> any/c boolean?)]
   [show-at (-> show? any/c)]                       ; a signal of the slide's place, or 'end
@@ -27,9 +27,9 @@
 (define (use-slide-views! make prepare!)
   (set! make-view make)
   (set! prepare-view! prepare!))
-(define (slide-view shown #:index [index 0] #:name [name "Slide"] #:on-go [on-go #f] #:ground [ground #f])
+(define (slide-view shown #:index [index 0] #:name [name "Slide"] #:on-go [on-go #f] #:on-link [on-link #f] #:ground [ground #f])
   (unless make-view (error 'slide-show "the slides part has not said how a slide is drawn"))
-  (make-view shown #:index index #:name name #:on-go on-go #:ground ground))
+  (make-view shown #:index index #:name name #:on-go on-go #:on-link on-link #:ground ground))
 (define (slide-view-prepare! el i)
   (unless prepare-view! (error 'slide-show "the slides part has not said how a slide is drawn"))
   (prepare-view! el i))
@@ -41,7 +41,7 @@
 (define (running-show) running)
 (define (end-slide-show!) (when running ((show-end! running) #f)))
 
-(define (start-slide-show! shown #:index [index 0] #:on-slide [on-slide void])
+(define (start-slide-show! shown #:index [index 0] #:on-slide [on-slide void] #:on-link [on-link #f])
   (define began (current-inexact-monotonic-milliseconds))
   (let open ([index index] [swapped? #f])
     (define-values (for-slides for-notes) (show-displays (length (screens)) #:swapped? swapped?))
@@ -49,10 +49,10 @@
     (define (swap!)
       (define at (signal-peek (show-at now)))
       (open (if (eq? at 'end) (sub1 (shown-slides-count shown)) at) (not swapped?)))
-    (set! now (open-show! shown index on-slide for-slides for-notes #:swap swap! #:began began))
+    (set! now (open-show! shown index on-slide for-slides for-notes #:swap swap! #:began began #:on-link on-link))
     (void)))
 
-(define (open-show! shown index on-slide for-slides for-notes #:swap [swap! #f] #:began [began (current-inexact-monotonic-milliseconds)])
+(define (open-show! shown index on-slide for-slides for-notes #:swap [swap! #f] #:began [began (current-inexact-monotonic-milliseconds)] #:on-link [on-link #f])
   (end-slide-show!)
   (define count (shown-slides-count shown))
   (define (hidden? i) (shown-slide-hidden? shown i))
@@ -83,9 +83,9 @@
   (define (words i) (if (eq? i 'end) end-words (string-join (list (place i count) (shown-slide-text shown i)) ". ")))
 
   (define slides
-    (slide-view shown #:index drawn #:name (signal-map words at) #:on-go go #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
+    (slide-view shown #:index drawn #:name (signal-map words at) #:on-go go #:on-link on-link #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
   (define-values (notes-page its-slide)
-    (if for-notes (speakers-page shown at drawn following go keys began leave! swap! (lambda () ended?)) (values #f #f)))
+    (if for-notes (speakers-page shown at drawn following go on-link keys began leave! swap! (lambda () ended?)) (values #f #f)))
   (define (opened page title screen)
     (define work (host-screen-work (list-ref (screens) screen)))
     (define w
@@ -105,7 +105,7 @@
 (define (place i count) (format "Slide ~a of ~a" (add1 i) count))
 
 ;; What the speaker sees: the slide that shows, the next one, the notes and how long it has been.
-(define (speakers-page shown at drawn following go keys began leave! swap! ended?)
+(define (speakers-page shown at drawn following go on-link keys began leave! swap! ended?)
   (define count (shown-slides-count shown))
   (define passed (signal 0))
   (let tick ()
@@ -115,7 +115,7 @@
   (define more? (signal-map (lambda (i) (not (eq? i 'end))) following))
   (define next-slide (computed (lambda () (let ([i (signal-ref following)]) (if (eq? i 'end) (signal-ref drawn) i)))))
   (define notes (signal-map (lambda (i) (let ([s (shown-slide-notes shown i)]) (if (string=? s "") "This slide has no notes." s))) drawn))
-  (define large (slide-view shown #:index drawn #:name (signal-map (lambda (i) (place i count)) drawn) #:on-go go))
+  (define large (slide-view shown #:index drawn #:name (signal-map (lambda (i) (place i count)) drawn) #:on-go go #:on-link on-link))
   (define page
     (column #:grow 1 #:align 'stretch #:keys keys
             (row #:padding 8 #:gap 8 #:align 'center

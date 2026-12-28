@@ -59,7 +59,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 | Shown | Not shown yet, or not as it is |
 |---|---|
 | Backgrounds, layouts and masters, themes | Animations, transitions, sound and video |
-| Text with its lists, levels, spacing, links as text, in columns, turned as its shape is, and on its side in a table's cell | Raised and lowered text is small and not moved |
+| Text with its lists, levels, spacing, tabs, raised and lowered letters, links, in columns, turned as its shape is, and on its side in a table's cell | Links to other slides of the presentation: only their words |
 | About 120 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
 | Fills with colours, gradients, pictures, stretched or repeated, and the slide's own background, lines, dashes, arrows | A gradient goes in one of eight directions |
 | Pictures, cropped, turned, faded, in two colours or cut by an outline (PNG, JPEG, GIF, BMP, TIFF, SVG, EMF, WMF) | JPEG XR pictures: a box with their words |
@@ -69,12 +69,12 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 ## 3. Limits for hostile files
 
 Parts are unpacked only when they are needed, each up to a limit, whatever the file says of its size. There are limits on slides (3,000), shapes, table cells and the bytes of pictures. A slide that is damaged, or goes past a limit, is empty
-or as far as it goes, with a sentence; the others show. A shape that cannot be drawn is left out. No link is followed. Pictures are decoded when their slide first shows, one at a time, and the large ones take at most 48 million pixels together.
+or as far as it goes, with a sentence; the others show. A shape that cannot be drawn is left out. A link is followed only by the person's click or command, as [links in notes](PRODUCT.md) are: a click with Command or Control on a slide that can be changed, Open Link in its menu, and a plain click in a slide show or a file that is only read. An address that differs from the words that show is asked about first. Pictures are decoded when their slide first shows, one at a time, and the large ones take at most 48 million pixels together.
 
 ## 4. Left for later
 
-Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, following a link, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Raised text
-waits for Rally's drawing. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
+Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. A link to another slide is
+not followed. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
 

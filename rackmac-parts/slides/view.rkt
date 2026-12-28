@@ -33,6 +33,11 @@
   (define-values (px py by) (point-at el x y))
   (and px (shown-slide-place-at (property el 'shown) (property el 'index) px py by)))
 
+;; The link that a click there follows, as (cons where words), or #f. On a slide that can be changed a click chooses, and one with Command or Control follows.
+(define (link-to-follow el x y mods)
+  (define-values (px py _by) (if (and (property el 'shown) (property el 'on-link) (not (eq? (property el 'ground) 'end)) (or (not (property el 'on-box)) (memq (shortcut-mod) mods))) (point-at el x y) (values #f #f #f)))
+  (and px (shown-slide-link-at (property el 'shown) (property el 'index) px py)))
+
 ;; ---- what is chosen ---------------------------------------------------------------------------------
 
 ;; In the element's data. chosen: a place, or #f. moved: (cons movable box), the box that a drag or the arrows gave it, until the file was read again. held: while
@@ -145,7 +150,7 @@
   (define m (and px (its-movable el (slide-view-chosen el))))
   (define sides (cond [(its el 'held #f) => (lambda (h) (and (vector-ref h 5) (vector-ref h 3)))]
                       [else (and m (movable-resize? m) (slide-grip-under (box-now el m) px py (* reach by)))]))
-  (cond [(not sides) #f] [(null? sides) 'grabbing] [(pair? (cdr sides)) 'crosshair] [(memq (car sides) '(left right)) 'col-resize] [else 'row-resize]))
+  (cond [(not sides) (and (link-to-follow el x y '()) 'pointer)] [(null? sides) 'grabbing] [(pair? (cdr sides)) 'crosshair] [(memq (car sides) '(left right)) 'col-resize] [else 'row-resize]))
 
 (define (paint-fitted el g w h margin)
   (define v (property el 'shown))
@@ -210,7 +215,8 @@
         (when (and (eq? (pointer-event-button e) 'right) (property el 'on-choose) (not (property el 'ground)))
           (tell-chosen! el (slide-view-shape-at el (event-x e) (event-y e))))
         (and (eq? (pointer-event-button e) 'left)
-             (cond [(property el 'ground) (go 'next)]
+             (cond [(link-to-follow el (event-x e) (event-y e) (event-mods e)) => (lambda (its) (run-callback! el 'on-link (car its) (cdr its)) #t)]
+                   [(property el 'ground) (go 'next)]
                    [else (when (property el 'on-shape) (take-hold! el (event-x e) (event-y e))) #t]))]
        [(pointer-move) (and (its el 'held #f) (has-state? el 'pressed) (begin (drag! el (event-x e) (event-y e) (event-mods e)) #t))]
        [(pointer-up) (let-go! el (event-x e) (event-y e)) #f]
@@ -228,6 +234,7 @@
                            [on-delete void]
                            [on-box #f]
                            [on-go #f]
+                           [on-link #f]
                            [on-copy #f]
                            [on-cut #f])
   #:content 'shown
@@ -239,8 +246,8 @@
   #:focusable? #t
   #:role 'image)
 
-(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-shape [on-shape #f] #:on-choose [on-choose #f] #:on-box [on-box #f] #:on-delete [on-delete void] #:on-go [on-go #f] #:on-copy [on-copy #f] #:on-cut [on-cut #f])
-  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-shape on-shape #:on-choose on-choose #:on-box on-box #:on-delete on-delete #:on-go on-go #:on-copy on-copy #:on-cut on-cut))
+(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-shape [on-shape #f] #:on-choose [on-choose #f] #:on-box [on-box #f] #:on-delete [on-delete void] #:on-go [on-go #f] #:on-link [on-link #f] #:on-copy [on-copy #f] #:on-cut [on-cut #f])
+  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-shape on-shape #:on-choose on-choose #:on-box on-box #:on-delete on-delete #:on-go on-go #:on-link on-link #:on-copy on-copy #:on-cut on-cut))
   (while-attached! el
     (lambda ()
       (put! el 'stop (listen! el))

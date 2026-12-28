@@ -3,12 +3,12 @@
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" cell-border-bottom cell-border-left cell-border-top cell-line-color cell-line-kind cell-line-width
-                  cell-style-border cell-style-overflow? cell-style-text grid-source-cell-style grid-view-cell-rect [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
+                  cell-style-border cell-style-overflow? cell-style-text grid-source-cell grid-source-cell-style grid-view-cell-rect [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-size element-visible? property shortcut-mod size-h size-w)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
-         (only-in "../../rally/rally/test.rkt" click! find find-all headless-frame! make-headless press! root-focused root-width [type! type-text!])
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-frame! make-headless press! root-focused root-pointer! root-width [type! type-text!])
          (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts picture-parts chart-xml workbook-of)
@@ -141,6 +141,26 @@
   (computed (opened "words.csv" "A title that is long,,7\n") 'csv-sheet)
   (check-true (cell-style-overflow? (style 0 0)))
   (check-false (style 0 2)))
+
+(test-case "a number that has no room in its column is never cut: General leaves out decimals, and others are #s until the column is wide enough"
+  (define (cells . all) (string-append "<cols><col min=\"1\" max=\"1\" width=\"6\" customWidth=\"1\"/></cols><sheetData>" (apply string-append all) "</sheetData><mergeCells count=\"1\"><mergeCell ref=\"A5:B5\"/></mergeCells>"))
+  (define (row n value) (format "<row r=\"~a\"><c r=\"A~a\"><v>~a</v></c></row>" n n value))
+  (computed (opened "narrow.xlsx" (workbook-of (list (list "Data" "visible" (cells (row 1 1234567890) (row 2 "0.333333333333") (row 3 12) (row 4 -1234567.25) (row 5 1234567890)))))) 'xlsx-sheets)
+  (define grid (shown grid-view?))
+  (define (text r) (grid-source-cell (property grid 'source) r 0))
+  (check-regexp-match #rx"^#+$" (text 0))
+  (check-regexp-match #rx"^0[.]33+$" (text 1))
+  (check-true (< (string-length (text 1)) 12))
+  (check-equal? (text 2) "12")
+  (check-regexp-match #rx"^#+$" (text 3))
+  (check-equal? (text 4) "1234567890")
+  ;; as a double click on its edge does: the column fits what shows, and that is as wide as the number
+  (define edge (grid-view-cell-rect grid 0 0))
+  (define at (element-absolute-bounds grid))
+  (for ([type (in-list '(pointer-move pointer-down pointer-up pointer-down pointer-up))] [clicks (in-list '(1 1 1 2 2))])
+    (root-pointer! (window-root shell) type (+ (rect-x at) (rect-x edge) (rect-w edge) -1) (+ (rect-y at) (/ (rect-y edge) 2)) #:clicks clicks))
+  (until "the number" (lambda () (window-run-frame! shell) (equal? (text 0) "1234567890")))
+  (check-regexp-match #rx"^0[.]33333333+$" (text 1)))
 
 ;; The colour of a point of the window: a list of red, green and blue.
 (define (colour-at across k pixels x y) (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ (inexact->exact (floor (* k x))) (* (inexact->exact (floor (* k y))) across)))))))

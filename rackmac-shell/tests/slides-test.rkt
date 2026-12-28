@@ -45,6 +45,28 @@
   (define found (drawn file #:find (lambda (text) (regexp-match-positions* #rx"udg" text))))
   (check-true (for*/or ([x (in-range 105 200)] [y (in-range 260 298)]) (equal? (color-at found x y) '(255 224 102)))))
 
+(test-case "a tab goes to the paragraph's own places, to its margin, or to the next inch; raised and lowered letters leave the line"
+  (define (line look . pieces) (drawn (deck-file (list (sld (shape #:look (box 100 100 600 100) #:body (string-append "<a:bodyPr lIns=\"0\" tIns=\"0\"/><a:p><a:pPr" look (string-append* pieces) "</a:p>")))))))
+  (define (said text [more ""]) (format "<a:r><a:rPr sz=\"2000\"~a/><a:t>~a</a:t></a:r>" more text))
+  (define (left-of p from) (for/first ([x (in-range from 700)] #:when (ink? p x 100 1 40)) x))
+  (define (right-of p to) (for/first ([x (in-range to 99 -1)] #:when (ink? p x 100 1 40)) x))
+  (define (near? a b) (and a (< (abs (- a b)) 4)))
+  (check-true (near? (left-of (line "/>" (said "H\tH")) 130) 172))
+  (check-true (near? (left-of (line " defTabSz=\"508000\"/>" (said "H\t\tH")) 130) 180))
+  (check-true (near? (left-of (line " marL=\"635000\" indent=\"-635000\"/>" (said "H\tH")) 130) 150))
+  (define stops "><a:tabLst><a:tab pos=\"2540000\" algn=\"l\"/><a:tab pos=\"5080000\" algn=\"r\"/></a:tabLst></a:pPr>")
+  (define both (line stops (said "H\tH\tHHHH")))
+  (check-true (near? (left-of both 130) 300))
+  (check-true (near? (right-of both 700) 500))
+  (check-true (ink? (line "/>" (said "H\tH" " u=\"sng\"")) 130 118 20 8) "an underlined tab is a line")
+  (define (rows p) (for/list ([y (in-range 95 140)] #:when (ink? p 146 y 20 1)) y))
+  (define (beside more) (rows (line "/>" (said "HHH") (said "HHHH" more))))
+  (define-values (plain up down) (values (beside "") (beside " baseline=\"30000\"") (beside " baseline=\"-25000\"")))
+  (check-true (< (first up) (add1 (first plain))))
+  (check-true (< (last up) (- (last plain) 3)))
+  (check-true (> (last down) (+ (last plain) 2)))
+  (check-true (< (length up) (length plain))))
+
 (test-case "words in columns: from one to the next where the box ends"
   (define (body columns) (string-append "<a:bodyPr lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"" columns "/>" (string-append* (make-list 8 "<a:p><a:r><a:rPr sz=\"2000\"/><a:t>HHHH</a:t></a:r></a:p>"))))
   (define (columns said) (drawn (deck-file (list (sld (shape #:look (box 100 100 400 100) #:body (body said)))))))

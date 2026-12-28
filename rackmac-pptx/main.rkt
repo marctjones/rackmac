@@ -21,6 +21,7 @@
 ;;   'crop         of a picture              'how     as of a fill      'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
 ;;   'chart        of a frame that is one: a chart of rackmac-sheets/chart.rkt
+;;   'link         where a click on it leads, outside the file
 ;;   'place        of what is on the slide itself: where it is (body.rkt). 'words: of a shape or a table's cell that a person can type in, the letters as the
 ;;                 file has them; 'looks: how they look (text.rkt). 'picture?: whether it is a picture that can be replaced
 ;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited
@@ -342,7 +343,8 @@
   ;; e: what it is on the slide, or #f for a part of something else
   (define (frame-at e kind where content attrs)
     (define own (and e (hash-ref places e #f)))
-    (frame (next!) kind (rect (place-x where) (place-y where) (place-w where) (place-h where)) content (if own (hash-set attrs 'place own) attrs)))
+    (define link (and e (link-target (name-of e) (sheet-relations s))))
+    (frame (next!) kind (rect (place-x where) (place-y where) (place-w where) (place-h where)) content (let ([all (if own (hash-set attrs 'place own) attrs)]) (if link (hash-set all 'link link) all))))
   (define (instead e where words [attrs (hasheq)]) (frame-at e 'shape where empty-flow-doc (hash-set attrs 'instead words)))
   (define (alt-of e) (let ([n (name-of e)]) (or (and n (x-attr n 'descr)) "")))
 
