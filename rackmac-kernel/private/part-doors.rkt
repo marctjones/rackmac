@@ -15,7 +15,7 @@
          everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
          (rename-out [part-log-info log-info] [part-log-warning log-warning] [part-log-error log-error])
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
-         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-selection context-focus
+         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-derived context-selection context-focus
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type (rename-out [part-one-of-type one-of-type])
          invocation-template make-setting-spec kind-value? kind-value-data kind-change)
 
@@ -160,6 +160,11 @@
 (define (run-named-command name ctx . arguments) (call-command name ctx arguments))
 ;; Has the loop run it after what it is doing now.
 (define (ask-for-command name ctx . arguments) (invoke name ctx #:arguments arguments))
+
+;; What was last worked out from the document that the command was run in, under the name of an entry of the kind `derived`, or #f.
+(define (context-derived ctx name)
+  (define r (context-record ctx))
+  (and r (hash-ref (document-record-derived r) name #f)))
 
 ;; What is chosen in the text that the command was run in, as (list from to), the same twice where only the caret is; #f without one.
 (define (context-selection ctx)

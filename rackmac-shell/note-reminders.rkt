@@ -1,11 +1,11 @@
 #lang racket/base
 ;; Reminders of what has a time in the notes (rackmac #771): `- [ ] Call Bob due 2027-01-08 at 14:00` and `- Offsite on 2027-01-20 at 10:00`. They come from the desktop, and in
-;; the status line too, since the person may have turned the desktop's off. Only while Rackmac runs: nothing is left behind that would do it later.
+;; the status line too, since the person may have turned the desktop's off. A part says what has a time in files of its own kind (text-tasks.rkt), and starts no timer for it. Only while Rackmac runs: nothing is left behind that would do it later.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" action call-soon notification notify! signal-peek)
          (only-in "../rally/rally/editor.rkt" selection-cursor)
-         "../rackmac-kernel/main.rkt" "../rackmac-markdown/outline.rkt" "../rackmac-notes/calendar.rkt" "../rackmac-notes/dated.rkt"
-         "date-words.rkt" "entries.rkt" "files.rkt" "folders.rkt" "note-calendar.rkt" "note-texts.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "../rackmac-notes/calendar.rkt" "../rackmac-notes/dated.rkt"
+         "date-words.rkt" "entries.rkt" "files.rkt" "folders.rkt" "note-calendar.rkt" "note-texts.rkt" "text-tasks.rkt" "workspace.rkt")
 (provide (contract-out
           [start-reminders! (-> void?)]                       ; from now on, looks each minute. Once, for the real program
           ;; Reminds of what came up since it was called last, or since the lead before now at first. seconds: now. done: is called when all are out. For the window's thread.
@@ -39,13 +39,13 @@
        [else
         ;; what is over is not told, but for what went by while the computer slept a while
         (define oldest (if first? now (- now longest)))
-        (define (due notes _left-out)
-          (for*/list ([n (in-list notes)] [r (in-list (reminders (dated-of n) #:lead before #:from from #:to now))]
+        (define ((due formats) notes _left-out)
+          (for*/list ([n (in-list notes)] [r (in-list (reminders (dated-of n (hash-ref formats (note-text-path n) #f)) #:lead before #:from from #:to now))]
                       #:when (<= oldest (+ (* 1440 (day->number (cdr r))) (dated-time (car r)))))
             (cons (note-text-path n) r)))
-        (call-with-notes!
+        (call-with-notes! #:tasks? #t
          (lambda (files)
-           (with-note-texts! files due
+           (with-note-texts! files (due (task-formats-of (map (lambda (f) (string->path (cadr (grant-request f)))) files)))
              (lambda (found)
                (for ([f (in-list found)]) (tell-of! (car f) (cadr f) (cddr f) day))
                (void (done))))))])]))
@@ -57,7 +57,7 @@
     (call-soon (lambda ()
                  (define view (open-file! path))
                  (define text (open-text path))
-                 (when view (update-view! view #:selection (selection-cursor (min (outline-item-pos (dated-item d)) (if text (string-length text) 0))))))))
+                 (when view (update-view! view #:selection (selection-cursor (min (dated-place d) (if text (string-length text) 0))))))))
   ;; macOS has none for a program that is not a bundle, as when it is run from its source
   (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the desktop did not show a reminder: ~a" (exn-message e)))])
     (notify! (notification (dated-title d) #:body body #:action (action 'go-to-reminder "Show" #:run go!))))

@@ -5,11 +5,11 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" action action-id action? call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
                   dock-find dock-layout-sides dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
-                  drag-data-files drag-data-forms drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
+                  drag-data-files drag-data-forms request-drag-data drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
                   open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "help.rkt" get-started-action) (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "note-tasks.rkt") (only-in "note-conflicts.rkt") (only-in "note-reminders.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
-         "part-off.rkt" "trouble-bar.rkt" "picker.rkt" "quick-open.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" (only-in "text-place.rkt") "views.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "help.rkt" get-started-action) (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "note-tasks.rkt") (only-in "note-conflicts.rkt") (only-in "note-reminders.rkt") (only-in "section-moves.rkt") (only-in "section-archive.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
+         "part-off.rkt" "trouble-bar.rkt" "picker.rkt" "quick-open.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" (only-in "text-place.rkt") "views.rkt" "text-picture.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
 (define (workspace-now) (signal-peek workspace-signal))
@@ -123,9 +123,17 @@
       (register! 'menu-item 'previous-pane (menu-item 'previous-pane 'view 30 20)))
 
 ;; Files that nothing in the window takes, such as a note, which makes a link or a picture of them.
+(define (downloads-folder)       ; #f: a temporary one
+  (define its (build-path (find-system-path 'home-dir) "Downloads"))
+  (and (directory-exists? its) its))
 (define opens-files
   (drop-target #:over (lambda (e) (and (memq 'copy (drop-event-actions e)) (memq 'files (drag-data-forms (drop-event-data e))) 'copy))
-               #:on-drop (lambda (e _action) (for ([p (in-list (drag-data-files (drop-event-data e)))]) (open-file! p)))))
+               #:on-drop (lambda (e _action) (define d (drop-event-data e))
+                             (define (open-all! files) (for ([p (in-list files)]) (open-file! p)))
+                             ;; what Mail and Photos only promise is kept where a browser keeps what it fetches
+                             (if (null? (drag-data-files d))
+                                 (request-drag-data d '(files) (lambda (form files) (when form (open-all! files))) #:folder (downloads-folder))
+                                 (open-all! (drag-data-files d))))))
 
 ;; ---- the documents' actions -------------------------------------------------------------------------
 
@@ -174,6 +182,7 @@
                                                     (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
+                                     #:on-activate (lambda (on?) (when on? (pictures-again!)))
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))))
      (install-menus! #:documents (file-entries) #:tabs tab-lines #:always (list (ways-out-menu)))])

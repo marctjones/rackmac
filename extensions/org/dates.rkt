@@ -1,7 +1,8 @@
 #lang rackmac/part
 ;; Dates: when a task is planned or due, what its repeats do when it is done, and a date in the text. As in edits.rkt. A day is "2027-01-08".
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide set-planning planned-at planned stamp-of change-state set-date date-at)
+(provide named set-planning planned-at planned stamp-of change-state set-date date-at stamps-of property add-properties
+         own-elements after-head indent-at days day-of day-parts day-number minutes two)
 
 ;; ------------------------------------------------------------------------------------------------ days as numbers
 
@@ -22,9 +23,9 @@
   (written-day (+ yoe (* era 400) (if (<= m 2) 1 0)) m (add1 (- doy (quotient (+ (* 153 mp) 2) 5)))))
 (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
 (define (written-day y m d) (string-append (make-string (max 0 (- 4 (string-length (number->string y)))) #\0) (format "~a-~a-~a" y (two m) (two d))))
-(define (parts day) (map string->number (string-split day "-")))
-(define (number-of day) (apply days (parts day)))
-(define (named day) (string-append day " " (list-ref '("Thu" "Fri" "Sat" "Sun" "Mon" "Tue" "Wed") (modulo (number-of day) 7))))
+(define (day-parts day) (map string->number (string-split day "-")))
+(define (day-number day) (apply days (day-parts day)))
+(define (named day) (string-append day " " (list-ref '("Thu" "Fri" "Sat" "Sun" "Mon" "Tue" "Wed") (modulo (day-number day) 7))))
 
 ;; ------------------------------------------------------------------------------------------------ timestamps
 
@@ -32,6 +33,13 @@
 (define stamp-rx #px"^([<[])(\\d{4}-\\d\\d-\\d\\d)(?:[ ]+[^]+0-9>\r\n -]+)?(?:[ ]+(\\d{1,2}:\\d\\d(?:-\\d{1,2}:\\d\\d)?))?((?:[ ]+(?:[.+]?[+]|--?)\\d+[hdwmy](?:/\\d+[hdwmy])?)*)[ ]*[]>]")
 (define (stamp day time more [open "<"]) (string-append open (named day) (if time (string-append " " time) "") more (if (string=? open "<") ">" "]")))
 (define (stamp-of day) (stamp day #f ""))
+
+;; The dates of a heading in the text s that mean a day of the agenda, as (list word day time more) with word "DEADLINE", "SCHEDULED" or #f for one in its title or its text. Of a
+;; range of days, the first. h is without the headings under it.
+(define (stamps-of s h)
+  (define (read-at word from) (let ([t (regexp-match stamp-rx s from)]) (and t (string=? (second t) "<") (list word (third t) (fourth t) (fifth t)))))
+  (append (for*/list ([word (in-list '("DEADLINE" "SCHEDULED"))] [m (in-value (its-stamp s h word))] #:when m [r (in-value (read-at word (car (second m))))] #:when r) r)
+          (for*/list ([n (in-list (nodes-of h 'timestamp))] #:when (memq (first (node-facts n)) '(active active-range)) [r (in-value (read-at #f (node-begin n)))] #:when r) r)))
 
 ;; ------------------------------------------------------------------------------------------------ planning
 
@@ -103,16 +111,16 @@
 ;; still to come, .+1w a week from today.
 (define (repeated day time how count unit today now)
   (define (later day time n)           ; -> day and time, n steps later. A day that a month does not have runs over into the next
-    (define-values (y m dd) (apply values (parts day)))
+    (define-values (y m dd) (apply values (day-parts day)))
     (case unit
-      [("d") (values (day-of (+ (number-of day) n)) time)]
-      [("w") (values (day-of (+ (number-of day) (* 7 n))) time)]
+      [("d") (values (day-of (+ (day-number day) n)) time)]
+      [("w") (values (day-of (+ (day-number day) (* 7 n))) time)]
       [("m") (define all (+ (* 12 y) (sub1 m) n)) (values (day-of (+ (days (quotient all 12) (add1 (remainder all 12)) 1) (sub1 dd))) time)]
       [("y") (values (day-of (+ (days (+ y n) m 1) (sub1 dd))) time)]
       [else
        (define (moved-time t) (let ([v (modulo (+ (minutes t) (* 60 n)) 1440)]) (format "~a:~a" (two (quotient v 60)) (two (remainder v 60)))))
        (define all (+ (minutes (or time "00:00")) (* 60 n)))
-       (values (day-of (+ (number-of day) (floor (/ all 1440)))) (and time (string-join (map moved-time (string-split time "-")) "-")))]))
+       (values (day-of (+ (day-number day) (floor (/ all 1440)))) (and time (string-join (map moved-time (string-split time "-")) "-")))]))
   (define (to-come? day time) (or (string>? day today) (and (string=? day today) time (> (minutes time) (minutes now)))))
   (case how
     [("+") (later day time count)]
@@ -156,24 +164,40 @@
      (define (padded w) (let ([q (format "\"~a\"" w)]) (string-append q (make-string (max 0 (- 12 (string-length q))) #\space))))
      (define log (string-append "- State " (padded word) " from " (padded (or old "")) " " moment newline))
      (define drawer (for/or ([c (in-list (own-elements h))]) (and (eq? (node-type c) 'property-drawer) c)))
-     (define heading-end (min (string-length s) (add1 (line-end s (node-begin h) (string-length s)))))
-     (define after-planning (let ([p (planning-of h)]) (if p (min (string-length s) (add1 (line-end s (node-begin p) (string-length s)))) heading-end)))
      (define last-repeat (string-append ":LAST_REPEAT: " moment newline))
+     (define after (after-head s h))
      (define (whole-line at text) (if (and (= at (string-length s)) (not (char=? (string-ref s (sub1 at)) #\newline))) (string-append newline text) text))
      (define written
        (cond
          [drawer
           (define end-line (caar (regexp-match-positions #px"(?mi:^[ \t]*:end:)" s (node-begin drawer) (node-end drawer))))
-          (define after-end (min (string-length s) (add1 (line-end s end-line (string-length s)))))
           (define was (regexp-match-positions #px"(?mi:^[ \t]*:last_repeat:)([^\r\n]*)" s (node-begin drawer) end-line))
           (define indent (substring s end-line (blank-from s end-line)))
           (append (if was (list (list (car (second was)) (cdr (second was)) (string-append " " moment))) (list (list end-line end-line (string-append indent last-repeat))))
-                  (list (list after-end after-end (whole-line after-end log))))]
-         [else (list (list after-planning after-planning (whole-line after-planning (string-append ":PROPERTIES:" newline last-repeat ":END:" newline log))))]))
+                  (list (list after after (whole-line after log))))]
+         [else (list (list after after (whole-line after (string-append ":PROPERTIES:" newline last-repeat ":END:" newline log))))]))
      (sort (append (set-state d place open-word) moved-on written) < #:key first)]))
+;; Where a heading's own text begins, after the line with its days and its properties: what is noted about it goes there.
+(define (after-head s h)
+  (define drawer (for/or ([c (in-list (own-elements h))]) (and (eq? (node-type c) 'property-drawer) c)))
+  (define last-line (if drawer (caar (regexp-match-positions #px"(?mi:^[ \t]*:end:)" s (node-begin drawer) (node-end drawer))) (node-begin (or (planning-of h) h))))
+  (min (string-length s) (add1 (line-end s last-line (string-length s)))))
+(define (indent-at s line) (substring s line (blank-from s line)))
 (define (property s h key)
   (for*/or ([c (in-list (own-elements h))] #:when (eq? (node-type c) 'property-drawer) [p (in-list (node-children c))])
     (and (string-ci=? (first (node-facts p)) key) (second (node-facts p)))))
+
+;; The heading h of the text s gets these properties, each (list name value), after those that it has. -> changes
+(define (add-properties s h pairs)
+  (define newline (newline-at s (node-begin h)))
+  (define drawer (for/or ([c (in-list (own-elements h))]) (and (eq? (node-type c) 'property-drawer) c)))
+  (define (lines indent) (string-append* (for/list ([p (in-list pairs)]) (string-append indent ":" (first p) ": " (second p) newline))))
+  (cond
+    [drawer (define end-line (caar (regexp-match-positions #px"(?mi:^[ \t]*:end:)" s (node-begin drawer) (node-end drawer))))
+            (list (list end-line end-line (lines (substring s end-line (blank-from s end-line)))))]
+    [else (define at (min (string-length s) (add1 (line-end s (node-begin (or (planning-of h) h)) (string-length s)))))
+          (define break (if (char=? (string-ref s (sub1 at)) #\newline) "" newline))
+          (list (list at at (string-append break ":PROPERTIES:" newline (lines "") ":END:" newline)))]))
 
 ;; ------------------------------------------------------------------------------------------------ a date in the text
 

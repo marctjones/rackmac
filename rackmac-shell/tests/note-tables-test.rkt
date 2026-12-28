@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-text clip focus! set-clipboard! window-content window-root)
          "../../rally/rally/editor.rkt"
-         (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants)
+         (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants property)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-focused root-pointer! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-change-edits text-change)
@@ -79,6 +79,16 @@
   (check-true (string-prefix? (text-in view) "|a|b|\n|-|-|\n|1|2|\n"))
   (check-true (string-contains? (text-in view) "x\\|y"))
   (check-equal? (length (tables)) 1)
+  (close-all!))
+
+(test-case "Shift and Return break the line in a cell, as Markdown writes it (#998)"
+  (define view (open-note! drinks))
+  (into! 1 0)
+  (key! '(shift enter))
+  (keys! "x")
+  (check-true (string-contains? (text-in view) "| Tea<br>x"))
+  (check-equal? (cell-words 1 0) "Tea<br>x")
+  (check-true (in-cells?))
   (close-all!))
 
 (test-case "Bold is the note's command and works on the cell's words"
@@ -192,6 +202,49 @@
   (until "no table" (lambda () (frame!) (null? (tables))))
   (keys! "s")
   (check-equal? (text-in view) (string-replace drinks "Tea " "Teas "))
+  (close-all!))
+
+;; ---- in lists and quotes (#998) ---------------------------------------------------------------------------
+
+(define nested "- Drinks\n\n  | Item | Price |\n  |---|---|\n  | Tea | 3 |\n  | Milk | 1 |\n\n  Below.\n\n> 1. Food\n>\n>    | Item | Price |\n>    |---|---|\n>    | Bread | 2 |\n>\n>    More.\n")
+
+(test-case "a table in a list, and one in a list in a quote, show as tables and are edited in place"
+  (define view (open-note! nested #:tables 2))
+  (check-equal? (list (cell-words 2 0 0) (cell-words 1 0 1)) '("Milk" "Bread"))
+  (into! 2 0 0)
+  (keys! "s")
+  (becomes view (string-replace nested "| Milk |" "| Milks |"))
+  (into! 1 1 1)
+  (keys! "5")
+  (becomes view (string-replace (string-replace nested "| Milk |" "| Milks |") "| 2 |" "| 25 |"))
+  (check-equal? (caret view) (cdar (regexp-match-positions #rx"25" (text-in view))))
+  (close-all!))
+
+(test-case "a new row and a new column of a table in a quote stay in the quote"
+  (define view (open-note! nested #:tables 2))
+  (into! 1 1 1)
+  (key! 'tab)
+  (keys! "Salt")
+  (becomes view (string-replace nested "| 2 |\n" "| 2 |\n>    | Salt |  |\n"))
+  (check-equal? (cell-words 2 0 1) "Salt")
+  (check-equal? (run! view 'table-delete-row) 'done)
+  (becomes view nested)
+  (check-equal? (run! view 'table-column-right) 'done)
+  (becomes view (string-replace nested ">    | Item | Price |\n>    |---|---|\n>    | Bread | 2 |" ">    | Item |  | Price |\n>    | --- | --- | --- |\n>    | Bread |  | 2 |"))
+  (check-equal? (list (cell-words 1 0 1) (cell-words 1 2 1)) '("Bread" "2"))
+  (check-true (in-cells? 1))
+  (close-all!))
+
+(test-case "Escape goes from a table in a quote to the words after it, and Return in the last row of one that ends the note makes a line in the quote"
+  (define view (open-note! nested #:tables 2))
+  (into! 1 0 1)
+  (key! 'escape)
+  (check-equal? (caret view) (caar (regexp-match-positions #rx"More" nested)))
+  (define last-one (open-note! "> |a|\n> |-|\n> |1|"))
+  (into! 1 0)
+  (key! 'enter)
+  (keys! "x")
+  (becomes last-one "> |a|\n> |-|\n> |1|\n>\n> x")
   (close-all!))
 
 ;; ---- while a command holds the kernel's loop (#1007) -----------------------------------------------------
@@ -346,4 +399,29 @@
     (check-equal? (list (sel-range-from (selection-main found)) (sel-range-to (selection-main found))) (list (text-table-cell-from cell) (text-table-cell-to cell))
                   (format "from inside: ~a" inside?))
     (check-equal? (text-in view) drinks))
+  (close-all!))
+
+(define (found-in-cells n)            ; the words that are marked as found in a table's cells
+  (define its (cells n))
+  (define state (text-view-document its))
+  (define all (editor-state-text state))
+  (for*/list ([source (in-list (let ([d (property its 'decorations)]) (if (list? d) d (list d))))] #:when (decoration-set? source)
+              [d (in-list (decoration-set->list source))] #:when (and (eq? (decoration-kind d) 'mark) (eq? (styled-style (decoration-spec d)) 'match)))
+    (rope-ref-string all (decoration-from d) (decoration-to d))))
+(test-case "all that Find finds in cells is marked there, also in a list, and no more once Find is closed (#998)"
+  (define view (open-note! (string-append "Tea at home\n\n" drinks "\n- x\n\n  | a | b |\n  |---|---|\n  | green tea, black TEA | **te**a |\n") #:tables 2))
+  (focus! (note-element)) (frame!)
+  (run! view 'find-in-text) (frame!)
+  (keys! "tea")
+  (check-equal? (list (found-in-cells 0) (found-in-cells 1)) '(("Tea") ("tea" "TEA")))
+  (key! 'escape)
+  (check-equal? (list (found-in-cells 0) (found-in-cells 1)) '(() ()))
+  (into! 1 0 1)
+  (check-equal? (cell-words 1 0 1) "green tea, black TEA")
+  (close-all!))
+(test-case "a table takes no more room than its rows and the space round a line (#998)"
+  (define view (open-note! "|a|\n|-|\n|1|\nx\n\nAfter\n"))
+  (define (rows-end) (let ([b (element-absolute-bounds (first (tables)))]) (rect-h b)))
+  (define row (rect-h (text-view-position-rect (cells) (text-table-cell-from (text-table-cell-ref (table) 0 0)))))
+  (check-true (< (rows-end) (* 3 (+ row 14))) (format "~a for three rows of ~a" (rows-end) row))
   (close-all!))

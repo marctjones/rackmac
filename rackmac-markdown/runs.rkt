@@ -37,7 +37,7 @@
 ;; The closed set of roles runs carry (design §4.1), exported so tests can check them.
 (define style-roles
   '(heading-1 heading-2 heading-3 heading-4 heading-5 heading-6
-    emph strong strike code code-block quote link link-dest image wiki-link tag date keyword
+    emph strong strike code code-block quote link link-dest image wiki-link tag date keyword footnote
     task-done task-cancelled markup html front-matter))
 
 (define heading-roles #(#f heading-1 heading-2 heading-3 heading-4 heading-5 heading-6))
@@ -56,7 +56,7 @@
   (cond
     [(emph? x) 'emph] [(strong? x) 'strong] [(strike? x) 'strike] [(code-span? x) 'code]
     [(link? x) 'link] [(image? x) 'image] [(raw-html? x) 'html]
-    [(wiki-link? x) 'wiki-link] [(tag? x) 'tag] [(date-ref? x) 'date]
+    [(wiki-link? x) 'wiki-link] [(tag? x) 'tag] [(date-ref? x) 'date] [(footnote-ref? x) 'footnote]
     [(state-keyword? x) 'keyword]
     [else #f]))
 

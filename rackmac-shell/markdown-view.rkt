@@ -7,7 +7,7 @@
          (only-in "../rally/rally/element.rkt" constraints constraints-max-w define-element element-children element-data element-theme element-type? layout-child! look-properties place-child! properties property
                   set-children! while-attached!)
          (only-in "../rally/rally/editor.rkt" selection-cursor)
-         (prefix-in md: "../rackmac-markdown/main.rkt") (except-in "../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak) (only-in "../rackmac-markdown/outline.rkt" date-add-months parse-date)
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/tables.rkt" blocks-in) (except-in "../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak) (only-in "../rackmac-markdown/outline.rkt" date-add-months parse-date)
          (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
          "date-words.rkt" (only-in "workspace.rkt" chosen-subject) (only-in "files.rkt" open-file!) "link-layer.rkt" "note-tasks.rkt" "note-views.rkt" "on-paper.rkt" "workspace.rkt")
 (provide (contract-out
@@ -119,7 +119,7 @@
 (define (change! el)
   (define view (view-round el))
   (define record (and view (view-record (signal-peek workspace-signal) view)))
-  (define blocks (if record (filter view-block? (md:document-children (parsed (document-record-value record)))) '()))
+  (define blocks (if record (filter view-block? (blocks-in (md:document-children (parsed (document-record-value record))))) '()))
   (define index (property el 'index))
   (when (< index (length blocks))
     (define at (md:block-start (list-ref blocks index)))

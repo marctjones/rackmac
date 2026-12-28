@@ -3,7 +3,7 @@
 (require "isolated.rkt" rackunit racket/list
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-spec decoration-to line-look-indent-start line-look? shown-as-content)
          (only-in "../../rally/rally/text.rkt" string->rope)
-         (only-in "../../rackmac-markdown/main.rkt" parse-document) "../markdown-look.rkt")
+         (only-in "../../rackmac-markdown/main.rkt" all-extensions parse-document) "../markdown-look.rkt")
 
 (define (marks text) (decoration-set->list (formatted-look (parse-document text))))
 ;; (cons what-is-written what-shows) for each range that shows as something else, in order; #f for what is hidden.
@@ -36,3 +36,13 @@
   (check-equal? (map of '("one" "four")) '(0 0))
   (check-true (< 0 (of "two") (of "three")))
   (check-equal? (of "more") (of "two")))
+
+(test-case "a line break in a cell of a table is a sign, and other HTML stays as it is written (#998)"
+  (check-equal? (instead "| a |\n|---|\n| b<br>c<BR />d <b>e</b> |") '(("<br>" . "\u21B5") ("<BR />" . "\u21B5"))))
+
+(test-case "a footnote's mark is a raised number, and so is what begins its words (#963)"
+  (define (shown text)
+    (for/list ([d (in-list (sort (filter (lambda (d) (eq? (decoration-kind d) 'replace)) (decoration-set->list (formatted-look (parse-document text #:extensions all-extensions)))) < #:key decoration-from))])
+      (cons (substring text (decoration-from d) (decoration-to d)) (and (decoration-spec d) (shown-as-content (decoration-spec d))))))
+  (check-equal? (shown "A[^b] B[^a] C[^b] D[^none]\n\n[^a]: One\n[^b]: https://example.com\n")
+                '(("[^b]" . "¹") ("[^a]" . "²") ("[^b]" . "¹") ("[^a]:" . "²") ("[^b]:" . "¹"))))

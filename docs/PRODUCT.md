@@ -81,7 +81,7 @@ ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would 
 
 **Sharing with a Word user.** File > Export as Word… writes a `.docx` (with the organization's template if one is chosen in Settings, under Notes: its styles, page, headers and footers); File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
 system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
-saved as Word (from the simple word processor on); File > Import Word Document as a Note… makes a Markdown note of it, with its pictures in a folder beside the note, and says what is not in there, such as comments. Paste with Formatting keeps the bold and the bullets of a few paragraphs from Word; Copy as Rich Text puts formatted
+saved as Word (from the simple word processor on); File > Import Word Document as a Note… makes a Markdown note of it, with its pictures in a folder beside the note, and says what is not in there, such as comments. Paste with Formatting keeps the bold and the bullets of a few paragraphs from Word; Copy puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
@@ -251,21 +251,29 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
   when there is nothing to fix.
 - **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note, and one on its box, or Space, marks it done. The menu of a right click starts or
   cancels it, or gives it another day; the note changes, open or not. A task with `start` and a day is not there before it.
-  A part can bring the tasks of another kind of file, such as an Org file, and then such files in the folders are listed and have their tasks there too.
+  A part can bring the tasks of another kind of file, such as an Org file, and then such files in the folders are listed and have their tasks there too, and the person is reminded of the times in them as of those in notes.
+- **Move Heading To… (Edit)** shows in a file whose part knows how, such as an Org file. It moves the heading at the caret, with all under it, under another heading of the file or of another such file in the folders, which need not be open. The picker
+  has each heading with those above it, and with its file when that is another one. In one file it is a step of Undo; Undo Rename, Move or Replace takes a move between two files back.
+- **Archive Heading and Archive All Finished (Edit)** show in such a file too, when its part has an archive. They move a heading, or all that are done, into the archive that the file has: a file beside it, which is made, or a heading in it. They are taken back as a move is.
 - **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open. When a part can add to files of its own kind, Settings has a choice of the Inbox.
 - **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
-- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
+- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place. One that another program changed shows anew when the person comes back to the window.
   A picture on the web or on another computer is not fetched; its words show.
 - **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
-  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
+  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging. While something is dragged, a line in the text
+  shows where it will go. An attachment out of Mail or a picture out of Photos is kept in the note's folder of pictures, and one dropped elsewhere in the window goes to Downloads and opens.
 - **Paste with Formatting (Edit)** puts what another program copied into a note as Markdown: headings, lists, tables, links, code, bold and italic. Its pictures are left out, and nothing is fetched. Paste puts its words alone.
-- **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, and Escape or an arrow at the edge leaves the table. Only the characters
+- **Copy and Cut in a note** give other programs its headings, lists, tables, links, bold and italic, so that they look right in an Outlook message or a Word document. A program that takes only text, and Rackmac itself, gets the Markdown. A link to another
+  note is its words there, and a picture what it is called. Where the note shows its marks, in Source, the text is all that is copied.
+- **A footnote** is written `[^1]` in the text and `[^1]: Its words` on a line of its own, as in other Markdown programs. Both show as a raised number, counted in the order of the text. Insert Footnote (Format) puts in the next one and goes to the end of the
+  note for its words. Resting on a number says them, and a click with Command or Ctrl goes there and back. In a Word document that a note is exported to they are Word's own footnotes. A mark without words shows as typed. A footnote is one paragraph.
+- **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, Shift-Return breaks the line in the cell (written `<br>`, shown as a sign), and Escape or an arrow at the edge leaves the table. Only the characters
   of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
-  quote, or one of more than 1,200 cells, shows as it was typed.
+  quote is one like any other, and what Find finds or the spelling marks is marked in the cells. One of more than 1,200 cells shows as it was typed.
 - **A chart in a note is drawn from the table above it** and changes as the table does. Chart… in the Table menu puts one below the table, or makes the one at the caret another kind: columns, bars, lines, a pie or scattered points. In
   the file it is a block of code named `chart` with lines such as `kind: column` and `title: Sales`; `stacked: yes` and `columns: Month, North` can be typed in Source. One that cannot be drawn says why in its place.
 - **A diagram in a note is a small Mermaid flowchart**: a block of code named `mermaid`, which other programs draw too. Diagram in the Table menu puts one in; its words and links are changed in Source. One with anything that Rackmac does not
-  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it.
+  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it. Charts and diagrams show in lists and quotes too.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: earlier versions

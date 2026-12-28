@@ -8,7 +8,7 @@
 ;; While the keyboard is in a cell the commands act on the same place in the note's text (inside.rkt), so Bold and the others need to know nothing of this.
 ;; A cell's words have their marks, hidden as in the rest of the note, since the caret has to have a place on either side of them.
 (require racket/contract/base racket/list racket/match racket/string
-         (only-in "../rally/rally/main.rkt" call-soon default-text-keymap focus! signal signal-map signal-observe! signal-peek signal-set! )
+         (only-in "../rally/rally/main.rkt" call-soon computed default-text-keymap focus! signal signal-map signal-observe! signal-peek signal-ref signal-set! )
          (only-in "../rally/rally/draw.rkt" rect-h rect-y size size-h size-w text-size)
          (only-in "../rally/rally/element.rkt" constraints constraints-max-w define-element element-absolute-bounds element-ancestors element-children element-data element-look element-root-of
                   element-type? fire! inputs-key invalidate! layout-child! make-wheel-event look-properties look-ref place-child! properties property root-focused set-children! while-attached!)
@@ -109,18 +109,12 @@
   (if (and end (< (cdr range) end) (<= end (rope-length text)) (string=? typed (rope-ref-string text (car range) end))) (cons (car range) end) range))
 (define (range-now el) (let ([r (record-now el)]) (and r (range-in el r))))
 
-;; What the note has there: its lines, their tree and the table in it, or #f while they are no table.
-(struct source (text doc table) #:transparent)
-(define (source-of text)
-  (define doc (md:parse-document text #:extensions md:all-extensions))
-  (define blocks (md:document-children doc))
-  (and (= (length blocks) 1) (md:table? (first blocks)) (source text doc (first blocks))))
-
 (define-element table-in-text
   #:properties (append look-properties
                        (properties [number 0 #:contract exact-nonnegative-integer?]
                                    [look void #:contract procedure?]))    ; the marks of the cells: (text inlines) -> a decoration set
   #:intrinsic (lambda (el) (if (its el 'sizes) (size (+ (apply + (map cdr (its el 'sizes))) beside) 40) (size 300 40)))
+  #:repaint-boundary? #t           ; and so what is left of the view of the cells below the table is cut off
   #:layout (lambda (el c) (lay-out el (constraints-max-w c))))
 
 ;; What is beside the columns in Rally's text view: its margins, and the place of its scroll bar.
@@ -143,7 +137,8 @@
      (define high (if end (ceiling (+ (rect-y end) (rect-h end) 12)) 40))      ; and the space round a line, or a scroll bar shows
      (layout-child! inner (constraints wide wide high high))
      (place-child! inner 0 0)
-     (size wide high)]
+     ;; Rally keeps an empty line after a table. It has nothing for the person, so it is cut off.
+     (size wide (if end (ceiling (+ (rect-y end) 2)) high))]
     [else (size (min most 300) 40)]))
 
 ;; Once it is in the window.
@@ -172,7 +167,8 @@
 
 (define (make-inner! el look read-only?)
   (define state (signal (state-of '(("")) '(#f) #f)))
-  (define marks (signal-map (lambda (s) (marks-of el s)) state))
+  (define round (marks-round el))
+  (define marks (computed (lambda () (append (marks-of el (signal-ref state)) (found-of el (signal-ref state) (if round (signal-ref round) '()))))))
   (put! el 'state state)
   (define inner
     (text-view state #:name "Table" #:read-only? read-only? #:context-menu (lambda () (context-menu-for (its el 'view))) #:keymap (keymap-for el) #:decorations marks #:font (signal-map text-look-font look) #:line-spacing (signal-map text-look-line-spacing look)
@@ -196,14 +192,46 @@
      (list (decoration-set (list (style-range (text-table-row-from head) (sub1 (text-table-row-to head)) 'strong))) ((property el 'look) text inlines))]
     [else '()]))
 
+;; What the note marks in the table's lines, such as what Find found there and what is spelled wrongly, at the same words in the cells. A mark that is not in one
+;; cell shows nowhere.
+(define (found-of el state sources)
+  (define now (its el 'source))
+  (define record (and now (pair? sources) (record-now el)))
+  (define range (and record (range-in el record)))
+  (define t (and range (table-of state)))
+  (cond
+    [t
+     (define text (document-text (document-record-value record)))
+     (define-values (from to) (values (car range) (min (rope-length text) (cdr range))))
+     (define marks
+       (for*/list ([source (in-list sources)] #:unless (eq? source (hash-ref (document-record-derived record) 'markdown-look #f))
+                   [d (in-list (if (decoration-set? source) (decorations-in source from to) (source text from to)))]
+                   #:when (and (eq? (decoration-kind d) 'mark) (<= from (decoration-from d)) (< (decoration-from d) (decoration-to d)) (<= (decoration-to d) to)))
+         d))
+     (define places (table-positions->places (table-source-table now) (for*/list ([d (in-list marks)] [p (in-list (list (decoration-from d) (decoration-to d)))]) (table-source-in now (- p from)))))
+     (define rows (list->vector (map (lambda (row) (list->vector (text-table-row-cells row))) (text-table-rows t))))
+     (define its-marks
+       (let next ([marks marks] [places places])
+         (match* (marks places)
+           [((cons d more) (list* (list r c start) (list r2 c2 end) others))
+            #:when (and (= r r2) (= c c2) (< start end) (< r (vector-length rows)) (< c (vector-length (vector-ref rows r))))
+            (define cell (vector-ref (vector-ref rows r) c))
+            (define (at n) (min (text-table-cell-to cell) (+ (text-table-cell-from cell) n)))
+            (define spec (decoration-spec d))
+            (if (< (at start) (at end)) (cons (style-range (at start) (at end) (styled-style spec) #:priority (styled-priority spec)) (next more others)) (next more others))]
+           [((cons _ more) (list* _ _ others)) (next more others)]
+           [(_ _) '()])))
+     (if (null? its-marks) '() (list (decoration-set its-marks)))]
+    [else '()]))
+
 ;; ---- from the note to the cells, and back -------------------------------------------------------------
 
 (define (show-lines! el text)
-  (define now (source-of text))
+  (define now (lines->table-source text))
   (when now                        ; else the note has changed so that the next look has no table here
     (put! el 'source now)
-    (define grid (table-grid (source-table now)))
-    (define alignments (md:table-alignments (source-table now)))
+    (define grid (table-grid (table-source-table now)))
+    (define alignments (md:table-alignments (table-source-table now)))
     (unless (and (equal? alignments (its el 'alignments)) (same-grid? grid (or (grid-of (signal-peek (its el 'state))) '())))
       (put! el 'alignments alignments)
       (measure! el grid)
@@ -251,14 +279,14 @@
   (define now (its el 'source))
   (define range (range-now el))
   (define view (its el 'view))
-  (define edits (if (and now range) (table-grid-edits (source-doc now) (source-table now) grid) '()))
+  (define edits (if (and now range) (table-source-edits now grid) '()))
   (cond
     [(not (and now range)) #f]
     [(null? edits) #t]
     [else
      (define there (for/list ([e (in-list edits)]) (list (+ (car range) (md:edit-start e)) (+ (car range) (md:edit-end e)) (md:edit-text e))))
      (define written? (dynamic-wind (lambda () (put! el 'typing? #t)) (lambda () (type-into! view there)) (lambda () (put! el 'typing? #f))))
-     (when written? (put! el 'typed (apply-edits (source-text now) (for/list ([e (in-list edits)]) (edit (md:edit-start e) (md:edit-end e) (md:edit-text e))))))
+     (when written? (put! el 'typed (apply-edits (table-source-text now) (for/list ([e (in-list edits)]) (edit (md:edit-start e) (md:edit-end e) (md:edit-text e))))))
      written?]))
 (define (type-into! view edits) (and (memq (send-edits! view 'edit-text edits) '(done running)) #t))
 
@@ -278,12 +306,12 @@
     (cond
       [(>= (sel-range-from main) (text-table-to t)) (call-soon (lambda () (when (focused? el) (or (leave! el 'after) (last-cell! el)))))]
       [else
-       (define grid (table-grid (source-table now)))
+       (define grid (table-grid (table-source-table now)))
        (define (place p)
          (define c (text-table-cell-at t (min p (text-table-break t))))
          (define-values (r n) (if c (values (text-table-cell-row c) (text-table-cell-column c)) (values 0 0)))
          (define there? (and c (< r (length grid)) (< n (length (first grid)))))
-         (+ (car range) (if there? (table-place->position (source-table now) r n (min (max 0 (- p (text-table-cell-from c))) (string-length (list-ref (list-ref grid r) n)))) 0)))
+         (+ (car range) (if there? (table-source-out now (table-place->position (table-source-table now) r n (min (max 0 (- p (text-table-cell-from c))) (string-length (list-ref (list-ref grid r) n))))) 0)))
        (define its-place (selection-single (place (sel-range-from main)) (place (sel-range-to main))))
        (put! el 'mirrored its-place)
        (select-inside! (its el 'view) its-place)
@@ -300,7 +328,7 @@
   (when (and selection range now t (not (equal? selection (its el 'mirrored))))
     (define main (selection-main selection))
     (define (there p)
-      (define place (and (< (car range) p) (<= p (cdr range)) (table-position->place (source-table now) (- p (car range)))))
+      (define place (and (< (car range) p) (<= p (cdr range)) (table-position->place (table-source-table now) (table-source-in now (- p (car range))))))
       (and place
            (< (first place) (length (text-table-rows t)))
            (let ([c (text-table-cell-ref t (first place) (second place))]) (min (text-table-cell-to c) (+ (text-table-cell-from c) (third place))))))
@@ -330,13 +358,15 @@
   (define all (document-text (document-record-value (record-now el))))
   (rope-ref-string all end (min (rope-length all) (+ end 200))))
 (define (line-after el end)
-  (match (regexp-match #px"^(\r?\n)([ \t]*\r?\n)?(.?)" (after-text el end))
+  (match (regexp-match #px"^(\r?\n[ \t>]*)(\r?\n[ \t>]*)?(.?)" (after-text el end))
     [(list _ one more next) #:when (or more (not (string=? next ""))) (+ end (string-length one) (string-length (or more "")))]
     [_ #f]))
+;; In a list or a quote it is one of that too.
 (define (make-line-after! el end)
   (define break (match (regexp-match #px"^\r?\n" (after-text el end)) [(list one) one] [_ ""]))
   (define at (+ end (string-length break)))
-  (define new (if (string=? break "") "\n\n" "\n"))
+  (define before (table-source-between (its el 'source)))
+  (define new (string-append (if (string=? break "") "\n" "") (string-trim before #:left? #f) "\n" before))
   (and (type-into! (its el 'view) (list (list at at new))) (+ at (string-length new))))
 
 ;; The caret has a place in the cells alone, and not after the table in their text.
@@ -371,7 +401,7 @@
     (focus! text)
     (text-view-select! text (sel-range-from main) (sel-range-to main))))
 
-;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, and an arrow or Escape leaves the table.
+;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, with Shift it breaks the line in the cell, and an arrow or Escape leaves the table.
 (define (keymap-for el)
   (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
   (define ((or-leave name side) c)
@@ -396,5 +426,6 @@
           [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after #:make? #t) #t]
           [else (view-move s (text-table-cell-to (text-table-cell-ref t (add1 (text-table-cell-row cell)) (text-table-cell-column cell))) 'before)]))
   (for/fold ([keys usual]) ([k (in-list (list (cons 'up (or-leave 'up 'before)) (cons 'left (or-leave 'left 'before)) (cons 'down (or-leave 'down 'after))
-                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons 'escape (lambda (_) (or (leave! el 'after) (leave! el 'before)) #t))))])
+                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons '(shift enter) (lambda (c) (view-replace c "<br>")))
+                                              (cons 'escape (lambda (_) (or (leave! el 'after) (leave! el 'before)) #t))))])
     (hash-set keys (car k) (cdr k))))

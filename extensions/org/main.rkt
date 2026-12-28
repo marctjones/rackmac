@@ -1,9 +1,9 @@
 #lang rackmac/part
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
-;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, and edits.rkt says what each command changes. Opening a file, clicking in it and
+;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
 (require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/characters rackmac/editor rackmac/days
-         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt")
+         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt")
 (provide start)
 
 (define here (in-kind 'org))
@@ -151,7 +151,7 @@
 
 ;; ---- tasks --------------------------------------------------------------------------------------------
 
-(define (in-states d place word) (change-state d place word (today) (clock-time)))
+(define (in-states d place word) (state-changed d place word (today) (clock-time)))
 (define priorities '("A" "B" "C" "None"))
 (define (day-edit word)
   (lambda (d place words)
@@ -176,6 +176,50 @@
                (define day (and (not (no-day? words)) (day-from-words words (today))))
                (cond [day (set-date d place day)] [(no-day? words) '()] [else (not-a-day words)]))
              (make-argument 'day day-type #:prompt "Date (tomorrow, Friday, in 2 weeks, Dec 21)" #:default (now-there date-at))))
+
+;; ---- time ---------------------------------------------------------------------------------------------
+
+;; The file says what is being timed in it. This is the document where something was timed last, so that it ends when a heading of another file is timed; a file that was closed
+;; meanwhile keeps its open time, and says so when it is opened again.
+(define timed-document (box #f))
+(define (stop-in! document)
+  (define now (with-handlers ([exn:fail? (lambda (_) #f)]) (call-service 'documents 'read document)))
+  (define changes (and now (stop-timing (reading (text-of (snapshot-value now))) (today) (clock-time))))
+  (when (string? changes) (error changes))
+  (when (and (pair? changes) (not (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) changes) (hasheq 'label "Stop Timing"))))
+    (error "The time in the other file could not be ended.")))
+(define (start-timing! context document)
+  (define other (unbox timed-document))
+  (define (its-start d place) (start-timing d place (today) (clock-time)))
+  ;; nothing ends in the other file when nothing can begin here
+  (when (and other (not (equal? other document)) (pair? (its-start (reading (text-of (context-value context))) (place-in context)))) (stop-in! other))
+  (change! context document "Start Timing" no-heading its-start)
+  (set-box! timed-document document))
+(define (timed-words context)
+  (define its (context-derived context 'org-timed))
+  (and its (let-values ([(title _place day time) (apply values its)]) (format "Timing \u201C~a\u201D since ~a" title (if (string=? day (today)) time (string-append (named day) " " time))))))
+(define nothing-timed "Nothing in this file is being timed.")
+
+(define (add-time-commands!)
+  (register! 'derived 'org-timed (derived (lambda (value) (timed-in (reading (text-of value)))) 40) #:scope here)
+  (register! 'command 'org-start-timing
+             (make-command 'org-start-timing start-timing! #:title "Start Ti&ming" #:applies org? #:arguments (list document-argument)
+                           #:help "Notes in the file from when on you work on the heading at the caret. What was timed before ends.")
+             #:scope here)
+  (register! 'menu-item 'org-start-timing (menu-item 'org-start-timing 'org-format 35 10) #:scope here)
+  (add-edit! 'org-stop-timing "St&op Timing" "Notes when you stopped, and how long it took." nothing-timed '(org-format 35 20) (lambda (d _place) (stop-timing d (today) (clock-time))))
+  (add-edit! 'org-cancel-timing "Forget This T&ime" "Takes away the time that is running, as if it had not been started." nothing-timed '(org-format 35 30) (lambda (d _place) (cancel-timing d)))
+  (register! 'command 'org-go-to-timed
+             (make-command 'org-go-to-timed (lambda (context) (let ([its (timed-in (reading (text-of (context-value context))))]) (if its (go-to context (second its)) (error nothing-timed))))
+                           #:title "&Go to What Is Timed" #:help "Shows the heading that is being timed." #:applies org? #:repeatable? #f)
+             #:scope here)
+  (register! 'status-segment 'org-timed (status-segment timed-words 'org-go-to-timed 30) #:scope here)
+  (register! 'menu-item 'org-go-to-timed (menu-item 'org-go-to-timed 'org-format 35 40) #:scope here)
+  (add-edit! 'org-time-table "Table of Time\u2026" "Puts a table at the caret that says how long each heading of this file took." "There is no place for a table here." '(org-format 35 50)
+             (lambda (d place period) (new-time-table d place (cdr (assoc period periods)) (today) (clock-time)))
+             (make-argument 'period (one-of-type "period" (map car periods)) #:prompt "Time from"))
+  (add-edit! 'org-update-time-tables "Update Tables of Time" "Counts again in all tables of time in this file." "There is no table of time in this file." '(org-format 35 60)
+             (lambda (d _place) (update-time-tables d (today) (clock-time)))))
 
 ;; ---- lists and tables ---------------------------------------------------------------------------------
 
@@ -228,9 +272,18 @@
   ;; Of files that need not be open, so none of them takes a place among the readings that are kept.
   (register! 'text-tasks 'org (task-format (lambda (s) (tasks-in (read-document s with-characters)))
                                            (lambda (s place what) (task-change (read-document s with-characters) place what (today) (clock-time)))
-                                           (lambda (s task) (task-added (read-document s with-characters) task))))
+                                           (lambda (s task) (task-added (read-document s with-characters) task))
+                                           (lambda (s) (dates-in (read-document s with-characters)))))
+  (register! 'text-sections 'org (section-format (lambda (s place) (section-at (reading s) place))
+                                                 (lambda (s) (headings-for-moving (read-document s with-characters)))
+                                                 (lambda (s place to to-place) (section-moved (read-document s with-characters) place (read-document to with-characters) to-place))))
+  ;; An archive opens as an Org file does. It is a kind of its own so that it is not listed among the notes, and what is in it is no task.
+  (register! 'document-kind 'org-archive (make-text-kind 'org-archive #:parent 'org #:doc "An archive of an Org file." #:files '("*.org_archive")))
+  (register! 'text-archives 'org (archive-format (lambda (s) (finished-sections (read-document s with-characters)))
+                                                 (lambda (s places name) (archived (read-document s with-characters) places name (string-append (named (today)) " " (clock-time))))))
   (add-text-commands!)
   (add-heading-commands!)
   (add-task-commands!)
+  (add-time-commands!)
   (add-list-commands!)
   (add-table-commands!))

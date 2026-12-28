@@ -12,7 +12,7 @@
          (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text])
-         (only-in "../rackmac-markdown/entities.rkt" match-entity))
+         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/tables.rkt" blocks-in))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
                        [look-at (-> document-record? exact-nonnegative-integer? list?)]
@@ -53,13 +53,21 @@
 
 (define (formatted-look doc)
   (define blocks (md:document-children doc))
-  (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! blocks)) blocks))
-;; That of inlines alone, in a text that has their places: the cells of a table (markdown-table.rkt).
+  (define notes (document-footnotes doc))
+  (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! blocks)) blocks
+           (lambda (mark) (let ([its (footnote-of notes mark)]) (values (and its (raised (footnote-number its))) (footnote-start? notes mark))))))
+;; That of inlines alone, in a text that has their places: the cells of a table (markdown-table.rkt). A footnote's mark has the number there that it is written with.
 (define (inlines-look text inlines)
   (look-of text (lambda (_block! inline!) (for-each inline! inlines))))
 
-;; go: is given what notes how a block looks, and an inline. blocks: those of the note that are in no other; a table or a chart that is one shows as such.
-(define (look-of text go [blocks '()])
+(define (as-written mark)
+  (define label (md:footnote-ref-label mark))
+  (values (and (regexp-match? #px"^[1-9][0-9]*$" label) (raised (string->number label))) #f))
+
+;; go: is given what notes how a block looks, and an inline. its-blocks: those of the note; a table or a chart that is one of them, or in a list or a quote, shows as such.
+;; number-of: the mark of a footnote -> what shows for it, or #f where it shows as typed, and whether the footnote's words begin there.
+(define (look-of text go [its-blocks '()] [number-of as-written])
+  (define blocks (blocks-in its-blocks))
   (define n (string-length text))
   (define made '())           ; styles, in any order
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
@@ -70,6 +78,7 @@
   (define views (filter table-shown? blocks))
   (define charts (filter chart-block? blocks))
   (define asked (filter view-block? blocks))
+  (define stands '())         ; (cons from to) of what shows as something else, on lines of its own
   (define diagrams            ; (cons block flowchart), of those that are understood
     (for*/list ([b (in-list blocks)] [f (in-value (diagram-of text b))] #:when f) (cons b f)))
   (define shaded '())         ; the starts of the lines of blocks of code
@@ -79,6 +88,9 @@
   (define (style! from to style) (when (< from to) (set! made (cons (style-range from to style) made))))
   (define (hide! from to) (when (< from to) (set! hidden (cons (cons from to) hidden))))
   (define (replace! from to shown [style 'dim]) (when (< from to) (set! replaced (cons (list from to shown style) replaced))))
+  (define (stand! b shown)
+    (set! stands (cons (cons (md:block-start b) (md:block-end b)) stands))
+    (replace! (md:block-start b) (md:block-end b) shown))
   (define (blank? i) (and (< -1 i n) (memv (string-ref text i) '(#\space #\tab)) #t))
   (define (break? i) (memv (string-ref text i) '(#\newline #\return)))
   (define (past-blanks i) (if (blank? i) (past-blanks (add1 i)) i))
@@ -129,6 +141,11 @@
        (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
       [(md:state-keyword? x) (style! from to 'keyword)]
       [(or (md:tag? x) (md:date-ref? x)) (style! from to reference)]
+      [(md:footnote-ref? x)
+       (define-values (number words-here?) (number-of x))
+       (when number (replace! from (if words-here? (add1 to) to) number reference))]      ; with the colon
+      ;; a line break in the cell of a table can only be typed so; it is one sign there, and takes no line of its own
+      [(and (md:raw-html? x) (regexp-match? #px"^<(?i:br)\\s*/?>$" (substring text from to))) (replace! from to "\u21B5")]
       [(md:raw-html? x) (style! from to 'dim)]
       [else (escapes! (md:inline-tokens x))]))
   ;; In the place of the words that name it. One that is there twice needs two names, and one of them stays the same when another is put before it.
@@ -199,11 +216,11 @@
        (for ([b (in-list (md:block-quote-children b))]) (block! b depth))]
       [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
       [(and (md:code-block? b) (memq b charts))
-       (replace! from to (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
+       (stand! b (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
       [(and (md:code-block? b) (memq b asked))
-       (replace! from to (inline-view (inputs view-in-text-type #:key (list 'view (index-of asked b eq?) (view-words text b)) #:query (view-words text b) #:index (index-of asked b eq?))))]
+       (stand! b (inline-view (inputs view-in-text-type #:key (list 'view (index-of asked b eq?) (view-words text b)) #:query (view-words text b) #:index (index-of asked b eq?))))]
       [(assq b diagrams)
-       => (lambda (its) (replace! from to (inline-view (inputs diagram-in-text-type #:key (list 'diagram (index-of diagrams its eq?)) #:flowchart (cdr its)))))]
+       => (lambda (its) (stand! b (inline-view (inputs diagram-in-text-type #:key (list 'diagram (index-of diagrams its eq?)) #:flowchart (cdr its)))))]
       [(md:code-block? b)
        (style! from to 'code)
        (dim-tokens!)
@@ -213,7 +230,7 @@
        (each-line from to (lambda (start) (set! shaded (cons start shaded))))]
       [(and (md:table? b) (memq b views))
        (define number (index-of views b eq?))
-       (replace! from to (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look inlines-look)))]
+       (stand! b (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look inlines-look)))]
       [(md:table? b)       ; its columns line up as they are typed
        (style! from to 'code)
        (dim-tokens!)
@@ -224,22 +241,29 @@
       [else (style! from to 'dim)]))      ; HTML, front matter and the targets of links
   (go block! inline!)
 
+  ;; The marks of a list or a quote before the further lines of a table are part of what the table stands for.
+  (define in-stand?
+    (let ([all (list->vector (sort stands < #:key car))])
+      (lambda (i) (let find ([low 0] [high (vector-length all)])
+                    (and (< low high)
+                         (let* ([mid (quotient (+ low high) 2)] [s (vector-ref all mid)])
+                           (cond [(<= i (car s)) (find low mid)] [(>= i (cdr s)) (find (add1 mid) high)] [else #t])))))))
   ;; A line never loses all it has: while only its marks are typed they show.
   (define (only-in-line? from to)
     (and (= (past-blanks (line-start from)) from) (= (before-blanks (line-end from)) (max from (before-blanks to)))))
   (define hides
-    (for/list ([h (in-list (joined hidden))])
+    (for/list ([h (in-list (joined hidden))] #:unless (in-stand? (car h)))
       (match-define (cons from to) h)
       (if (only-in-line? from to) (style-range from to 'dim) (hide-range from to))))
   (define lines
-    (for/list ([(start text-start) (in-hash hangs)])
+    (for/list ([(start text-start) (in-hash hangs)] #:unless (in-stand? start))
       (line-decoration start #:wrap-prefix (as-wide (substring text start text-start)))))
   ;; The blanks before the mark of a list in a list are narrow in a font for reading.
   (define indents
-    (for/list ([(start depth) (in-hash depths)]) (line-decoration start #:indent-start (* list-indent depth))))
+    (for/list ([(start depth) (in-hash depths)] #:unless (in-stand? start)) (line-decoration start #:indent-start (* list-indent depth))))
   (decoration-set
    (append made hides lines indents
-           (for/list ([r (in-list replaced)]) (replace-range (first r) (second r) (third r) #:style (fourth r)))
+           (for/list ([r (in-list replaced)] #:unless (in-stand? (first r))) (replace-range (first r) (second r) (third r) #:style (fourth r)))
            (for/list ([f (in-list kept)]) (hide-range (car f) (cdr f)))
            (for/list ([start (in-list shaded)]) (line-decoration start #:style code)))))
 

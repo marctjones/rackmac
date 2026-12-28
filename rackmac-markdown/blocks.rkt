@@ -973,7 +973,7 @@
 ;; The inline parser a leaf's cell will call: (kind content refmap) -> content-relative inline
 ;; list, kind being 'paragraph or 'heading. mdlib-parser passes one that consults its memo.
 (define current-inline-parser (make-parameter (lambda (kind content refmap) (parse-inlines content refmap))))
-;; (vector extension-set heading-keywords) for finalization
+;; (vector extension-set heading-keywords) for the lines and for finalization
 (define current-block-options (make-parameter (vector no-extensions '())))
 
 (define (leaf-cell kind segs content refmap)
@@ -994,8 +994,9 @@
   (define-values (fm body-lines)
     (if (extension-set-front-matter extensions) (take-front-matter source lines) (values #f lines)))
   (define hk (or given-hk (front-matter-heading-keywords fm)))
-  (for ([lr (in-list body-lines)]) (process-line! doc source lr))
-  (close-all! doc)
+  (parameterize ([current-block-options (vector extensions hk)])
+    (for ([lr (in-list body-lines)]) (process-line! doc source lr))
+    (close-all! doc))
   (touch-path! (list doc) (string-length source))
   (define refmap (make-hash))
   (define ip (or inline-parser
@@ -1036,8 +1037,9 @@
                               (workflow-keywords builtin-workflow))))
   (define lines (source-lines source from to))
   (define doc (make-mblk 'document from (list (cons 'ext extensions))))
-  (for ([lr (in-list lines)]) (process-line! doc source lr))
-  (close-all! doc)
+  (parameterize ([current-block-options (vector extensions hk)])
+    (for ([lr (in-list lines)]) (process-line! doc source lr))
+    (close-all! doc))
   (touch-path! (list doc) to)
   (define ip (or inline-parser
                  (lambda (kind content refmap)
@@ -1325,7 +1327,7 @@
          [(list label dest title consumed-lines next-pos (vector ls le ds de ts te))
           (define norm (normalize-label label))
           (cond
-            [(non-empty-normalized? norm)
+            [(and (non-empty-normalized? norm) (not (footnote-label? label)))
              (define used (take lines consumed-lines))
              (define def-start (first (car used)))
              (define def-end (let ([l (last used)]) (+ (first l) (second l))))
@@ -1339,7 +1341,7 @@
              (unless (hash-has-key? refmap norm)
                (hash-set! refmap norm (list dest title node)))
              (loop (list-tail lines consumed-lines) next-pos (cons node defs) to)]
-            [else (values lines (reverse defs))])] ; invalid (empty) label: keep as paragraph text
+            [else (values lines (reverse defs))])] ; an empty label, or a footnote's: paragraph text
          [#f (values lines (reverse defs))])])))
 
 ;; #t when a paragraph's lines are nothing but reference definitions (a scratch refmap is
@@ -1353,6 +1355,10 @@
 (define (starts-with-bracket? source lines)
   (and (pair? lines)
        (let ([l (car lines)]) (and (> (cadr l) 0) (eqv? (string-ref source (car l)) #\[)))))
+
+;; `[^1]: words` are the words of a footnote.
+(define (footnote-label? label)
+  (and (regexp-match? #px"^\\^[^\\s]+$" label) (extension-set-footnotes (vector-ref (current-block-options) 0))))
 
 (define (non-empty-normalized? s) (> (string-length s) 0))
 

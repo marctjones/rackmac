@@ -20,7 +20,7 @@
     refdef-label refdef-dest refdef-title
     autolink-bracket escape entity hard-break-marker
     table-pipe table-delim-row
-    wiki-open wiki-pipe wiki-close tag-hash front-matter-fence
+    wiki-open wiki-pipe wiki-close tag-hash footnote-open footnote-close front-matter-fence
     html))
 
 (define (token-role? sym) (and (memq sym token-roles) #t))
@@ -82,6 +82,9 @@
 (struct tag inline (name) #:transparent)
 (struct date-ref inline (date keyword) #:transparent)
 (struct state-keyword inline (keyword) #:transparent)
+;; `[^label]`, wherever it stands. One at the start of a paragraph's line with a colon right after it begins the words of the note, up to the next such line
+;; or the paragraph's end (rackmac #963); whether a mark has such words is for who reads the tree to see.
+(struct footnote-ref inline (label) #:transparent)
 
 ;; --- The `inlines` slot of a leaf block (design §1.3, §3.1) --------------------------------------
 ;; A paragraph's or heading's `inlines` field holds an inline-cell, not a list: `content` is the
@@ -126,13 +129,13 @@
 
 ;; --- Extensions -----------------------------------------------------------------------------
 
-(struct extension-set (tables tasks strike autolink-literal wiki tags dates keywords front-matter tagfilter)
+(struct extension-set (tables tasks strike autolink-literal wiki tags dates keywords front-matter tagfilter footnotes)
   #:transparent)
 
-(define no-extensions (extension-set #f #f #f #f #f #f #f #f #f #f))
-(define all-extensions (extension-set #t #t #t #t #t #t #t #t #t #t))
+(define no-extensions (extension-set #f #f #f #f #f #f #f #f #f #f #f))
+(define all-extensions (extension-set #t #t #t #t #t #t #t #t #t #t #t))
 ;; GitHub Flavored Markdown's extensions only: tables, task lists, strikethrough, autolinks, and the tag filter.
-(define gfm-extensions (extension-set #t #t #t #t #f #f #f #f #f #t))
+(define gfm-extensions (extension-set #t #t #t #t #f #f #f #f #f #t #f))
 
 ;; The keyword lists of design §2.3, read when a document is parsed (`parse-document`) or when a
 ;; parser is made (`make-parser` snapshots them: a list changing under its memo would be unsound).
