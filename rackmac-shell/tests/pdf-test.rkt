@@ -4,9 +4,10 @@
          (only-in "../../rally/rally/main.rkt" column request-clipboard-text scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels)
          (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics shortcut-mod semantics-name semantics-text)
          (only-in "../../rally/rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-picture headless-root headless-up! make-headless press! root-element root-focus! root-focused)
-         "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt")
+         "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" "part-code.rkt")
 (start-shell!)
 (void (load-approved! (build-path shipped-folder "pdf")))
+(part-names 'pdf "view.rkt" pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected?)
 
 (define started 0)
 (define (start)
@@ -34,7 +35,7 @@
 ;; ---- in a window: 324 wide shows a page of 300 units, and the bar, at its own size
 (define said (make-hash))
 (define (window s #:height [height 300])
-  (define v (pdf-view s #:view 0 #:on-page (lambda (i) (hash-set! said 'page i)) #:on-zoom (lambda (z) (hash-set! said 'zoom z))
+  (define v (pdf-view s #:on-page (lambda (i) (hash-set! said 'page i)) #:on-zoom (lambda (z) (hash-set! said 'zoom z))
                       #:on-hover (lambda (a) (hash-set! said 'hover a))))
   (define h (make-headless (column #:align 'stretch v) #:width 334 #:height height))
   (headless-frame! h)

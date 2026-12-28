@@ -959,14 +959,17 @@ A check that runs a command in a document of the kind with the text @tt{before},
 @defproc[(time-in-words [seconds exact-integer?] [now exact-integer? (current-seconds)]) string?]{A time as the person reads it, such as "Yesterday, 14:05".}
 @defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
                            [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
-                           [place-left (-> any/c)] [keep-place! (-> (listof (or/c symbol? string? exact-integer? #f)) any)])]{
+                           [place-left (-> any/c)] [keep-place! (-> (listof (or/c symbol? string? exact-integer? #f)) any)]
+                           [leaving! (-> any)] [follow-link! (-> string? string? any)])]{
 What an entry of @tt{document-view} is given, for the window's thread. @tt{value} and @tt{derived} are signals of the document's value and of what was worked out from it.
 Tell @tt{chosen!} what is chosen, which Copy takes, or @racket[#f]. @tt{commands!} takes the commands that the view does itself while it has the keyboard, by name. One named @tt{finish-typing} is called
 before the document is saved or closed. It puts what is still being typed, such as in a cell, in the document, and gives whether that was done. @tt{attach!} is given each
 element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.
 @tt{goes!} takes what the view does to go to a place that the kind's entry of @tt{searched-places} named. When one is waiting, it is called with it at once.
 @tt{keep-place!} is told where the person is, such as @tt{'("Costs" 11 2)}, in the form that @tt{goes!} takes. Go Back uses it too, and @tt{place-left} gives that when the file is opened again, after Rackmac was closed or with Reopen Closed Tab, or
-@racket[#f]. The file may have changed since, so look whether it has that place.}
+@racket[#f]. The file may have changed since, so look whether it has that place.
+@tt{follow-link!} is for a link that the person clicked or pressed in the view: it takes the target as the file has it and the words that show for it, and opens it by the rules for all links, so the person is asked first when the
+words name another address. @tt{leaving!} is for a link to a place in the same document: call it right before the view goes there, and Go Back leads to where the person was.}
 
 @deftogether[(@defproc[(chosen-value [title (or/c string? (-> string?))] [text (or/c string? (-> string?))] [data any/c]) chosen-value?]
               @defproc[(chosen-value? [v any/c]) boolean?]

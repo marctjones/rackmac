@@ -170,8 +170,8 @@ A part with a type of element of its own has `define-element`, `properties`, `el
 `rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` and `read-slides` make slides of a .pptx file, `paint-slide!` draws one, and names that start with `with-` give the file after a change. `open-full-screen!` shows elements of the part's full screen, one on each display, in windows that the shell opens, and closes them when the part ends. The slides part (`rackmac-parts/slides`) has the kind, the slides large and small, the box to type in, what is chosen, the slide show and the commands, so a copy of the part carries them ([SLIDES.md](SLIDES.md)).
 
 `rackmac/pdf` (`rackmac-shell/pdf.rkt`) is a ninth, with the same grant: `read-shown-pdf` has the program that reads PDF files open one, or gives a sentence that says why not, `pdf-unlock!` tries a password,
-`shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings. The PDF part draws the pages ([PDF.md](PDF.md)). `pdf-view` is that view, once the part has started. A link out of the file
-opens itself, by the person's click and by the rules of every other link, so a part cannot open one with it. The part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics` for the page,
+`shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings, `shown-pdf-read-page!` its words and links once they are there, and `shown-pdf-draw!` pictures of the areas that are wanted now. It opens no link and keeps no place.
+The view, the links, Find, the password and the commands are the PDF part's (`rackmac-parts/pdf`), so a copy of the part carries them ([PDF.md](PDF.md)). For its pages the part has `pdf-claim-press!`, `pdf-each-frame!` and `pdf-page-semantics`,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 
 `rackmac/markdown` (`rackmac-shell/markdown.rkt`) needs `(documents read)`. It reads a note and registers nothing. The names of `rackmac-markdown/main.rkt` start with `md:` there. `(parsed value)` is the tree of a note's value, which is
@@ -238,6 +238,9 @@ Every part may add these, with nothing asked for but what the last column says. 
 `text-links` (`rackmac-shell/links.rkt`) is how a kind of document says where its links are: a procedure of the document's record and a position, which gives a `document-link` or `#f`. It is asked when the pointer
 moves over the text and when the command `open-link` looks for one at the caret, so it reads what is parsed already where it can. Where a link leads, and what may open, is decided in `links.rkt` alone: a part gives the
 target as it is written and opens nothing. `link-layer.rkt` lies round the pane, so an editor of a part's own has the click too, if it draws with a text view.
+
+A view of a document that is no text finds its links itself. When the person follows one, it calls `follow-link!` of its `document-pane` with the target and the words that show for it, and the same rules decide. Before a link that leads
+to a place in the same document it calls `leaving!`, so that Go Back leads to where the person was.
 
 ### Tasks
 

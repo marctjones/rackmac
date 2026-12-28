@@ -196,7 +196,9 @@
     (unless (memq ((document-pane-run! p) 'slide-put-in-box (name-now) (slide-thing-moved m box)) '(done running)) (slide-view-choose! large (slide-view-chosen large))))
   (define (follow-link! target words)
     (define to (shown-slide-link-place (now) (signal-peek at) target))
-    (if to (go! to) (slide-open-link! (document-pane-view p) target words)))
+    (cond [to (go! to)]
+          [(and (string? target) (not (regexp-match? #px"^\\s*#" target))) ((document-pane-follow-link! p) target words)]
+          [else (tell-person! "This link leads to a place in the presentation that Rackmac does not find.")]))
   (define editing? (signal #f))
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 

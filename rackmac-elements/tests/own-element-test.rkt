@@ -2,7 +2,7 @@
 ;; What a part gives a type of element of its own runs as that part, whoever calls it (own-element.rkt). It ran as the kernel once, which is held to no grant.
 (require "../../rackmac-shell/tests/isolated.rkt" rackunit racket/list racket/match
          (only-in "../../rally/rally/element.rkt" property)
-         (only-in "../../rally/rally/main.rkt" open-window)
+         (only-in "../../rally/rally/main.rkt" call-now open-window)
          (only-in "../../rally/rally/test.rkt" click! find window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-shell/tests/support.rkt")
 (start-shell!)
@@ -37,3 +37,21 @@
   (define all (heard))
   (check-equal? (sort (map car all) symbol<?) '(callback contract default event intrinsic paint))
   (check-equal? (remove-duplicates (map cdr all)) '(the-part)))
+
+(test-case "what a part left for later is dropped when it has ended, and is no failure"
+  (define leaving
+    (load-approved!
+     (part-folder 'leaves-work '((needs (view elements))) '(require rackmac/elements) '(provide start)
+                  '(define done '())
+                  '(define (start grants)
+                     (list (lambda () (call-soon (lambda () (set! done (cons 'soon done)))) (call-after 1 (lambda () (set! done (cons 'after done)))) (void))
+                           (lambda () done))))))
+  (match-define (list leave! done) (part-started leaving))
+  (leave!)
+  (until "both" (lambda () (= (length (done)) 2)))
+  (define failures (make-log-receiver (current-logger) 'warning))
+  (leave!)
+  (end-part! leaving)
+  (sleep 0.01)
+  (turns 5)
+  (check-equal? (let loop () (match (sync/timeout 0 failures) [#f '()] [(vector _ words _ _) (cons words (loop))])) '()))

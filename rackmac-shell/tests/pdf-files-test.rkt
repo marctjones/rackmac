@@ -1,13 +1,13 @@
 #lang racket/base
 ;; PDF files in Rackmac, opened and looked at as a person does, with a stand-in for the program that reads PDF (rackmac-pdf/tests/stand-in.rkt). The part is not among
 ;; those that are shipped until there is such a program, so it is loaded here.
-(require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match
+(require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match racket/string
                   (only-in "../../rally/rally/element.rkt" root-edits shortcut-mod)
          (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! window-root)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
-         "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
+         "../approvals.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../own-command.rkt" "../parts.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (define seen #f)
 (define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
@@ -104,13 +104,13 @@
   (until-says at-page-1)
   (until "the headings" (lambda () (pair? (headings-in (current-workspace) view))))
   (until "the first place" (lambda () (frame!) (scroll-of view)))
-  (check-equal? (scroll-of view) '(pdf 0 0 width) "from the top")
+  (check-equal? (scroll-of view) '(place (0 0 width)) "from the top")
   (check-equal? (marked view) "Start")
   (check-equal? (run! view 'pdf-actual-size) 'done)
   (for ([_ 9]) (check-equal? (run! view 'pdf-zoom-in) 'done))
   (check-equal? (run! view 'go-to-heading (second (headings-in (current-workspace) view))) 'done)
   (until-says at-page-3)
-  (until "the place" (lambda () (frame!) (match (scroll-of view) [(list 'pdf 2 (? positive?) 16) #t] [_ #f])))
+  (until "the place" (lambda () (frame!) (match (scroll-of view) [(list 'place (list 2 (? positive?) 160000)) #t] [_ #f])))
   (check-equal? (marked view) "Later")
   (define was (scroll-of view))
   (close-all!)
@@ -178,13 +178,38 @@
     (check-match (after-click '(words "Click me" 25 15) `(link (0 0 100 40) ,target)) (list '() (list (regexp #rx"^This link asks for something")) '())))
   (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40))) (list '() (list (regexp #rx"^This link asks for something")) '())))
 
+(test-case "a copy of the part decides what its links do, and keeps the place (#1045)"
+  (define copy (copy-of-shipped! 'pdf))
+  (define (used) (for/list ([o (in-list (loaded-owners))] #:when (eq? (owner-id o) 'pdf)) (owner-from o)))
+  (define (change! name old new)
+    (define its (file->string (build-path copy name)))
+    (check-true (string-contains? its old) old)
+    (display-to-file (string-replace its old new) (build-path copy name) #:exists 'truncate))
+  (change! "main.rkt" "This link asks for something that Rackmac does not do" "This link stays shut")
+  (load-with-approval! copy #:owner shell)
+  (until "the question" asking-window)
+  (click! (find (asking-window) #:role 'button #:name "Allow and Turn On"))
+  (until "the copy" (lambda () (turns) (equal? (used) '(person))))
+  (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "file:///etc/passwd")) (list '() (list (regexp #rx"^This link stays shut")) '()))
+  (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(((open-url "https://example.com/")) () ()))
+  (define view (apply opened "copied.pdf" book))
+  (until-says at-page-1)
+  (check-equal? (run! view 'pdf-go-to-page 3) 'done)
+  (until-says at-page-3)
+  (until "the place" (lambda () (frame!) (match (view-state-scroll (view-of (current-workspace) view)) [(list 'place (list 2 _ 'width)) #t] [_ #f])))
+  (close-all!)
+  (withdraw! 'pdf)
+  (delete-directory/files copy)
+  (void (load-approved! (build-path shipped-folder "pdf")))     ; start-shell! does not know it, so it does not come back by itself
+  (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "file:///etc/passwd")) (list '() (list (regexp #rx"^This link asks for something")) '())))
+
 ;; The last, since the window goes.
 (test-case "a PDF file that was open comes back with the session where it was"
   (define view (apply opened "session.pdf" book))
   (until-says at-page-1)
   (check-equal? (run! view 'pdf-go-to-page 3) 'done)
   (define (scroll-of v) (view-state-scroll (view-of (current-workspace) v)))
-  (until "the place" (lambda () (frame!) (match (scroll-of view) [(list 'pdf (? positive?) _ _) #t] [_ #f])))
+  (until "the place" (lambda () (frame!) (match (scroll-of view) [(list 'place (list (? positive?) _ _)) #t] [_ #f])))
   (define was (scroll-of view))
   (headless-close-box! shell)
   (turns)

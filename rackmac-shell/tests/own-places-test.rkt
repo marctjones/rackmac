@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The place in a file that a part shows in a way of its own (place-left in document-pane.rkt): the sheet and the cell, or the slide, are the same
 ;; after Rackmac was closed, and in a tab that is opened again.
-(require "isolated.rkt" "support.rkt" rackunit racket/list
+(require "isolated.rkt" "support.rkt" rackunit racket/list racket/match
          (only-in "../../rally/rally/main.rkt" grid-view-active-cell grid-view-select! grid-view? window-content)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! window-run-frame!)
@@ -94,7 +94,7 @@
   (until "the slides" (lambda () (says? "Slide 1 of 4")))
   (for ([_ 2]) (click! (find shell #:role 'button #:name "Next Slide")))
   (until "the third" (lambda () (says? "Slide 3 of 4")))
-  (until "it is kept" (lambda () (frame!) (pair? (scroll-of view))))
+  (until "it is kept" (lambda () (frame!) (match (scroll-of view) [(list 'place (list _ 2)) #t] [_ #f])))
   (close-and-start!)
   (until "the third again" (lambda () (says? "Slide 3 of 4")))
   (close-and-start! (lambda () (put! "talk.pptx" (deck-file (list (sheet "sld" (shape #:look (box 100 100 300 200) #:body "<a:p/>")))))))

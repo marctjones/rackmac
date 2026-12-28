@@ -6,7 +6,7 @@
          "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt"
          (rename-in "../rackmac-pptx/objects.rkt" [with-slide-box with-slide-rect] [with-slide-picture with-slide-picture-in]) "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt"
          (only-in "../rally/rally/main.rkt" menu?) (only-in "../rally/rally/element.rkt" element-descendants element-root-of element? has-state? root-focused)
-         (only-in "../rackmac-docx/signature.rkt" signature-lost) (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" call-window kernels-own) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "workspace.rkt" change-workspace! message-change) (only-in "../rackmac-elements/handed.rkt" provide-handed)
+         (only-in "../rackmac-docx/signature.rkt" signature-lost) (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" provide-handed)
          "box-grips.rkt" "color-choice.rkt" "elsewhere.rkt" "full-screen.rkt" "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "slide-paint.rkt" "slide-pictures.rkt" "slide-reading.rkt" "typed-address.rkt")
 (define box/c (list/c real? real? real? real?))
 (define place/c (listof exact-nonnegative-integer?))
@@ -29,8 +29,8 @@
  paint-words! slide-picture-names slide-link-at shape-words-extent
  make-slide-pictures slide-picture! slide-pictures-wanted! slide-pictures-listen!
  frame-grips grip-under box-dragged box-around?
- ;; the window's part in a slide show, and in a link
- display-count full-screen? close-full-screen! slide-open-link!
+ ;; the window's part in a slide show
+ display-count full-screen? close-full-screen!
  (contract-out
   [bytes->slide-file (-> bytes? (or/c string? presentation?))]        ; quick; or why it cannot be opened
   [slide-file-held (-> presentation? (or/c #f (list/c string? boolean?)))]     ; why it opens to be read, and whether it can be changed all the same
@@ -79,12 +79,3 @@
   (define focused (and root (root-focused root)))
   (or (for/or ([e (in-list (cons el all))]) (has-state? e 'menu))
       (and focused (or (eq? focused el) (memq focused all) (menu? focused)) #t)))
-
-;; view: that of the pane, as the document-pane has it. A link out of the presentation: opened as one in any document is (links.rkt).
-;; On the thread that asks, which is the window's.
-(define (slide-open-link! view target words)
-  (call-window
-   (lambda ()
-     (if (or (not (string? target)) (eq? (car (link-place target #f)) 'heading))
-         (change-workspace! (message-change (make-message "This link leads to a place in the presentation that Rackmac does not find." #:level 'warning)))
-         (follow-target! view (document-link 0 0 target words))))))

@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; PDF files, to read (docs/PDF.md). A document's data is the file's bytes. What reads them is the library rackmac/pdf. This part draws the pages (view.rkt).
-(require racket/string rackmac/documents rackmac/elements rackmac/pdf rackmac/shell "view.rkt")
+(require racket/match racket/string rackmac/documents rackmac/elements rackmac/pdf rackmac/shell "view.rkt")
 (provide start)
 
 (define here (in-kind 'pdf))
@@ -25,8 +25,9 @@
              #:scope here)
   (register! 'outline-place 'pdf
              (lambda (record scroll)
-               (define hs (or (hash-ref (document-record-derived record) 'pdf-headings #f) '()))
-               (and (pair? scroll) (heading-at hs (cadr scroll) (caddr scroll))))
+               (match scroll
+                 [(list 'place (list page down _)) (heading-at (or (hash-ref (document-record-derived record) 'pdf-headings #f) '()) page down)]
+                 [_ #f]))
              #:scope here)
   (register! 'searched-places 'pdf
              (lambda (record look!)
@@ -115,6 +116,14 @@
           (wrap-row #:gap 6 field (button "Open" #:enabled? (computed (lambda () (not (or (signal-ref busy?) (string=? (signal-ref words) ""))))) #:action try!))
           (text said #:wrap? #t #:live 'polite)))
 
+;; Only an address of the web or of mail: a file from somebody else says nothing of the person's own files.
+;; Many files leave out the https:// before www, and other readers follow such a link.
+(define (follow-link! p words said)
+  (define address (if (and said (regexp-match? #rx"^(?i:www[.])" said)) (string-append "https://" said) said))
+  (if (and address (regexp-match? #px"^(?i:https?://|mailto:)" address))
+      ((document-pane-follow-link! p) address words)
+      (tell-person! "This link asks for something that Rackmac does not do for a PDF file.")))
+
 ;; The person is told, and nothing is refused (docs/PDF.md, section 3).
 (define (asked-words asks-not)
   (define what (string-join (for/list ([a (in-list asks-not)]) (case a [(copy) "copy from it"] [(print) "print it"])) " or "))
@@ -126,7 +135,9 @@
   (define hover (signal #f))
   (define count (shown-pdf-count s))
   (define name (document-pane-view p))
-  (define view (pdf-view s #:view name #:on-page (lambda (i) (signal-set! at i)) #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-hover (lambda (a) (signal-set! hover a))))
+  (define view (pdf-view s #:left ((document-pane-place-left p)) #:keep! (document-pane-keep-place! p) #:leaving! (document-pane-leaving! p)
+                         #:follow-link! (lambda (words address) (follow-link! p words address))
+                         #:on-page (lambda (i) (signal-set! at i)) #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-hover (lambda (a) (signal-set! hover a))))
   ((document-pane-attach! p) view)
   (define (by n) (lambda () (pdf-view-go! view (+ (signal-peek at) n))))
   (define find (make-finder view))
@@ -155,15 +166,17 @@
       (set! views (hash-set views name view))
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
-      ;; a page of the search in the open tabs, a place that was kept (rackmac-shell/pdf.rkt), or the number of a heading
+      ;; a page of the search in the open tabs, a place that was kept, or the number of a heading
       ((document-pane-goes! p)
        (lambda (place)
-         (cond [(pair? place) (pdf-view-go! view (cadr place) (and (= (length place) 4) (caddr place)))]
-               [else
-                (define all (or (hash-ref (signal-peek (document-pane-derived p)) 'pdf-headings #f) '()))
-                (when (<= 1 place (length all))
-                  (define h (list-ref all (sub1 place)))
-                  (pdf-view-go! view (pdf-heading-page h) (pdf-heading-top h)))])
+         (match place
+           [(list 'page i) (pdf-view-go! view i)]
+           [(list page down _) (pdf-view-go! view page down)]
+           [_
+            (define all (or (hash-ref (signal-peek (document-pane-derived p)) 'pdf-headings #f) '()))
+            (when (<= 1 place (length all))
+              (define h (list-ref all (sub1 place)))
+              (pdf-view-go! view (pdf-heading-page h) (pdf-heading-top h)))])
          (focus! view)))
       (lambda () (when (eq? (hash-ref views name #f) view) (set! views (hash-remove views name))))))
   pane)

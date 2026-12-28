@@ -13,7 +13,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "entries.rkt" "files.rkt" "jumps.rkt" "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "jumps.rkt" (only-in "links.rkt" follow-target!) "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
 (provide
  (contract-out
   ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.
@@ -150,7 +150,9 @@
                            (own-change! view (lambda (o) (struct-copy own o [go go])))
                            (when (and to-show (equal? (car to-show) view)) (show-place! view (cdr to-show)))))
                  (handed (lambda () (place-left view)))
-                 (handed (keeper-of view))))
+                 (handed (keeper-of view))
+                 (handed leaving!)
+                 (handed (lambda (target words) (follow-target! view (document-link 0 0 target words))))))
 
 ;; Where the person is in a view of a part's own is kept as the view's scroll, and so with the session and for a tab that is opened again. A text that has
 ;; such a view has the scroll of its text there when it is shown as one, which is a number.

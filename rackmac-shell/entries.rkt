@@ -78,7 +78,7 @@
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
      [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
-     [place-left (-> any/c)] [keep-place! (-> (listof (or/c symbol? string? exact-integer? #f)) any)])]
+     [place-left (-> any/c)] [keep-place! (-> (listof (or/c symbol? string? exact-integer? #f)) any)] [leaving! (-> any)] [follow-link! (-> string? string? any)])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
@@ -291,7 +291,9 @@
 ;; goes!: takes what the view does to go to a place of the document, which is one that the kind's entry of `searched-places` named.
 ;; keep-place!: is told where the person is, such as a slide, in words and numbers of the view's own, in the form that goes! takes. place-left: gives that again when the file is opened
 ;; the next time, or #f. The file may have changed since, and what is given may be of an older version of the part: look at it before using it.
-(struct document-pane (view value derived chosen! commands! attach! run! goes! place-left keep-place!))
+;; leaving!: right before the view goes elsewhere in the document by a link of its own, so that Go Back leads here. follow-link!: opens the target of a link that the person clicked or
+;; pressed, beside the words that show for it, by the rules for all links (links.rkt): the person is asked first when the words name another address.
+(struct document-pane (view value derived chosen! commands! attach! run! goes! place-left keep-place! leaving! follow-link!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 
