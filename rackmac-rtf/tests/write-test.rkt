@@ -190,3 +190,13 @@
   (check-equal? (filter (lambda (f) (equal? (first f) "REF")) (map (lambda (f) (list (field-type f) (field-status f))) (docx-fields (open-docx (rtf->word b))))) '(("REF" not-checked) ("REF" missing-target)))
   (check-equal? (edited b) b)
   (has? (edited b (typed 0 0 "x")) "xSee" "{\\*\\bkmkstart Here}there{\\*\\bkmkend Here}"))
+
+(test-case "the lines and margins of a table: the row's gap, and what a cell says itself, whose top and left Word has the wrong way round"
+  (define line "\\brdrs\\brdrw20")
+  (define round-it (string-append* (for/list ([side (in-list '("clbrdrt" "clbrdrl" "clbrdrb" "clbrdrr"))]) (string-append "\\" side line))))
+  (define (table cell-margins)
+    (string->bytes/latin-1 (string-append "{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\trowd\\trgaph150" round-it cell-margins "\\cellx3000" round-it cell-margins "\\cellx6000\\pard\\plain\\intbl a\\cell b\\cell\\row\\pard\\plain end\\par}")))
+  (define (said b key) (map third (settings-of b key)))
+  (check-equal? (said (table "") 'cell-margins) '((0 10 0 10)))
+  (check-equal? (said (table "") 'table-lines) '((4/3 4/3)))
+  (check-equal? (said (table "\\clpadt300\\clpadft3\\clpadl30\\clpadfl3") 'cell-margins) '((2 10 0 20))))

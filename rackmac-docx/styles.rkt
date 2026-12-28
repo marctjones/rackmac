@@ -16,17 +16,19 @@
 ;; style's own), and the paragraph style's and the character style's values then toggle the
 ;; default: so a bold character style inside a bold heading is not bold. Whether Word toggles
 ;; within a basedOn chain too is to be checked against Word (§7.2); this follows the reading most
-;; implementations take. Table styles' conditional formatting is not applied.
+;; implementations take. What a table style says of only some of the cells, such as the first row, is applied where the caller names
+;; those parts of the table (table-looks.rkt works out which a cell is in).
 ;;
 ;; Theme fonts and colours (w:asciiTheme="minorHAnsi", w:themeColor="accent1") resolve through the
 ;; theme part and settings.xml's colour mapping; tints and shades are not applied. Tab stops merge
 ;; across the layers, each layer adding stops or clearing inherited ones (w:val="clear").
 (require racket/list racket/string "xml.rkt" "model.rkt" "numbering.rkt")
 (provide (struct-out style) (struct-out styles) (struct-out formatting)
-         parse-styles style-display-name paragraph-props run-props ppr->props rpr->props
+         parse-styles style-display-name style-chain table-style-parts paragraph-props run-props ppr->props rpr->props
          shading docx-formatting paragraph-format run-format toggle-props (struct-out theme) parse-theme)
 
-(struct style (id type name based-on default? ppr rpr) #:transparent)
+;; element: the w:style itself, for what only a table style has.
+(struct style (id type name based-on default? ppr rpr element) #:transparent)
 (struct styles (table default-ppr default-rpr default-para) #:transparent)
 ;; numbering: the numbering part's root or #f; theme: a theme or #f.
 (struct formatting (styles numbering theme) #:transparent)
@@ -139,7 +141,7 @@
       (values (x-attr e 'w:styleId)
               (style (x-attr e 'w:styleId) (x-attr e 'w:type) (val e 'w:name) (val e 'w:basedOn)
                      (on? (let ([d (x-attr e 'w:default)]) (and d (x 'd `((w:val . ,d)) '()))))
-                     (x-kid e 'w:pPr) (x-kid e 'w:rPr)))))
+                     (x-kid e 'w:pPr) (x-kid e 'w:rPr) e))))
   (styles table
           (default-of 'w:pPrDefault 'w:pPr)
           (default-of 'w:rPrDefault 'w:rPr)
@@ -149,7 +151,7 @@
   (let ([s (and id (hash-ref (styles-table sts) id #f))]) (and s (or (style-name s) (style-id s)))))
 
 ;; The style and the styles it is based on, root first (cycles cut).
-(define (chain sts id)
+(define (style-chain sts id)
   (let loop ([id id] [acc '()] [seen '()])
     (define s (and id (not (member id seen)) (hash-ref (styles-table sts) id #f)))
     (if s (loop (style-based-on s) (cons s acc) (cons id seen)) acc)))
@@ -163,19 +165,30 @@
 ;; A style chain's resolved properties: inheritance, each style overriding the one it is based on.
 (define (chain-props sts id get parse)
   (define h (make-hasheq))
-  (for ([s (in-list (chain sts id))]) (override! h (parse (get s))))
+  (for ([s (in-list (style-chain sts id))]) (override! h (parse (get s))))
   h)
+
+;; What a table style and those it is based on say, in the order in which it counts: elements that have a w:pPr, a w:rPr and what else there is, first the styles
+;; themselves and then what they say of these parts of a table, such as "firstRow".
+(define (table-style-parts sts id parts)
+  (define its (map style-element (style-chain sts id)))
+  (append its (for*/list ([part (in-list parts)] [e (in-list its)] [k (in-list (x-kids-named e 'w:tblStylePr))] #:when (equal? (x-attr k 'w:type) part)) k)))
+;; table-style: #f, the id of a style, or that and the parts of the table that the place is in, as one list.
+(define (override-by-table! h sts table-style name parse)
+  (when table-style
+    (define-values (id parts) (if (pair? table-style) (values (car table-style) (cdr table-style)) (values table-style '())))
+    (for ([e (in-list (table-style-parts sts id parts))]) (override! h (parse (x-kid e name))))))
 
 ;; ---- effective properties --------------------------------------------------------------------
 
 ;; -> hasheq; numbering-ppr: (num-id ilvl) -> w:pPr element or #f. table-style: of the table the paragraph is in, which goes between
-;; the defaults and the paragraph's style, or #f.
+;; the defaults and the paragraph's style, as above.
 (define (paragraph-props sts ppr #:numbering-ppr [numbering-ppr (lambda (id lv) #f)] #:table-style [table-style #f])
   (define direct (ppr->props ppr))
   (define sid (hash-ref direct 'style (lambda () (styles-default-para sts))))
   (define styled (chain-props sts sid style-ppr ppr->props))
   (define h (ppr->props (styles-default-ppr sts)))
-  (override! h (chain-props sts table-style style-ppr ppr->props))
+  (override-by-table! h sts table-style 'w:pPr ppr->props)
   (override! h styled)
   (define num-id (hash-ref direct 'num-id (lambda () (hash-ref styled 'num-id #f))))
   (define ilvl (hash-ref direct 'ilvl (lambda () (hash-ref styled 'ilvl 0))))
@@ -194,7 +207,7 @@
   (define csid (hash-ref direct 'style #f))
   (define char-style (chain-props sts csid style-rpr rpr->props))
   (define h (rpr->props (styles-default-rpr sts)))
-  (override! h (chain-props sts table-style style-rpr rpr->props))
+  (override-by-table! h sts table-style 'w:rPr rpr->props)
   (for ([layer (in-list (list para-style char-style))])
     (for ([(k v) (in-hash layer)])
       (cond
