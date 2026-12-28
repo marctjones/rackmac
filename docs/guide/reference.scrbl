@@ -139,6 +139,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
+       (list @tt{line-break} "a symbol" @elem{a procedure of the document's record and the place where a single line break is typed, that gives a @racket[line-break] to make in its place, or @tt{#f}} @tt{(documents read)})
        (list @tt{kind-words} "the kind of document, the part's own" @elem{a @racket[kind-words]: what the status line, Settings and the File menu say of it} "nothing")
        (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in} "nothing")
        (list @tt{part-check} "words that say what is checked" @elem{a @racket[part-check] or a @racket[command-check], which @tt{Check This Part} runs} "nothing")
@@ -170,6 +171,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
+       (list @tt{edge-decorations} "a symbol" @elem{a procedure of the document in a @racket[page-edge] that gives a list of decorations: how headers and footers look} @tt{(documents read)})
        (list @tt{paper-notes} "a symbol" @elem{a procedure of a document's record that gives the footnotes, each a pair of its mark and its words. They are printed after the text} @tt{(documents read)})
        (list @tt{page-decorations} "a symbol" @elem{the same, also given whether the view shows the document on its pages} @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
@@ -973,7 +975,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 What is chosen in a view of the part's own, for @tt{chosen!} of a @racket[document-pane]. Menus show its title, and Copy takes its text. A procedure in place of either is called when somebody asks, and
 runs as the part. @tt{data} is what the part knows the choice by. Only the part that made the value gets it back: @racket[chosen-value-in] gives that of the first one chosen where a command was run which
 @tt{its?} takes, and @racket[chosen-value-data] that of a value the command was given. Both give @racket[#f] for none.}
-@defproc[(tell-person! [words string?]) void?]{Says a sentence in the line of messages, as a warning, after the message of the command that is at work. For what a person should know of something that was done; raise an error for what was not.}
+@defproc[(tell-person! [words string?] [#:level level (or/c 'info 'warning) 'warning]) void?]{Says a sentence in the line of messages, as a warning unless @racket[level] is @racket['info], after the message of the command that is at work. For what a person should know of something that was done; raise an error for what was not.}
 
 @example[#:libraries '(rackmac/shell)]|{
 (struct cells (row count))
@@ -1011,10 +1013,11 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
 (list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
-(define foot (page-edge 'footer 'default (list (list '() '(("Page " . #f) (page . #f)) '()))))
+(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48 16))
 (define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f 'both))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
-(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-lines foot))
+(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-numbers foot))
+(register! 'edge-decorations 'log (lambda (document) '()) #:scope (in-kind 'log))
 (define cover (paper-section 0 120 'next #f a4))
 (register! 'paper-sections 'log (lambda (record) (list cover)) #:scope (in-kind 'log))
 (list (paper-section-from cover) (paper-section-to cover) (paper-section-start cover) (paper-section-number cover) (eq? (paper-section-look cover) a4))
@@ -1050,8 +1053,9 @@ What the window says of a kind of document, for @tt{kind-words}. @tt{name} is wh
 documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
 that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
 
-@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
-A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))] [height (or/c #f (>=/c 0))])]{
+A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places
+and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin. @tt{height} is about how high it is: one that its margin has no room for moves the text away.}
 
 @bold{For the services}
 
@@ -1278,6 +1282,21 @@ the other's: Rackmac writes no other. Archive Heading needs a @tt{text-sections}
 (register! 'text-archives 'chores chores)
 ((archive-format-finished chores) "x Sweep\nMop\n")
 ((third ((archive-format-archive chores) "x Sweep\nMop\n" '(0) "home.chores")) "x Dust\n")
+}|
+
+@defstruct*[line-break ([edits (non-empty-listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))] [caret exact-nonnegative-integer?] [label string?])]{
+What an entry of the kind @tt{line-break} gives for a line break that is typed: the @tt{edits} that are made in its place, each from, to and the words there, as one step of Undo that is called @tt{label}, and where the caret is then, in the text
+after them. The first entry that gives one is taken. With @racket[#f] from all of them, and where one fails, Enter is a line break.}
+
+@example[#:libraries '(rackmac/shell) #:needs '((documents read))]|{
+;; Enter in a line that begins with > begins the next one so too
+(register! 'document-kind 'quotes (make-text-kind 'quotes #:doc "Quotes." #:files '("*.quotes")))
+(define (next-quote record at)
+  (define text (rope->string (document-text (document-record-value record))))
+  (define line (cadr (regexp-match #rx"([^\n]*)$" (substring text 0 at))))
+  (and (regexp-match? #rx"^> ." line) (line-break (list (list at at "\n> ")) (+ at 3) "Next Quote")))
+(register! 'line-break 'next-quote next-quote #:scope (in-kind 'quotes))
+(line-break-edits (line-break '((5 5 "\n> ")) 8 "Next Quote"))
 }|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and

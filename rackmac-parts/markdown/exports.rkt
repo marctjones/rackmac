@@ -43,7 +43,7 @@
 ;; ---- Word and the web -------------------------------------------------------------------------------
 
 (define (write-word ctx file)
-  (define-values (text title pictures-of) (values (whole-text ctx) (note-name ctx) (note-pictures ctx)))
+  (define-values (text title pictures-of) (values (string-in ctx) (note-name ctx) (note-pictures ctx)))
   (write-made! file "The Word file"
     (lambda ()
       (define template (word-template))       ; its name, and it or why it cannot be used
@@ -52,7 +52,7 @@
           (written (exported text title pictures-of (lambda (whole pictures drawn) (note->word whole #:title title #:template (and template (cdr template)) #:pictures pictures #:drawn drawn)))
                    "The Word file" (if template (format " with the template \u201C~a\u201D" (car template)) ""))))))
 (define (write-web ctx file)
-  (define-values (text title pictures-of) (values (whole-text ctx) (name-now ctx) (note-pictures ctx)))
+  (define-values (text title pictures-of) (values (string-in ctx) (name-now ctx) (note-pictures ctx)))
   (write-made! file "The web page"
     (lambda () (written (exported text title pictures-of (lambda (whole pictures drawn) (note->web whole #:title title #:pictures pictures #:drawn drawn))) "The web page" ""))))
 
@@ -86,7 +86,7 @@
 ;; ---- the answers of the views -----------------------------------------------------------------------
 
 (define (write-results ctx file)
-  (define-values (text title) (values (whole-text ctx) (note-name ctx)))
+  (define-values (text title) (values (string-in ctx) (note-name ctx)))
   (write-made! file "The copy" (lambda () (cons (string->bytes/utf-8 (text-with-results text title)) "has the note with its results as they are now"))))
 
 ;; title: of the note, for a view that asks for what is about it.

@@ -26,14 +26,14 @@
   (define at (first (or (context-selection ctx) '(0 0))))
   (define b (findf (lambda (b) (and (language-of b) (<= (md:block-start b) at (md:block-end b)))) (blocks-in-note ctx)))
   (unless b (error "There is no code to run at the caret. Click in a block that starts with ```racket or ```python."))
-  (define-values (language code) (values (language-of b) (code-of (whole-text ctx) b)))
+  (define-values (language code) (values (language-of b) (code-of (string-in ctx) b)))
   (when (string=? "" (string-trim code)) (error "The block is empty."))
   (define which (or (index-of (map md:block-start (same-ones ctx language code)) (md:block-start b)) 0))
   (run-named-command 'run-code-apart ctx language code 'put-code-result (list language code which)))
 
 ;; The blocks with this same code. Which one of them it is, is what a block is known by when its code has ended.
 (define (same-ones ctx language code)
-  (define text (whole-text ctx))
+  (define text (string-in ctx))
   (filter (lambda (b) (and (equal? language (language-of b)) (string=? code (code-of text b)))) (blocks-in-note ctx)))
 
 ;; As a block that is called `result`, in a fence that nothing in it can end: whatever was printed is only text there, never a task, a view or a heading.
@@ -51,7 +51,7 @@
 
 ;; In place of the result that is there from before, or below the block.
 (define (result-edit ctx b printed why)
-  (define text (whole-text ctx))
+  (define text (string-in ctx))
   (define break (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
   (define new (result-block printed why break))
   (define (ends-line? from to) (regexp-match? #rx"\n$" (substring text from to)))

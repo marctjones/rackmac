@@ -174,7 +174,7 @@ which are the window's press, each frame, and what a screen reader hears; the na
 
 `rackmac/markdown` (`rackmac-shell/markdown.rkt`) needs `(documents read)`. It reads a note and registers nothing. The names of `rackmac-markdown/main.rkt` start with `md:` there. `(parsed value)` is the tree of a note's value, which is
 made once for each text. `link-at`, `document-footnotes` and `outline-items` find what is in one, and `chart-of`, `view-words`, `diagram-of` say what a block of code asks for that shows as something else. The kind, the look and what is drawn in a note are the Markdown part's
-(`rackmac-parts/markdown`), so a copy of the part carries them. The `add-markdown-…!` in the library are the commands that are not in the part yet (rackmac #1036). They go one by one.
+(`rackmac-parts/markdown`), so a copy of the part carries them, and so are its commands: tasks, formatting, links, headings, tables, blocks of code, and export and import.
 
 `rackmac/in-text` (`rackmac-shell/in-text.rkt`) needs `(view elements)`. It is for an element of a part's own that stands in a text, in an `inline-view` of its decorations, and gives what a part has no name of Rally's for (section 5), as narrow as it can be:
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
@@ -189,6 +189,22 @@ which asks for files, and `paste-as-markdown` do the same for a command of a par
 `rackmac/markdown` also has what the commands for tables, formulas and views need: the names of `rackmac-markdown/tables.rkt`, `(note-formulas value)`, which gives the edits that the formulas under a note's tables come to and what is wrong with them,
 with the functions of all parts, and `view-question-type`, for an argument that is the question of a view. What needs the files of the notes is a command of the shell (`rackmac-shell/note-doors.rkt`), which a part is given to call:
 `put-answer` puts what a view finds now into the note as a table, and `open-or-make-note` opens a note in the first folder of notes, and makes it when it is not there.
+
+The commands for tasks, code, export and import need more that is Rackmac's, and `rackmac/markdown` has it as well. `task-on`, `line-edits` and the names beside them (`note-tasks.rkt`) find the task that a place is in and say what a change of it comes to.
+`note->word`, `note->web` and `document->note` (`rackmac-shell/note-copies.rkt`) turn a note into the bytes of a .docx file or a web page, and a word processor's document into a note. They are Rackmac's own work, in the background, and do not count
+against the part, since a long note takes longer and more memory than a callback may. What is given to them and comes back are texts, bytes and places: a tree of a note cannot leave the part, because it holds tables that can still change.
+
+What a command of a part's cannot do itself, it calls, each with its grant `(call (command …))`:
+
+| Command | What it does |
+|---|---|
+| `choose-new-file` | Asks where a new file goes, and then runs a command of the part's that is given a grant to write it, and one for the folder of its pictures if it asked for that (`rackmac-shell/exporting.rkt`) |
+| `open-new-file` | Shows the file that the part has just written in a tab |
+| `run-code-apart` | Runs a block of code in the system's sandbox, after the person's yes for exactly that text, and then the part's command with what it printed. `stop-code-block` ends it, and `forget-allowed-code` takes every yes back (`rackmac-shell/code-apart.rkt`) |
+| `show-explanation` | Shows a title and words in a window of their own, with a button for a command if it is given one (`rackmac-shell/explanation.rkt`) |
+| `record-task-move` | Writes in the log what became of a task, and says when one that repeats is due again (`rackmac-shell/note-tasks.rkt`) |
+
+What Enter does in a list is an entry of the kind `line-break` (`rackmac-shell/commands.rkt`), so a part needs no grant to replace `edit-text` for it.
 
 A part turns a mode of its own on and off with the command `switch-mode`, with the grant `(call (command switch-mode))`: `(run-named-command 'switch-mode ctx 'markdown-source)`.
 

@@ -10,8 +10,8 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-after signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/draw.rkt" font-size font-with font? text-size)
-         (only-in "../rally/rally/editor.rkt" page-setup sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
-         (only-in "../rally/rally/text.rkt" empty-property-set property-set-put rich-text string->rope)
+         (only-in "../rally/rally/editor.rkt" page-setup decoration-provider decoration-source/c make-editor-state sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text document? make-document property-set->list rope->string string->rope)
          "../rackmac-kernel/main.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt" "workspace.rkt")
 (provide show-pages show-continuous
          (contract-out
@@ -19,8 +19,9 @@
            [paper-of (-> document-record? workspace? view-id? (or/c #f paper-look?))]        ; whatever the person has chosen: what it is printed on
            [paragraph-space-in (-> document-record? workspace? view-id? (or/c 'both 'larger))]   ; what is left between two paragraphs, on pages or not
            ;; Its page-setup, with letters in this font. For the screen a pixel of the paper is a pixel of the window. #:print? is for paper of the true size.
-           ;; count: how many pages there are of all, for one section of several.
-           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?)) any/c)]
+           ;; count: how many pages there are of all, for one section of several. looks: what gives the decorations of a header or footer.
+           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?) #:looks (or/c #f procedure?)) any/c)]
+           [edge-looks-for (-> document-record? workspace? view-id? (or/c #f procedure?))]    ; those that its kind has; the same one each time
            [paper-text-size (-> font? (>/c 0))]                                              ; the size of a text view's letters on it, as a multiple of that font's
            [sections-for (-> document-record? workspace? view-id? (listof paper-section?))]     ; the parts that are printed on paper of their own; '() for one that has none
            [notes-for (-> document-record? workspace? view-id? list?)]                          ; the mark and the words of each footnote and endnote
@@ -72,64 +73,79 @@
 (define (paper-text-size letters) (/ usual-size (font-size letters)))
 (define room-round 6)      ; above and below a header, at least
 
-(define (setup-of p letters #:print? [print? #f] #:count [count #f])
+(define (setup-of p letters #:print? [print? #f] #:count [count #f] #:looks [looks #f])
   (define per-point (if print? 4/3 1))        ; pixels of the text to a point: it is laid out at 96 to the inch, and a point is a 72nd
   (define (scaled n) (/ n per-point))
   (define its-letters (font-with letters #:size usual-size))
   (define-values (top right bottom left) (apply values (paper-look-margins p)))
-  (define high (let-values ([(_w h) (text-size "Xg" its-letters)]) (* h (paper-look-line-spacing p))))
-  ;; one with more lines than its margin has room for pushes the text away
+  (define row (let-values ([(_w h) (text-size "Xg" its-letters)]) (* h (paper-look-line-spacing p))))
+  ;; One that its margin has no room for pushes the text away. All pages have the same margins (rally #629), so the highest counts for all.
   (define (room-for side margin)
-    (define lines (for/fold ([n 0]) ([e (in-list (paper-look-edges p))] #:when (eq? (page-edge-side e) side)) (max n (length (page-edge-lines e)))))
-    (if (zero? lines) margin (max margin (min (/ (paper-look-height p) 3) (+ (* lines high) (* 2 room-round))))))
+    (for/fold ([margin margin]) ([e (in-list (paper-look-edges p))] #:when (and (eq? (page-edge-side e) side) (page-edge-height e)))
+      (define needs (if (page-edge-distance e) (+ (page-edge-distance e) (page-edge-height e)) (+ (page-edge-height e) (* 2 room-round))))
+      (max margin (min (/ (paper-look-height p) 3) needs))))
+  (define-values (above below) (values (room-for 'header top) (room-for 'footer bottom)))
   (page-setup #:scale per-point
               #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
-              #:margins (map scaled (list (room-for 'header top) right (room-for 'footer bottom) left))
-              #:header (edge-of p 'header count) #:footer (edge-of p 'footer count)))
+              #:margins (map scaled (list above right below left))
+              #:header (edge-of p 'header count above row looks) #:footer (edge-of p 'footer count below row looks)))
 
-;; What stands in a margin of page n of so many. The text view lays each out once for as long as it is given the same one, so they are kept.
+;; What stands in a margin of page n of so many. The text view lays each out once for as long as it is given the same one, so they are kept, and pages that say the same have the same one.
 (define most-kept 100)
-(define (edge-of p side whole-count)
-  (define wide (- (paper-look-width p) (second (paper-look-margins p)) (fourth (paper-look-margins p))))
+(define (edge-of p side whole-count room row looks)
   (define kept (make-hash))
+  (define (on-page n)
+    (define number (+ n (paper-look-first-number p) -1))
+    (define on (cond [(and (= n 1) (paper-look-first-page? p)) 'first] [(and (even? number) (paper-look-even-pages? p)) 'even] [else 'default]))
+    (values number (findf (lambda (e) (and (eq? (page-edge-side e) side) (eq? (page-edge-on e) on))) (paper-look-edges p))))
   (and (ormap (lambda (e) (eq? (page-edge-side e) side)) (paper-look-edges p))
        (lambda (n its-count)
+         (define-values (number its) (on-page n))
          (define count (or whole-count its-count))
+         (define (said which) (number->string (if (eq? which 'page) number count)))
          (when (>= (hash-count kept) most-kept) (hash-clear! kept))
-         (hash-ref! kept (cons n count) (lambda () (edge-text p side n count wide))))))
-(define (edge-text p side n count wide)
-  (define number (+ n (paper-look-first-number p) -1))
-  (define on (cond [(and (= n 1) (paper-look-first-page? p)) 'first] [(and (even? number) (paper-look-even-pages? p)) 'even] [else 'default]))
-  (define its (findf (lambda (e) (and (eq? (page-edge-side e) side) (eq? (page-edge-on e) on))) (paper-look-edges p)))
-  (and its (formatted (for/list ([line (in-list (page-edge-lines its))]) (line-of line number count wide)))))
+         (and its
+              (hash-ref! kept (list (page-edge-on its) (for/list ([n (in-list (page-edge-numbers its))]) (said (third n))))
+                         (lambda () (edge-state (placed-edge (with-numbers its said) side room row its) looks)))))))
 
-;; A line as (list runs align stops), each run (cons words bold?). What stands in the middle or at the right beside something else is there by a stop for tabs.
-(define (line-of zones number count wide)
-  (define (said zone)
-    (for/list ([r (in-list zone)]) (cons (case (car r) [(page) (number->string number)] [(pages) (number->string count)] [else (car r)]) (cdr r))))
-  (define-values (left middle right) (apply values (map said zones)))
-  (define tab (list (cons "\t" #f)))
+;; An editor state, which Rally shows as its own decorations have it.
+(define (edge-state document looks)
+  (define sources (if looks (with-handlers ([exn:fail? (lambda (_e) '())]) (looks document)) '()))
+  (make-editor-state (document-text document) #:properties (document-properties document)
+                     #:extensions (for/list ([s (in-list sources)]) (decoration-provider 'edge (lambda (_state) s)))))
+
+;; The document of an edge with the numbers of a page in it, each with the properties of the words that stood there.
+(define (with-numbers e said)
+  (define d (page-edge-text e))
+  (define numbers (sort (page-edge-numbers e) < #:key first))
   (cond
-    [(and (null? middle) (null? right)) (list left #f '())]
-    [(and (null? left) (null? right)) (list middle 'center '())]
-    [(and (null? left) (null? middle)) (list right 'end '())]
+    [(null? numbers) d]
     [else
-     (list (append left (if (null? middle) '() (append tab middle)) (if (null? right) '() (append tab right))) #f
-           (append (if (null? middle) '() (list (list (/ wide 2) 'center #f))) (if (null? right) '() (list (list wide 'end #f)))))]))
+     (define words (rope->string (document-text d)))
+     (define-values (pieces moves _at)        ; moves: (list from to how much longer) each
+       (for/fold ([pieces '()] [moves '()] [at 0] #:result (values (reverse (cons (substring words at) pieces)) (reverse moves) at)) ([n (in-list numbers)])
+         (define its (said (third n)))
+         (values (list* its (substring words at (first n)) pieces) (cons (list (first n) (second n) (- (string-length its) (- (second n) (first n)))) moves) (second n))))
+     (define (moved place)
+       (for/fold ([to place]) ([m (in-list moves)])
+         (cond [(>= place (second m)) (+ to (third m))] [(> place (first m)) (- to (- place (first m)))] [else to])))
+     (define settings
+       (for*/list ([s (in-list (property-set->list (document-properties d)))] [from (in-value (moved (first s)))] [to (in-value (moved (second s)))] #:when (< from to)) (list* from to (cddr s))))
+     (make-document (string->rope (apply string-append pieces)) settings)]))
 
-(define (formatted lines)
-  (define-values (words properties _at)
-    (for/fold ([words '()] [properties empty-property-set] [at 0]) ([line (in-list lines)])
-      (define-values (runs align stops) (apply values line))
-      (define-values (with-line end)
-        (for/fold ([ps properties] [at at]) ([r (in-list runs)])
-          (define to (+ at (string-length (car r))))
-          (values (if (and (cdr r) (< at to)) (property-set-put ps at to 'bold #t) ps) to)))
-      (define (put ps key value) (if (or (not value) (null? value)) ps (property-set-put ps end (add1 end) key value)))
-      (values (append (list "\n") (reverse (map car runs)) words)
-              (put (put with-line 'align align) 'tab-stops stops)
-              (add1 end))))
-  (rich-text (string->rope (apply string-append (reverse words))) properties))
+;; Rally sets a header in the middle of its margin. One that says how far it is from the edge of the paper gets a paragraph above it with the space that puts it there, and one
+;; below that fills the margin. row: how high an empty paragraph is.
+(define (placed-edge d side room row its)
+  (define distance (page-edge-distance its))
+  (cond
+    [(not distance) d]
+    [else
+     (define words (rope->string (document-text d)))
+     (define above (max 0 (- (if (eq? side 'header) distance (- room distance (or (page-edge-height its) row))) row)))
+     (define end (+ 1 (string-length words)))
+     (make-document (string->rope (string-append "\n" words "\n"))
+                    (append (list (list 0 1 'space-after above) (list end (add1 end) 'space-before room))
+                            (for/list ([s (in-list (property-set->list (document-properties d)))]) (list* (add1 (first s)) (add1 (second s)) (cddr s)))))]))
 
 ;; ---- for print (printing.rkt) ----------------------------------------------------------------------------
 
@@ -139,6 +155,12 @@
 (define-registry-kind paper-notes
   #:key symbol? #:value (-> document-record? (listof (cons/c string? string?))) #:combine 'all #:access '(documents read)
   #:doc "The footnotes and endnotes of a document, which are printed after its text: the mark and the words of each.")
+(define-registry-kind edge-decorations
+  #:key symbol? #:value (-> document? (listof decoration-source/c)) #:combine 'all #:access '(documents read)
+  #:doc "How a header or a footer looks: a procedure of its document, as page-edge has it, that gives a list of decorations.")
+(define (edge-looks-for _record w view)
+  (define all (resolve-every 'edge-decorations (scope-chain w (current-registry) view)))
+  (and (pair? all) (entry-value (first all))))
 (define ((asked kind) record w view)
   (define e (let ([all (resolve-every kind (scope-chain w (current-registry) view))]) (and (pair? all) (first all))))
   (if e (with-handlers ([exn:fail? (lambda (_e) '())]) ((entry-value e) record)) '()))

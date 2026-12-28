@@ -65,3 +65,10 @@
   (only-to-read! (document-record-ref (view-record (current-workspace) view)) '("A test says so." #t))
   (check-false (applies? 'insert-formula))
   (close-all!))
+
+(test-case "more notes than a part has threads, changed at once, are all followed"
+  (define views (for/list ([i 6]) (open-file! (put! (format "Many ~a.md" i) (note "4" "1")))))
+  (turns)
+  (for ([v (in-list views)]) (replace! v "| 4 |" "| 5 |"))
+  (for ([v (in-list views)]) (shows v (note "5" "10")))
+  (close-all!))
