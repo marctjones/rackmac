@@ -56,6 +56,7 @@
   [struct paper-look
     ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
      [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)])]
+  [struct paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]
   [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines (listof (list/c zone/c zone/c zone/c))])]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [gutter any/c] [keys any/c] [read-only? any/c]
@@ -250,6 +251,9 @@
 ;; The pages of a text, as plain data and in pixels at the usual size, 96 to the inch. margins: at the top, the right, the bottom and the left. first-number: the
 ;; number of the first page. first-page?, even-pages?: whether the first page and the even ones have edges of their own, or none. note: what the status line says beside the page.
 (struct paper-look (width height margins line-spacing first-number first-page? even-pages? edges note) #:transparent)
+;; For print (printing.rkt), where each part of a text can have paper of its own: from..to is on this one. start: on the next page, or the next with an even or an odd number.
+;; number: what its first page has, #f where they go on.
+(struct paper-section (from to start number look) #:transparent)
 ;; A header or a footer. on: which pages it is on, 'default for all the others. lines: of each what stands at the left, in the middle and at the right.
 (struct page-edge (side on lines) #:transparent)
 (struct pane (view text selection decorations font wrap? line-spacing pages gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! zoom! attach! key-did!))

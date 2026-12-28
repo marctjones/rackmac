@@ -329,7 +329,6 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
-- **Print and Export as PDF** for .docx, .odt and .rtf documents, which wait for Rally (rally #524). Notes, texts and programs have both, always in the light look, and notes have Export as Word.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
 - **The "+" at the end of the tabs** (owner, 2026-09-25).
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).

@@ -226,5 +226,9 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
   An empty line, and a row of a table, is at least one line of the usual letters high, also when the file has it at 4 points (rally #531), and every table has lines and the same margins in its cells (rally #532).
-- **Printing and PDF are not in it.** Rally's `paginate-text` takes a pixel for a point, so all would be a third too large on paper (rally #524).
+- **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
+  whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word.
+- **On paper each section has its own paper, headers and footers**, which the window cannot show yet (rally #621). Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
+  the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Footnotes and endnotes are after the text**, since Rally has no place for them at the foot of a page (rally #520), and a
+  message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in ten.
 - Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.

@@ -6,34 +6,63 @@
 ;; that shows when the document is opened again.
 (require racket/contract/base racket/list
          (only-in "../rackmac-docx/main.rkt" page-bottom page-height page-left page-right page-top page-width story-kind story-lines story-type story-words word-text? word-text-settings word-text-string)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list rope-length)
          "entries.rkt" "word-places.rkt")
 (provide (contract-out
           [note-pages! (-> bytes? word-text? void?)]          ; of a file that was noted (word-places.rkt), for as long as somebody has these very bytes
+          [paper-sections-in (-> any/c list?)]                 ; its paper-sections, for print; '() when they cannot be told
           [pages-in (-> any/c (or/c #f paper-look?))]))       ; of a document; #f for one that is from no .docx file, or whose pages cannot be read
 
-(define noted (make-weak-hasheq))
-(define (note-pages! bytes t) (hash-set! noted bytes (look-of t (sections-of-file bytes))))
-(define (pages-in document) (let ([file (file-of document)]) (and file (hash-ref noted file #f))))
+(define noted (make-weak-hasheq))      ; the file's bytes -> (cons look looks), one for the view and one for each section
+(define (note-pages! bytes t)
+  (define sections (sections-of-file bytes))
+  (define spacing (usual-spacing t))
+  (hash-set! noted bytes (cons (look-of t sections spacing) (for/list ([s (in-list sections)]) (look-with s s spacing #f)))))
+(define (pages-in document) (let ([file (file-of document)]) (and file (car (hash-ref noted file '(#f))))))
+
+;; What breaks there are is asked of the document as it is now, and their paper of the file. One that goes on on the same page is part of what is before it, and one on other paper cannot.
+(define (paper-sections-in document)
+  (define file (file-of document))
+  (define looks (if file (cdr (hash-ref noted file '(#f))) '()))
+  (define breaks
+    (sort (for*/list ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'word-section) [at (in-range (first p) (second p))]) (cons (add1 at) (fourth p))) < #:key car))
+  (define starts (if file (map word-section-starts-at (sections-of-file file)) '()))
+  (cond
+    [(or (null? looks) (not (andmap values looks)) (not (= (length looks) (add1 (length breaks))))) '()]
+    [else
+     (define end (rope-length (document-text document)))
+     (define (same-paper? a b) (and (equal? (paper-look-width a) (paper-look-width b)) (equal? (paper-look-height a) (paper-look-height b)) (equal? (paper-look-margins a) (paper-look-margins b))))
+     (reverse
+      (for/fold ([made (list (paper-section 0 end 'next (first starts) (first looks)))]) ([b (in-list breaks)] [look (in-list (rest looks))] [number (in-list (rest starts))])
+        (define before (first made))
+        (if (or (>= (car b) end) (and (eq? (cdr b) 'continuous) (same-paper? look (paper-section-look before))))
+            made
+            (list* (paper-section (car b) end (case (cdr b) [(even-page) 'even] [(odd-page) 'odd] [else 'next]) number look)
+                   (struct-copy paper-section before [to (car b)])
+                   (rest made)))))]))
 
 (define (pixels twips) (max 0 (/ twips 15)))
-(define (look-of t sections)
+(define (look-of t sections spacing)
   (cond
     [(null? sections) #f]
     [else
      (define which (min (longest t) (sub1 (length sections))))
-     (define-values (one its) (values (first sections) (list-ref sections which)))
-     (define p (word-section-page its))
-     (define-values (width height) (values (pixels (page-width p)) (pixels (page-height p))))
-     (define (on-first? s) (eq? (story-type s) 'first))
+     (define its (list-ref sections which))
      (define (same? s) (and (equal? (sides s) (sides its)) (equal? (words s) (words its))))
-     (and (positive? width) (positive? height)
-          (paper-look width height (map pixels (list (page-top p) (page-right p) (page-bottom p) (page-left p)))
-                      (usual-spacing t)
-                      (or (word-section-starts-at one) 1)
-                      (word-section-first-page? one) (word-section-even-pages? its)
-                      (for/list ([s (in-list (append (filter on-first? (word-section-stories one)) (filter-not on-first? (word-section-stories its))))])
-                        (page-edge (story-kind s) (story-type s) (story-lines s)))
-                      (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which)))))]))
+     (look-with (first sections) its spacing (and (not (andmap same? sections)) (format "all shown as section ~a" (add1 which))))]))
+;; one: the section with the first page; its: the one with the others. #f for paper of no size.
+(define (look-with one its spacing note)
+  (define p (word-section-page its))
+  (define-values (width height) (values (pixels (page-width p)) (pixels (page-height p))))
+  (define (on-first? s) (eq? (story-type s) 'first))
+  (and (positive? width) (positive? height)
+       (paper-look width height (map pixels (list (page-top p) (page-right p) (page-bottom p) (page-left p)))
+                   spacing
+                   (or (word-section-starts-at one) 1)
+                   (word-section-first-page? one) (word-section-even-pages? its)
+                   (for/list ([s (in-list (append (filter on-first? (word-section-stories one)) (filter-not on-first? (word-section-stories its))))])
+                     (page-edge (story-kind s) (story-type s) (story-lines s)))
+                   note)))
 (define (sides s) (let ([p (word-section-page s)]) (list (page-width p) (page-height p) (page-top p) (page-bottom p) (page-left p) (page-right p))))
 (define (words s) (for/list ([o (in-list (word-section-stories s))] #:unless (eq? (story-type o) 'first)) (list (story-kind o) (story-type o) (story-words o))))
 
