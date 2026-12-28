@@ -50,7 +50,9 @@
 ;;                                    even-page, odd-page or column
 ;; What the reader never says, for write.rkt: word-restored and word-paragraph-restored, #t where the change that the file has of the letters or of the
 ;; paragraph was rejected. The file then gets back what it says was there, also what this text knows nothing of.
-;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
+;; On the breaks of a table: ends column-span row-span column-widths, as Rally has them, and how it looks (table-looks.rkt): fill cell-top cell-end cell-bottom cell-start
+;; on a cell's, heading-row on a row's, table-lines cell-margins on the table's own. The looks are only read: what is said here of them is not written back.
+;; word-style on the table's own.
 ;; Of one whose rows and columns can be changed (tables.rkt), what each of them is in the file, counted from 0. On the table's break:
 ;;   word-table                       which of the body's tables, or 'new
 ;;   word-columns                     a list with a place for each column: its number, or (list 'new n) for one made since beside that one
@@ -62,7 +64,7 @@
 ;;   word-row                         (list table row), with 'new at the end for one made since beside that one; '(new) in a new table
 (require racket/contract/base racket/list racket/string
          "xml.rkt" "package.rkt" "model.rkt" "grid.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "drawings.rkt" drawing->data drawing-height drawing-width drawings-of) (only-in "ops.rkt" paragraph-length)
-         "protection.rkt")
+         "table-looks.rkt" "protection.rkt")
 (provide (contract-out
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
           [struct word-text ([string string?] [settings (listof list?)])]
@@ -219,11 +221,6 @@
   (define e (and properties (x-kid properties name)))
   (and e (list (x-attr e 'w:author) (x-attr e 'w:date))))
 
-;; What fills a cell, "#rrggbb" or #f.
-(define (cell-fill c)
-  (define properties (element-in (cell-kids (placed-cell c)) 'w:tcPr))
-  (define shade (and properties (x-kid properties 'w:shd)))
-  (and shade (hex (shading shade))))
 ;; Whether the document is signed, so that nothing in it can be changed.
 (define (guarded? d) (protection-signed? (docx-protection d)))
 ;; The tables of the body whose rows and columns can be changed -> their numbers: those with nothing in a content control, and none where the document is
@@ -579,23 +576,25 @@
     (define rows (rows-of (tbl-kids t)))
     (define placed-rows (place-rows rows))
     (define columns (table-columns widths placed-rows))
+    (define-values (its-look look-of style-of) (table-looks (formatting-styles f) style t rows placed-rows columns))
     (let loop ([rows rows] [placed-rows placed-rows] [i 0])
       (unless (null? rows)
-        (row! (first placed-rows) (rest placed-rows) columns style)
+        (row! (first placed-rows) (rest placed-rows) columns (lambda (column) (look-of i column)) (lambda (column) (style-of i column)))
         (define at (builder-at b))
-        (break! 'row (given (cons 'word-row (and number (list number i)))))
+        (break! 'row (given (cons 'word-row (and number (list number i))) (cons 'heading-row (heading-row? (first rows)))))
         (define trpr (element-in (row-kids (first rows)) 'w:trPr))
         (for ([m (in-list (if trpr (x-elements trpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
         (loop (rest rows) (rest placed-rows) (add1 i))))
-    (break! 'table (given (cons 'column-widths (and (= (length widths) columns) (andmap values widths) widths))
-                          (cons 'word-style style) (cons 'word-table number) (cons 'word-columns (and number (range columns))))))
-  ;; Every row has a cell for each column. Those that a merged one covers are there and empty.
-  (define (row! cells below columns style)
+    (break! 'table (append its-look
+                           (given (cons 'column-widths (and (= (length widths) columns) (andmap values widths) widths))
+                                  (cons 'word-style style) (cons 'word-table number) (cons 'word-columns (and number (range columns)))))))
+  ;; Every row has a cell for each column. Those that a merged one covers are there and empty. look-of, style-of: of the cell at a column (table-looks.rkt)
+  (define (row! cells below columns look-of style-of)
     (let loop ([column 0])
       (when (< column columns)
         (define c (cell-at cells column))
         (cond
-          [(not c) (break! 'cell '((word-no-cell . none))) (loop (add1 column))]
+          [(not c) (break! 'cell (cons '(word-no-cell . none) (look-of column))) (loop (add1 column))]
           [(eq? (placed-merge c) 'continue)
            (break! 'cell (if (hidden-words? c) '((word-no-cell . words)) '()))
            (for ([_ (in-range (sub1 (placed-span c)))]) (break! 'cell '()))
@@ -604,12 +603,13 @@
            (define its-rows (rows-covered c below))
            (define its-items (items-of (cell-kids (placed-cell c)) #t))
            (lines! (if (ormap line-item? its-items) its-items (append its-items (list no-paragraph)))
-                   #:ends 'cell #:table-style style
-                   #:on-break (given (cons 'column-span (and (> (placed-span c) 1) (placed-span c)))
-                                     (cons 'row-span (and (> its-rows 1) its-rows))
-                                     (cons 'fill (cell-fill c))
-                                     (cons 'cell-inserted (cell-change c 'w:cellIns))
-                                     (cons 'cell-deleted (cell-change c 'w:cellDel))))
+                   #:ends 'cell #:table-style (style-of column)
+                   #:on-break (append
+                               (look-of column)
+                               (given (cons 'column-span (and (> (placed-span c) 1) (placed-span c)))
+                                      (cons 'row-span (and (> its-rows 1) its-rows))
+                                      (cons 'cell-inserted (cell-change c 'w:cellIns))
+                                      (cons 'cell-deleted (cell-change c 'w:cellDel)))))
            (for ([_ (in-range (sub1 (placed-span c)))]) (break! 'cell '()))
            (loop (+ column (placed-span c)))]))))
 

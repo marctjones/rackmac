@@ -14,7 +14,9 @@
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
   ;; failed too often; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
   ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f.
-  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [copy (or/c #f 'current 'older)])]
+  ;; patches: when it is Rackmac's own with definitions that the person changed (own-definitions.rkt), each with what Rackmac's own says now, or #f when that is gone.
+  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [copy (or/c #f 'current 'older)]
+                    [patches (listof (cons/c patch? (or/c #f part-definition?)))])]
   [own-parts (-> (listof own-part?))]
   [shipped-parts (-> (listof symbol?))]                            ; Rackmac's own, also those that a copy is used for
   [part-of-file (-> path-string? (or/c #f path?))]                 ; the folder of the person's part that the file is in
@@ -31,7 +33,7 @@
   [go-back! (-> symbol? (listof refused-call?))]))                 ; to Rackmac's own; gives the changes that no longer fit
 
 (define known/c request?)
-(struct own-part (id path state requests problem copy) #:transparent)
+(struct own-part (id path state requests problem copy patches) #:transparent)
 (struct replaceable (service doc offers chosen trial?) #:transparent)
 
 (define every-part
@@ -55,10 +57,12 @@
   (define owner (loaded-from path))
   (define-values (manifest hash)
     (with-handlers ([exn:fail? (lambda (e) (values (exn-message e) #f))]) (read-part-manifest path)))
+  (define patched (with-handlers ([exn:fail? (lambda (_) #f)]) (patches-of path)))
+  (define patches (if patched (cdr patched) '()))
   (cond
     [(string? manifest)
-     (define id (if owner (owner-id owner) (string->symbol (path->string (file-name-from-path path)))))
-     (own-part id path (if owner 'changed 'failed) (if owner (owner-requests owner) '()) manifest #f)]
+     (define id (cond [owner (owner-id owner)] [patched (car patched)] [else (string->symbol (path->string (file-name-from-path path)))]))
+     (own-part id path (cond [owner 'changed] [(and patched (part-off? id)) 'off] [else 'failed]) (if owner (owner-requests owner) '()) manifest #f patches)]
     [else
      (define id (part-manifest-id manifest))
      (define approval (findf (lambda (a) (equal? (approval-hash a) hash)) approvals))
@@ -74,7 +78,8 @@
                      [approval (approval-grants approval)]
                      [else (asked-by manifest)])
                (let ([r (last-problem owner id path)]) (and r (report-message r)))
-               (copy-standing manifest))]))
+               (copy-standing manifest)
+               patches)]))
 
 (define (copy-standing manifest)
   (define copied (part-manifest-copy-of manifest))

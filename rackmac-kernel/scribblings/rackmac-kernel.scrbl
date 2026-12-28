@@ -1479,6 +1479,29 @@ that the calling code is in.
 (current-run-id)
 ]}
 
+@deftogether[(
+@defproc[(follow-next! [which? (-> symbol? any)] [tell (-> trace? any)]) void?]
+@defproc[(stop-following!) void?]
+@defstruct*[trace ([command symbol?] [ms real?] [calls (listof traced-call?)] [left-out exact-nonnegative-integer?] [places (listof traced-place?)])
+            #:omit-constructor]
+@defstruct*[traced-call ([owner symbol?] [role symbol?] [subject any/c] [depth exact-nonnegative-integer?] [ms real?] [own-ms real?] [failed? boolean?])
+            #:omit-constructor]
+@defstruct*[traced-place ([name (or/c #f symbol?)] [site (or/c #f srcloc?)] [ms real?] [all-ms real?])
+            #:omit-constructor]
+)]{
+Follows the next command whose name @racket[which?] says yes to, once, and calls @racket[tell] with what was seen, on a thread of its own. @racket[stop-following!] takes that back
+when no such command has begun.
+
+A @racket[traced-call] is a call from one owner's code into another's: into whose, in which role, and what was called. @racket[trace-calls] has them in the order they began,
+the first 5000, and @racket[trace-left-out] says how many more there were. @racket[traced-call-own-ms] leaves out the calls that it made itself. A
+@racket[traced-place] is a function that was seen running, by looking at the command every millisecond. @racket[traced-place-ms] is about how long it was the innermost
+one, and @racket[traced-place-all-ms] is with what it called.
+
+@examples[#:eval ev
+(follow-next! (lambda (name) (eq? name 'no-such-command)) (lambda (t) (writeln (trace-ms t))))
+(stop-following!)
+]}
+
 @defproc[(start-kernel!) void?]{
 Says that everything to be loaded is loaded: runs the hook @racketidfont{kernel-started}.
 
@@ -1624,7 +1647,7 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 @deftogether[(
 @defstruct*[part-manifest ([id symbol?] [provides (listof list?)] [needs (listof request?)]
                            [compartment (or/c 'language 'place 'process)] [main string?]
-                           [copy-of (or/c #f string?)])
+                           [copy-of (or/c #f string?)] [patches (listof patch?)])
             #:omit-constructor]
 @defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
@@ -1633,12 +1656,55 @@ What a manifest says. What it asks for is not granted by being asked. Only the @
 wrong in a manifest is an exception that names the field.
 
 @racket[part-manifest-copy-of] is for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Such a part asks, besides what it
-needs, to take that part's place.
+needs, to take that part's place. @racket[part-manifest-patches] is for a shipped part of which the person changed single definitions; see @racket[patches-of].
 
 @examples[#:eval ev
 (part-manifest-compartment (part-declaration adder))
 (part-manifest-needs (part-declaration adder))
 (part-manifest-copy-of (part-declaration adder))
+(part-manifest-patches (part-declaration adder))
+]}
+
+@deftogether[(
+@defproc[(module-definitions [file path-string?]) (listof part-definition?)]
+@defstruct*[part-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text string?] [hash string?]) #:omit-constructor]
+)]{
+The definitions among the forms of a part's module, which is only read. The places are in characters, with each end of a line as one. The hash is of what the definition says, so it stays the same when
+only comments or the breaks of its lines change.
+
+@examples[#:eval ev
+(define module-file (make-temporary-file "module~a.rkt"))
+(with-output-to-file module-file #:exists 'truncate
+  (lambda () (display "#lang rackmac/part\n(define (twice n) (* 2 n))\n")))
+(define twice (car (module-definitions module-file)))
+(part-definition? twice)
+(part-definition-name twice)
+(part-definition-text twice)
+(list (part-definition-from twice) (part-definition-to twice))
+(string-length (part-definition-hash twice))
+(delete-file module-file)
+]}
+
+@deftogether[(
+@defproc[(patches-of [folder path-string?]) (or/c #f (cons/c symbol? (listof (cons/c patch? (or/c #f part-definition?)))))]
+@defstruct*[patch ([file string?] [module string?] [name symbol?] [replaces string?])]
+)]{
+A folder can have the person's versions of single definitions of a shipped part. Its manifest has that part's id and @tt{(patches ("@italic{file}" "@italic{module}" @italic{name} "@italic{hash}") ...)}:
+the file with the person's version, the module and the name of the definition that it takes the place of, and the hash of what that said then. The loader makes a copy of the shipped part with them, which
+takes its place. When the shipped definition has another hash by now, the copy is not loaded.
+
+@racket[patches-of] gives the id and each patch with the shipped definition as it is now, or @racket[#f] for one that is gone. It gives @racket[#f] for a folder that has no patches.
+
+@examples[#:eval ev
+(define changed (patch "main-twice.rkt" "main.rkt" 'twice (part-definition-hash twice)))
+(patch? changed)
+(list (patch-file changed) (patch-module changed) (patch-name changed))
+(string=? (patch-replaces changed) (part-definition-hash twice))
+(define changes (make-temporary-directory))
+(with-output-to-file (build-path changes "part.rktd")
+  (lambda () (write `(part 1 (id counter) (patches ("main-twice.rkt" "main.rkt" twice ,(patch-replaces changed)))))))
+(map cdr (cdr (patches-of changes)))
+(delete-directory/files changes)
 ]}
 
 @deftogether[(

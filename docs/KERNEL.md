@@ -981,6 +981,8 @@ minor collection first. It is not known whether the large one is then avoided or
 | `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start. Turning off a copy of a shipped part has the shipped one back first, and gives the changes that no longer fit |
 | `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
 | `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
+| `patches-of` | `(-> path-string? (or/c #f (cons/c symbol? (listof (cons/c patch? (or/c #f part-definition?))))))` | S: of a folder with changed definitions, the shipped part and each change with what the shipped part says now. Also when it cannot be loaded |
+| `module-definitions` | `(-> path-string? (listof part-definition?))` | The definitions in a part's module: name, place, text and hash. Only read |
 | `safe-mode?` | `(-> boolean?)` | S |
 
 - **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
@@ -992,6 +994,10 @@ minor collection first. It is not known whether the large one is then avoided or
   shipped part are its own. That it may take the place is one request more, `(replace (part <id>))`, which the person approves like any other; without it the copy is not loaded.
   The copy is loaded before the shipped part ends, and the other way round, so there is no moment without either, and when the copy does not load the shipped part goes on. Turning the copy off,
   withdrawing its approval, or the kernel's ending it brings the shipped part back; the kind `shipped-part` has how. A copy that was on trial and not kept is not used at the next start.
+- **A shipped part with changed definitions** (#1060) is a folder whose manifest has the part's id and `(patches ("<file>" "<module>" <name> "<hash>") ...)`, and nothing else: each file has the
+  person's version of one definition, with what it needs beside it, and the hash is of what Rackmac's own said then, so not of its comments. Read, it is a copy of the shipped part as that is now,
+  with these in place of its own, and it takes that part's place as any copy does. An approval of it is for the person's files and for what the part asks for: an update of the rest of the shipped
+  part needs no new one unless it asks for more. When the shipped definition is another by now, or gone, the part is not loaded, the shipped one goes on, and `patches-of` has both to show.
 - **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
@@ -1053,6 +1059,11 @@ For each invocation, in order of arrival:
 | `run?` and accessors | | E |
 | `recent-runs` | `(-> exact-nonnegative-integer? (listof run?))` | S: for recording and Repeat |
 | `last-run` | `(-> (or/c #f run?))` | S: the palette itself is never last; the command chosen in it is |
+| `follow-next!`, `stop-following!` | `(-> (-> symbol? any) (-> trace? any) void?)` | S: follows the next command that the first says yes to, and gives the second its `trace` |
+
+**Following a command** (#686, `private/trace.rkt`). There is one place where an owner's code is entered (§9.2), so one place tells of every call from one owner into another:
+whose code, what, how deep, how long, how long without the calls it made, and whether it failed. Meanwhile a thread of the kernel's looks each millisecond at what the innermost of
+these calls is doing, which says in which functions the time went, also inside a part. So the times are a little longer than without. While nothing is followed, a call costs one look into a box.
 
 The loop never waits on a person (§7.3) and never waits on a worker (§10.3). A command of the shell's that moves the caret waits for the interface thread, which answers
 also while it waits for a command itself (`ask-window!` in `rackmac-shell/workspace.rkt`). Rally's interface thread sends invocations and
