@@ -274,6 +274,7 @@
   (define made
     (with-handlers ([exn:fail:user? (lambda (e) (hash-set! refusals (exn-message e) #t) (raise e))])
       (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from))))
+  (unless (or (own? path) (equal? path (document-record-source record))) (check-new-name record kind made path))
   (define keeps? (and (not (own? path)) (keeps-versions? path)))
   ;; What is written over, which may be another program's. Not what was opened: that may have been cleared from the versions since.
   (define before (and keeps? (file-now path (document-kind-keeps-file? kind))))
@@ -282,6 +283,25 @@
   (when (and before (document-kind-keeps-file? kind) (not (equal? made (car before)))) (keep-original! path (car before)))
   (save-file! path made)
   (when keeps? (saved! path before made)))
+;; A file is read by its name, here and in other programs. So a document that gets another file gets one whose name says what will be in it: a .docx document
+;; saved as Report or Report.pdf would be opened by nothing, and a table of a .csv file saved as Prices.xlsx is damaged to Excel. Nor is it written over
+;; another document that is open.
+(define (check-new-name record kind made path)
+  (define name (path->string (file-name-from-path path)))
+  (define other (view-of-file path))
+  (define its (and other (view-record (current-workspace) other)))
+  (when (and its (not (eqv? (document-record-ref its) (document-record-ref record))))
+    (raise-user-error (format "\u201C~a\u201D is open in another tab. Close that one first, or give this document another name." name)))
+  (define source (document-record-source record))
+  (define ending (let ([its (and source (path-get-extension source))]) (if its (bytes->string/utf-8 its #\?) (extension-of kind))))
+  (define ended? (path-get-extension path))
+  (define fits?
+    (if ended?
+        (with-handlers ([exn:fail? (lambda (_) #f)]) (content-as (kind-for path) made path) #t)
+        (or (string=? ending "") (memq (document-kind-name kind) '(text code)))))
+  (unless fits?
+    (raise-user-error (format "\u201C~a\u201D would not open again, because this document is a ~a file. Give it a name that ends in ~a.~a" name ending ending
+                              (if (and ended? (regexp-match? #rx#"(?i:^[.](?:pdf|docx|xlsx)$)" ended?)) " The menus have commands that make files of other kinds, where there are any for this document." "")))))
 ;; What the file has, with its time; #f when there is none, or it is too large to be a version and does not have to be kept.
 (define (file-now path has-to-be-kept?)
   (and (file-exists? path)
