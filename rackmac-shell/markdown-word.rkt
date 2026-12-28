@@ -1,18 +1,19 @@
 #lang racket/base
 ;; Export as Word: a note as a .docx file (rackmac #613, #902). rackmac-notes/word.rkt writes it; here is what it cannot know: the answers of the views, the files of the pictures, and
-;; how a chart and a diagram are drawn. They are pictures there.
-(require racket/contract/base racket/match
-         (only-in "../rally/rally/main.rkt" call-soon) (only-in "../rally/rally/draw.rkt" render-picture write-picture) (only-in "../rally/rally/editor.rkt" rope->string)
+;; how a chart and a diagram are drawn. They are pictures there. The person can choose a template in Settings, whose styles, page, headers and footers the file gets.
+(require racket/contract/base racket/match racket/path
+         (only-in "../rally/rally/main.rkt" call-soon choose-file) (only-in "../rally/rally/draw.rkt" render-picture write-picture) (only-in "../rally/rally/editor.rkt" rope->string)
          (only-in "../rally/rally/platform/paper.rkt" default-paper-size paper-size-height paper-size-width)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-images) "../rackmac-notes/word.rkt"
-         "elsewhere.rkt" "exporting.rkt" "links.rkt" "markdown-chart.rkt" "markdown-diagram.rkt" "markdown-results.rkt" "menus.rkt" (only-in "photo.rkt" jpeg-turn) (only-in "picture-change.rkt" no-change)
+         (only-in "../rackmac-docx/main.rkt" docx? open-docx) "elsewhere.rkt" "entries.rkt" "exporting.rkt" "links.rkt" "markdown-chart.rkt" "markdown-diagram.rkt" "markdown-results.rkt" "menus.rkt" (only-in "photo.rkt" jpeg-turn) (only-in "settings.rkt" set-setting! setting-now) (only-in "picture-change.rkt" no-change)
          (only-in "picture-made.rkt" changed-file) "shown-picture.rkt" (only-in "text-picture.rkt" names-local-picture?) "workspace.rkt")
 (provide add-markdown-word!
          (contract-out
           ;; The file, and the targets of the pictures that are not in it; or a sentence that says why there is none. path: the note's file, if it has one. It takes its time: for a thread of
-          ;; its own.
-          [note->word (-> string? (or/c #f path?) (or/c #f string?) (or/c string? (cons/c bytes? (listof string?))))]))
+          ;; its own. template: a document's, as template-in gives it.
+          [template-in (-> path? (or/c string? docx?))]        ; or a sentence that says why it cannot be used. For a thread of its own too
+          [note->word (->* (string? (or/c #f path?) (or/c #f string?)) (#:template (or/c #f docx?)) (or/c string? (cons/c bytes? (listof string?))))]))
 
 (define most-bytes (* 100 1024 1024))
 (define finer 3)                ; how many pixels a chart has for each that it is wide, so that it is sharp on paper
@@ -37,7 +38,37 @@
   (define-values (w h) (values (max 1 (inexact->exact (ceiling wide))) (max 1 (inexact->exact (ceiling high)))))
   (word-picture (write-picture (render-picture w h draw! #:scale finer) 'png) w h))
 
-(define (note->word text path title)
+;; ---- the template -----------------------------------------------------------------------------------
+
+(define (template-in path)
+  (elsewhere 'read-template
+    (lambda ()
+      (with-handlers ([exn:fail:filesystem? (lambda (e) (log-warning "rackmac: ~a" (exn-message e)) "It could not be read.")])
+        (define d (open-docx path))
+        (template-refused d)
+        d))))
+(define (name-of path) (path->string (file-name-from-path path)))
+(define (choose-template! window)
+  (choose-file window 'open #:title "Choose a Word Template"
+    (lambda (paths)
+      (when (pair? paths)
+        (define path (simple-form-path (car paths)))
+        (void (thread (lambda ()
+                        (define its (template-in path))
+                        (call-soon (lambda ()
+                                     (cond [(string? its) (tell-export! (format "\u201C~a\u201D cannot be the template. ~a" (name-of path) its))]
+                                           [else (set-setting! 'notes.word-template (string->immutable-string (path->string path)))
+                                                 (tell-export! #:level 'info (format "Notes are exported to Word with the template \u201C~a\u201D." (name-of path)))]))))))))))
+(void
+ (register! 'setting 'notes.word-template
+            (make-setting-spec 'notes.word-template string? "" #:doc "The Word document or template whose styles, page, headers and footers an exported note gets." #:scopes '(everywhere)))
+ (register! 'settings-item 'notes.word-template
+            (settings-item "Template for Word files" "Export as Word gives a note the styles, the page, the headers and the footers of this Word document or template." "Notes" 30
+                           (list 'button "Choose\u2026" choose-template!))))
+
+;; ---- the file ----------------------------------------------------------------------------------------
+
+(define (note->word text path title #:template [template #f])
   (define doc (md:parse-document text #:extensions md:all-extensions))
   (define blocks (md:document-children doc))
   (elsewhere 'write-word #:parallel? #f      ; Rally draws one thing at a time
@@ -53,19 +84,23 @@
               [else #f]))
       (define paper (default-paper-size))
       (define-values (made missing)
-        (note->docx doc #:title title #:paper (cons (paper-size-width paper) (paper-size-height paper)) #:picture (lambda (target) (hash-ref pictures target #f)) #:drawn drawn))
+        (note->docx doc #:title title #:template template #:paper (cons (paper-size-width paper) (paper-size-height paper)) #:picture (lambda (target) (hash-ref pictures target #f)) #:drawn drawn))
       (cons made missing))))
 
 (define export!
   (kernels-own
-   (lambda (text source title path)
+   (lambda (text source title path template)
      (text-with-results text title
        (lambda (text)
          (void (thread (lambda ()
-                         (define made (note->word text source title))
+                         (define its-template (and template (template-in template)))
+                         (define made
+                           (if (string? its-template)
+                               (format "The template \u201C~a\u201D cannot be used. ~a Choose another one, or none, in Settings, under Notes." (name-of template) its-template)
+                               (note->word text source title #:template its-template)))
                          (call-soon (lambda ()
                                       (match made
-                                        [(cons bytes missing) (write-export! path "Word" bytes (without missing))]
+                                        [(cons bytes missing) (write-export! path "Word" bytes (string-append (if template (format " with the template \u201C~a\u201D" (name-of template)) "") (without missing)))]
                                         [why (tell-export! (string-append "The Word file was not made. " why))])))))))))))
 (define (without missing)
   (match missing
@@ -77,6 +112,7 @@
 (define (add-markdown-word!)
 (define-command (export-as-word)
   #:title "Export as &Word\u2026" #:help "Saves the note as a Word document, for somebody who works in Word. The note stays as it is." #:repeatable? #f #:applies is-note? #:scope (in-kind 'markdown)
-  (let* ([record (context-record ctx)] [source (document-record-source record)] [path (and (path? source) source)] [text (rope->string (document-text (context-value ctx)))])
-    (call-soon (lambda () (choose-export! record "Word" ".docx" (lambda (to) (export! text path (and path (title-of record)) to)))))))
+  (let* ([record (context-record ctx)] [source (document-record-source record)] [path (and (path? source) source)] [text (rope->string (document-text (context-value ctx)))]
+         [template (let ([its (setting-now 'notes.word-template)]) (and (not (string=? its "")) (string->path its)))])
+    (call-soon (lambda () (choose-export! record "Word" ".docx" (lambda (to) (export! text path (and path (title-of record)) to template)))))))
 (void (register! 'menu-item 'export-as-word (menu-item 'export-as-word 'file 40 5) #:scope (in-kind 'markdown))))

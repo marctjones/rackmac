@@ -2,7 +2,7 @@
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
 ;; looks.rkt shows it, links.rkt says where a link leads, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
-(require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/editor rackmac/days
+(require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/characters rackmac/editor rackmac/days
          "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt")
 (provide start)
 
@@ -14,6 +14,7 @@
 ;; The last texts that were read, the latest first, each as (cons text reading). A text is mostly one of them with an edit in it, and then
 ;; only the edit is read. A few, since several files can be open; the one with the most at its start and end in common is the one.
 (define kept 4)
+(define with-characters (settings-with-entities default-settings (lambda (name) (and (named-character name) #t))))
 (define readings (box '()))
 (define (reading s)
   (define all (unbox readings))
@@ -28,7 +29,7 @@
     (for/fold ([old #f] [from 0] [to 0] [new s]) ([r (in-list all)])
       (define-values (a b text) (difference (car r) s))
       (if (< (string-length text) (string-length new)) (values r a b text) (values old from to new))))
-  (if (and old (<= (+ (- to from) (string-length new)) (quotient (string-length s) 2))) (org-text-edit (cdr old) from to new) (read-document s)))
+  (if (and old (<= (+ (- to from) (string-length new)) (quotient (string-length s) 2))) (org-text-edit (cdr old) from to new) (read-document s with-characters)))
 (define (difference a b)               ; -> from, to in a, and what stands there in b
   (define na (string-length a))
   (define nb (string-length b))

@@ -48,7 +48,7 @@
          string-upcase string-downcase string-titlecase string-foldcase string-normalize-nfc string-normalize-nfd string->list list->string string->symbol symbol->string
          symbol<? string->keyword keyword->string string->immutable-string string-copy make-string
          string-set! string-fill! build-string
-         char=? char<? char-alphabetic? char-numeric? char-whitespace? char-punctuation? char-upper-case? char-lower-case?
+         char=? char<? char-alphabetic? char-numeric? char-whitespace? char-punctuation? char-upper-case? char-lower-case? char-graphic? char-blank?
          char-upcase char-downcase char->integer integer->char
          format printf display displayln write writeln newline
          open-output-string get-output-string open-input-string read-line read-char peek-char read-string eof
@@ -76,7 +76,7 @@
   (define sifted (hasheq 'racket/match "match.rkt" 'racket/set "set.rkt"
                          'rackmac/text "text.rkt" 'rackmac/undo "undo.rkt" 'rackmac/documents "documents.rkt" 'rackmac/data "data.rkt"))
   ;; What the program with the window offers (private/libraries.rkt). The loader has declared one under its name when the part may have it.
-  (define offered '(rackmac/elements rackmac/editor rackmac/views rackmac/shell rackmac/code rackmac/docx rackmac/docling rackmac/mail rackmac/old-office rackmac/pages rackmac/to-read rackmac/days rackmac/pdf rackmac/sheets rackmac/pictures rackmac/slides rackmac/spelling rackmac/markdown))
+  (define offered '(rackmac/elements rackmac/editor rackmac/views rackmac/shell rackmac/code rackmac/docx rackmac/docling rackmac/mail rackmac/old-office rackmac/pages rackmac/to-read rackmac/days rackmac/characters rackmac/pdf rackmac/sheets rackmac/pictures rackmac/slides rackmac/spelling rackmac/markdown))
   (define (declared? name) (module-declared? (list 'quote name) #f))
   ;; Asked when a part is compiled, for while this module itself is compiled it has no path yet.
   (define (beside file)

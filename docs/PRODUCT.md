@@ -79,9 +79,9 @@ switches this document to plain source and back, and it remembers which you pref
 Folders, Tags, the note's Outline and what links here. ⇧⌘F searches every note in the Library. The file on disk is
 ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would show the same words.
 
-**Sharing with a Word user.** File > Export as Word… writes a `.docx` (with the organization's template if one is set, once there are templates: #902); File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
+**Sharing with a Word user.** File > Export as Word… writes a `.docx` (with the organization's template if one is chosen in Settings, under Notes: its styles, page, headers and footers); File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
 system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
-saved as Word (from the simple word processor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
+saved as Word (from the simple word processor on); File > Import Word Document as a Note… makes a Markdown note of it, with its pictures in a folder beside the note, and says what is not in there, such as comments. Paste with Formatting keeps the bold and the bullets of a few paragraphs from Word; Copy as Rich Text puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
@@ -256,6 +256,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
   A picture on the web or on another computer is not fetched; its words show.
 - **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
   `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
+- **Paste with Formatting (Edit)** puts what another program copied into a note as Markdown: headings, lists, tables, links, code, bold and italic. Its pictures are left out, and nothing is fetched. Paste puts its words alone.
 - **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, and Escape or an arrow at the edge leaves the table. Only the characters
   of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
   quote, or one of more than 1,200 cells, shows as it was typed.
@@ -295,7 +296,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
-- **The organization's template for Export as Word** (#902), and Print and Export as PDF for .docx, .odt and .rtf documents, which wait for Rally (rally #524). Notes, texts and programs have both, always in the light look, and notes have Export as Word.
+- **Print and Export as PDF** for .docx, .odt and .rtf documents, which wait for Rally (rally #524). Notes, texts and programs have both, always in the light look, and notes have Export as Word.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
 - **The "+" at the end of the tabs** (owner, 2026-09-25).
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
@@ -303,7 +304,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
-- **More of the usual menus:** Import, Word Count, About.
+- **More of the usual menus:** Word Count, About.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs. The kind left the shell on 2026-12-26 (#1056): it is the part `code`, which a person can copy.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.

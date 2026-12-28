@@ -227,7 +227,7 @@ Of 10,000 fresh random and damaged files, 9,977 agree.
 - **The first version, written from the description alone, agreed on 43 of the 61.** The other 18 needed asking Emacs what it makes of small texts of our own. No code of Org's was read. The rules we learned that way are in the branch's `org-spike/README.md`.
 - The plan said that differences which the public documents do not explain would reopen the choice of licence. I read this as not reopening it: every one could be settled by watching Emacs, which the licence rules below allow. Marc has the last word.
 - What still differs was seen only in the random and damaged files. Most often it is a `#+call:` line whose brackets close on the next line, a malformed date, a table's `#+TBLFM` line outside its list item, or a text of nothing but spaces.
-- The list of named characters (`\alpha` and the like) is not in the repository. The full comparison used a list that Emacs wrote on this Mac. Without the list these characters show as they are typed.
+- The list of named characters (`\alpha` and the like) is not in the repository. The full comparison used a list that Emacs wrote on this Mac. The extension goes by the names of the HTML standard instead; the few that only Org has show as they are typed.
 
 **2. Speed.** Milliseconds, on a Mac that was also doing other work. The Markdown column is `rackmac-markdown/tests/bench.rkt`, run right after.
 

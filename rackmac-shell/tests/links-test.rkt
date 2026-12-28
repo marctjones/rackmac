@@ -44,6 +44,15 @@
     (check-equal? (link-place "Old/b%20c.md#Part%201" unix-note) (list 'path (string->path "/Users/jo/Notes/Old/b c.md") "Part 1"))
     (check-equal? (link-place "../x.pdf" unix-note) (list 'path (string->path "/Users/jo/x.pdf") #f))
     (check-equal? (link-place "file:///Users/jo/x.pdf" unix-note) (list 'path (string->path "/Users/jo/x.pdf") #f)))
+  (test-case "~ is the person's own folder, wherever the document is"
+    (define home (find-system-path 'home-dir))
+    (for ([document (list unix-note (string->path "/Volumes/Stick/a.md") #f)])
+      (check-equal? (link-place "~/Papers/x%20y.pdf#Part" document) (list 'path (simplify-path (build-path home "Papers" "x y.pdf") #f) "Part")))
+    (check-equal? (link-place "~//server/x.pdf" unix-note) (list 'path (simplify-path (build-path home "server" "x.pdf") #f) #f))
+    (check-equal? (link-place "./~/x.pdf" unix-note) (list 'path (string->path "/Users/jo/Notes/~/x.pdf") #f) "a folder that is named ~")
+    (check-equal? (link-place "~old.md" unix-note) (list 'path (string->path "/Users/jo/Notes/~old.md") #f))
+    (define up (string-append* (for/list ([_ (in-list (explode-path home))]) "../")))
+    (check-equal? (kind (string-append "~/" up "Volumes/Stick/x.pdf")) 'refused))
   (test-case "the network, another disk and other kinds of address are refused by their name alone"
     (for ([target '("//server/share/x.pdf" "\\\\server\\share\\x.pdf" "%5C%5Cserver%5Cshare%5Cx.pdf" "file://server/share/x.pdf" "/Volumes/Stick/x.pdf"
                     "/net/server/x.pdf" "../../../Volumes/Stick/x.pdf" "/run/media/jo/stick/x.pdf" "javascript:alert(1)" "ssh://example.com" "vscode://file/x"

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A note as a Word document (rackmac #613, #902), read back with rackmac-docx.
 (require rackunit racket/list racket/string (prefix-in md: "../../rackmac-markdown/main.rkt")
-         (only-in "../../rackmac-docx/main.rkt" all-paragraphs docx-body docx-numbering-labels docx-pkg [document-text its-text] open-docx) (only-in "../../rackmac-docx/package.rkt" package-names package-ref part-rels rel-mode rel-target)
+         (only-in "../../rackmac-docx/main.rkt" all-paragraphs docx-body docx-numbering-labels docx-pkg [document-text its-text] label-text open-docx plain-docx-bytes) (only-in "../../rackmac-docx/tests/build.rkt" file-faults) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-with-part part-rels rel-mode rel-target)
          (only-in "../../rackmac-docx/xml.rkt" bytes->xdoc x-attr x-elements x-name x-text xdoc-root) "../word.rkt")
 
 ;; without the end of its last line
@@ -107,3 +107,51 @@
   (check-equal? (document-text (word (string-append (make-string 200 #\>) " deep\n"))) "deep")
   (define nested (string-append* (for/list ([n 14]) (string-append (make-string (* 2 n) #\space) "- x\n"))))
   (check-equal? (last (map its-val (in-body nested 'w:ilvl))) "8"))
+
+;; ---- a template ----
+
+;; styles: of the template, the inside of its w:styles. more: other parts, each (list relationship name kind xml).
+(define names "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"")
+(define (its-template styles #:type [type "template.main"] . more)
+  (define d (open-docx (plain-docx-bytes "Words of the template.")))
+  (define types "[Content_Types].xml")
+  (define main (package-ref (docx-pkg d) "word/document.xml"))
+  (define p
+    (for/fold ([p (package-set (package-set (docx-pkg d) types (regexp-replace #rx#"document.main" (package-ref (docx-pkg d) types) (string->bytes/utf-8 type)))
+                               "word/document.xml" (regexp-replace #rx#"w:w=\"12240\" w:h=\"15840\"" main #"w:w=\"11906\" w:h=\"16838\""))])
+              ([m (in-list (cons (list "styles" "word/styles.xml" "styles" (format "<w:styles ~a>~a</w:styles>" names styles)) more))])
+      (package-with-part p "word/document.xml" (second m) (string->bytes/utf-8 (fourth m)) (string-append "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" (first m))
+                         (format "application/vnd.openxmlformats-officedocument.wordprocessingml.~a+xml" (third m)))))
+  (open-docx (package->bytes p)))
+(define (with-template text template)
+  (define-values (bytes _missing) (note->docx (md:parse-document text #:extensions md:all-extensions) #:template template #:picture (lambda (_) #f)))
+  (check-equal? (file-faults bytes) '())
+  (open-docx bytes))
+(define some-styles
+  (string-append "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Standard\"><w:name w:val=\"Normal\"/></w:style>"
+                 "<w:style w:type=\"paragraph\" w:styleId=\"berschrift1\"><w:name w:val=\"heading 1\"/></w:style>"
+                 "<w:style w:type=\"character\" w:styleId=\"Code\"><w:name w:val=\"Something else\"/></w:style>"))
+
+(test-case "a template's styles are used by their names, and what it has not got is added"
+  (define d (with-template "# One\n\n## Two\n\n```\nx\n```\n" (its-template some-styles)))
+  (check-equal? (document-text d) "One\nTwo\nx")
+  (define body (part-tree d "word/document.xml"))
+  (check-equal? (map its-val (all-named body 'w:pStyle)) '("berschrift1" "Heading2" "CodeN"))
+  (define styles (all-named (part-tree d "word/styles.xml") 'w:style))
+  (check-false (check-duplicates (map (lambda (s) (x-attr s 'w:styleId)) styles)))
+  (define two (findf (lambda (s) (equal? (x-attr s 'w:styleId) "Heading2")) styles))
+  (check-equal? (map its-val (all-named two 'w:basedOn)) '("Standard"))
+  (check-equal? (map (lambda (e) (x-attr e 'w:w)) (all-named body 'w:pgSz)) '("11906"))
+  (check-false (regexp-match? #rx#"template" (package-ref (docx-pkg d) "[Content_Types].xml"))))
+
+(test-case "a template's own lists stay beside those of the note"
+  (define numbering
+    (format "<w:numbering ~a><w:abstractNum w:abstractNumId=\"4\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"upperRoman\"/><w:lvlText w:val=\"%1\"/></w:lvl></w:abstractNum><w:num w:numId=\"7\"><w:abstractNumId w:val=\"4\"/></w:num></w:numbering>" names))
+  (define d (with-template "- a\n\n3. b\n4. c\n" (its-template some-styles (list "numbering" "word/numbering.xml" "numbering" numbering))))
+  (check-equal? (sort (map label-text (hash-values (docx-numbering-labels d))) string<?) (sort '("\u2022" "3." "4.") string<?))
+  (define all (map x-name (x-elements (part-tree d "word/numbering.xml"))))
+  (check-equal? (remove-duplicates all) '(w:abstractNum w:num))
+  (check-equal? (dropf (dropf all (lambda (n) (eq? n 'w:abstractNum))) (lambda (n) (eq? n 'w:num))) '()))
+
+(test-case "a template with macros is refused in words"
+  (check-exn #rx"macros" (lambda () (with-template "a" (its-template some-styles #:type "template.macroEnabledTemplate.main")))))
