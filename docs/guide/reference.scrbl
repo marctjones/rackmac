@@ -170,6 +170,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
+       (list @tt{edge-decorations} "a symbol" @elem{a procedure of the document in a @racket[page-edge] that gives a list of decorations: how headers and footers look} @tt{(documents read)})
        (list @tt{paper-notes} "a symbol" @elem{a procedure of a document's record that gives the footnotes, each a pair of its mark and its words. They are printed after the text} @tt{(documents read)})
        (list @tt{page-decorations} "a symbol" @elem{the same, also given whether the view shows the document on its pages} @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
@@ -1011,10 +1012,11 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
 (list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
-(define foot (page-edge 'footer 'default (list (list '() '(("Page " . #f) (page . #f)) '()))))
+(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48 16))
 (define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f 'both))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
-(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-lines foot))
+(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-numbers foot))
+(register! 'edge-decorations 'log (lambda (document) '()) #:scope (in-kind 'log))
 (define cover (paper-section 0 120 'next #f a4))
 (register! 'paper-sections 'log (lambda (record) (list cover)) #:scope (in-kind 'log))
 (list (paper-section-from cover) (paper-section-to cover) (paper-section-start cover) (paper-section-number cover) (eq? (paper-section-look cover) a4))
@@ -1050,8 +1052,9 @@ What the window says of a kind of document, for @tt{kind-words}. @tt{name} is wh
 documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
 that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
 
-@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
-A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))] [height (or/c #f (>=/c 0))])]{
+A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places
+and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin. @tt{height} is about how high it is: one that its margin has no room for moves the text away.}
 
 @bold{For the services}
 

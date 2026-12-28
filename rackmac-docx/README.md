@@ -27,6 +27,7 @@ What is built so far:
   `(block-id . offset)` pairs, and tracked changes grouped into the panel's suggestions.
 - `table-looks.rkt`: the lines, margins and fills of a table's cells, from the cell, the table and its style.
 - `text.rkt`: the document as one text with properties, for the word processor (docs/WORD-PROCESSOR.md §3).
+- `story-text.rkt`: a header or footer as such a text, with its pictures, frames and text boxes in lines.
 
 - `objects.rkt`, `content.rkt`: nothing is hidden silently. Every kind of content Rackmac does not
   edit (pictures, charts, text boxes, OLE objects, equations, fields...) is a labelled placeholder

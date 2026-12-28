@@ -49,7 +49,7 @@
 
 (define marker-names '(w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd w:moveFromRangeStart
                        w:moveFromRangeEnd w:moveToRangeStart w:moveToRangeEnd w:customXmlInsRangeStart
-                       w:customXmlInsRangeEnd w:customXmlDelRangeStart w:customXmlDelRangeEnd))
+                       w:customXmlInsRangeEnd w:customXmlDelRangeStart w:customXmlDelRangeEnd w:smartTagPr w:customXmlPr))
 
 (define (rev-info r) (list (rev-kind r) (rev-author r) (rev-date r)))
 

@@ -26,6 +26,7 @@
           [with-blocks (-> docx? exact-nonnegative-integer? list? docx?)]
           ;; for headers.rkt: the w:sectPr of each section, and the document with others instead
           [section-elements (-> docx? (listof x?))]
+          [section-edge-distance (-> x? (or/c 'header 'footer) (>=/c 0))]      ; how far its headers or footers are from the edge of the paper, in twips
           [with-section-elements (-> docx? (listof x?) docx?)]
           [with-section-child (-> x? x? x?)]
           [without-section-children (-> x? (listof symbol?) x?)]
@@ -103,6 +104,7 @@
   (page (start-of e) (number-of e 'w:pgSz 12240 'w:w) (number-of e 'w:pgSz 15840 'w:h)
         ;; a negative one is one that the header may not move
         (abs (number-of e 'w:pgMar 1440 'w:top)) (abs (number-of e 'w:pgMar 1440 'w:bottom)) (number-of e 'w:pgMar 1440 'w:left 'w:start) (number-of e 'w:pgMar 1440 'w:right 'w:end)))
+(define (section-edge-distance e kind) (max 0 (number-of e 'w:pgMar 720 (if (eq? kind 'header) 'w:header 'w:footer))))
 (define (docx-pages d) (map page-of (section-elements d)))
 (define (text-width p) (- (page-width p) (page-left p) (page-right p)))
 

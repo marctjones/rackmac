@@ -64,6 +64,7 @@
   (register! 'page-decorations 'wordprocessor
              (lambda (record pages?) (filter values (list (its (if pages? 'wordprocessor-breaks-on-pages 'wordprocessor-breaks) record)))) #:scope here)
   (register! 'text-pages 'wordprocessor (lambda (record) (pages-in (document-record-value record))) #:scope here)
+  (register! 'edge-decorations 'wordprocessor (lambda (document) (list (wordprocessor-look document #:close? #t) (wordprocessor-numbers document) (edge-pictures document))) #:scope here)
   (register! 'paper-sections 'wordprocessor (lambda (record) (paper-sections-in (document-record-value record))) #:scope here)
   (register! 'paper-notes 'wordprocessor (lambda (record) (notes-for-paper (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
