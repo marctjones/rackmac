@@ -293,6 +293,8 @@
 (test-case "a link to a heading that is gone leads nowhere, in the note itself and in another"
   (write! (note "Heads.md") "# What is *left*?\n\n[a](#what-is-left) [[#What is left?]]\n\n> # Quoted\n")
   (write! (note "To heads.md") "[[Heads#What is left?]] [b](Heads.md#what-is-left)\n\n[[Heads#Gone]]\n\n[c](Heads.md#L3) [d](p.png#x)\n\n[e](#none-here)\n")
+  (run! #f 'refresh-notes)
+  (until "them in the folder" (lambda () (andmap file-row '("Heads.md" "To heads.md"))))
   (check-equal? (run! #f 'find-lost-links) 'done)
   (define w (until "them" (lambda () (found? "To heads" "[[Heads#Gone]]" "[e](#none-here)"))))
   (for ([fine '("Heads" "[a](#what-is-left) [[#What is left?]]" "[[Heads#What is left?]] [b](Heads.md#what-is-left)" "[c](Heads.md#L3) [d](p.png#x)")])
