@@ -6,8 +6,7 @@
 ;; the window: `page-setup` has #:scale for that, which nothing here uses yet (rackmac #777).
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" call-soon make-system-look pages->pdf print-page? print-pages! system-theme theme-font)
-         (only-in "../rally/rally/draw.rkt" font-size font-with rgba)
-         (only-in "../rally/rally/element.rkt" style-rule theme-refine)
+         (only-in "../rally/rally/draw.rkt" font-size font-with)
          (only-in "../rally/rally/editor.rkt" make-editor-state page-setup paginate-text text-style)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text [document? text?])
@@ -23,10 +22,8 @@
 
 (define-values (letters-size code-size) (values 11 9))      ; in points
 (define usual-size (font-size (theme-font (system-theme (make-system-look)))))
-;; Everything in a page follows the size of the theme's letters. Its scroll bar has no colour, since Rally draws one on every page but the last (rally #610).
-(define paper-theme
-  (theme-refine (system-theme (make-system-look #:scheme 'light #:text-scale (/ letters-size usual-size)))
-                'text-view (list (style-rule #:part 'scroll-bar 'background (rgba 0 0 0 0)))))
+;; Everything in a page follows the size of the theme's letters.
+(define paper-theme (system-theme (make-system-look #:scheme 'light #:text-scale (/ letters-size usual-size))))
 (define margin 64)
 
 ;; done: is given the pages, or failed what went wrong. It ends before that: how the text looks is worked out first, and what is in it, such as a picture, is read.
