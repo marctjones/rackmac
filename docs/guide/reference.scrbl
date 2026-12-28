@@ -998,7 +998,7 @@ Something for the status line, by the name it was registered with. What it says 
               @defproc[(derived-of [d derived?]) (or/c 'value 'record)]
               @defproc[(derived-when [d derived?]) (or/c #f symbol?)]
               @defproc[(derive-again! [name symbol?]) void?])]{
-Something the part that owns the feature works out from a document's value, once nothing has changed for @tt{pause} milliseconds. The part’s code runs as that part. The result is found in @racket[document-record-derived], under the entry's name.
+Something the part that owns the feature works out from a document's value, once nothing has changed for @tt{pause} milliseconds. The part’s code runs as that part. The result is found in @racket[document-record-derived], under the entry's name, and by a command or the status line with @racket[context-derived].
 With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out. @racket[derive-again!] has what the entries of
 that name give worked out again in every document, for one that rests on something else too, such as a list of words that has a new one.}
 
@@ -1009,6 +1009,10 @@ that name give worked out again in every document, for one that rests on somethi
 (define (marks record)
   (if (and (long? record) (document-name record)) (list) '()))
 (register! 'text-decorations 'long marks)
+(define (length-in-words context)
+  (define length (context-derived context 'length))
+  (and length (format "~a characters" length)))
+(register! 'status-segment 'length (status-segment length-in-words #f 60))
 (derive-again! 'length)
 (define lines (derived (lambda (record) 1) 200 #:of 'record))
 (list (derived? lines) (derived-of lines) (derived-when lines) (derived-pause lines) ((derived-compute lines) (hash)))
