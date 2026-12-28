@@ -312,3 +312,17 @@
   (save-as plain "Makefile")
   (check-equal? (file->string (file "Makefile")) "all:")
   (close-all!))
+
+(test-case "the mark that Excel puts before a text in UTF-8 stays before it"
+  (define mark #"\357\273\277")
+  (for ([name '("marked.csv" "marked.txt" "marked.md")])
+    (define view (open-file! (put! name (bytes-append mark (string->bytes/utf-8 "caf\u00E9,1\r\n")))))
+    (check-equal? (text-in view) "caf\u00E9,1\r\n")
+    (type! view "\u65E5")
+    (define told (length (messages)))
+    (save! view)
+    (check-equal? (file->bytes (file name)) (bytes-append mark (string->bytes/utf-8 "\u65E5caf\u00E9,1\r\n")) name)
+    (choosing (file (string-append "again-" name)) (document-save-as! (file-of view)))
+    (check-equal? (file->bytes (file (string-append "again-" name))) (file->bytes (file name)))
+    (check-equal? (length (messages)) told "nothing was changed that the person has to know"))
+  (close-all!))

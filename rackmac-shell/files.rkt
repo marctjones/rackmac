@@ -234,7 +234,11 @@
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
 (define (content-as named bytes path)
   (define kind (kind-of-content named bytes))
-  (define recoded (and (utf-8-files? kind) (not (bytes-utf-8-length bytes)) (not (says-other-encoding? bytes path)) (old-text->utf-8 bytes)))
+  (define recoded
+    (and (utf-8-files? kind)
+         (cond [(not (bytes-utf-8-length bytes)) (and (not (says-other-encoding? bytes path)) (old-text->utf-8 bytes))]
+               [(marked? bytes) (subbytes bytes 3)]
+               [else #f])))
   (define-values (value its-origin) (read-document kind (or recoded bytes) path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value its-origin) (or recoded bytes)))
     (raise-user-error "Saving it from here would damage it. It is not text, or it has something in it that would be lost."))
@@ -242,7 +246,8 @@
 
 ;; ---- text that is not in UTF-8 (#434)
 
-;; Programs on Windows also write text in Windows-1252 and in UTF-16. The kinds whose files are UTF-8 read such a file as UTF-8, and the bytes that
+;; Programs on Windows also write text in Windows-1252 and in UTF-16, and UTF-8 with a mark before it (Excel's "CSV UTF-8"), by which Excel knows it again. The mark is
+;; no letter of the text: what is typed at the start comes after it. The kinds whose files are UTF-8 read such a file as UTF-8, and the bytes that
 ;; were read are the document's origin, by which it is written in its own encoding again.
 (define (utf-8-files? kind)
   (and (eq? (document-kind-round-trip kind) 'exact) (not (document-kind-keeps-file? kind)) (text? ((document-kind-empty kind)))))
@@ -252,6 +257,7 @@
   (and (not (regexp-match? #px"[\u0080-\u009F]" text))
        (equal? (text->bytes text bytes) bytes)
        (let ([made (string->bytes/utf-8 text)]) (and (no-controls? made) made))))
+(define (marked? bytes) (regexp-match? #rx#"^\357\273\277" bytes))
 (define (no-controls? bytes) (not (regexp-match? #rx#"[\0-\b\16-\32\34-\37]" bytes)))
 ;; A web page that names an encoding which Rackmac cannot write shows as a page only.
 (define (says-other-encoding? bytes path)
@@ -260,8 +266,8 @@
 ;; made: what the kind wrote, in UTF-8. With a character that Windows-1252 does not have it stays that, with the mark that says so.
 (define (in-its-encoding made from path)
   (define written (text->bytes (bytes->string/utf-8 made) (origin-bytes from)))
-  (define told? (or (own? path) (and (file-exists? path) (bytes-utf-8-length (file->bytes path)))))   ; at an earlier Save
-  (when (and (regexp-match? #rx#"^\357\273\277" written) (not told?))
+  (define told? (or (own? path) (marked? (origin-bytes from)) (and (file-exists? path) (bytes-utf-8-length (file->bytes path)))))   ; at an earlier Save
+  (when (and (marked? written) (not told?))
     (tell! "\u201C~a\u201D has characters now that its old Windows encoding does not have, so it was saved as UTF-8." path))
   written)
 (define refusals (make-hash))            ; the sentences of the kinds that refused, as Rally hands them on (document-not-kept)
