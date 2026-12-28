@@ -358,7 +358,7 @@
       [else
        ;; as wide as what is in it where there is room, and else each column by how much it has, but no word is broken for it when there is room for all of them. A template's letters
        ;; can be of any width
-       (define letter-wide (if template? 160 135))
+       (define letter-wide (if template? 180 135))
        (define (wide-by lengths) (for/list ([i (in-range (length head))]) (+ 216 (* letter-wide (for/fold ([most 3]) ([row (in-list rows)]) (max most (lengths (inlines->text (md:block-inlines (list-ref row i))))))))))
        (define wanted (wide-by (lambda (words) (min 60 (string-length words)))))
        (define least (for/list ([w (in-list wanted)] [l (in-list (wide-by (lambda (words) (apply max 0 (map string-length (string-split words))))))]) (min w l)))
