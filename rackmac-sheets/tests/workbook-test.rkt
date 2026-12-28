@@ -210,7 +210,11 @@
   (define array (rows (list (c "A1" 1) "<c r=\"B1\"><f t=\"array\" ref=\"B1:B2\">A1:A2*2</f><v>2</v></c>") (list (c "A2" 2) (c "B2" 4))))
   (check-exn #rx"array" (lambda () (after (book array) '(cells ((1 1 "x"))))))
   (check-exn #rx"array" (lambda () (after (book array) '(insert-rows 1 1))))
-  (check-equal? (table-of (after (book array) '(cells ((0 0 "5"))))) '(("5" "?") ("2" "?"))))
+  (check-equal? (table-of (after (book array) '(cells ((0 0 "5"))))) '(("5" "?") ("2" "?")))
+  ;; one with a single result is worked out, saved with it, and can be typed over
+  (define single (rows (list (c "A1" 1) "<c r=\"B1\"><f t=\"array\" ref=\"B1\">SUM(A1:A2*2)</f><v>6</v></c>") (list (c "A2" 2))))
+  (check-equal? (table-of (after (book single) '(cells ((0 0 "5"))))) '(("5" "14") ("2" "")))
+  (check-equal? (table-of (after (book single) '(cells ((0 1 "x"))))) '(("1" "x") ("2" ""))))
 
 (test-case "an Excel table keeps its headings and its columns"
   (define table-xml (format "<table xmlns=\"~a\" id=\"1\" name=\"Stock\" displayName=\"Stock\" ref=\"A1:C4\"><autoFilter ref=\"A1:C4\"/><tableColumns count=\"3\"><tableColumn id=\"1\" name=\"Name\"/><tableColumn id=\"2\" name=\"Price\"/><tableColumn id=\"3\" name=\"Count\"/></tableColumns></table>" main))

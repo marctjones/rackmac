@@ -115,7 +115,7 @@
   (check-gives ("SUMPRODUCT(ABS(Data!C2:C5))" 21.75) ("SUMPRODUCT(LEN(Data!A2:A5))" 12) ("SUMPRODUCT(--ISNUMBER(SEARCH(\"u\",Data!A2:A5)))" 2)
                ("SUMPRODUCT(ISNUMBER(SEARCH(\"u\",Data!A2:A5))*Data!C2:C5)" 14) ("SUMPRODUCT(--ISERROR(1/Data!D2:D5))" 1) ("SUMPRODUCT(--ISBLANK(Data!B2:B5))" 1)
                ("SUMPRODUCT((ROW(Data!A2:A5)>3)*Data!C2:C5)" 6.25) ("SUMPRODUCT(COLUMN(Data!A1:D1))" 10) ("SUMPRODUCT(MAX((Data!B2:B5=\"Oslo\")*Data!C2:C5))" 3.5)
-               ("SUMPRODUCT(IF(Data!C2:C5>3,1,0))" '?))
+               ("SUMPRODUCT(IF(Data!C2:C5>3,1,0))" 3) ("SUMPRODUCT(--ISNUMBER(FILTER(Data!C2:C5,Data!C2:C5>3)))" '?))
   ;; in a row that the range has too, where it was taken for the cell in that row
   (check-equal? (gives "SUMPRODUCT(ABS(Data!C2:C5))" #:row 2) 21.75))
 (test-case "names, and the words of a table"
@@ -137,3 +137,37 @@
 (test-case "what somebody types is checked"
   (check-false (formula-problem "SUM(A1:A3)*2"))
   (for ([f (in-list '("" "SUM(A1" "1+" "\"a" "A1 A2" "(1"))]) (check-pred string? (formula-problem f) f)))
+
+;; The one cell of an array formula.
+(define (array-gives formula)
+  (define its (make-sheet "Sums" (vector (line 0 (vector (cell 0 'old 0 (spread formula "A1"))))) 1 1 (vector plain-look) #:most-rows 1048576 #:most-columns 16384))
+  (fourth (car (all-of (list its data) (list (list 0 0 0))))))
+(define-syntax-rule (check-array-gives (formula value) ...) (begin (check-equal? (array-gives formula) value formula) ...))
+(test-case "an array formula with one result"
+  (check-array-gives ("SUM(IF(Data!B2:B5=\"Oslo\",Data!D2:D5))" 17) ("SUM(IF(Data!B2:B5=\"Oslo\",Data!D2:D5,1/0))" '|#DIV/0!|) ("MIN(IF(Data!C2:C5>3,Data!D2:D5))" 0)
+                     ("INDEX(Data!A2:A5,MATCH(1,(Data!B2:B5=\"Oslo\")*(Data!C2:C5<3),0))" "Bun") ("INDEX(Data!A2:A5,SMALL(IF(Data!B2:B5=\"Oslo\",ROW(Data!A2:A5)-1),2))" "Bun")
+                     ("SUM(IFERROR(Data!C2:C5/Data!D2:D5,0))" (+ 0.35 6 (/ 2.0 7))) ("TEXTJOIN(\",\",,IF(Data!B2:B5=\"Oslo\",Data!A2:A5,\"\"))" "Tea,Bun")
+                     ("XLOOKUP(1,(Data!B2:B5=\"Oslo\")*(Data!D2:D5=7),Data!A2:A5)" "Bun") ("Data!C2:C5*2" 7) ("AND(Data!C2:C5>1)" 'TRUE)))
+(test-case "a cell with another array formula of one result is worked out from the new one"
+  (define its (make-sheet "Sums" (vector (line 0 (vector (cell 0 'old 0 (spread "SUM(Data!D2:D3*1)" "A1")) (cell 1 'old 0 (spread "A1*{1;1}" "B1:B2")) (cell 2 'old 0 (spread "A1+1" "C1")))))
+                          2 3 (vector plain-look) #:most-rows 1048576 #:most-columns 16384))
+  (check-equal? (sort (map cddr (all-of (list its data) '((1 1 3)))) < #:key car) '((0 12) (1 ?) (1 ?) (2 13))))
+(test-case "a function of one value is asked for each in a range"
+  (check-gives ("SUMPRODUCT(1/COUNTIF(Data!C2:C5,Data!C2:C5))" 4) ("SUMPRODUCT(COUNTIF(Data!B2:B5,{\"Oslo\",\"Rome\"}))" 3) ("SUMPRODUCT(SUMIFS(Data!C2:C5,Data!B2:B5,{\"Oslo\",\"Rome\"}))" 17.5)
+               ("SUMPRODUCT(LARGE(Data!C2:C5,{1,2}))" 16.25) ("SUMPRODUCT((MONTH(46380+Data!C2:C5)=12)*1)" 3) ("SUMPRODUCT((Data!B2:B5=TRANSPOSE({\"Oslo\",\"Rome\"}))*1)" '|#N/A|)
+               ("SUMPRODUCT((Data!B2:B5=TRANSPOSE({\"Oslo\";\"Rome\"}))*1)" 3)))
+(test-case "LOOKUP and INDEX work out an array without being told"
+  (check-gives ("LOOKUP(2,1/(Data!B2:B5=\"Oslo\"),Data!A2:A5)" "Bun") ("INDEX(Data!A2:A5,MATCH(TRUE,INDEX(Data!D2:D5<5,),0))" "Cup") ("LOOKUP(5,{1,\"a\";4,\"b\";6,\"c\"})" "b")
+               ("LOOKUP(5,{1,4,6;\"a\",\"b\",\"c\"})" "b")))
+(test-case "XLOOKUP takes the nearest when asked to"
+  (check-gives ("XLOOKUP(5,Data!C2:C5,Data!A2:A5,\"-\",-1)" "Jam") ("XLOOKUP(5,Data!C2:C5,Data!A2:A5,\"-\",1)" "Cup") ("XLOOKUP(1,Data!C2:C5,Data!A2:A5,\"-\",-1)" "-")
+               ("XLOOKUP(2,Data!C2:C5,Data!A2:A5,\"-\",1)" "Bun")))
+(test-case "weeks and spans of days"
+  (check-gives ("WEEKNUM(DATE(2012,3,9))" 10) ("WEEKNUM(DATE(2012,3,9),2)" 11) ("WEEKNUM(DATE(2021,1,3),21)" 53) ("ISOWEEKNUM(DATE(2012,3,9))" 10) ("ISOWEEKNUM(DATE(2024,12,30))" 1)
+               ("WEEKDAY(DATE(2008,2,14),11)" 4) ("WEEKDAY(DATE(2008,2,14),17)" 5) ("WEEKDAY(DATE(2008,2,14),16)" 6) ("WEEKDAY(1,4)" '|#NUM!|)
+               ("DATEDIF(DATE(2001,1,1),DATE(2003,1,1),\"Y\")" 2) ("DATEDIF(DATE(2001,6,1),DATE(2002,8,15),\"D\")" 440) ("DATEDIF(DATE(2024,1,31),DATE(2024,3,30),\"m\")" 1)
+               ("DATEDIF(DATE(2020,5,10),DATE(2022,3,9),\"ym\")" 9) ("DATEDIF(2,1,\"d\")" '|#NUM!|) ("DATEDIF(1,2,\"md\")" '?)))
+(test-case "a text that Excel may read as a day gives no number and no error, as that hangs on the country"
+  (check-gives ("EOMONTH(\"1Dec2016\",0)" '?) ("\"Jan 24\"+1" '?) ("TEXT(\"16/01/26 00:53\",\"mmm\")" '?) ("TEXT(\"12\",\"0.0\")" "12.0") ("TEXT(\"a\",\"0.0\")" "a") ("\"Tea\"+1" '|#VALUE!|)))
+(test-case "an error as a condition is a value like another"
+  (check-gives ("SUMIFS(Data!C2:C5,Data!D2:D5,\"<\"&1/0)" 0) ("COUNTIF(Data!C2:C5,NA())" 0) ("SUMIF(1/0,1)" '|#DIV/0!|)))
