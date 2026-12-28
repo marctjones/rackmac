@@ -1,0 +1,57 @@
+#lang rackmac/part
+;; The Assistant's panel and menu (rackmac #969, docs/ASSISTANT.md). It shows the conversation, where it goes and what the assistant may do, and passes on what is
+;; asked. The service `assistant` has the conversation. What the assistant may do is decided there and in windows of Rackmac's own, so a copy of this part can
+;; look and work differently and can allow nothing.
+(require rackmac/editor rackmac/elements rackmac/shell racket/list racket/string)
+(provide start)
+
+(define (start _grants)
+  (define (now) (call-service 'assistant 'now))
+  (define shown (signal (now)))
+  (register! 'assistant-listener 'assistant (lambda () (signal-post! shown (now))))
+  (register! 'panel 'assistant (panel "Assistant" 'right (element-view "Assistant" (lambda () (signal-set! shown (now)) (assistant-panel shown)))))
+  (register! 'command 'show-assistant
+             (make-command 'show-assistant (lambda (ctx) (run-named-command 'show-panel ctx 'assistant) (void))
+                           #:title "&Show the Assistant" #:help "Opens the panel in which you ask the assistant." #:repeatable? #f))
+  (register! 'menu 'assistant (menu-title "&Assistant" 65))
+  (for ([name (in-list '(show-assistant assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
+        [group (in-list '(10 20 20 30 30 30))] [order (in-naturals)])
+    (register! 'menu-item name (menu-item name 'assistant group order))))
+
+(define (part-of key) (lambda (now) (hash-ref now key)))
+(define (who->words who) (case who [(person) "You"] [(assistant) "Assistant"] [else "Rackmac"]))
+(define (as-text now)
+  (define lines (hash-ref now 'lines))
+  (if (null? lines)
+      (string-append (hash-ref now 'level-words) "\n\nAsk something below.")
+      (string-join (for/list ([l (in-list lines)]) (string-append (who->words (car l)) "\n" (cdr l))) "\n\n")))
+(define (documents-in-words now)
+  (define names (hash-ref now 'documents))
+  (if (null? names) "It can read no document." (string-append "It can read: " (string-join names ", "))))
+(define (state-in-words now)
+  (define doing (hash-ref now 'doing))
+  (cond [(not (hash-ref now 'busy?)) ""] [(not doing) "Answering\u2026"]
+        [(member doing '("change_document" "propose_part" "change_setting" "run_command")) "Waiting for you: a window asks whether to allow a change."]
+        [else "Looking something up\u2026"]))
+
+(define (assistant-panel shown)
+  (define typed (signal ""))
+  (define problem (signal ""))
+  (define (try thunk) (signal-set! problem (with-handlers ([exn:fail? exn-message]) (thunk) "")))
+  (define (send!) (try (lambda () (call-service 'assistant 'send (string->immutable-string (signal-peek typed))) (signal-set! typed ""))))
+  (define (run name) (lambda () (try (lambda () (call-service 'assistant 'do name)))))
+  (define busy (signal-map (part-of 'busy?) shown))
+  (define (line of) (text (signal-map of shown) #:font 'caption #:foreground 'text-2 #:wrap? #t))
+  (column #:grow 1 #:padding 10 #:gap 8 #:align 'stretch
+          (text (signal-map (lambda (now) (string-append "May use: " (hash-ref now 'level-title))) shown) #:wrap? #t)
+          (line (part-of 'where))
+          (line documents-in-words)
+          (row #:gap 8 (button "New" #:action (run 'assistant-new)) (button "Programming\u2026" #:action (run 'assistant-programming)))
+          (row (button "Give This Document" #:action (run 'assistant-add-document)))
+          (text-view (signal-map (lambda (words) (text-document words)) (signal-map as-text shown)) #:grow 1 #:name "Conversation" #:read-only? #t)
+          (text (signal-map (lambda (wrong now) (if (string=? wrong "") (state-in-words now) wrong)) problem shown) #:live 'polite #:font 'caption #:wrap? #t)
+          (text-area typed #:name "Ask the Assistant" #:lines 3 #:on-change (lambda (s) (signal-set! typed s)))
+          (row #:gap 8
+               (column #:grow 1)
+               (button "Stop" #:enabled? busy #:action (lambda () (try (lambda () (call-service 'assistant 'stop)))))
+               (button "Send" #:enabled? (signal-map not busy) #:action send!))))

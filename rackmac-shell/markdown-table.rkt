@@ -15,7 +15,7 @@
          "../rally/rally/editor.rkt" (only-in "../rally/rally/text.rkt" apply-edits edit)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "commands.rkt" read-only-document?) "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" (only-in "menus.rkt" context-menu-for) "typing.rkt" "workspace.rkt")
+         (only-in "commands.rkt" read-only-document?) "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "on-paper.rkt" (only-in "menus.rkt" context-menu-for) "typing.rkt" "workspace.rkt")
 (provide (contract-out
           [table-in-text-type element-type?]
           [table-in-text? (-> any/c boolean?)]
@@ -99,7 +99,7 @@
 
 (define (its el key [default #f]) (hash-ref (element-data el) key default))
 (define (put! el key v) (hash-set! (element-data el) key v))
-(define (record-now el) (view-record (signal-peek shown-signal) (its el 'view)))
+(define (record-now el) (view-record (signal-peek (its el 'shown)) (its el 'view)))
 ;; The look does not know yet of a row that was typed at the table's end. So where the lines that were typed here last stand, the table ends with them.
 (define (range-in el record)
   (define range (shown-table-range record (list 'number (property el 'number))))
@@ -135,7 +135,7 @@
      ;; Rally's text view has no height of its own that its text decides: with all the room there is it says where the text ends 
      (unless (equal? (its el 'room) (- most beside))
        (put! el 'room (- most beside))
-       (call-soon (lambda () (fit-columns! el))))
+       (if (current-paper) (fit-columns! el) (call-soon (lambda () (fit-columns! el)))))
      (define wide (min most (+ beside (apply + (or (its el 'widths) (list most))))))
      (layout-child! inner (constraints wide wide 100000 100000))
      (place-child! inner 0 0)          ; it answers only once it has a place
@@ -150,12 +150,14 @@
 (define (follow! el)
   (define view (view-round el))
   (put! el 'view view)
+  (define shown (let ([p (current-paper)]) (if p (signal (for-paper-workspace p)) shown-signal)))     ; the workspace that it reads
+  (put! el 'shown shown)
   (define lines
     (signal-map (lambda (w)
                   (define record (view-record w view))
                   (define range (and record (not (memq 'markdown-source (view-state-modes (view-of w view)))) (range-in el record)))
                   (and range (cons (read-only-document? record) (rope-ref-string (document-text (document-record-value record)) (car range) (cdr range)))))
-                shown-signal #:equal? equal?))
+                shown #:equal? equal?))
   (define look (text-look-in view))
   (unless (its el 'inner) (make-inner! el look (signal-map (lambda (now) (and now (car now))) lines)))
   (define (again! _)
@@ -163,7 +165,7 @@
           [(signal-peek lines) (show-lines! el (cdr (signal-peek lines)))]
           [else (call-soon (lambda () (unless (signal-peek lines) (give-back! el))))]))
   (again! #f)
-  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown-signal #:equal? equal?))
+  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown #:equal? equal?))
   (call-soon (lambda () (take-selection! el)))
   (define stops (list (hear-outside! view (lambda () (call-soon (lambda () (when (signal-peek lines) (put! el 'mirrored #f) (take-selection! el)))))) (signal-observe! lines again!) (signal-observe! selection (lambda (_) (unless (its el 'typing?) (take-selection! el)))) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
   (lambda () (for ([stop (in-list stops)]) (stop))))
@@ -290,7 +292,7 @@
 ;; The other way: what a command, Find or Undo selected in the note's text, when it is in a cell, is selected there. The keyboard comes too when the note has it.
 (define (take-selection! el)
   (define record (record-now el))
-  (define selection (and record (view-of (signal-peek shown-signal) (its el 'view)) (view-state-selection (view-of (signal-peek shown-signal) (its el 'view)))))
+  (define selection (and record (view-of (signal-peek (its el 'shown)) (its el 'view)) (view-state-selection (view-of (signal-peek (its el 'shown)) (its el 'view)))))
   (define range (and record (range-in el record)))
   (define now (its el 'source))
   (define inner (its el 'inner))
@@ -363,7 +365,7 @@
 
 (define (give-back! el)
   (define text (and (focused? el) (outer el)))
-  (define now (view-of (signal-peek shown-signal) (its el 'view)))       ; #f: it is closed
+  (define now (view-of (signal-peek (its el 'shown)) (its el 'view)))       ; #f: it is closed
   (when (and text now)
     (define main (selection-main (or (view-state-selection now) (selection-cursor 0))))
     (focus! text)

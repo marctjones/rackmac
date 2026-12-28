@@ -55,6 +55,7 @@
   [message-change (-> message? step/c)]
   [saved-change (-> document-number? (or/c #f exact-nonnegative-integer?) step/c)]
   [source-change (-> document-number? (or/c #f path?) step/c)]
+  [kind-change (-> document-number? symbol? step/c)]                  ; what was computed from it as the kind it was is gone; the service is told before
   [mode-change (-> view-id? symbol? boolean? step/c)]
   [derived-change (-> document-number? exact-nonnegative-integer? symbol? any/c step/c)]   ; computed from this version of it; #f for none
   [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c) void?)]
@@ -86,9 +87,14 @@
   (cond [(eq? new old) old]
         [(box-cas! the-kept old new) new]
         [else (update-kept! f)]))
+;; A tab goes before the service closes its document, so follow does not see that one go. What is left of it here would keep its content in memory.
 (define (of-open-documents k)
-  (define closed (for/list ([number (in-hash-keys (kept-queues k))] #:unless (workspace-document (kept-workspace k) number)) number))
-  (if (null? closed) k (struct-copy kept k [queues (for/fold ([queues (kept-queues k)]) ([number (in-list closed)]) (hash-remove queues number))])))
+  (define open (workspace-documents (kept-workspace k)))
+  (define (of-open h) (for/fold ([h h]) ([number (in-list (hash-keys h))] #:unless (hash-has-key? open number)) (hash-remove h number)))
+  (define-values (queues since runs) (values (of-open (kept-queues k)) (of-open (kept-since k)) (of-open (kept-runs k))))
+  (if (and (eq? queues (kept-queues k)) (eq? since (kept-since k)) (eq? runs (kept-runs k)))
+      k
+      (struct-copy kept k [queues queues] [since since] [runs runs])))
 (define (update! f) (kept-workspace (update-kept! (lambda (k) (struct-copy kept k [workspace (f (kept-workspace k))])))))
 (define (kept-now)
   (define k (unbox the-kept))
@@ -287,6 +293,8 @@
   (with-record w (struct-copy document-record (the-record 'saved-change w number) [saved-version version])))
 (define ((source-change number source) w)
   (with-record w (struct-copy document-record (the-record 'source-change w number) [source source])))
+(define ((kind-change number kind) w)
+  (with-record w (struct-copy document-record (the-record 'kind-change w number) [kind kind] [derived (hasheq)])))
 ;; A mode that is turned on goes in front of the others, where the scope chain looks first.
 (define ((mode-change id mode on?) w)
   (define v (or (view-of w id) (raise-arguments-error 'mode-change "there is no such view" "view" id)))

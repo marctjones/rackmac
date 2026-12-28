@@ -17,6 +17,9 @@
 (define most-letters-of-one 200000)
 (define most-slides 5000)
 (define most-frames 100000)
+;; What PowerPoint writes at every shape that has something other than the format says is usual, though the file may say that all its shapes have another: the colour
+;; of a fill, and whether lines go on below.
+(define from-no-store (list #x181 #x85))
 
 (define letters (make-parameter #f))          ; a box: how many more may be shown
 (define password "This file needs a password. Rackmac cannot open it.")
@@ -81,7 +84,7 @@
   (define r
     (reading bs places width height fonts (read-pictures bs rs pictures) (read-links bs rs) (make-hasheqv)
              (lambda (scheme) (let ([s (of-type environment #xFA3 4)]) (if s (levels-in bs s usual-levels scheme fonts) usual-levels)))
-             (feet-in bs rs 3) (settings bs (drawing-store bs rs) (hasheqv)) most-frames))
+             (feet-in bs rs 3) (for/fold ([all (settings bs (drawing-store bs rs) (hasheqv))]) ([key (in-list from-no-store)]) (hash-remove all key)) most-frames))
   (define master-parts (for/hasheqv ([p (in-list (persists 1))]) (values (second p) (first p))))
   (define (master-of number [left 3])
     (hash-ref! (reading-masters r) number
@@ -207,7 +210,7 @@
   (define (background rs)
     (define shape (of-type (drawing bs rs) #xF004))
     (define its (if shape (settings bs (inside bs shape) (hasheqv)) (hasheqv)))
-    (fill-of r its scheme lose! 0))
+    (fill-of r its scheme lose!))
   (define behind (or (if (and m (bitwise-bit-set? flags 2)) (or (background (master-rs m)) (and (master-above m) (background (master-rs (master-above m))))) (background rs)) (vector-ref scheme 0)))
   (define show (of-type rs #x3F9))
   (values (slide id 'blank frames (read-notes r (notes-of (number 16)) scheme)
@@ -336,7 +339,7 @@
 ;; A colour of which only a part covers, as 65536ths.
 (define (faded color part) (if (< part 65536) (string-append "#" (hex-byte (max 0 (quotient (* 255 part) 65536))) (substring color 1)) color))
 
-(define (fill-of r h scheme lose! usual)
+(define (fill-of r h scheme lose!)
   (define bs (reading-bs r))
   (define (color key usual) (or (shape-color (number-of h key usual) scheme h) (vector-ref scheme 4)))
   (define (part key usual) (/ (signed (number-of h key usual)) 65536.0))
@@ -344,11 +347,13 @@
     [(not (switch h #x1BF 4 #t)) #f]
     [else
      (define-values (front behind) (values (number-of h #x182 65536) (number-of h #x184 65536)))
-     (define one (faded (color #x181 (if (eqv? usual 0) #x08000000 #x08000004)) front))
+     (define one (faded (color #x181 #xFFFFFF) front))
      (define two (faded (color #x183 #xFFFFFF) behind))
      (define name (number-of h #x186 0))
      (define picture (hash-ref (reading-pictures r) name #f))
      (define kind (number-of h #x180 0))
+     (define-values (points how) (values (and (bytes? picture) (picture-points picture)) (if (< front 65536) (hasheq 'opacity (max 0.0 (/ front 65536.0))) (hasheq))))
+     (define (repeated how) (hash-set how 'tile (list 0.0 0.0 (car points) (cdr points) "tl")))
      (case kind
        [(4 5 6 7 8)
         ;; its own stops, or two; the last colour is where the focus says, and the first on both sides of it
@@ -359,10 +364,8 @@
               [else (list 'linear (let ([a (+ 90.0 (part #x18B 0))]) (- a (* 360.0 (floor (/ a 360))))) stops)])]
        [(1 2 3)
         (cond [(not (bytes? picture)) (lose! 'picture "A picture that fills a shape or the background is not shown.") #f]
-              [else
-               (define size (and (= kind 2) (picture-points picture)))
-               (define how (if (< front 65536) (hasheq 'opacity (max 0.0 (/ front 65536.0))) (hasheq)))
-               (list 'picture name #f (if size (hash-set how 'tile (list 0.0 0.0 (car size) (cdr size) "tl")) how))])]
+              [(and points (= kind 1)) (list 'picture name #f (hash-set (repeated how) 'colors (list two one)))]     ; white where the first colour is
+              [else (list 'picture name #f (if (and points (= kind 2)) (repeated how) how))])]
        [(9) #f]                                ; what is behind the slide
        [else one])]))
 (define (backwards stops) (for/list ([s (in-list (reverse stops))]) (cons (- 1.0 (car s)) (cdr s))))
@@ -410,6 +413,7 @@
       (cond [(assv (number-of own #x301 -1) models) => (lambda (model) (settings bs k (cdr model)))]
             [(or ph (hash-has-key? own #x104)) own]      ; the master says how a placeholder looks, and a picture has no line unless it says so
             [else (settings bs k (reading-shape r))]))
+    (define lettered (and (long? anchor 8) (<= 136 (if said (rec-instance said) 1) 175) (string-in h #xC0)))
     (cond
       [(or (not (long? anchor 8)) (bitwise-bit-set? flags 3) (switch h #x3BF 1 #f) (and (not slide?) ph (not (= ph 0)) (not (hash-ref feet ph #f)))) '()]
       [(begin (set-reading-frames! r (sub1 (reading-frames r))) (negative? (reading-frames r))) (lose! 'size "There is too much on this slide to be shown whole.") '()]
@@ -424,8 +428,8 @@
        (define o (or (and (pair? drawn) (car drawn)) (preset-outline (or name "rect") w high (if (and (= type 2) (exact-integer? (hash-ref h 327 #f))) (hash "adj" (inexact->exact (round (* 100000 (/ (min 10800 (hash-ref h 327)) 21600))))) (hash)))))
        (define line?  (switch h #x1FF 3 (not (or (= type 202) (= type 75) (> picture 0)))))
        (define ink (faded (or (shape-color (number-of h #x1C0 #x08000001) scheme h) (vector-ref scheme 1)) (number-of h #x1C1 65536)))
-       (define its-fill (if (or (outline-open? o) (> picture 0) (and (not (hash-has-key? h #x181)) (not (hash-has-key? h #x180)) (or ph (= type 202)))) #f (fill-of r h scheme lose! 4)))
-       (when (and slide? (not ph) (or its-fill line?) (or (not name) (not (outline-known? o)))) (lose! 'shape "Some shapes are shown as plain boxes."))
+       (define its-fill (if (or (outline-open? o) (> picture 0) (and (not (hash-has-key? h #x181)) (not (hash-has-key? h #x180)) (or ph (= type 202)))) #f (fill-of r h scheme lose!)))
+       (when (and slide? (not ph) (not lettered) (or its-fill line?) (or (not name) (not (outline-known? o)))) (lose! 'shape "Some shapes are shown as plain boxes."))
        (define (steps-of o) (turned-steps (outline-steps o) w high degrees flip-h? flip-v?))
        ;; parts of a drawing may have only a line, or none: those have a frame of their own
        (define apart? (and (pair? drawn) line? (not (equal? (outline-steps (car drawn)) (outline-steps (cdr drawn))))))
@@ -444,11 +448,12 @@
          (cond [(long? header 4) (u32 bs (rec-from header))]
                [(long? reference 4) (or (let ([heads (all-of texts #xF9F)] [n (u32 bs (rec-from reference))]) (and (< n (length heads)) (long? (list-ref heads n) 4) (u32 bs (rec-from (list-ref heads n))))) 4)]
                [else 4]))
-       (define blocks (if w* (text-blocks w* (levels-of r m kind scheme) scheme (reading-fonts r)) '()))
+       (define blocks (if lettered (list (letters-as-text h lettered w high (or (fill-ink its-fill) (and line? ink) "#000000"))) (if w* (text-blocks w* (levels-of r m kind scheme) scheme (reading-fonts r)) '())))
        (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
        (define (inset key usual) (/ (signed (number-of h key usual)) 12700.0))
        (define-values (left top right bottom) (values (inset #x81 91440) (inset #x82 45720) (inset #x83 91440) (inset #x84 45720)))
        (define-values (tx ty tw th) (apply values (outline-text o)))
+       (define shown (if lettered (hash-set* look 'fill #f 'line #f) look))
        (define of-shape (+ degrees (if flip-v? 180 0)))
        (define of-words (modulo (+ (case (bitwise-and (number-of h #x88 0) #xFFFF) [(1 3 5) 90] [(2) 270] [else 0]) (* 90 (bitwise-and (number-of h #x89 0) 3))) 360))
        (define-values (text-box text-turn)
@@ -460,16 +465,39 @@
           [(= picture 0) '()]
           [(bytes? (hash-ref (reading-pictures r) picture #f))
            (define (cut key) (/ (signed (number-of h key 0)) 65536.0))
-           (define crop (list (cut #x102) (cut #x100) (cut #x103) (cut #x101)))
-           (list (frame-at 'image x y w high picture (hash-set* look 'crop (and (ormap (lambda (n) (not (zero? n))) crop) crop) 'alt "")))]
+           (define cuts (list (cut #x102) (cut #x100) (cut #x103) (cut #x101)))
+           (define crop (map (lambda (n) (max 0.0 n)) cuts))
+           ;; less than nothing cut off is room beside the picture
+           (define into
+             (for/list ([n (in-list cuts)] [across? (in-cycle '(#t #f))])
+               (/ (max 0.0 (- n)) (max 0.01 (- 1 (if across? (+ (first cuts) (third cuts)) (+ (second cuts) (fourth cuts))))))))
+           (define levels (cons (max -1.0 (min 1.0 (/ (signed (number-of h #x109 0)) 65536.0))) (max 0.0 (min 100.0 (/ (signed (number-of h #x108 65536)) 65536.0)))))
+           (define cleared (let ([n (number-of h #x107 #f)]) (and n (< n #xFF000000) (shape-color n scheme))))
+           (define how
+             (for/hasheq ([(k v) (in-hash (hasheq 'into (and (not (andmap zero? into)) into) 'levels (and (not (equal? levels '(0.0 . 1.0))) levels) 'clear cleared))] #:when v)
+               (values k v)))
+           (list (frame-at 'image x y w high picture (hash-set* look 'crop (and (not (andmap zero? crop)) crop) 'how how 'alt "")))]
           [else (lose! 'picture (hash-ref (reading-pictures r) picture "A picture is missing from the file."))
                 (list (frame-at 'shape x y w high empty-flow-doc (hasheq 'instead (if (bitwise-bit-set? flags 4) "Object" "Picture"))))])
         (cond
           [(and (not words?) (or (> picture 0) (not (or its-fill line?)))) '()]
           [else
            (list (frame-at (if ph (placeholder-kind ph) 'shape) x y w high (if words? (make-flow-doc blocks) empty-flow-doc)
-                           (hash-set* (let ([look (if apart? (hash-set* look 'fill #f 'outline (steps-of (cdr drawn))) look)]) (if text-turn (hash-set look 'text-turn text-turn) look)) 'text-box text-box 'wrap? (not (= 2 (number-of h #x85 0)))
-                                      'anchor (case anchored [(1 4) 'middle] [(2 5) 'bottom] [else 'top]) 'fit (vector 1.0 0.0 #f))))]))]))
+                           (hash-set* (let ([look (if apart? (hash-set* look 'fill #f 'outline (steps-of (cdr drawn))) shown)]) (if text-turn (hash-set look 'text-turn text-turn) look)) 'text-box text-box 'wrap? (not (or lettered (= 2 (number-of h #x85 0))))
+                                      'anchor (case (if lettered 1 anchored) [(1 4) 'middle] [(2 5) 'bottom] [else 'top]) 'fit (vector 1.0 0.0 #f))))]))]))
+  ;; Letters of many forms (WordArt): as plain ones, as large as there is room for.
+  (define (letters-as-text h words w high color)
+    (define lines (string-split words #px"\r\n|[\r\n\v]" #:trim? #f))
+    (define longest (apply max 1 (map string-length lines)))
+    (define size (max 1.0 (min (/ high (* 1.2 (length lines))) (/ w (* 0.55 longest)))))
+    (define marks
+      (for/hasheq ([(k v) (in-hash (hasheq 'size size 'color color 'font (string-in h #xC5) 'bold (switch h #xFF 5 #f) 'italic (switch h #xFF 4 #f)))] #:when v) (values k v)))
+    (para (next!) (hasheq 'align 'center 'size size) 'body (add-between (for/list ([l (in-list lines)] #:unless (string=? l "")) (run l marks)) (atom 'break #f "\n" marks))))
+  (define (string-in h key)
+    (define its (hash-ref h key #f))
+    (define s (and (pair? its) (string-replace (wide-text bs (car its) (min (cdr its) (+ (car its) 2000))) "\u0000" "")))
+    (and s (not (string=? s "")) s))
+  (define (fill-ink f) (cond [(string? f) f] [(pair? f) (case (car f) [(linear radial) (cdar (if (eq? (car f) 'linear) (third f) (second f)))] [else #f])] [else #f]))
   ;; The outlines that the file draws itself: what is filled, and what has a line; or #f.
   (define (freehand h w high)
     (define points

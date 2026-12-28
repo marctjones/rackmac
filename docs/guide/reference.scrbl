@@ -136,6 +136,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
+       (list @tt{assistant-listener} "a symbol" "a procedure without arguments that is told, soon after, that the conversation with the assistant has changed" @tt{(call (service assistant))})
        (list @tt{formula-function} "a symbol, the function's name in formulas" "a procedure for the formulas under a note's tables and for views: it is given numbers, texts and booleans, and gives one of them" @tt{(documents read)})
        (list @tt{text-completions} "a symbol" @elem{a procedure of the view and the text before the caret that gives what could be typed there: @tt{#f}, or a pair of where in that text the typed words start and
              a list of pairs, each what the list shows and what is put in. It runs on a thread of its own} @tt{(documents read)})
@@ -211,6 +212,12 @@ sentence and whether the person may change the document all the same.}
 @example|{
 (register! 'document-kind 'log (make-text-kind 'log #:doc "What a program wrote down." #:files '("*.log") #:read-only? #t))
 }|
+@defproc[(document-name [record document-record?]) (or/c #f string?)]{The name of the file that the document is from, or @racket[#f] when it is from none.}
+
+@example|{
+(register! 'text-outline 'log-file (lambda (record) (list (outline-entry 1 (or (document-name record) "Untitled") 0))))
+}|
+
 @defproc[(make-document-kind [name symbol?]
            [#:empty empty any/c]
            [#:apply apply (-> any/c any/c (values any/c any/c))]
@@ -434,7 +441,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
        (list @tt{files} @elem{@tt{open}: a grant for a file; gives its bytes. @tt{save}: the grant and the bytes; returns when the file has them} "60000")
-       (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand} and @tt{take-back}} "20")
+       (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand}, @tt{take-back} and @tt{change-kind}} "20")
        (list @tt{history} @elem{@tt{undo}, @tt{redo} and @tt{steps}} "20")
        (list @tt{settings} @elem{@tt{open}, @tt{text}, @tt{set}, @tt{remove}, @tt{lines}, @tt{problems}, @tt{hand} and @tt{resume}} "20"))]
 
@@ -467,7 +474,7 @@ An @deftech{entry} of a menu or the toolbar is the key of something that was off
        (list @tt{(versions name number id name)} @elem{nothing; the version has this name, or with @tt{#f} none} "the same"))]
 
 A document is named by its number or by a handle. A handle that opens the operation is enough, and no grant is needed: a command gets one as an argument of @tt{document-handle-type}, as the program above does.
-@tt{documents take-back}, and @tt{settings open}, @tt{hand} and @tt{resume}, need @tt{(full)}: they are for Rackmac itself.
+@tt{documents take-back} and @tt{change-kind}, and @tt{settings open}, @tt{hand} and @tt{resume}, need @tt{(full)}: they are for Rackmac itself.
 
 @bold{For a part that provides a service}
 
@@ -976,7 +983,7 @@ that name give worked out again in every document, for one that rests on somethi
 (define (long? record)
   (> (hash-ref (document-record-derived record) 'length 0) 1000))
 (define (marks record)
-  (if (long? record) (list) '()))
+  (if (and (long? record) (document-name record)) (list) '()))
 (register! 'text-decorations 'long marks)
 (derive-again! 'length)
 (define lines (derived (lambda (record) 1) 200 #:of 'record))
@@ -985,6 +992,7 @@ that name give worked out again in every document, for one that rests on somethi
 @defproc[(document-record-kind [record any/c]) symbol?]{The kind of an open document, for @tt{text-outline} and @tt{text-decorations}, which are given its record.}
 @defproc[(document-record-value [record any/c]) any/c]{Its value.}
 @defproc[(document-record-derived [record any/c]) hash?]{What was worked out from it.}
+@defproc[(document-name [record any/c]) (or/c #f string?)]{What its file is called, without the folder. @racket[#f] when it has no file.}
 @defstruct*[outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
 @defstruct*[panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
 A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is what commands are given for it. @tt{children} are the rows below it, which show at first when it is @tt{open?}.}

@@ -203,6 +203,7 @@ move it past another. A part makes a text's with `text-change`; it cannot define
 | `(since document version)` | the commits after that version, oldest first; `#f` when the log no longer has them all | `(documents read)` |
 | `(hand document operations)` | a handle | `(documents change)` |
 | `(take-back run)` | nothing | the kernel asks this, for Stop |
+| `(change-kind document kind)` | nothing; the value stays, and is one of that kind from now on | the shell asks this, when a text's file gets another ending |
 
 `base` is the version the change was made for. `note` is plain data: a `'label` for the Undo menu, a `'purpose` (`'edit`, `'undo`, `'redo`, or `'background` for a
 change that is nobody's work and no step of undo), whether it is `'typing?`, which joins the typing just before it, and whether it is a `'new-step?` all the same, as the first typing after a save is. **A handle** stands for one document and names the operations it is good for. A
@@ -851,7 +852,7 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
    Collections of memory are left out of a part's time too, up to half of what passes: one of 132 ms was measured in a key, and a listener has 100.
    So is the time in which other threads or programs had the processor: only what the call's own thread worked counts, so a busy computer ends no call.
    A call that waits, as for a lock, works no time, and is ended when it has taken ten times as long as it may work, but no longer than 10 s, or its own limit when that is more:
-   a listener that waits for ever is ended after 1 s.
+   a listener that waits for ever is ended after 1 s. The time that the computer sleeps does not count (`private/awake.rkt`), nor does it for a service's deadline or `program-run`.
 5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
    half-way; Stop does end it.
 6. A chain of parts calling each other may be 50 deep.

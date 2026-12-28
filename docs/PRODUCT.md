@@ -80,7 +80,7 @@ Folders, Tags, the note's Outline and what links here. ⇧⌘F searches every no
 ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would show the same words.
 
 **Sharing with a Word user.** File > Export > Word… writes a `.docx` (with the organization's template if one is set) and
-reveals it; Export > PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
+reveals it; File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
 system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
 saved as Word (from the simple word processor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
@@ -178,7 +178,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
 - **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
-- **The start screen**, when nothing is open: New Markdown Note, Open…, Add Folder… and the last files. No setup and no questions.
+- **The start screen**, when nothing is open: New Markdown Note, Open…, Get Started, Add Folder… and the last files. No setup and no questions.
+- **Help** opens two notes that come with Rackmac, as copies: **Get Started**, to practise in, and **Rackmac Guide**, short answers by task, which can only be read. Their keys are written as this system has them.
 - **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
 - **F6** goes to the next document or panel that shows, and ⇧F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
@@ -295,7 +296,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
-- **Export and print:** Word and PDF, always in the light look; ⌘P prints.
+- **Export as Word** (#613), and Print and Export as PDF for .docx, .odt and .rtf documents, which wait for Rally (rally #524). Notes, texts and programs have both, always in the light look.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
 - **The "+" at the end of the tabs** (owner, 2026-09-25).
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
@@ -303,7 +304,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
-- **More of the usual menus:** Import, Print, Word Count, About.
+- **More of the usual menus:** Import, Word Count, About.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs. The kind left the shell on 2026-12-26 (#1056): it is the part `code`, which a person can copy.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.

@@ -151,8 +151,8 @@
           (lambda (sheet row column) (let ([c (cell-of sheet row column)]) (and c (cell-formula c) (formula->string (cell-formula c)))))
           (make-hash) date1904? today))
   (define (worked-out f sheet row column)
-    (define its (and (not (spread? f)) (formula-read f)))
-    (if (and its (formula-tree its)) (result-of (formula-tree its) (place-at sheet row column f) the-book) '?))
+    (define its (and (or (not (spread? f)) (one-cell? f)) (formula-read f)))
+    (if (and its (formula-tree its)) ((if (spread? f) first-result-of result-of) (formula-tree its) (place-at sheet row column f) the-book) '?))
 
   ;; what an array formula fills hangs on it, though the cells have only values
   (define results
@@ -185,7 +185,7 @@
   (if (moved? f) (place sheet row column (moved-rows f) (moved-columns f)) (place sheet row column 0 0)))
 (define (formula-read f) (read-formula (cond [(string? f) f] [(moved? f) (moved-text f)] [else (spread-text f)])))
 
-;; The sheets with these values in them. An array formula that was already worked out has its text no more, or it would be asked about for ever.
+;; The sheets with these values in them. An array formula of several cells that was already worked out has its text no more, or it would be asked about for ever.
 (define (vector-map* sheets results)
   (define by-sheet (for/fold ([all (hasheqv)]) ([r (in-list results)]) (hash-update all (car r) (lambda (h) (hash-update h (cadr r) (lambda (its) (hash-set its (caddr r) (cadddr r))) (hasheqv))) (hasheqv))))
   (for/vector ([(s i) (in-indexed sheets)])
@@ -195,7 +195,7 @@
                         (values r (for/hasheqv ([(c v) (in-hash cells)])
                                     (define old (cell-at s r c))
                                     (define f (and old (cell-formula old)))
-                                    (values c (cell c v (if old (cell-style old) 0) (if (spread? f) #f f)))))))
+                                    (values c (cell c v (if old (cell-style old) 0) (if (and (spread? f) (not (one-cell? f))) #f f)))))))
         s)))
 
 ;; What stands between the brackets after a table's name: (cons which-rows columns), or #f. All between two columns is given by those two.

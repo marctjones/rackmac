@@ -1,12 +1,12 @@
 #lang racket/base
 ;; Programs in Rackmac (rackmac #904): opened through the app, in a window that is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] signal-peek window-content column)
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] document-save-as! signal-peek window-content column)
          (only-in "../../rally/rally/draw.rkt" picture-pixels rect-x rect-y)
          (only-in "../../rally/rally/element.rkt" element-descendants property)
          (only-in "../../rally/rally/test.rkt" find press! [type! type-text!] headless-frame! headless-picture make-headless window-run-frame!)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to decoration-set? decoration-kind make-selection sel-range sel-range-head selection-cursor selection-main text-view text-view-document text-view-position-rect text-view?)
-         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt" selection-decorations-for) "../files.rkt" (only-in "../code-language.rkt" language-of) (only-in "../links.rkt" document-link follow-target!) "../line-note.rkt" "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/documents.rkt" snapshot-kind) (only-in "../decorations.rkt" selection-decorations-for) "../files.rkt" (only-in "../code-language.rkt" language-of) (only-in "../links.rkt" document-link follow-target!) "../line-note.rkt" "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 (start-shell!)
 (define shell (open-shell!))
 (define (opened name text) (or (open-file! (put! name text)) (error 'opened "~a was not opened: ~a" name (messages))))
@@ -203,4 +203,23 @@
   (define on-it (ground 2))
   (check-equal? (first on-it) (first before) "the letters stay")
   (check-not-equal? (second on-it) (second before) "the line has a ground"))
+
+(define (save-as! view name) (choosing (build-path test-temp-dir name) (document-save-as! (file-of view))) (turns))
+(test-case "a text that is saved under a program's name is a program, with its Undo, and one saved as a text is none"
+  (define view (opened "new.txt" "def f():\n"))
+  (type! view "# a note\n" 0)
+  (save-as! view "named.py")
+  (until "the kind" (lambda () (eq? (kind view) 'code)))
+  (check-eq? (language-of (record view)) 'python)
+  (until "the colours" (lambda () (member "def" (coloured view))))
+  (check-eq? (snapshot-kind (call-service 'documents 'read (document-record-ref (record view)))) 'code)
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (text-in view) "def f():\n")
+  (check-false (text-look-wrap? (look view)))
+  (save-as! view "named.md")
+  (until "a note" (lambda () (eq? (kind view) 'markdown)))
+  (check-equal? (coloured view) '())
+  (save-as! view "named.txt")
+  (until "a text" (lambda () (eq? (kind view) 'text)))
+  (check-equal? (text-in view) "def f():\n"))
 (close-all!)

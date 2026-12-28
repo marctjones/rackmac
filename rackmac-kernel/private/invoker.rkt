@@ -5,7 +5,7 @@
 ;;
 ;; Also here, because they need each other: telling the reporter, calling a service with its fallback, and unloading an
 ;; owner (which a part that keeps failing brings on itself).
-(require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
+(require (only-in "awake.rkt" awake-ms) "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt")
 (provide kernel-setting call-as-owner owned? owned-owner owned-proc owned-as own crossing takes? watch-call
          failure ended-early at-memory-limit! report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-in-place-of! bring-providers! turned-off? turn-on!)
@@ -105,7 +105,7 @@
     [(eq? o caller) (thunk)]
     [(owner-ended? o) (raise-refused "~a is not loaded" (owner-id o))]
     [else
-     (define start (current-inexact-monotonic-milliseconds))
+     (define start (awake-ms))
      (define (enter)
        (cond
          [(owner-enter o) => (lambda (into) (into thunk (role-deadline o role) subject))]
@@ -118,7 +118,7 @@
        (dynamic-wind (lambda () (when clock (clock-rest! clock)))
                      (lambda () (call-with-values enter list))
                      (lambda () (when clock (clock-go-on! clock)))))
-     (when (held? o) (check-time o role subject (- (current-inexact-monotonic-milliseconds) start)))
+     (when (held? o) (check-time o role subject (- (awake-ms) start)))
      (apply values (if (held? caller) (for/list ([v (in-list results)]) (narrow v caller)) results))]))
 
 ;; The kernel's own code, called from a part. It runs outside the part's guard and custodian, on a thread of the kernel's
@@ -336,7 +336,7 @@
      ;; Only what the call itself did counts: neither the collector's time (#958), nor that of other threads and programs which ran meanwhile. One that
      ;; waits, as for a file or a lock, takes no time of its own, so it is late when it was away for many times as long.
      (define (own-time) (- (current-process-milliseconds (current-thread)) (current-gc-milliseconds)))
-     (define (clock) (- (current-inexact-monotonic-milliseconds) (current-gc-milliseconds)))
+     (define (clock) (- (awake-ms) (current-gc-milliseconds)))
      (define-values (start own-start) (values (clock) (own-time)))
      (define outcome (with-handlers ([exn:fail? (lambda (x) x)]) (call-with-values (lambda () (if kept? (parameterize ([current-provenance from]) (apply f args)) (apply f args))) list)))
      (define deadline (service-slot-deadline slot))

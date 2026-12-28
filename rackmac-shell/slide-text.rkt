@@ -21,7 +21,7 @@
 ;; ---- fonts ------------------------------------------------------------------------------------------
 
 (define (families name)
-  (define plain (and name (string-trim (regexp-replace* #rx"[,\u0000]" name " "))))
+  (define plain (and name (string-trim name)))
   (cond
     [(or (not plain) (string=? plain "")) '(sans-serif)]
     [else

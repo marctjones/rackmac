@@ -5,11 +5,14 @@
 (provide
  letters->column column->letters
  (struct-out moved) (struct-out spread)      ; without a contract, for the reason in sheet.rkt
- (contract-out [formula->string (-> (or/c string? moved? spread?) string?)]))
+ (contract-out [formula->string (-> (or/c string? moved? spread?) string?)]
+               [one-cell? (-> spread? boolean?)]))      ; an array formula with one result
 
 (struct moved (text rows columns) #:authentic)     ; a string, and two whole numbers: how far it is from the cell that has the text
 ;; One whose result fills a range of cells, as "B2:B9" names it, or a table of what-ifs, which has no text.
 (struct spread (text range) #:authentic)
+
+(define (one-cell? f) (not (regexp-match? #rx":" (spread-range f))))
 
 (define (formula->string f)
   (cond [(string? f) f]

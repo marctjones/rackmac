@@ -1,18 +1,30 @@
 #lang racket/base
 ;; Which program reads PDF files (docs/PDF.md): the one place that names it. The library rackmac-pdf talks to whatever is started here, and a test puts a
 ;; stand-in there.
-(require racket/contract/base (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-stderr worker-stdin worker-stdout worker-subprocess)
+(require racket/contract/base racket/path racket/runtime-path (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-stderr worker-stdin worker-stdout worker-subprocess)
          (only-in "../rackmac-pdf/main.rkt" program program?))
 (provide
  (contract-out
   ;; What starts one; or, in words for the person, why no PDF file can be read here.
   [pdf-program (-> (or/c string? (-> program?)))]
   [use-pdf-program! (-> (or/c string? (-> program?)) void?)]
+  ;; The one in the folder that is shipped with Rackmac, or why there is none.
+  [shipped-pdf-program (-> path? (or/c string? (-> program?)))]
   ;; Such a procedure for a program and its arguments. It runs in the system's sandbox and may read those files and folders alone; where there is no sandbox it is not started.
   [sandboxed-pdf-program (->* (path? (listof string?)) (#:read (listof path?)) (or/c string? (-> program?)))]))
 
-(define its "Rackmac cannot show PDF files yet.")
-(define (pdf-program) its)
+;; Excise's program, where the package has put it (tools/package/pdf-program.rkt). A checkout has none.
+(define-runtime-path shipped "../excise-pages")
+(define (shipped-pdf-program folder)
+  (define command (build-path folder (if (eq? (system-type 'os) 'windows) "excise-pages.exe" "excise-pages")))
+  (if (file-exists? command)
+      (sandboxed-pdf-program command '() #:read (list folder))
+      "Rackmac cannot show PDF files yet."))
+
+(define its #f)              ; looked for when the first file is opened
+(define (pdf-program)
+  (unless its (set! its (shipped-pdf-program (simple-form-path shipped))))
+  its)
 (define (use-pdf-program! p) (set! its p))
 
 (define megabytes 1500)
