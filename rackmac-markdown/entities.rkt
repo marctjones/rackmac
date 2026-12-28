@@ -3,18 +3,16 @@
 ;; decoding CommonMark applies to text, link destinations and titles (spec, "Entity and numeric
 ;; character references" and "Backslash escapes"). CommonMark only recognizes the
 ;; semicolon-terminated form, so `entity-lookup` requires the trailing `;` in `name`.
-(require racket/runtime-path "chars.rkt")
+(require racket/include (for-syntax racket/base) "chars.rkt")
 (provide entity-lookup entity-table match-entity unescape-string nul->replacement)
 
-(define-runtime-path entities-data-path "entities.rktd")
-
-;; Loaded once, lazily, so requiring this module has no I/O cost until an entity is looked up.
-(define entity-table
-  (let ([cache #f])
-    (lambda ()
-      (unless cache
-        (set! cache (call-with-input-file entities-data-path read)))
-      cache)))
+;; Compiled in, so that code that may not open files, such as a part of Rackmac's, can look a name up.
+(define (entity-table) table)
+(define table
+  (include/reader "entities.rktd"
+                  (lambda (source in)
+                    (define datum (read-syntax source in))
+                    (if (eof-object? datum) datum #`(quote #,datum)))))
 
 ;; name includes the trailing `;` (and excludes the leading `&`), e.g. "amp;", "frac34;".
 ;; Returns the decoded character string, or #f if `name` is not a known entity.
