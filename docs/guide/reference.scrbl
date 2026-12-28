@@ -50,8 +50,8 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["shell"] "What the window's services give and take. The shell is the window; a part’s look and commands run as that part" "the grants the part was given")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
-The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
-and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, and @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, and @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -845,8 +845,8 @@ Asks for the first of @tt{wanted} that can be had of what was dropped. @tt{on-an
 Each call into a part has a price, and a grid asks for every cell that it draws. These two make procedures for @tt{grid-source} that keep what the part said, for as long as the signal, which is the source's @tt{#:revision},
 has the same value.
 
-@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c exact-nonnegative-integer? any/c))]) procedure?]{
-For @tt{#:rows} and @tt{#:columns}, where @tt{proc} is given the signal's value, and for @tt{#:row-label} and @tt{#:column-label}, where it is given the row or column too.}
+@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c any/c any/c))]) procedure?]{
+For @tt{#:rows} and @tt{#:columns}, where @tt{proc} is given the signal's value, and for @tt{#:row-label} and @tt{#:column-label}, where it is given the row or column too. For @tt{#:merges} it is given the range that is asked about.}
 @defproc[(cell-by-block [revision signal?] [proc (-> any/c exact-nonnegative-integer? exact-nonnegative-integer? any/c)]) procedure?]{
 For @tt{#:cell}, @tt{#:align}, @tt{#:editable?} and @tt{#:cell-style}: @tt{proc} is given the signal's value, a row and a column. It is asked for the cells round about at the same time, so also for some that do not show, and for some past the
 last row or column, for which it must give something too.}
