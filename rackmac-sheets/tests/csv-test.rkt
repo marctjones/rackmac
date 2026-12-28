@@ -15,7 +15,10 @@
 (test-case "the separator is guessed"
   (check-equal? (separator-of "a;b;c\n1,5;2,5;3\n") #\;)
   (check-equal? (separator-of "a\tb\n1\t2\n") #\tab)
-  (check-equal? (separator-of "a,b\n1,2\n") #\,))
+  (check-equal? (separator-of "a,b\n1,2\n") #\,)
+  ;; both divide every row in two
+  (check-equal? (separator-of "Smith, Ann\t3\nJones, Bo\t4\n") #\tab)
+  (check-equal? (separator-of "Tea;3,50\nBun;2,00\n") #\;))
 
 (test-case "numbers are shown as written, and stand to the right"
   (define s (csv->sheet "code,price\n007,3.50\n"))
