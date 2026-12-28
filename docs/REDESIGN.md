@@ -422,12 +422,17 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 | **Redefine a command or a named function** | Register it again. The name is looked up at each call, so the next call gets the new one |
 | **Go round one** | A wrap is an entry with its own name and part, shown in Explain, removed with its part. It needs `wrap` |
 | **Replace a whole part** | Give another part its names. The person chooses, and the shipped one stays as the fallback |
-| **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both. Built: Tools > Change This Definition (KERNEL.md §9.6) |
+| **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both. |
 | **Load a changed part again** | The steps of replacing. The kernel holds the documents, so ending the part that shows them loses nothing |
 | **Run Selection** | Runs in the person's own live part, with that part's grants. Selecting and running stays the approval (entry 11); what changes is that it gets the live part's list, and `full` only if the person gave that part `full`. A list shows what it changed, with Keep and Undo All |
 
 A part that the person is working on is compiled so that its definitions can be given new values (Rally does this for a program being written; its loader is
 private, and the technique is copied). Shipped parts are compiled closed, for speed, until the person opens one.
+
+**As built (#1060).** Tools > Change This Definition, with the caret in a program of Rackmac's own, makes the patch. A folder in the person's parts has all patches of one part, each in a file of its
+own ([KERNEL.md](KERNEL.md) 9.6). The Parts window lists them, compares each with Rackmac's own, and takes it back. When an update changed a patched definition, no patch of that part is used until
+the person keeps theirs or takes it back. A definition is one at the start of a module's forms; one inside another is changed with that. What is not built is giving a definition a new value in a part
+that goes on: Load This Part replaces the part.
 
 ### 3.11 What Racket gives that Emacs Lisp cannot
 

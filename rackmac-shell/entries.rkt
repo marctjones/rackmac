@@ -3,7 +3,7 @@
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
 (require racket/contract/base racket/path (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
          (only-in "../rackmac-kernel/command.rkt" context?) (only-in "../rackmac-kernel/part/text.rkt" document?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
-         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "derive-again.rkt" "time-words.rkt")
+         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "chosen.rkt" "derive-again.rkt" "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, the documents that are open, every panel, or editing commands that Rally has.
@@ -26,6 +26,7 @@
 
 (provide
  time-in-words
+ chosen-value chosen-value? chosen-value-data chosen-value-in tell-person!      ; chosen.rkt
  document-record-kind document-record-value document-record-derived
  (contract-out
   ;; The file's name, without its folder, or #f when the document is in no file. A part sees the name and not the path.
@@ -270,7 +271,7 @@
 (struct pane (view text selection decorations font wrap? line-spacing paragraph-space pages zoom gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
-;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
+;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a chosen-value, whose text Copy
 ;; takes, or #f. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
 ;; element that has the keyboard, once, for the keys and the menu there. Copy, cut and paste can be among the commands too, and paste is given
 ;; the clipboard's text, or with 'paste-forms, which gives the forms that are wanted, best first, the form that there is and what is in it. 'finish-typing among them is called
