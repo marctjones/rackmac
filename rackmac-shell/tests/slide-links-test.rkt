@@ -27,8 +27,9 @@
                                                (shape #:look (box 700 100 60 300) #:body (body " vert=\"vert\"" (linked "a" "on its side")))
                                                button))
                    (sheet "sld" (string-append (shape #:look (box 100 100 400 60) #:body (body "" (plain "To ") (linked "c\" action=\"ppaction://hlinksldjump" "the first slide")))
-                                               (shape #:look (box 100 300 400 60) #:body (body "" (linked "\" action=\"ppaction://hlinkshowjump?jump=previousslide" "go back"))))))
-             #:rels '(("a" "hyperlink" "https://example.org/report" #t) ("b" "hyperlink" "https://example.org/button" #t) ("c" "slide" "slide1.xml"))))
+                                               (shape #:look (box 100 300 400 60) #:body (body "" (linked "\" action=\"ppaction://hlinkshowjump?jump=previousslide" "go back")))
+                                               (shape #:look (box 100 400 400 60) #:body (body "" (linked "d\" action=\"ppaction://hlinksldjump" "a slide that is gone"))))))
+             #:rels '(("a" "hyperlink" "https://example.org/report" #t) ("b" "hyperlink" "https://example.org/button" #t) ("c" "slide" "slide1.xml") ("d" "slide" "slide9.xml"))))
 
 (test-case "a link is where its words are, also on their side, or where its shape is"
   (define shown (read-shown-slides (bytes->slide-file file)))
@@ -80,6 +81,8 @@
   (headless-window-key! shell 'escape)
   (headless-window-key! shell 'right)
   (until "the second slide" (lambda () (window-run-frame! shell) (eqv? (slide) 1)))
+  (click-at! shell 200 415 12 #:mods (list (shortcut-mod)))
+  (until "to be told" (lambda () (for/or ([m (workspace-messages (current-workspace))]) (regexp-match? #rx"does not find" (message-text m)))))
   (click-at! shell 200 115 12 #:mods (list (shortcut-mod)))
   (until "the first slide" (lambda () (window-run-frame! shell) (eqv? (slide) 0))))
 
