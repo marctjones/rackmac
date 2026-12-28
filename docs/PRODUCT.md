@@ -256,18 +256,19 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
   has each heading with those above it, and with its file when that is another one. In one file it is a step of Undo; Undo Rename, Move or Replace takes a move between two files back.
 - **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open. When a part can add to files of its own kind, Settings has a choice of the Inbox.
 - **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
-- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
+- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place. One that another program changed shows anew when the person comes back to the window.
   A picture on the web or on another computer is not fetched; its words show.
 - **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
-  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
+  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging. While something is dragged, a line in the text
+  shows where it will go. An attachment out of Mail or a picture out of Photos is kept in the note's folder of pictures, and one dropped elsewhere in the window goes to Downloads and opens.
 - **Paste with Formatting (Edit)** puts what another program copied into a note as Markdown: headings, lists, tables, links, code, bold and italic. Its pictures are left out, and nothing is fetched. Paste puts its words alone.
 - **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, Shift-Return breaks the line in the cell (written `<br>`, shown as a sign), and Escape or an arrow at the edge leaves the table. Only the characters
   of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
-  quote, or one of more than 1,200 cells, shows as it was typed.
+  quote is one like any other, and what Find finds or the spelling marks is marked in the cells. One of more than 1,200 cells shows as it was typed.
 - **A chart in a note is drawn from the table above it** and changes as the table does. Chart… in the Table menu puts one below the table, or makes the one at the caret another kind: columns, bars, lines, a pie or scattered points. In
   the file it is a block of code named `chart` with lines such as `kind: column` and `title: Sales`; `stacked: yes` and `columns: Month, North` can be typed in Source. One that cannot be drawn says why in its place.
 - **A diagram in a note is a small Mermaid flowchart**: a block of code named `mermaid`, which other programs draw too. Diagram in the Table menu puts one in; its words and links are changed in Source. One with anything that Rackmac does not
-  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it.
+  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it. Charts and diagrams show in lists and quotes too.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: earlier versions

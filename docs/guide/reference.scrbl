@@ -136,7 +136,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
-       (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
+       (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}; @tt{'promised}, files in a new folder that it is to empty and delete; @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
        (list @tt{assistant-listener} "a symbol" "a procedure without arguments that is told, soon after, that the conversation with the assistant has changed" @tt{(call (service assistant))})

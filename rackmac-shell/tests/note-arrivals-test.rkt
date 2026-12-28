@@ -8,6 +8,8 @@
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-drop! window-run-frame!)
+         (only-in "../../rally/rally/private/tree/drag.rkt" arriving-drag-data) (only-in "../../rally/rally/private/runtime/root/drag.rkt" root-drag-leave! root-drag-over!)
+         (only-in "../../rally/rally/private/windows/door-development.rkt" window-png)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" (only-in "../shown-picture.rkt" picture-density) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -132,6 +134,42 @@
   (define letter (first (text-view-range-rects text 4 5)))
   (root-drop! (window-root shell) (+ (rect-x at) (rect-x letter) 1) (+ (rect-y at) (rect-y letter) 5) (drag-data #:files (list (file "a.pdf"))))
   (becomes view "One [a.pdf](a.pdf)two\n")
+  (close-all!))
+
+;; What Mail or Photos drags: files that they write only once they are dropped.
+(define (promised . names)
+  (arriving-drag-data #:text #f #:files '() #:forms '(files)
+                      #:read (lambda (_wanted folder on-answer)
+                               (set! written-to folder)
+                               (on-answer 'files (for/list ([n (in-list names)])
+                                                   (define path (build-path folder n))
+                                                   (if (regexp-match? #rx"png$" n) (call-with-output-file path (lambda (out) (void (write-bytes (write-picture red 'png) out)))) (call-with-output-file path (lambda (out) (write-string "x" out))))
+                                                   (path->string path))))))
+(define written-to #f)
+(define (place-of text from to)          ; in the window, inside the left half of its first letter
+  (define at (element-absolute-bounds text))
+  (define letter (first (text-view-range-rects text from to)))
+  (values (+ (rect-x at) (rect-x letter) 1) (+ (rect-y at) (rect-y letter) 5)))
+
+(test-case "files that another program only promised are kept beside the note, and nothing is left in the temporary folder (#998)"
+  (define view (open-note! "One two\n" "mail.md"))
+  (define-values (x y) (place-of (text-element) 4 5))
+  (check-equal? (root-drop! (window-root shell) x y (promised "Contract.pdf" "Photo.png")) 'copy)
+  (becomes view "One [Contract.pdf](mail%20assets/Contract.pdf)\n![Photo](mail%20assets/Photo.png)two\n")
+  (check-true (file-exists? (file "mail assets/Contract.pdf")))
+  (until "the folder to go" (lambda () (not (directory-exists? written-to))))
+  (close-all!))
+
+(test-case "while a file is dragged over a note there is a mark where it would go (#998)"
+  (open-note! "One two\n" "mark.md")
+  (define text (text-element))
+  (define-values (x y) (place-of text 4 5))
+  (define (shown) (window-run-frame! shell) (define-values (png _w _h) (window-png shell)) png)
+  (define before (shown))
+  (root-drag-over! (window-root shell) x y (drag-data #:files (list (file "a.pdf"))) #:actions '(copy) #:mods '())
+  (check-false (equal? (shown) before))
+  (root-drag-leave! (window-root shell))
+  (check-equal? (shown) before)
   (close-all!))
 
 (test-case "a plain text takes no files, and pastes words"

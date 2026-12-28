@@ -46,48 +46,53 @@
 
 ;; ---- files and pictures -----------------------------------------------------------------------------
 
-;; things: paths, and pictures without a file.
-(define (bring! view things from to version)
-  (with-folder view
+;; things: paths, and pictures without a file. promised?: the files are in a folder made for them, so all are kept beside the note, and the folder goes.
+(define (bring! view things from to version #:promised? [promised? #f])
+  (with-folder view #:else (lambda () (when promised? (forget! things)))
     (lambda (note)
       (void (thread (lambda ()
-                      (define made (elsewhere 'keep-files #:parallel? #f (lambda () (cons 'made (for/list ([t (in-list things)]) (markdown-for t note))))))
+                      (define made (elsewhere 'keep-files #:parallel? #f (lambda () (cons 'made (for/list ([t (in-list things)]) (markdown-for (if promised? (kept-beside t note) t) note))))))
+                      (when promised? (forget! things))
                       (call-soon (lambda ()
                                    (if (pair? made)
                                        (insert! view (list (list from to (string-join (cdr made) "\n"))) version)
                                        (tell! made))))))))))
+(define (forget! promised) (delete-directory/files (path-only (first promised)) #:must-exist? #f))
 (define (tell! words) (change-workspace! (message-change (make-message words #:level 'warning))))
 
 ;; Links start from the note's folder, so a note without one is saved first.
-(define (with-folder view go)
+(define (with-folder view go #:else [not-saved void])
   (define d (document-set-ref files view))
   (define (go-if-saved) (let ([path (signal-peek (document-path d))]) (when path (go (if (path? path) path (string->path path))))))
   (if (signal-peek (document-path d))
       (go-if-saved)
       (ask-choice #f "Save the note first?" (list "Save\u2026" "Cancel")
-                  (lambda (answer) (when (eqv? answer 0) (document-save! d go-if-saved)))
+                  (lambda (answer) (if (eqv? answer 0) (document-save! d go-if-saved) (not-saved)))
                   #:detail "Pictures are kept in a folder beside the note, and links start from it." #:default 0)))
 
 (define (assets-folder note) (build-path (path-only note) (string-append (path->string (path-replace-extension (file-name-from-path note) #"")) " assets")))
+;; Gives what write! does, which makes a file in the folder it is given.
+(define (kept-in-assets note write!)
+  (define assets (assets-folder note))
+  (with-handlers ([exn:fail:filesystem? (lambda (e) (log-warning "rackmac: ~a" (exn-message e)) (raise-user-error "It could not be kept beside the note."))])
+    (make-directory* assets)
+    (write! assets)))
+(define (kept-beside path note)
+  (kept-in-assets note (lambda (assets) (free-name assets (or (good-name (path->string (file-name-from-path path))) "File 1") (lambda (new) (copy-file path new))))))
 ;; On a thread of its own. A failure is told in the words it gives.
 (define (markdown-for thing note)
   (define folder (path-only note))
-  (define assets (assets-folder note))
-  (define (kept write!)
-    (with-handlers ([exn:fail:filesystem? (lambda (e) (log-warning "rackmac: ~a" (exn-message e)) (raise-user-error "The picture could not be kept beside the note."))])
-      (make-directory* assets)
-      (write!)))
   (cond
     [(picture? thing)
      (define bytes (write-picture thing 'png))
-     (markdown-for-file (kept (lambda ()
+     (markdown-for-file (kept-in-assets note (lambda (assets)
                                 (free-name assets "Picture 1.png" (lambda (path) (call-with-output-file path #:exists 'error (lambda (out) (void (write-bytes bytes out))))))))
                         folder #t)]
     [(and (file-exists? thing) (regexp-match? picture-name (path->string thing)))
      (define inside? (let ([way (find-relative-path folder (simple-form-path thing))]) (and (relative-path? way) (not (eq? (first (explode-path way)) 'up)))))
      (markdown-for-file (if inside?
                             thing
-                            (kept (lambda () (free-name assets (or (good-name (path->string (file-name-from-path thing))) "Picture 1.png") (lambda (path) (copy-file thing path))))))
+                            (kept-beside thing note))
                         folder #t)]
     [else
      (define made (markdown-for-file thing folder #f))
@@ -97,11 +102,11 @@
 
 ;; Makes a file of that name, or of the first one after it that is free: "Plan.png", "Plan 2.png". write!: makes it, and fails where there is one.
 (define (free-name folder name write!)
-  (define-values (stem number ending) (apply values (cdr (regexp-match #px"^(.*?)(?: ([0-9]{1,6}))?([.][^.]*)$" name))))
+  (define-values (stem number ending) (apply values (cdr (regexp-match #px"^(.*?)(?: ([0-9]{1,6}))?([.][^.]*)?$" name))))
   (let next ([n (if number (string->number number) 1)] [tried name])
     (define path (build-path folder tried))
     (cond [(with-handlers ([exn:fail:filesystem:exists? (lambda (_) #f)]) (write! path) #t) path]
-          [else (next (add1 n) (format "~a ~a~a" stem (add1 n) ending))])))
+          [else (next (add1 n) (format "~a ~a~a" stem (add1 n) (or ending "")))])))
 
 (define (markdown-for-file path folder picture?)
   (define name (path->string (or (file-name-from-path path) path)))
@@ -123,6 +128,7 @@
   (case form
     [(text) (link-over! view value from to version)]
     [(files) (bring! view (map string->path value) from to version) #t]
+    [(promised) (bring! view (map string->path value) from to version #:promised? #t) #t]
     [(picture) (bring! view (list value) from to version) #t]))
 
 ;; ---- the commands -----------------------------------------------------------------------------------

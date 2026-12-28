@@ -5,19 +5,21 @@
 ;;   (register! 'text-arrivals 'markdown (lambda (view form value from to version) (and (eq? form 'picture) (keep-it! ...) #t)) #:scope (in-kind 'markdown))
 ;;
 ;; Paste goes from what has the keyboard outwards, so the layer hears it when the editor's own keys leave it alone, as those of rackmac-parts/editor do.
-(require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" request-clipboard signal-peek)
-         (only-in "../rally/rally/element.rkt" define-element drag-data-files drop-event-actions drop-event-data drop-event-x drop-event-y drop-target
-                  element-absolute-bounds element-children element-root-of element? event-type intrinsic-size key-event-key key-event-mods layout-child! place-child!
-                  properties property root-focused shortcut? takes/c)
-         (only-in "../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
-         (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-run! text-view-state-of
+(require racket/contract/base racket/file racket/list
+         (only-in "../rally/rally/main.rkt" request-clipboard signal-peek theme-color)
+         (only-in "../rally/rally/element.rkt" define-element drag-data-files drag-data-forms drop-event-actions drop-event-data drop-event-x drop-event-y drop-target
+                  element-absolute-bounds element-children element-data element-root-of element-theme element? event-type intrinsic-size invalidate! key-event-key key-event-mods layout-child! place-child!
+                  properties property request-drag-data root-focused shortcut? takes/c)
+         (only-in "../rally/rally/draw.rkt" fill-rect! rect-h rect-w rect-x rect-y)
+         (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-position-rect text-view-run! text-view-state-of
                   text-view-state-selection text-view?)
          "../rackmac-kernel/main.rkt" "inside.rkt" "workspace.rkt")
 (provide text-arrivals-kind arrival-layer
          (contract-out [taker-in (-> view-id? (or/c #f procedure?))]))
 
-(define form/c (or/c 'files 'text 'picture))
+;; 'promised: files too, which another program, such as Mail or Photos, had only promised and wrote for this into a new folder. Who takes them has to keep them
+;; somewhere else and delete that folder.
+(define form/c (or/c 'files 'promised 'text 'picture))
 (define-registry-kind text-arrivals
   #:key symbol?
   ;; What came, as Rally's clipboard gives that form, the place it is for, from and to, and the version of the document that they are of. On the window's
@@ -53,7 +55,10 @@
                  [(paste) (and (typed-in el) (paste! el))]
                  [(key-down) (and (memv (key-event-key e) '(#\v #\V)) (shortcut? e) (null? (remq* '(meta control) (key-event-mods e))) (typed-in el) (paste! el))]
                  [else #f]))
-  #:drop (lambda (el) (drop-target #:over (lambda (e) (and (drop-place el e) 'copy)) #:on-drop (lambda (e _action) (dropped! el e)))))
+  #:paint-over (lambda (el g _w _h) (paint-mark el g))
+  #:drop (lambda (el) (drop-target #:over (lambda (e) (define place (drop-place el e)) (mark! el place) (and place 'copy))
+                                   #:on-leave (lambda () (mark! el #f))
+                                   #:on-drop (lambda (e _action) (dropped! el e)))))
 
 (define (writable el)
   (define text (property el 'text-element))
@@ -84,14 +89,37 @@
       (plainly!))
   #t)
 
-;; Files are all that is taken here: words the text view takes itself.
+;; Where what is dragged would go, as a caret there.
+(define (mark! el place)
+  (unless (equal? place (hash-ref (element-data el) 'mark #f))
+    (hash-set! (element-data el) 'mark place)
+    (invalidate! el '(paint))))
+(define (paint-mark el g)
+  (define place (hash-ref (element-data el) 'mark #f))
+  (define text (and place (writable el)))
+  (define r (and text (text-view-position-rect text place)))
+  (when r
+    (define-values (mine its) (values (element-absolute-bounds el) (element-absolute-bounds text)))
+    (fill-rect! g (theme-color (element-theme el) 'accent) (- (+ (rect-x its) (rect-x r)) (rect-x mine) 1) (- (+ (rect-y its) (rect-y r)) (rect-y mine)) 2 (rect-h r))))
+
+;; Files and pictures are all that is taken here: words the text view takes itself.
+(define (takes? forms) (or (memq 'files forms) (and (memq 'picture forms) (not (memq 'text forms)))))
 (define (drop-place el e)
   (define text (writable el))
-  (and text (property el 'view) (memq 'copy (drop-event-actions e)) (pair? (drag-data-files (drop-event-data e))) (taker-in (property el 'view))
+  (and text (property el 'view) (memq 'copy (drop-event-actions e)) (takes? (drag-data-forms (drop-event-data e))) (taker-in (property el 'view))
        (let* ([mine (element-absolute-bounds el)] [its (element-absolute-bounds text)]
               [x (- (+ (drop-event-x e) (rect-x mine)) (rect-x its))] [y (- (+ (drop-event-y e) (rect-y mine)) (rect-y its))])
          (and (< -1 x (rect-w its)) (< -1 y (rect-h its)) (text-view-position-at text x y)))))
 (define (dropped! el e)
   (define place (drop-place el e))
   (define take (and place (taker-in (property el 'view))))
-  (when take (void (take 'files (drag-data-files (drop-event-data e)) place place))))
+  (define d (drop-event-data e))
+  (cond
+    [(not take) (void)]
+    [(pair? (drag-data-files d)) (void (take 'files (drag-data-files d) place place))]
+    [(memq 'files (drag-data-forms d))
+     (define folder (make-temporary-directory "rackmac~a"))
+     (request-drag-data d '(files) #:folder folder
+                        (lambda (form files)
+                          (unless (and form (pair? files) (take 'promised files place place)) (delete-directory/files folder #:must-exist? #f))))]
+    [else (request-drag-data d '(picture) (lambda (form picture) (when form (void (take 'picture picture place place)))))]))

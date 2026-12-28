@@ -168,9 +168,9 @@
 
 ;; ---- in a list or a quote ---------------------------------------------------------------------------
 
-;; lines: for each line where it starts in doc's text, and where that is in `text`. between: what a new line starts with.
+;; lines: a vector, for each line where it starts and ends in doc's text, and where its start is in `text`. between: what a new line starts with.
 (struct table-source (text doc table lines between))
-(struct line-at (own there))
+(struct line-at (own end there))
 (define (lines->table-source text)
   (define-values (kept lines between _own _there)
     (for/fold ([kept '()] [lines '()] [between ""] [own 0] [there 0] #:result (values (reverse kept) (reverse lines) between own there))
@@ -178,19 +178,25 @@
       ;; a row that starts with > would be no row of this table
       (define before (if (zero? i) "" (first (regexp-match #px"^[ \t>]*" line))))
       (define its (substring line (string-length before)))
-      (values (cons its kept) (cons (line-at own (+ there (string-length before))) lines) (if (= i 1) before between)
+      (values (cons its kept) (cons (line-at own (+ own (string-length its)) (+ there (string-length before))) lines) (if (= i 1) before between)
               (+ own (string-length its)) (+ there (string-length line)))))
   (define doc (parse-blocks (string-append* kept) #:extensions all-extensions))
   (define blocks (document-children doc))
-  (and (= (length blocks) 1) (table? (first blocks)) (table-source text doc (first blocks) lines between)))
+  (and (= (length blocks) 1) (table? (first blocks)) (table-source text doc (first blocks) (list->vector lines) between)))
 (define (table-source-out s place)
-  (define its (for/last ([l (in-list (table-source-lines s))] #:when (<= (line-at-own l) place)) l))
+  (define its (last-line-before s line-at-own place))
   (+ (line-at-there its) (- place (line-at-own its))))
 (define (table-source-in s place)
-  (define-values (before after) (partition (lambda (l) (<= (line-at-there l) place)) (table-source-lines s)))
-  (define its (last before))
-  (define own (+ (line-at-own its) (- place (line-at-there its))))
-  (if (pair? after) (min own (line-at-own (first after))) own))       ; one in what was taken away is at the start of its line
+  (define its (last-line-before s line-at-there place))
+  (min (+ (line-at-own its) (- place (line-at-there its))) (line-at-end its)))       ; one in what was taken away is at the start of its line
+;; The last line that starts at the place or before it; the first one starts at 0 in both.
+(define (last-line-before s start place)
+  (define lines (table-source-lines s))
+  (let find ([low 0] [high (vector-length lines)])       ; the one at low does, and none from high on
+    (define mid (quotient (+ low high) 2))
+    (cond [(= mid low) (vector-ref lines low)]
+          [(<= (start (vector-ref lines mid)) place) (find mid high)]
+          [else (find low mid)])))
 (define (table-source-edits s grid #:alignments [alignments #f])
   (define (with-between new) (string-replace new "\n" (string-append "\n" (table-source-between s))))
   (for/list ([e (in-list (table-grid-edits (table-source-doc s) (table-source-table s) grid #:alignments alignments))])

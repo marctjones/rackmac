@@ -7,7 +7,7 @@
 ;; the document that the text is in, by the rules for links (links.rkt), so that nothing is fetched and no other computer is asked for anything.
 ;; Reading and decoding are on a thread of their own. A large picture is kept no larger than it can show.
 (require racket/contract/base racket/list racket/match racket/math
-         (only-in "../rally/rally/main.rkt" call-soon signal-map signal-observe! signal-peek)
+         (only-in "../rally/rally/main.rkt" call-soon signal signal-map signal-observe! signal-peek signal-set!)
          (only-in "../rally/rally/draw.rkt" fill-rect! size size-h size-w stroke-rounded-rect! text-size)
          (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data draw-text! element-look element-type? event-type
                   invalidate! look-properties look-ref pointer-event-button pointer-event-clicks pointer-event? properties property semantics
@@ -20,6 +20,8 @@
           [picture-in-text? (-> any/c boolean?)]
           ;; What it shows: 'waiting, a sentence that says why there is no picture, or its size in pixels.
           [picture-in-text-state (-> picture-in-text? (or/c 'waiting string? (cons/c exact-positive-integer? exact-positive-integer?)))]
+          ;; Looks at the files of all that show, since another program may have changed one while the person was there. For the window's thread.
+          [pictures-again! (-> void?)]
           ;; Whether a target can name a picture on this computer, by its spelling.
           [names-local-picture? (-> string? boolean?)]))
 
@@ -79,6 +81,9 @@
   (define s (its el 'state 'waiting))
   (if (shown-picture? s) (cons (shown-picture-width s) (shown-picture-height s)) s))
 
+(define again (signal 0))
+(define (pictures-again!) (void (signal-set! again (add1 (signal-peek again)))))
+
 ;; When it is laid out, which it is first and when it gets another target.
 (define (follow! el)
   (define asked (its el 'asked))
@@ -91,9 +96,9 @@
         (define source (signal-map (lambda (w) (let ([r (view-record w view)]) (and r (document-record-source r)))) workspace-signal))
         (put! el 'source source)
         (look! el)
-        (define stop (signal-observe! source (lambda (_) (look! el))))
+        (define stops (for/list ([s (in-list (list source again))]) (signal-observe! s (lambda (_) (look! el)))))
         (lambda ()
-          (stop)
+          (for ([stop (in-list stops)]) (stop))
           (put! el 'source #f)
           (when (shown-picture? (its el 'state)) (put! el 'state 'waiting)))))))
 (define (look! el)
@@ -104,13 +109,15 @@
     (define (ask done) (read-for (first asked) (second asked) done))
     (define (say got)
       (when (and (its el 'source) (eq? (its el 'asked) asked))
+        (define before (its el 'state))
         (match got
+          [(list (decoded shown density) path) #:when (and (eq? shown (its el 'state)) (equal? path (its el 'path))) (void)]
           [(list (decoded shown density) path)
            (put! el 'state shown)
            (put! el 'extent (cons (/ (shown-picture-width shown) density) (/ (shown-picture-height shown) density)))
            (put! el 'path path)]
           [why (put! el 'state why) (put! el 'extent #f) (put! el 'path #f)])
-        (invalidate! el '(measure paint accessibility))))
+        (unless (eq? before (its el 'state)) (invalidate! el '(measure paint accessibility)))))
     (define p (current-paper))
     (cond [p (put! el 'unit 3/4)
              (define got (paper-answer p (cons 'picture asked) ask))
