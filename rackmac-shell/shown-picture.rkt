@@ -18,14 +18,16 @@
   [shown-picture-with-levels (-> shown-picture? vector? shown-picture?)]
   ;; Its two halves: the pixels in a file, and what is drawn of them.
   [read-whole (-> bytes? picture?)]
-  [shown-of (-> picture? shown-picture?)]
+  [shown-of (->* (picture?) (#:missing (listof string?)) shown-picture?)]
+  ;; Whether the file of a PNG or JPEG picture ends before the picture does, as after a download that broke off. What there is of it can still be read.
+  [cut-off? (-> bytes? boolean?)]
   [most-pixels exact-positive-integer?]
   ;; How many of its pixels stand for one of the screen's units, each way: 2 or 3 for a PNG file that says so, as a screenshot of a sharp screen does, and else 1.
   [picture-density (-> bytes? (or/c 1 2 3))]
   ;; Its width and height, from the file's header alone, or #f.
   [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]))
 
-;; missing: what of a drawing does not show, in words for the person.
+;; missing: what of a picture does not show, in words for the person.
 (struct shown-picture (width height levels drawing missing) #:authentic)
 
 (define most-pixels 64000000)      ; four bytes each, for as long as it shows
@@ -78,9 +80,26 @@
                       (raise-user-error (format "This picture has ~a \u00D7 ~a pixels. Rackmac shows pictures of up to ~a million pixels." wide high (quotient most-pixels 1000000)))))))
   (unless p (raise-user-error "This picture cannot be shown. It is damaged."))
   p)
-(define (shown-of p)
+(define (shown-of p #:missing [missing '()])
   (define-values (wide high) (picture-size p))
-  (shown-picture wide high (levels-of p wide high) #f '()))
+  (shown-picture wide high (levels-of p wide high) #f missing))
+(define (cut-off? bytes)
+  (define n (bytes-length bytes))
+  (define (two at) (integer-bytes->integer bytes #f #t at (+ at 2)))
+  (cond
+    ;; chunks: a length, a name, what it holds and a checksum. The last is IEND
+    [(regexp-match? #rx#"^\211PNG\r\n\32\n" bytes)
+     (let next ([at 8])
+       (define end (and (<= (+ at 12) n) (+ at 12 (integer-bytes->integer bytes #f #t at (+ at 4)))))
+       (cond [(or (not end) (> end n)) #t] [(equal? (subbytes bytes (+ at 4) (+ at 8)) #"IEND") #f] [else (next end)]))]
+    ;; segments, up to the first with pixels in it, among which the mark of the end cannot be
+    [(regexp-match? #rx#"^\377\330\377" bytes)
+     (let next ([at 2])
+       (cond [(> (+ at 4) n) #t]
+             [(= (two at) #xFFDA) (not (regexp-match? #rx#"\377\331" bytes at))]
+             [(< (two at) #xFFC0) #f]              ; not as the standard has it, so nothing is known
+             [else (next (+ at 2 (two (+ at 2))))]))]
+    [else #f]))
 ;; The chunk pHYs says how many pixels there are to a metre, and stands before the pixels (PNG specification, 11.3.4.3). A screen has 72 to the inch by a Mac's
 ;; count and 96 by the others'. Another number is a scanner's or a printer's, and says nothing of a screen.
 (define (picture-density bytes)

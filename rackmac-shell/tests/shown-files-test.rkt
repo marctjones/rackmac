@@ -307,6 +307,13 @@
   (close-all!))
 
 
+(test-case "a picture whose file ends too early shows, and it is said"
+  (define its (write-picture (render-picture 60 40 (lambda (g) (fill-rect! g "#336699" 0 0 60 40))) 'jpeg))
+  (define view (opened "broken-off.jpg" (subbytes its 0 (- (bytes-length its) 4))))
+  (check-false (string? (second (computed view 'picture-shown))))
+  (check-true (says? #rx"Not shown: the rest of it"))
+  (close-all!))
+
 ;; ---- saved mail -------------------------------------------------------------------------------------
 
 (define (mail-lines . all) (string-append (string-join all "\r\n") "\r\n"))

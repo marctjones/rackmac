@@ -16,7 +16,7 @@
 (provide
  (all-from-out "drawing-file.rkt") (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code])
  shown-picture? shown-picture-things? shown-picture-drawing shown-picture-width shown-picture-height most-pixels
- shown-picture-missing      ; what of a drawing does not show, in words for the person
+ shown-picture-missing      ; what of a picture does not show, in words for the person
  draw-shown! svg-picture-drawing drawing-width
  fit-zoom held-zoom next-zoom start-of held-middle middle-about
  frame/c frame-grip-at frame-dragged
@@ -46,7 +46,7 @@
   (kernels-own (lambda (bytes [change no-change])
                  (elsewhere 'read-picture #:parallel? #f (lambda ()
                                                              (picture-extent bytes)      ; so that no command has to look
-                                                             (if (looks-like-drawing? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change))))))))
+                                                             (if (looks-like-drawing? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change) #:missing (if (cut-off? bytes) '("the rest of it, as the file is cut off") '()))))))))
 ;; What was written last for each file that is open, with its change: a large PNG takes seconds, and Save comes after the copy of the unsaved work, which is the same.
 (define written (make-weak-hasheq))
 (define write-changed-picture
@@ -57,7 +57,7 @@
                         (define last (hash-ref written bytes #f))
                         (cond [(and last (equal? (car last) change)) (cdr last)]
                               [else
-                               (define made (elsewhere 'write-picture #:parallel? #f (lambda () (changed-file bytes format change))))
+                               (define made (elsewhere 'write-picture #:parallel? #f (lambda () (changed-file bytes format change #:facts? #t))))
                                (when (bytes? made) (hash-set! written bytes (cons change made)))
                                made])]
                        [else "Rackmac can save changes to PNG and JPEG pictures only."]))))
