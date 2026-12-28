@@ -118,6 +118,8 @@
   [struct text-date
     ([place exact-nonnegative-integer?] [title string?] [what (or/c 'on 'due)] [task? boolean?] [day day/c] [time minutes/c] [end-time minutes/c]
      [repeats (or/c #f (list/c exact-positive-integer? (or/c 'day 'week 'month 'year)))] [lead (or/c #f exact-nonnegative-integer?)])]
+  ;; What an entry of the kind `line-break` gives (commands.rkt): edits, each (list from to words), in place of the line break; where the caret goes, in the text after them; and what Undo calls it.
+  [struct line-break ([edits (non-empty-listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))] [caret exact-nonnegative-integer?] [label string?])]
   ;; What an entry of the kind `text-sections` gives (section-moves.rkt). find: the section that a place is in, with its heading and all under it, as (list from to title). headings: those
   ;; of the text, in order. move is given a text, the place of a section in it, and the text and the place of the heading that it goes under, or #f for the top level. It gives
   ;; where in that text it goes and what is put there, or words that say why it cannot be.
@@ -380,6 +382,7 @@
 (struct text-task (place title due start warn priority state) #:transparent)
 (struct task-format (find change add dates) #:transparent)
 (struct text-date (place title what task? day time end-time repeats lead) #:transparent)
+(struct line-break (edits caret label))
 (struct section-format (find headings move) #:transparent)
 (struct archive-format (finished archive) #:transparent)
 

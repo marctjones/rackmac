@@ -139,6 +139,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
+       (list @tt{line-break} "a symbol" @elem{a procedure of the document's record and the place where a single line break is typed, that gives a @racket[line-break] to make in its place, or @tt{#f}} @tt{(documents read)})
        (list @tt{kind-words} "the kind of document, the part's own" @elem{a @racket[kind-words]: what the status line, Settings and the File menu say of it} "nothing")
        (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in} "nothing")
        (list @tt{part-check} "words that say what is checked" @elem{a @racket[part-check] or a @racket[command-check], which @tt{Check This Part} runs} "nothing")
@@ -974,7 +975,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 What is chosen in a view of the part's own, for @tt{chosen!} of a @racket[document-pane]. Menus show its title, and Copy takes its text. A procedure in place of either is called when somebody asks, and
 runs as the part. @tt{data} is what the part knows the choice by. Only the part that made the value gets it back: @racket[chosen-value-in] gives that of the first one chosen where a command was run which
 @tt{its?} takes, and @racket[chosen-value-data] that of a value the command was given. Both give @racket[#f] for none.}
-@defproc[(tell-person! [words string?]) void?]{Says a sentence in the line of messages, as a warning, after the message of the command that is at work. For what a person should know of something that was done; raise an error for what was not.}
+@defproc[(tell-person! [words string?] [#:level level (or/c 'info 'warning) 'warning]) void?]{Says a sentence in the line of messages, as a warning unless @racket[level] is @racket['info], after the message of the command that is at work. For what a person should know of something that was done; raise an error for what was not.}
 
 @example[#:libraries '(rackmac/shell)]|{
 (struct cells (row count))
@@ -1283,6 +1284,21 @@ the other's: Rackmac writes no other. Archive Heading needs a @tt{text-sections}
 (register! 'text-archives 'chores chores)
 ((archive-format-finished chores) "x Sweep\nMop\n")
 ((third ((archive-format-archive chores) "x Sweep\nMop\n" '(0) "home.chores")) "x Dust\n")
+}|
+
+@defstruct*[line-break ([edits (non-empty-listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))] [caret exact-nonnegative-integer?] [label string?])]{
+What an entry of the kind @tt{line-break} gives for a line break that is typed: the @tt{edits} that are made in its place, each from, to and the words there, as one step of Undo that is called @tt{label}, and where the caret is then, in the text
+after them. The first entry that gives one is taken. With @racket[#f] from all of them, and where one fails, Enter is a line break.}
+
+@example[#:libraries '(rackmac/shell) #:needs '((documents read))]|{
+;; Enter in a line that begins with > begins the next one so too
+(register! 'document-kind 'quotes (make-text-kind 'quotes #:doc "Quotes." #:files '("*.quotes")))
+(define (next-quote record at)
+  (define text (rope->string (document-text (document-record-value record))))
+  (define line (cadr (regexp-match #rx"([^\n]*)$" (substring text 0 at))))
+  (and (regexp-match? #rx"^> ." line) (line-break (list (list at at "\n> ")) (+ at 3) "Next Quote")))
+(register! 'line-break 'next-quote next-quote #:scope (in-kind 'quotes))
+(line-break-edits (line-break '((5 5 "\n> ")) 8 "Next Quote"))
 }|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and

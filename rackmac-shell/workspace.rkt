@@ -290,7 +290,7 @@
 (define ((message-change m) w)
   (define all (treelist-add (workspace-messages w) m))
   (struct-copy workspace w [messages (treelist-drop all (max 0 (- (treelist-length all) message-limit)))]))
-(on-tell-person! (lambda (words) (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning)))))))
+(on-tell-person! (lambda (words level) (call-soon (lambda () (change-workspace! (message-change (make-message words #:level level)))))))
 (define ((saved-change number version) w)
   (with-record w (struct-copy document-record (the-record 'saved-change w number) [saved-version version])))
 (define ((source-change number source) w)

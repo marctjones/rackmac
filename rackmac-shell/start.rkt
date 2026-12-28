@@ -3,7 +3,7 @@
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/path racket/runtime-path
          "../rackmac-kernel/main.rkt" "offering.rkt" (only-in "views.rkt") (only-in "markdown.rkt") (only-in "in-text.rkt") (only-in "note-names.rkt") (only-in "note-questions.rkt")
-         (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
+         (only-in "derived.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
   ;; On the interface thread. Gives a question for each of the person's parts that is not approved.

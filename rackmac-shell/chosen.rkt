@@ -10,7 +10,7 @@
   [rename make-chosen chosen-value (-> words/c words/c any/c chosen?)]
   [rename chosen-data* chosen-value-data (-> any/c (-> any/c any/c) any/c)]
   [rename chosen-in chosen-value-in (-> any/c (-> any/c any/c) any/c)]
-  [tell-person! (-> string? void?)])
+  [tell-person! (->* (string?) (#:level (or/c 'info 'warning)) void?)])
  on-tell-person!)
 
 (define words/c (or/c string? (-> string?)))
@@ -37,4 +37,4 @@
 ;; A sentence in the line of messages, after that of the command that is at work. workspace.rkt shows it, which this cannot require.
 (define teller (box void))
 (define (on-tell-person! proc) (set-box! teller proc))
-(define (tell-person! words) (void ((unbox teller) (string->immutable-string words))))
+(define (tell-person! words #:level [level 'warning]) (void ((unbox teller) (string->immutable-string words) level)))

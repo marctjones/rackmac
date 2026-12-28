@@ -1,11 +1,10 @@
 #lang racket/base
-;; A document that leaves as a file of another format: which file, and writing it. For Export as PDF (printing.rkt) and Export as Word (markdown-word.rkt).
-;; Import Word Document asks here too where its note goes (note-from-word.rkt). The document itself stays as
-;; it is, and where it is saved.
+;; A document that leaves as a file of another format: which file, and writing it. For Export as PDF (printing.rkt), and by the commands choose-new-file and open-new-file for a part that
+;; makes files, such as the Markdown part. The document itself stays as it is, and where it is saved.
 (require racket/contract/base racket/path
-         (only-in "../rally/rally/main.rkt" choose-file)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) "files.rkt" "workspace.rkt")
-(provide
+         (only-in "../rally/rally/main.rkt" call-soon choose-file)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/owner.rkt" grant-request) (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) "files.rkt" (only-in "brought-in.rkt" assets-folder) (only-in "folders.rkt" listed-notes) "picked.rkt" "workspace.rkt")
+(provide choose-new-file open-new-file
  (contract-out
   [title-of (-> document-record? string?)]            ; the name of its file without the ending, or Untitled
   ;; Asks where it goes. kind: PDF. ending: .pdf. export: is given the path, when there is one that may be written. For the window's thread, as all here.
@@ -34,3 +33,27 @@
   (with-handlers ([exn:fail? (lambda (e) (tell-export! (format "The ~a file was not written. ~a" kind (exn-message e))))])
     (write-whole-file! path made)
     (tell-export! (format "\u201C~a\u201D is written~a." (name-of path) with) #:level 'info)))
+
+;; ---- for a part --------------------------------------------------------------------------------------
+
+;; name: the one that is offered. kind: what it is, as in "the Word file". then: the part's command that makes it. It is run in the view, and is given `data`, if there is any, a grant to
+;; write the file, and with own-folder? one for the folder beside it that has its pictures, "<name> assets", which need not be there.
+(define-command (choose-new-file [name string-type] [title string-type] [kind string-type] [then symbol-type] [data value-type #:optional] [own-folder? boolean-type #:optional])
+  #:title "Choose a New File" #:help "Asks where a file goes, and has a command make it." #:repeatable? #f
+  (let* ([view (context-view ctx)]
+         [entry (or (resolve 'command then (context-scope ctx)) (raise-argument-error 'choose-new-file "the name of a command" then))]
+         [granted (lambda (path what) (picked-grant path what 'read-write #:for (entry-owner entry)))])
+    (call-soon
+     (lambda ()
+       (choose-place! name title kind
+         (lambda (path)
+           (define file (granted path 'file))
+           (define folder (and own-folder? (granted (assets-folder path) 'folder)))
+           (cond [(hash-has-key? (listed-notes) (path->string path)) (tell-export! (format "That is one of your notes. Choose another name for the ~a." kind))]
+                 [(and file (or folder (not own-folder?)))
+                  (void (apply run-from-window! view then (append (if data (list data) '()) (list file) (if folder (list folder) '()))))]
+                 [else (tell-export! (format "The ~a cannot be written there." kind))])))))
+    (void)))
+(define-command (open-new-file [file file-to-write-type])
+  #:title "Open a New File" #:help "Shows a file that was just made in a tab."
+  (call-soon (lambda () (void (open-file! (string->path (cadr (grant-request file))))))))
