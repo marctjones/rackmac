@@ -9,6 +9,7 @@
 
 (define here (in-kind 'picture))
 (define (start _grants)
+  (register! 'kind-words 'picture (kind-words "Picture" #f "New &Drawing" 40))
   (register! 'document-kind 'picture
              (make-document-kind 'picture #:files '("*.svg" "*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp" "*.emf" "*.wmf" "*.tif" "*.tiff") #:doc "A picture: PNG, JPEG, GIF, BMP, TIFF, SVG, or Windows' EMF and WMF."
                                  #:keeps-file? #t

@@ -139,16 +139,11 @@
 
 (define new-markdown
   (action 'new-markdown "New &Markdown Note" #:keys '((meta shift #\n)) #:run (lambda () (new-file! 'markdown))))
-;; The kinds are of parts (rackmac-parts/wordprocessor and sheets), which may be off.
-(define (new-of-part name title kind what)
-  (action name title
-          #:run (lambda ()
-                  (if (registry-lookup 'document-kind kind)
-                      (new-file! kind)
-                      (arrange! (message-change (make-message (string-append what " are not available: the part for them is off or did not start.") #:level 'warning)))))))
-(define new-docx-document (new-of-part 'new-docx-document "New .&docx Document" 'docx ".docx documents"))
-(define new-xlsx-file (new-of-part 'new-xlsx-file "New .&xlsx File" 'xlsx ".xlsx files"))
-(define new-drawing (new-of-part 'new-drawing "New &Drawing" 'picture "Drawings"))
+;; One for each kind that a part says can be made (kind-words, files.rkt). The menus are set again when their entries are others, so these are kept.
+(define new-actions (make-hash))        ; (cons kind title) -> action
+(define (actions-for-new)
+  (for/list ([k (in-list (kinds-to-make))])
+    (hash-ref! new-actions k (lambda () (action (string->symbol (format "new-~a" (car k))) (cdr k) #:run (lambda () (new-file! (car k))))))))
 ;; New, Open, Save, Save As and Close, by name.
 (define (document-action name) (if (eq? name 'close) close-action (document-set-action files name)))
 ;; Rally's own does not know of what is still being typed in a view.
@@ -157,19 +152,17 @@
     (action 'close (action-title its) #:keys '((meta #\w)) #:enabled? (action-enabled? its)
             #:run (lambda () (define view (active-view (workspace-now))) (when view (close-file! view))))))
 (define (all-ready-to-close?) (for/and ([view (in-list (tabs-in (workspace-now)))]) (ready-to-close? view)))
-;; The set's own entries, with the note's, the .docx document's, the .xlsx file's and the drawing's after New.
-(define (file-entries)
-  (define entries (document-set-menu files))
-  ;; Save is the command, so the menu and its key run that command (#1049).
-  (define (save-entry e)
-    (if (and (action? e) (eq? (action-id e) 'save))
-        (action 'save "Save" #:keys '((meta #\s))
-                #:enabled? (signal-map (lambda (w) (and (active-view w) #t)) workspace-signal)
-                #:run (lambda () (run! (active-view (workspace-now)) 'save)))
-        e))
-  (define (entry e) (if (and (action? e) (eq? (action-id e) 'close)) close-action (save-entry e)))
-  (define shown (map entry entries))
-  (list* (first shown) new-markdown new-docx-document new-xlsx-file new-drawing (rest shown)))
+;; The set's own entries, with those that make a new document after New.
+(define own-entries
+  (let ()
+    ;; Save is the command, so the menu and its key run that command (#1049).
+    (define save
+      (action 'save "Save" #:keys '((meta #\s))
+              #:enabled? (signal-map (lambda (w) (and (active-view w) #t)) workspace-signal)
+              #:run (lambda () (run! (active-view (workspace-now)) 'save))))
+    (for/list ([e (in-list (document-set-menu files))])
+      (case (and (action? e) (action-id e)) [(close) close-action] [(save) save] [else e]))))
+(define (file-entries) (list* (first own-entries) new-markdown (append (actions-for-new) (rest own-entries))))
 (offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
 ;; ---- the window ---------------------------------------------------------------------------------------
@@ -194,5 +187,5 @@
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))
                                      #:can-close? (lambda (close!) (when (all-ready-to-close?) (show-latest!) (document-set-leave! files close!)))))
-     (install-menus! #:documents (file-entries) #:tabs tab-lines #:always (list (ways-out-menu)))])
+     (install-menus! #:documents file-entries #:tabs tab-lines #:always (list (ways-out-menu)))])
   shell)

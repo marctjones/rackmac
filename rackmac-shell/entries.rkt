@@ -62,6 +62,8 @@
   [command-check-select (-> command-check? (or/c #f list?))] [command-check-kind (-> command-check? symbol?)] [command-check-arguments (-> command-check? list?)]
   [derived-of (-> derived? (or/c 'value 'record))]
   [derived-when (-> derived? (or/c #f symbol?))]
+  ;; What the window says of a kind of document (`kind-words`, files.rkt).
+  [struct kind-words ([name (or/c string? (-> (listof symbol?) string?))] [several (or/c #f string?)] [new (or/c #f string?)] [order real?])]
   ;; What an entry of the kind `text-pages` gives for a document, to have it shown on paper (paper.rkt).
   [struct paper-look
     ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
@@ -174,7 +176,7 @@
 (struct menu-title (label order) #:transparent)
 ;; menu: the name of one, or 'context for what a right click in a document shows. what: a command's name. There, where it is asked at the click, it can
 ;; also be (list 'choices name), which shows an item for each value that the command's first argument could have, and
-;; (list 'when-it-applies name), which shows the command only then, and does not leave it grey.
+;; (list 'when-it-applies name), which shows the command only then, and does not leave it grey. In a menu of the menu bar it is grey.
 (struct menu-item (what menu group order) #:transparent)
 (struct toolbar-item (what icon group order) #:transparent)
 ;; text: asked after each change, with the context of the document in front; #f shows nothing. command: what a click runs, or #f.
@@ -269,6 +271,9 @@
 (struct paper-section (from to start number look) #:transparent)
 ;; A header or a footer. on: which pages it is on, 'default for all the others. lines: of each what stands at the left, in the middle and at the right.
 (struct page-edge (side on lines) #:transparent)
+;; name: what the status line says, or a procedure of the view's modes that gives it. several: such documents, where settings can be for them alone. new: the title of the File
+;; menu's entry that makes an empty one, or #f; order: its place among those.
+(struct kind-words (name several new order) #:transparent)
 (struct pane (view text selection decorations font wrap? line-spacing paragraph-space pages zoom gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
