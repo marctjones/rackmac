@@ -86,6 +86,7 @@ than content, so the editor can de-emphasize (v0.3) or hide (v0.4 experiment) ex
 (struct wiki-link inline (target heading alias))       ; extension
 (struct tag inline (name))                             ; extension
 (struct date-ref inline (date keyword))                ; extension: ISO date, keyword "due" or #f
+(struct footnote-ref inline (label))                   ; extension: [^label], also where its words begin (footnotes.rkt)
 (struct state-keyword inline (keyword))                ; extension: TODO/WAITING/DONE in a heading
 ```
 
@@ -95,7 +96,7 @@ closing sequence), `setext-underline`, `quote-marker`, `bullet`, `ordered-marker
 `link-close` (`]`), `link-dest-open` (`(`), `link-dest` (the destination, with its `<>` if any), `link-title` (the
 quoted title when present), `link-dest-close` (`)`), `link-label` (`[ref]` of a full reference), `refdef-label`, `refdef-dest`, `refdef-title`, `autolink-bracket`,
 `escape` (the backslash), `entity` (the whole `&amp;`), `hard-break-marker`, `table-pipe`, `table-delim-row`,
-`wiki-open`, `wiki-pipe`, `wiki-close`, `tag-hash`, `front-matter-fence`, `html`. Invariants, tested: a node's
+`wiki-open`, `wiki-pipe`, `wiki-close`, `tag-hash`, `footnote-open`, `footnote-close`, `front-matter-fence`, `html`. Invariants, tested: a node's
 tokens lie inside its span; children lie inside the parent and are ordered and disjoint; tokens of one block's
 subtree are disjoint; the decoded `value` of a `text` is never used for positions.
 
@@ -202,6 +203,8 @@ the pure parser. GFM and our extensions hook at these exact points:
   followed by a letter, then `[\w/-]+`, becomes `tag` (never at a line start, which the block phase already made a
   heading or text); `\d{4}-\d{2}-\d{2}` becomes `date-ref`, with `keyword` set when preceded by `due ` (the keyword
   list is a parameter). Code spans and link destinations are excluded by construction.
+- **Footnotes**: `[^label]`, the label without blanks and brackets and no `(` after it, becomes `footnote-ref`, scanned like a wiki link; `[^label]: words` is no
+  reference definition then but a paragraph. Which mark has words, and its number, is worked out from the whole tree by `footnotes.rkt`.
 - **Heading keywords**: after a heading's inlines are parsed, a first `text` node starting with a configured
   keyword followed by a space is split into `state-keyword` + `text`.
 

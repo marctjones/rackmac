@@ -2,7 +2,7 @@
 ;; What a crop, a turn and a new size make of a picture: the arithmetic, the frame, and the pixels and files that come of it.
 (require "isolated.rkt" rackunit racket/list racket/match
          (only-in "../../rally/rally/draw.rkt" picture-pixels picture-size pixels->picture read-picture write-picture)
-         "../picture-change.rkt" "../picture-colors.rkt" "../picture-frame.rkt" "../picture-made.rkt" "../shown-picture.rkt")
+         "../picture-change.rkt" "../picture-colors.rkt" "../picture-frame.rkt" "../photo-facts.rkt" "../picture-made.rkt" "../shown-picture.rkt")
 
 (define-syntax-rule (values->list e) (call-with-values (lambda () e) list))
 (define (size-of c) (values->list (changed-size c 100 40)))
@@ -105,3 +105,51 @@
   ;; cut off anywhere it is still no error
   (for ([n (in-range 3 (bytes-length with-profile) 7)]) (check-true (bytes? (with-colors-of (subbytes with-profile 0 n) 'jpeg jpeg))))
   (for ([n (in-range 8 (bytes-length kept) 3)]) (check-true (bytes? (with-colors-of (subbytes kept 0 n) 'png png)))))
+
+;; What a camera writes: tables of (list tag type count value), a value longer than four bytes behind its table.
+(define (camera-facts big? thumbnail)
+  (define (n v size) (integer->integer-bytes v size #f big?))
+  (define (table at next . entries)
+    (define-values (its after _end)
+      (for/fold ([its #""] [after #""] [to (+ at 6 (* 12 (length entries)))]) ([e entries])
+        (match-define (list tag type count v) e)
+        (define here? (<= (bytes-length v) 4))
+        (values (bytes-append its (n tag 2) (n type 2) (n count 4) (if here? (bytes-append v (make-bytes (- 4 (bytes-length v)) 0)) (n to 4)))
+                (if here? after (bytes-append after v)) (if here? to (+ to (bytes-length v))))))
+    (bytes-append (n (length entries) 2) its (n next 4) after))
+  (define (first-table exif gps next)
+    (table 8 next (list 271 2 6 #"Leica\0") (list 274 3 1 (n 6 2)) (list 34665 4 1 (n exif 4)) (list 34853 4 1 (n gps 4))))
+  (define exif-at (+ 8 (bytes-length (first-table 0 0 0))))
+  (define exif (table exif-at 0 (list 36867 2 20 #"2026:05:04 10:11:12\0") (list 37500 7 9 #"SECRETS!!") (list 40962 4 1 (n 9 4))))
+  (define gps-at (+ exif-at (bytes-length exif)))
+  (define gps (table gps-at 0 (list 1 2 2 #"N\0") (list 2 5 3 (apply bytes-append (map (lambda (v) (n v 4)) '(59 1 54 1 0 1))))))
+  (define small-at (+ gps-at (bytes-length gps)))
+  (bytes-append (if big? #"MM\0*" #"II*\0") (n 8 4) (first-table exif-at gps-at small-at) exif gps
+                (table small-at 0 (list 513 4 1 (n (+ small-at 30) 4)) (list 514 4 1 (n (bytes-length thumbnail) 4))) thumbnail))
+
+(test-case "a changed photo keeps when, where and with what it was taken, and nothing that shows what was cut away"
+  (define jpeg (write-picture numbered 'jpeg))
+  (for ([big? '(#t #f)])
+    (define photo (after-start jpeg 2 (segment 225 (bytes-append #"Exif\0\0" (camera-facts big? #"THE WHOLE PICTURE")))))
+    (define now (changed-file photo 'jpeg (turned no-change 1) #:facts? #t))
+    (for ([rx '(#"Leica" #"2026:05:04 10:11:12")]) (check-true (regexp-match? rx now)))
+    (check-true (regexp-match? (apply bytes-append (map (lambda (v) (integer->integer-bytes v 4 #f big?)) '(59 1 54 1 0 1))) now))
+    (check-false (regexp-match? #"SECRETS|THE WHOLE" now))
+    (check-equal? (picture-extent now) (picture-extent (changed-file photo 'jpeg (turned no-change 1))) "and is not turned again")
+    (check-equal? (with-facts-of now jpeg (picture-extent now)) (with-facts-of (with-facts-of now jpeg (picture-extent now)) jpeg (picture-extent now)) "once more it is the same")
+    (check-false (regexp-match? #"Leica" (changed-file photo 'jpeg (turned no-change 1))) "a copy in a document says nothing of it")
+    ;; cut off or changed anywhere it is still no error
+    (for ([n (in-range 0 (bytes-length photo))]) (check-true (bytes? (with-facts-of (subbytes photo 0 n) jpeg '(5 . 7)))))
+    (for* ([n (in-range 2 330)] [v '(0 255)])
+      (define bad (bytes-copy photo))
+      (bytes-set! bad n v)
+      (check-true (bytes? (with-facts-of bad jpeg '(5 . 7))))))
+  (check-equal? (with-facts-of jpeg jpeg '(5 . 7)) jpeg))
+
+(test-case "a file that ends before its picture does is known"
+  (for ([format '(png jpeg)])
+    (define its (write-picture numbered format))
+    (check-false (cut-off? its))
+    (check-false (cut-off? (bytes-append its #"what a phone adds")))
+    (check-true (cut-off? (subbytes its 0 (- (bytes-length its) 5)))))
+  (check-false (cut-off? #"GIF89a")))

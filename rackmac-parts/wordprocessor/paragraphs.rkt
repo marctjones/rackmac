@@ -3,7 +3,7 @@
 ;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
 ;; properties; into the file goes only the name of the style or the list.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "look.rkt" "tracked.rkt" "typing.rkt")
-(provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of)
+(provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of style-of-name with-style as-item new-list-number list-name)
 
 (define (add-paragraph-commands! here)
   (define (add! name title help run keys group order) (add-command! here name title help run keys group order))
@@ -56,15 +56,17 @@
 
 ;; What the old style gave becomes what the new one gives. What differs from the old style was given by hand, and stays.
 (define ((restyle name) ctx)
-  (define looks (style-looks (file-of (context-value ctx))))
-  (define new (if (string=? name "normal") (first looks) (findf (lambda (l) (string-ci=? (second l) name)) looks)))
+  (define new (style-of-name (context-value ctx) name))
   (unless new (error "This document has no such style."))
-  (change-paragraphs! ctx (string-titlecase name) (chosen ctx)
-    (lambda (document end)
-      (define old (style-named looks (hash-ref (said document end) 'word-style #f)))
-      (define (same? key a b) (if (eq? key 'word-number) (equal? (and a (take a 2)) (and b (take b 2))) (equal? a b)))
-      (define (instead key now) (if (same? key now (in-list-of (fourth old) key)) (in-list-of (fourth new) key) now))
-      (styled document end old new instead (lambda (_key) '())))))
+  (change-paragraphs! ctx (string-titlecase name) (chosen ctx) (lambda (document end) (with-style document end new))))
+(define (style-of-name document name)      ; or #f
+  (define looks (style-looks (file-of document)))
+  (if (string=? name "normal") (first looks) (findf (lambda (l) (string-ci=? (second l) name)) looks)))
+(define (with-style document end new)
+  (define old (style-named (style-looks (file-of document)) (hash-ref (said document end) 'word-style #f)))
+  (define (same? key a b) (if (eq? key 'word-number) (equal? (and a (take a 2)) (and b (take b 2))) (equal? a b)))
+  (define (instead key now) (if (same? key now (in-list-of (fourth old) key)) (in-list-of (fourth new) key) now))
+  (styled document end old new instead (lambda (_key) '())))
 
 ;; The paragraph with another style. instead: a key of the paragraph's and its value -> the value it gets. kept: a key of letters -> where they stay as they
 ;; are, (from . to) each.
@@ -190,11 +192,13 @@
 (define (list-to-join document end of-kind?)
   (define start (paragraph-start document (breaks-of document end)))
   (define above (and (> start 0) (item-at document (sub1 start))))
-  (define taken
-    (for/fold ([n 0]) ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'word-number))
-      (define m (regexp-match #rx"^numbers-([0-9]+)$" (first (fourth p))))
-      (if m (max n (string->number (second m))) n)))
-  (if (of-kind? above) (first above) (string->immutable-string (format "numbers-~a" (add1 taken)))))
+  (if (of-kind? above) (first above) (list-name (new-list-number document))))
+;; The first number from which on no list has one.
+(define (new-list-number document)
+  (add1 (for/fold ([n 0]) ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'word-number))
+          (define m (regexp-match #rx"^numbers-([0-9]+)$" (first (fourth p))))
+          (if m (max n (string->number (second m))) n))))
+(define (list-name number) (string->immutable-string (format "numbers-~a" number)))
 
 (define ((change-level by) ctx)
   (define document (context-value ctx))

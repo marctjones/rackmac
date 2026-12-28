@@ -1,16 +1,17 @@
 #lang racket/base
 ;; The tasks in all the notes of the person's folders (rackmac #899): the panel Today, what is done to a task there, the note that a line is captured into, and
 ;; the log of what was done. What a line means is docs/OUTLINE-FORMAT.md's to say, and rackmac-markdown/outline.rkt reads it. The commands for the
-;; task at the caret are in markdown-tasks.rkt.
+;; task at the caret are in markdown-tasks.rkt. Files of other kinds have their tasks here too, when a part knows them (text-tasks.rkt); such a file is read and written here,
+;; and the part says what is in it.
 ;;
 ;; How the tasks are arranged says the service `today`, whose provider is a part. It is given each task as an open-task (entries.rkt), and the value of a row
 ;; of its answer is the number of a task, from 0.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!)
-         (only-in "../rally/rally/editor.rkt" selection-cursor)
+         (only-in "../rally/rally/editor.rkt" selection-cursor) (only-in "../rally/rally/text.rkt" apply-edits edit)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "text-tasks.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
@@ -62,17 +63,19 @@
 (define (task-moved! path item kind)
   (define-values (new again?) (transition-item-line (outline-item-item item) (outline-item-workflow item) kind (today)))
   (define title (item-line-title-text new))
+  (define word (or (and (not again?) (item-line-keyword new))
+                   (and again? (item-line-keyword new) (workflow-first (outline-item-workflow item) 'done))
+                   (usual-word kind)))
+  (define id (item-line-field-value new 'id))
+  (log-task! path word (format "[[~a]] ~a~a" (and path (stem-of path)) title (if id (string-append " ^" id) "")))
+  (when again? (say-again! title (item-line-field-value new 'due))))
+(define (usual-word kind) (case kind [(open) "OPEN"] [(in-progress) "DOING"] [(done) "DONE"] [else "CANCELLED"]))
+(define (log-task! path word what)
   (define-values (folder _way) (if path (added-folder-of path) (values #f #f)))
   (when (and folder (setting-ref 'tasks.log (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))
-    (define word (or (and (not again?) (item-line-keyword new))
-                     (and again? (item-line-keyword new) (workflow-first (outline-item-workflow item) 'done))
-                     (case kind [(open) "OPEN"] [(in-progress) "DOING"] [(done) "DONE"] [else "CANCELLED"])))
-    (define id (item-line-field-value new 'id))
-    (define line (format "- ~a ~a ~a [[~a]] ~a~a" (today) (clock-time) word (stem-of path) title (if id (string-append " ^" id) "")))
-    (try! "The log of tasks was not written" (lambda () (add-line! "Activity.md" "# Activity\n\n" line))))
-  (when again?
-    (define day (item-line-field-value new 'due))
-    (when day (say! (format "\u201C~a\u201D is due again: ~a." title (day-in-words day (today)))))))
+    (define line (format "- ~a ~a ~a ~a" (today) (clock-time) word what))
+    (try! "The log of tasks was not written" (lambda () (add-line! "Activity.md" "# Activity\n\n" line)))))
+(define (say-again! title day) (when day (say! (format "\u201C~a\u201D is due again: ~a." title (day-in-words day (today))))))
 (define (stem-of path) (regexp-replace #rx"[.][^.]*$" (name-of path) ""))
 (define (say! words) (change-workspace! (message-change (make-message words))))
 
@@ -89,17 +92,57 @@
 
 ;; ---- Capture --------------------------------------------------------------------------------------------
 
+;; Which file of the first folder: a note, or one of a kind that a part can add a task to.
+(define (inboxes)
+  (cons '("Inbox.md" . "Inbox, a note")
+        (for*/list ([ending (in-list (task-endings))] [name (in-value (string-append "Inbox." ending))] [format (in-value (task-format-of (string->path name)))]
+                    #:when (and format (task-format-add format)))
+          (cons name name))))
+(void
+ (register! 'setting 'tasks.inbox (make-setting-spec 'tasks.inbox (lambda (v) (and (string? v) (regexp-match? #px"^Inbox[.][^./\\\\:*?\"<>|]+$" v))) "Inbox.md" #:doc "The file that Capture adds to."))
+ (register! 'settings-item 'tasks.inbox
+            (settings-item "Capture adds to" "The file in your first folder of notes. A part that shows the tasks of another kind of file can offer one." "Notes" 9 (list 'choice-of inboxes))))
+
 (define-command (capture [words string-type #:prompt "Add to your Inbox"])
   #:title "&Capture\u2026" #:repeatable? #f
-  #:help "Adds a line to the note Inbox in your first folder of notes, as a task, wherever you are. \"due Friday\" at its end says when."
+  #:help "Adds a task to your Inbox, in your first folder of notes, wherever you are. \"due Friday\" at its end says when."
   (let ([typed (string-normalize-spaces words)])
     (unless (any-notes-folder?) (raise-user-error "There is no folder of notes yet. Choose File > Add Notes Folder."))
     (when (string=? typed "") (raise-user-error "Type what to remember."))
-    (define line (string-append "- [ ] " typed))
-    (try! "It was not added to your Inbox"
-          (lambda ()
-            (add-line! "Inbox.md" "# Inbox\n\n" (or (due-in-numbers line (today)) line))
-            (say! (format "Added to Inbox: ~a" typed))))))
+    (define inbox (setting-ref 'tasks.inbox (context-scope ctx)))
+    (define line (let ([line (string-append "- [ ] " typed)]) (or (due-in-numbers line (today)) line)))
+    (define (added!) (say! (format "Added to ~a: ~a" (if (string=? inbox "Inbox.md") "Inbox" inbox) typed)))
+    (if (string=? inbox "Inbox.md")
+        (try! not-added (lambda () (add-line! inbox "# Inbox\n\n" line) (added!)))
+        (add-by-part! inbox (parse-item-line line) added!))))
+(define not-added "It was not added to your Inbox")
+;; To a file that a part knows the tasks of: the part says where it goes and how it is written.
+(define (add-by-part! name l done)
+  (define path (build-path (first-notes-folder) name))
+  (define format-of-it (task-format-of path))
+  (define add (and format-of-it (task-format-add format-of-it)))
+  (unless add (raise-user-error (format "No part that is on can add to ~a. Choose another file in Settings, at \u201CCapture adds to\u201D." name)))
+  (define new (item-line->string (remove-item-field l 'due)))
+  (define task (text-task 0 (string-trim (substring new (string-length (item-line-prefix l)))) (item-line-field-value l 'due) #f #f #f 'open))
+  (try! not-added
+        (lambda ()
+          (define there? (and (or (open-text path) (file-exists? path)) #t))
+          (define text (if there? (text-now path) ""))
+          (beside-the-window! not-added
+            (lambda ()
+              (define edits (add text task))
+              (lambda ()
+                (cond [there? (change-note! (note-change path text edits))]
+                      [else (check-free path)
+                            (define content (string->bytes/utf-8 (apply-edits "" (map (lambda (e) (apply edit e)) edits))))
+                            (call-with-writing path (lambda (g way) (file-write! (folder-file g way) content)))])
+                (done)))))))
+;; work: for a thread of its own; it gives what is then to do on the window's.
+(define (beside-the-window! not-done work)
+  (void (spawn-task #:name 'change-task
+          (lambda (_w)
+            (define done (with-handlers ([exn:fail? (lambda (e) (lambda () (raise e)))]) (work)))
+            (try! not-done done)))))
 
 ;; ---- the tasks of all notes -----------------------------------------------------------------------------
 
@@ -124,11 +167,39 @@
 
 (define (as-given n item now waits)
   (define l (outline-item-item item))
-  (define (days name) (let ([day (item-line-field-value l name)]) (and day (date-diff now day))))
+  (define (days name) (days-until now (item-line-field-value l name)))
   (define due (item-line-field-value l 'due))
   (define warn (let ([w (item-line-field-value l 'warn)]) (and w (positive? (duration-days w)) w)))    ; hours and minutes are for a reminder
   (open-task (item-line-title-text l) (stem-of (note-text-path n)) (and due (day-in-words due now)) (days 'due) (and warn (duration-days warn)) (days 'start)
              (item-line-field-value l 'priority) (item-line-kind l (outline-item-workflow item)) (waits (note-text-path n) item)))
+
+(define (days-until now day) (and day (date-diff now day)))
+
+;; Those of a file that a part knows the tasks of: pairs of a note-task and an open-task. One whose tasks cannot be found has none, and the kernel has told of it.
+(define (tasks-by-part n format now)
+  (define text (note-text-text n))
+  (for/list ([t (in-list (found-by format n))])
+    (define due (text-task-due t))
+    (cons (note-task (note-text-file n) (line-number text (text-task-place t)) (line-at text (text-task-place t)) (text-task-title t))
+          (open-task (text-task-title t) (stem-of (note-text-path n)) (and due (day-in-words due now)) (days-until now due) (text-task-warn t) (days-until now (text-task-start t))
+                     (text-task-priority t) (text-task-state t) '()))))
+;; Each text is read once by each format. Only the one task that looks uses it.
+(define kept-by-part (make-weak-hasheq))      ; note-text -> (cons format text-tasks)
+(define (found-by format n)
+  (define had (hash-ref kept-by-part n #f))
+  (cond [(and had (eq? (car had) format)) (cdr had)]
+        [else (define its (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the tasks of ~a were not found: ~a" (note-text-path n) (exn-message e)) '())])
+                            (define all ((task-format-find format) (note-text-text n)))
+                            (define end (string-length (note-text-text n)))
+                            (for/list ([t (in-list all)] #:when (<= (text-task-place t) end))
+                              (struct-copy text-task t [due (real-day (text-task-due t))] [start (real-day (text-task-start t))]))))
+              (hash-set! kept-by-part n (cons format its))
+              its]))
+(define (real-day day) (and day (date/c day) day))      ; a file can say February 30
+(define (line-number text place) (add1 (for/sum ([c (in-string text 0 place)]) (if (char=? c #\newline) 1 0))))
+(define (line-at text place)
+  (define (from i) (if (or (= i 0) (char=? (string-ref text (sub1 i)) #\newline)) i (from (sub1 i))))
+  (car (regexp-match #rx"^[^\r\n]*" text (from place))))
 
 ;; What was found last: (list day note-tasks open-tasks left-out), or #f before that.
 (define found (signal #f #:equal? eq?))
@@ -139,17 +210,24 @@
 (define (look!)
   (define question wanted)
   (define now (today))
-  (define (tasks-of notes left-out)
+  (define formats (hash))                 ; path -> the format of its tasks
+  (define (tasks-of all-files left-out)
+    (define-values (others notes) (partition (lambda (n) (hash-ref formats (note-text-path n) #f)) all-files))
+    (define by-part (append* (for/list ([n (in-list others)]) (tasks-by-part n (hash-ref formats (note-text-path n)) now))))
     (define all (for*/list ([n (in-list notes)] [t (in-list (note-text-tasks n))]) (cons n t)))
     (define waits (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n)))))
     (list now
-          (for/list ([p (in-list all)]) (let ([l (outline-item-item (cdr p))]) (note-task (note-text-file (car p)) (outline-item-line (cdr p)) (item-line->string l) (item-line-title-text l))))
-          (for/list ([p (in-list all)]) (as-given (car p) (cdr p) now waits))
+          (append (map car by-part)
+           (for/list ([p (in-list all)]) (let ([l (outline-item-item (cdr p))]) (note-task (note-text-file (car p)) (outline-item-line (cdr p)) (item-line->string l) (item-line-title-text l)))))
+          (append (map cdr by-part) (for/list ([p (in-list all)]) (as-given (car p) (cdr p) now waits)))
           (length left-out)))
   (define (done answer)
     (signal-set! found answer)
     (if (equal? question wanted) (set! looking? #f) (look-soon!)))
-  (call-with-notes! (lambda (files) (with-note-texts! files tasks-of done))))
+  (call-with-notes! #:tasks? #t
+                    (lambda (files)
+                      (set! formats (task-formats-of (map (lambda (f) (string->path (cadr (grant-request f)))) files)))
+                      (with-note-texts! files tasks-of done))))
 (define (look-soon!)
   (void (spawn-task #:name 'wait-for-tasks
           (lambda (_w)
@@ -157,13 +235,14 @@
             (call-soon look!)))))
 
 (define provider (following (lambda (chain) (provider-of 'today chain)) active-view))
+(define known-formats (following (lambda (_chain) (task-formats)) active-view))
 (define last-rows (list #f #f '()))      ; what was found and the provider that the rows are for, and the rows
 (define (today-rows ctx) (append (calendar-rows) (task-rows ctx)))
 (define (task-rows ctx)
   (define texts
     (for/hash ([(number r) (in-hash (workspace-documents (context-workspace ctx)))] #:when (and (path? (document-record-source r)) (document? (document-record-value r))))
       (values number (document-record-version r))))
-  (define question (list (listed-notes) texts (notes-written) (today)))
+  (define question (list (listed-task-files) texts (notes-written) (signal-ref known-formats) (today)))
   (unless (equal? question wanted)
     (set! wanted question)
     (unless looking?
@@ -207,10 +286,54 @@
             (change-note! (note-change path text edits))
             (then path item)))))
 (define (move! t kind words)
+  (define format (task-format-of (path-of t)))
+  (if format (change-by-part! t format kind words) (move-in-note! t kind words)))
+(define (move-in-note! t kind words)
   (change-task! t (lambda (item) (moved-to item kind))
                 (lambda (path item)
                   (say! (format words (note-task-title t)))
                   (task-moved! path item kind))))
+
+;; The same in a file that a part knows the tasks of: it says what changes, on a thread beside the window's, since it reads the whole text.
+(define (change-by-part! t task-format what [words #f])
+  (define title (note-task-title t))
+  (define not-changed (format "\u201C~a\u201D was not changed" title))
+  (define path (path-of t))
+  (define find (task-format-find task-format))
+  (try! not-changed
+        (lambda ()
+          (define text (text-now path))
+          (define (work)
+            (define now (by-part-now t text (find text)))
+            (define edits ((task-format-change task-format) text (text-task-place now) what))
+            (when (string? edits) (raise-user-error edits))
+            ;; one that repeats is open again
+            (define after (and (eq? what 'done) (apply-edits text (map (lambda (e) (apply edit e)) edits))))
+            (values edits (and after (findf (lambda (n) (and (= (text-task-place n) (text-task-place now)) (string=? (text-task-title n) title))) (find after)))))
+          (beside-the-window! not-changed
+            (lambda ()
+              (define-values (edits again) (work))
+              (lambda ()
+                (unless (null? edits)
+                  (change-note! (note-change path text edits))
+                  (when words
+                    (say! (format words title))
+                    (log-task! path (usual-word what) (format "~a: ~a" (name-of path) title)))
+                  (when again (say-again! title (text-task-due again))))))))))
+;; Where the line of the task ends in the file as it is now. The part is not asked, for the window waits.
+(define (end-of-line t text)
+  (define-values (ends _at _number)          ; (cons number end) of each line that is the same
+    (for/fold ([ends '()] [at 0] [number 1]) ([l (in-list (regexp-split #rx"\n" text))])
+      (define bare (string-trim l "\r" #:left? #f))
+      (values (if (string=? bare (note-task-line t)) (cons (cons number (+ at (string-length bare))) ends) ends) (+ at (string-length l) 1) (add1 number))))
+  (cond [(assv (note-task-number t) ends) => cdr]
+        [(= (length ends) 1) (cdr (first ends))]
+        [else (raise-user-error "the file was changed meanwhile")]))
+(define (by-part-now t text all)
+  (define same (filter (lambda (n) (string=? (line-at text (text-task-place n)) (note-task-line t))) all))
+  (or (findf (lambda (n) (= (line-number text (text-task-place n)) (note-task-number t))) same)
+      (and (= (length same) 1) (first same))
+      (raise-user-error "the file was changed meanwhile")))
 
 (define (chosen? ctx) (let ([v (subject-focus (context-subject ctx))]) (note-task? (if (presented? v) (presented-value v) v))))
 (define-command (open-the-task [task note-task-type #:from-subject])
@@ -219,9 +342,12 @@
                (define view (open-file! (path-of task)))
                (when view
                  (with-handlers ([exn:fail:user? (lambda (_) (tell! "The note was changed since, and the task is not there any more."))])
-                   (define item (task-now task (text-now (path-of task))))
-                   (define l (outline-item-item item))
-                   (define at (+ (outline-item-pos item) (- (string-length (item-line->string l)) (string-length (item-line-trailing l)))))
+                   (define text (text-now (path-of task)))
+                   (define at
+                     (cond [(task-format-of (path-of task)) (end-of-line task text)]
+                           [else (define item (task-now task text))
+                                 (define l (outline-item-item item))
+                                 (+ (outline-item-pos item) (- (string-length (item-line->string l)) (string-length (item-line-trailing l))))]))
                    (update-view! view #:selection (selection-cursor at)))))))
 (define-command (finish-the-task [task note-task-type #:from-subject])
   #:title "Mark This Task Done" #:help "Ticks the task in its note, with the day. One that repeats moves on to its next day." #:repeatable? #f #:applies chosen?
@@ -234,8 +360,10 @@
   (move! task 'cancelled "\u201C~a\u201D is cancelled."))
 (define-command (move-the-task [task note-task-type #:from-subject] [day day-type #:prompt "Due (tomorrow, Friday, in 2 weeks, Dec 21, none)"])
   #:title "Change Due Date\u2026" #:help "Gives the task in its note another day, or none." #:repeatable? #f #:applies chosen?
-  (let ([due (due-from day)])
-    (change-task! task (lambda (item) (let ([l (outline-item-item item)]) (if due (set-item-field l 'due due) (remove-item-field l 'due)))))))
+  (let ([due (due-from day)] [format (task-format-of (path-of task))])
+    (if format
+        (change-by-part! task format (list 'due due))
+        (change-task! task (lambda (item) (let ([l (outline-item-item item)]) (if due (set-item-field l 'due due) (remove-item-field l 'due))))))))
 
 (void
  (register! 'menu-item 'capture (menu-item 'capture 'file 10 15))

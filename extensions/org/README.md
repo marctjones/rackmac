@@ -11,13 +11,36 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 
 **Collapsing** a section to its heading is Rackmac's own, in the menu View and by the triangle beside the heading, and works from the outline that this gives. A heading that is moved while it is collapsed opens.
 
-**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda; run code; export.
+**Tasks in Today:** the `.org` files in your folders of notes are listed there, and the panel Today has their open tasks among those of your notes. There a task can be done, started, cancelled or given another day. A deadline is the day
+that it is due, or else the scheduled day. Under one that says `COMMENT`, or has the tag `ARCHIVE`, nothing is a task.
+
+**Moving a heading:** Move Heading To, in the menu Edit, moves the heading at the caret with all under it to the end of another heading, in this file or in another `.org` file in your folders of notes, or to the end of a file. Its levels
+change with it. A state that the other file does not know is said, and then nothing moves. Links to the heading are not changed. In Emacs this is `org-refile`.
+
+**The archive:** Archive Heading and Archive All Finished, in the menu Edit, move a heading, or all that are done, out of the file into its archive. That is `work.org_archive` beside `work.org`, which must be in a folder of notes, or what `#+ARCHIVE:` or the
+property `ARCHIVE` says: another name that begins with the file's own or ends in `.org` or `.org_archive`, in the same folder, or a heading, as in `::* Old things`. Where it was and when it went is written in properties, as Org does. A finished step of a task that
+is still open stays with it. An archive opens as an Org file does, but it is not listed, and nothing in it is a task or a reminder.
+
+**Reminders:** Rackmac reminds you of what has a time in these files as it does for your notes, while it runs: deadlines, scheduled days and other dates in `<>`, such as `<2027-01-08 Fri 14:00>`, but not of what is done. How long before is the setting
+"Remind me", unless the heading has the property `APPT_WARNTIME`, in minutes, or the date says it in hours, such as `-2h`. Export Dates to a Calendar File has these dates too.
+
+**Time spent**, in the menu Format: Start Timing notes in the file when you began to work on the heading at the caret, and Stop Timing when you stopped and how long it took, as a `CLOCK:` line in the drawer `LOGBOOK`, which is what `org-clock-in` and
+`org-clock-out` write. The status line says what is timed in the file that you see. Only one thing is timed at once: starting another ends it, also in another file that is open, and so does the state that says it is done. What is timed is in the file, so it goes
+on when Rackmac is closed. When the other file was closed meanwhile, or Rackmac was, its time goes on, and Stop Timing in that file ends it. Table of Time puts a table at the caret that says how long each heading of the file took, ever or in a day, week, month or year,
+and Update Tables of Time counts again. In a table from Emacs it knows `:scope file` and `subtree`, `:maxlevel` and `:block`; one that asks for more stays as it is, and you are told why.
+
+**Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
+
+**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|
 | `parser.rkt` | Reads Org text, and after an edit only what the edit touched. Knows nothing of Rackmac |
 | `edits.rkt`, `lists.rkt`, `tables.rkt`, `dates.rkt` | What each command changes, as a list of replacements. They know nothing of Rackmac |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
+| `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
+| `sections.rkt` | What a heading has under it, how it reads under another one, and what an archive has |
+| `clocks.rkt` | What is being timed, how long headings took, and tables of that |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 

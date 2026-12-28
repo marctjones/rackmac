@@ -4,7 +4,7 @@
 (require racket/list racket/string
          (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/tables.rkt" blocks-in) "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
          (only-in "commands.rkt" edit-document! read-only-document?) "files.rkt" "folders.rkt" "menus.rkt" "note-views.rkt" "view-asking.rkt" "workspace.rkt"
          (only-in "markdown-table-commands.rkt" put-below!) "markdown-parse.rkt" "markdown-view.rkt")
 
@@ -15,7 +15,7 @@
 (define (caret ctx) (sel-range-from (selection-main (or (view-state-selection (view-of (context-workspace ctx) (context-view ctx))) (selection-cursor 0)))))
 (define (view-here ctx)
   (define at (caret ctx))
-  (findf (lambda (b) (and (view-block? b) (<= (md:block-start b) at (md:block-end b)))) (md:document-children (parsed (context-value ctx)))))
+  (findf (lambda (b) (and (view-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-in (md:document-children (parsed (context-value ctx))))))
 (define (the-view ctx) (or (view-here ctx) (raise-user-error "There is no view at the caret. Click beside one, or choose Insert View.")))
 (define (text-of ctx) (rope->string (document-text (context-value ctx))))
 (define (break-in text) (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))

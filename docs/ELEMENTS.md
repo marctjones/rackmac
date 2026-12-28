@@ -47,6 +47,8 @@ different things the same name, since the part language has no `only-in`. Nor do
 - **Everything but one thing runs on the window's thread**, since Rally takes changes there alone. The exception is what a text view asks for completions, which Rally runs on a thread of its own.
   It has the same limit, and is not among the part's four threads or its share of the processor. From a command or `start-work`, use `signal-post!` or `call-soon`.
 - **Each procedure a part gives runs as that part**, wherever Rally calls it: with its guard, its grants and its name on a failure. What such a procedure returns is wrapped in its turn.
+- **Each such call has a price**, some hundredths of a millisecond, and a grid asks thousands of times to draw one page. `kept-while` and `cell-by-block` (`rackmac-elements/blocks.rkt`) keep a part's answers outside the part while a signal has the same value,
+  and ask for the cells of a block in one call. The sheets part's grid uses both: without them Page Down in a sheet takes twice as long.
 - **It has the limit of a callback, and one that hangs is ended.** A call that took too long is reported when it returns. One that has run for 2 seconds is broken off and fails, as if it had raised; making the view has 10. After three in a minute, or three that failed, the part is turned off. What Rally or the kernel does for the part in between is not counted. Stop does not reach such a call, since the window's own thread reads the key. What it allocates is not charged to the part (#940).
   The memory it takes is not charged to the part.
 - **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.
@@ -81,7 +83,7 @@ that are handed on. For that `passed.rkt` writes a handed name out where the par
 |---|---|
 | `read-picture` | Takes bytes only. Rally's takes a path too, which would go round the grant for a file |
 | `drag-data` | No `#:files` |
-| `text-style` | A font of Office's in `#:family` that is not installed has a free one of the same widths in its place, or the nearest there is (`office-fonts.rkt`) |
+| `text-style` | A font of Office's in `#:family` that is not installed has a free one of the same widths in its place, or the nearest there is (`office-fonts.rkt`). `font-there?` says of a name whether it or a stand-in is there |
 | `set-property!` | Refuses a signal, which is given when the element is made. A value that the property does not accept Rally refuses itself |
 | `request-drag-data` | Not the form `'files`, and no folder to put them in |
 | `write-picture`, `write-pdf`, `pages->pdf` | As they are: they give bytes, and keeping those takes a `file` grant |
@@ -191,6 +193,18 @@ Every part may add these, with nothing asked for but what the last column says. 
 `text-links` (`rackmac-shell/links.rkt`) is how a kind of document says where its links are: a procedure of the document's record and a position, which gives a `document-link` or `#f`. It is asked when the pointer
 moves over the text and when the command `open-link` looks for one at the caret, so it reads what is parsed already where it can. Where a link leads, and what may open, is decided in `links.rkt` alone: a part gives the
 target as it is written and opens nothing. `link-layer.rkt` lies round the pane, so an editor of a part's own has the click too, if it draws with a text view.
+
+### Tasks
+
+`text-tasks` (`rackmac-shell/text-tasks.rkt`) is how a kind of text says which tasks its files have: a `task-format`, with one procedure that finds the open ones in a text and one that says what changes when one is done,
+started, cancelled or given another day. It is registered under the name of a kind that the same part brought, with the grant `(notes tasks)`. Rackmac lists such files among the notes, reads them with what is open and not saved,
+looks again when one changes, and writes. So a part shows tasks in Today without a grant for any file, and gets no text of a kind that is not its own.
+The same `task-format` says what has a day and a time in such a file. Rackmac's reminders (`note-reminders.rkt`) and Export Dates have these with those of the notes, so a part has no timer and no notification of its own.
+
+`text-sections` (`rackmac-shell/section-moves.rkt`) is how such a kind says what a heading has under it and how it reads under another heading: a `section-format`. The command Move Heading To offers the headings of
+all listed files of the kind, and writes both files, the one that it goes to first, so that a section is never in neither. Undo Rename, Move or Replace takes it back, and only when neither file was changed since.
+
+`text-archives` (`rackmac-shell/section-archive.rkt`) says which sections are finished and where a file has its archive: an `archive-format`. That name can come from a stranger's file, so Rackmac writes only beside the file, and only to a file of its kind or one whose name begins with its own.
 
 ### The editor
 

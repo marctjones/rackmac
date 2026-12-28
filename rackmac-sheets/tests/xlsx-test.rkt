@@ -48,8 +48,15 @@
   (check-equal? (cell-content s 1 1) "=A2*$C$1")
   (check-equal? (formula->string (moved "SUM(A1:B2)&\"A1\"&LOG10(C3)" 1 1)) "SUM(B2:C3)&\"A1\"&LOG10(D4)"))
 
+(test-case "a formula with the date of today, and what hangs on it, is worked out as the file opens; the rest stays as the file has it"
+  (define s (sheet-with (string-append "<sheetData><row r=\"1\"><c r=\"A1\"><f>TODAY()</f><v>40000</v></c><c r=\"B1\"><f>A1-40000</f><v>0</v></c><c r=\"C1\"><f>TODAY()+NOSUCH(1)</f><v>7</v></c>"
+                                       "<c r=\"D1\"><f>1+1</f><v>3</v></c><c r=\"E1\"><f>INT(NOW())-today()</f><v>9</v></c></row></sheetData>")))
+  (define days (cell-value (cell-at s 0 0)))
+  (check-true (> days 46000))
+  (check-equal? (for/list ([c (in-range 1 5)]) (cell-value (cell-at s 0 c))) (list (- days 40000) 7 3 0)))
+
 (test-case "looks"
-  (define s (sheet-with #:styles (string-append "<fonts><font><sz val=\"11\"/></font><font><b/><sz val=\"22\"/><color rgb=\"FFFF0000\"/></font></fonts>"
+  (define s (sheet-with #:styles (string-append "<fonts><font><sz val=\"11\"/></font><font><b/><sz val=\"22\"/><color rgb=\"FFFF0000\"/><name val=\"Cambria\"/></font></fonts>"
                                                 "<fills><fill/><fill/><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF00FF00\"/></patternFill></fill></fills>"
                                                 "<borders><border/></borders>"
                                                 "<cellXfs><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\"/><xf numFmtId=\"4\" fontId=\"1\" fillId=\"2\" applyAlignment=\"1\">"
@@ -60,7 +67,9 @@
   (check-true (look-bold? l))
   (check-true (look-wrap? l))
   (check-equal? (list (string-downcase (look-color l)) (string-downcase (look-fill l)) (look-align l)) '("#ff0000" "#00ff00" center))
-  (check-equal? (look-size l) 2))
+  (check-equal? (look-size l) 2)
+  (check-equal? (look-font l) '("Cambria" . 22))
+  (check-false (look-font (look-at s 3 3 #f)) "the file does not name it"))
 
 (test-case "a theme's colour made lighter or darker keeps its hue"
   (define (fill-with color)

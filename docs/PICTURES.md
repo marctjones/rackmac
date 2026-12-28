@@ -49,12 +49,12 @@ they move its right and lower side. Enter keeps what is inside, and Escape leave
    from the file's pixels with it. So ten changes cost no more quality than one, and Undo back to the start saves the very bytes that were opened.
 2. **The file is written only by Save**, in the format it has inside, whatever its name says. What the file was before Rackmac first wrote it is kept for good among its earlier versions (`keep-original!` in `rackmac-shell/versions.rkt`; PRODUCT.md, "earlier versions").
 3. **GIF and BMP can only be looked at**, since Rally 0.11 writes neither. The menu's commands are dim there. In an SVG drawing the things in it are changed instead ([SVG.md](SVG.md), section 5).
-4. **What a changed file loses.** A JPEG is compressed again, at Skia's quality 90, a turn too. What else the file said is left out: a photo's date, camera and place, and the movement of a moving PNG. A PNG is written with 8 bits for each colour, also one that had 16 or a palette.
+4. **What a changed file loses.** A JPEG is compressed again, at Skia's quality 90, a turn too. A photo keeps its date, camera and place (`rackmac-shell/photo-facts.rkt`), but not the small picture in the file nor the camera's own notes, which can show what was cut away. Titles and keywords that other programs wrote (XMP, IPTC) and the movement of a moving PNG are left out. A PNG is written with 8 bits for each colour, also one that had 16 or a palette.
    What it says of its colours stays (`rackmac-shell/picture-colors.rkt`), or a phone's photo would come out paler.
 
 ## 5. Left for later
 
-Next and previous in the folder, which needs a grant for the folder; copying the picture; moving pictures in a GIF, of which the first shows; WebP, HEIC and TIFF; a photo's date and camera in the file that is saved.
+Next and previous in the folder, which needs a grant for the folder; copying the picture; moving pictures in a GIF, of which the first shows; WebP, HEIC and TIFF.
 
 ## 6. Where the work stands
 

@@ -14,6 +14,7 @@
                                  #:apply slide-file-apply
                                  #:decode bytes->slide-file
                                  #:encode (lambda (p _file) (slide-file->bytes p))))
+  (register! 'reason-to-read 'pptx (lambda (value) (slide-file-held (kind-value-data value))))
   (register! 'derived 'pptx-slides (derived (lambda (value) (read-shown-slides (kind-value-data value))) 0) #:scope here #:doc "The slides of a .pptx file.")
   (register! 'document-view 'pptx (lambda (p) (slides-in-pane p 'pptx-slides)) #:scope here #:doc "Shows a .pptx file as slides.")
   (add-show-commands! here)
@@ -32,7 +33,9 @@
     [(string? new) (error new)]
     [(equal? new old) (void)]
     [else (unless (call-service 'documents 'commit-one (context-document ctx) (snapshot-version s) (kind-change 'pptx (slide-file-difference old new)) (hasheq 'label label))
-            (error "The slides have changed since. Try it again."))]))
+            (error (if (= (snapshot-version (call-service 'documents 'read (context-document ctx))) (snapshot-version s))
+                       "The slides cannot be changed here."
+                       "The slides have changed since. Try it again.")))]))
 
 ;; A slide is the one that shows, which is what is chosen in the pane, or the one whose name the pane gives.
 (define (add-changes!)
@@ -55,7 +58,7 @@
     (register! 'command name (make-command name (lambda (ctx v) (commit! ctx label (lambda (p) (change p (named v))))) #:title title #:help help #:arguments (list slide)) #:scope here)
     (register! 'menu-item name (menu-item name 'slides group order) #:scope here)
     (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
-  (add! 'slide-duplicate "&Duplicate Slide" "Puts a copy of this slide after it, with its notes." "Duplicate Slide" 10 10 slide-file-with-copied #:key "Mod+Shift+D")
+  (add! 'slide-duplicate "&Duplicate Slide" "Puts a copy of this slide after it, with its notes and comments." "Duplicate Slide" 10 10 slide-file-with-copied #:key "Mod+Shift+D")
   (add! 'slide-delete "D&elete Slide" "Takes this slide out, with its notes." "Delete Slide" 10 20 slide-file-without)
   (define ((moved by) p name)
     (define at (slide-file-place p name))

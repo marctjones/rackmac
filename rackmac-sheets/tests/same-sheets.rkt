@@ -21,7 +21,9 @@
     (for* ([r (in-range rows)] [c (in-range columns)])
       (define at (format "~a ~a ~a" (sheet-name a) r c))
       (define-values (x y) (values (cell-at a r c) (cell-at b r c)))
-      (unless (and x (cell-formula x) (or (not y) (not (cell-formula y)) (eq? (cell-value x) '?))) (check-equal? (cell-text b r c) (cell-text a r c) at))
+      ;; a .xlsx file's day and time are those of now
+      (define by-the-clock? (and x (cell-formula x) (regexp-match? #px"\\b(?:TODAY|NOW)\\(" (cell-content a r c))))
+      (unless (or by-the-clock? (and x (cell-formula x) (or (not y) (not (cell-formula y)) (eq? (cell-value x) '?)))) (check-equal? (cell-text b r c) (cell-text a r c) at))
       (if (and x (cell-formula x) (not (and y (cell-formula y)))) (set! gone (add1 gone)) (check-equal? (cell-content b r c) (cell-content a r c) at))
       (define (shape s x) (let ([l (look-at s r c x)]) (list (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-color l) (look-fill l) (look-align l) (look-vertical l) (look-wrap? l)
                                                             (sort (map (lambda (b) (symbol->string (car b))) (look-borders l)) string<?) (and (look-size l) (/ (round (* 22 (inexact->exact (look-size l)))) 22)))))

@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What the commands do to a table. As in edits.rkt; a text in place of changes says why it cannot be done.
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide set-cell cell-text align-table insert-row insert-rule delete-row insert-column delete-column new-table)
+(provide lines-of set-cell cell-text align-table insert-row insert-rule delete-row insert-column delete-column new-table)
 
 (define (table-at d place)
   (for/first ([t (in-list (nodes-of (org-text-tree d) 'table))]

@@ -244,11 +244,11 @@
   (define f (for/first ([f (in-list (sheet-filters s))] #:when (and (not (file-filter-table f)) (<= (file-filter-top f) r) (<= (file-filter-left f) c (file-filter-right f)))) f))
   (define top (and f (visible-row s (file-filter-top f))))
   (if (and top (<= (area-top a) top (area-bottom a))) (struct-copy area a [top top]) a))
-;; Whether the file itself says that this row has headings, for an Excel table or a filter.
+;; Whether the file itself says that this row has headings, for an Excel table or a filter, or 'none for an Excel table without them.
 (define (said-headings? s a)
   (define r (row-number s (area-top a)))
   (define-values (left right) (values (column-number s (area-left a)) (column-number s (area-right a))))
-  (or (for/or ([t (in-list (sheet-tables s))]) (and (= r (table-top t)) (<= (table-left t) left) (<= right (table-right t))))
+  (or (for/or ([t (in-list (sheet-tables s))]) (and (= r (table-top t)) (<= (table-left t) left) (<= right (table-right t)) (if (table-headings? t) #t 'none)))
       (for/or ([f (in-list (sheet-filters s))]) (and (= r (file-filter-top f)) (<= left (file-filter-right f)) (<= (file-filter-left f) right)))))
 
 ;; Whether the last row adds up the ones above it: a formula there uses two or more rows above it and none from its own down, and is not just the one above
@@ -281,7 +281,7 @@
 
 (define (text-of s r c) (cell-text s r c))
 ;; Whether the first row names the columns. One with nothing in it needs no name, as when it was just put in.
-(define (has-headings? s a) (and (< (area-top a) (area-bottom a)) (or (said-headings? s a) (looks-like-headings? s a))))
+(define (has-headings? s a) (and (< (area-top a) (area-bottom a)) (case (said-headings? s a) [(#t) #t] [(none) #f] [else (looks-like-headings? s a)])))
 (define (looks-like-headings? s a)
   (define (filled? c) (and c (cell-value c) #t))
   (define-values (named unnamed)

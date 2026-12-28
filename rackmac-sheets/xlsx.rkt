@@ -68,8 +68,17 @@
       (values (cons s sheets) (cons its hidden) (and whole? (<= used left)) (max 0 (- left used)))))
   (define made (contents (list->vector (reverse sheets)) (list->vector (reverse hidden)) (read-tables b) whole?))
   ;; some programs write formulas without what they give
-  (define missing (for*/list ([(s i) (in-indexed (contents-sheets made))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (eq? (cell-value c) '?)) (list i (line-row l) (cell-column c))))
-  (if (null? missing) made (struct-copy contents made [sheets (with-values (contents-sheets made) (worked-out-again b made missing))])))
+  (define (cells-that ok?) (for*/list ([(s i) (in-indexed (contents-sheets made))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (ok? c)) (list i (line-row l) (cell-column c))))
+  (define missing (cells-that (lambda (c) (eq? (cell-value c) '?))))
+  ;; and the day may be another one than when the file was saved
+  (define by-the-clock (cells-that (lambda (c) (let ([f (cell-formula c)]) (and f (regexp-match? clock (cond [(string? f) f] [(moved? f) (moved-text f)] [else (spread-text f)])))))))
+  (define changed (remove-duplicates (append missing by-the-clock)))
+  (cond [(null? changed) made]
+        [else
+         ;; what cannot be worked out here stays as the file has it
+         (define results (filter (lambda (r) (not (eq? (fourth r) '?))) (worked-out-again b made changed)))
+         (struct-copy contents made [sheets (with-values (contents-sheets made) results)])]))
+(define clock #px"(?i:\\b(?:TODAY|NOW)\\s*[(])")
 (define (texts-and-looks b)
   (define-values (p relations) (values (book-file-file b) (book-file-relations b)))
   (values (read-texts (office-part p (relation-target relations "sharedStrings") max-large))
@@ -100,7 +109,8 @@
               [a (in-value (parse-place (cadr m)))] [z (in-value (if (string=? (caddr m) "") a (parse-place (caddr m))))] #:when (and a z))
     (table (x-attr e 'displayName (x-attr e 'name "")) i (car a) (cdr a) (car z) (cdr z)
            (for*/list ([its (in-list (named e "tableColumns"))] [c (in-list (named its "tableColumn"))]) (plain-characters (x-attr c 'name "")))
-           (not (member (x-attr e 'totalsRowCount "0") '("0"))))))
+           (not (member (x-attr e 'totalsRowCount "0") '("0")))
+           (not (equal? (x-attr e 'headerRowCount "1") "0")))))
 
 ;; Every filter on a sheet: its own, and those of its Excel tables.
 (define (all-filters b c i)

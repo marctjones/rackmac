@@ -12,6 +12,7 @@
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file [layout its-layout] rect-form relations shape sheet solid words)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
+         (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) (only-in "../commands.rkt" why-to-read)
          "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show! use-slide-views!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables shown-slides-width shown-slides-height) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
@@ -133,17 +134,23 @@
   (define hanging (drawn (deck-file (list (sld (text "" "<a:pPr marL=\"635000\" indent=\"-635000\"><a:buNone/></a:pPr>"))))))
   (check-true (ink? hanging 300 200 40 40)))
 
-(test-case "a chart is drawn in its place"
-  (define file
-    (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"
+(define (chart-deck chart)
+  (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"
                                          "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/>"
                                          "</a:graphicData></a:graphic></p:graphicFrame>")))
-               #:rels '(("c" "chart" "../charts/chart1.xml")) #:more (list (cons "ppt/charts/chart1.xml" bar-chart))))
-  (define p (drawn file))
+               #:rels '(("c" "chart" "../charts/chart1.xml")) #:more (list (cons "ppt/charts/chart1.xml" chart))))
+(test-case "a chart is drawn in its place"
+  (define p (drawn (chart-deck bar-chart)))
   (define (red-in? x y w h) (for*/or ([i (in-range x (+ x w) 5)] [j (in-range y (+ y h) 5)]) (equal? (color-at p i j) '(255 0 0))))
   (check-true (red-in? 300 100 200 300) "the taller column, at the right")
   (check-false (red-in? 100 100 200 100) "nothing above the lower one")
   (check-false (red-in? 520 100 200 300) "nothing outside"))
+(test-case "a chart's gradient is one colour, from its middle"
+  (define (stop at color) (format "<a:gs pos=\"~a\"><a:srgbClr val=\"~a\"/></a:gs>" at color))
+  (for ([way '("<a:lin ang=\"5400000\"/>" "<a:path path=\"circle\"/>")])
+    (define gradient (string-append "<a:gradFill><a:gsLst>" (stop 0 "FFFFFF") (stop 50000 "00FF00") (stop 100000 "FFFFFF") "</a:gsLst>" way "</a:gradFill>"))
+    (define p (drawn (chart-deck (string-replace bar-chart "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>" gradient))))
+    (check-true (for*/or ([i (in-range 300 500 5)] [j (in-range 100 400 5)]) (equal? (color-at p i j) '(0 255 0))) way)))
 
 (test-case "how a camera says that a photo is to be turned"
   ;; a JPEG's beginning with one segment, and in that one a table with one entry: tag 274, a short, once, its value
@@ -624,6 +631,13 @@
   (until "nothing chosen" (lambda () (not (slide-view-chosen (large)))))
   (check-equal? (run! view 'undo) 'done)
   (until "it to be back, and chosen" (lambda () (equal? (slide-view-chosen (large)) (list (car (second (things)))))))
+  ;; also when Undo comes before the slides without it were read (rackmac #1031)
+  (shows!)
+  (headless-window-key! shell 'delete)
+  (until "it to be gone from the file" (lambda () (= (length (things)) before)))
+  (check-equal? (run! view 'undo) 'done)
+  (until "it to be chosen again" (lambda () (equal? (slide-view-chosen (large)) (list (car (second (things)))))))
+  (shows!)
   (press! 'delete)
   (until "it to be gone again" (lambda () (= (length (things)) before)))
   (shows!)
@@ -894,11 +908,41 @@
   (check-equal? (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0) (shown-slide-notes-words (slides-now) 0))
   (check-equal? (faults) '()))
 
+(test-case "what is typed is saved at once too, before the pause after which it goes in the document, and is asked about when the tab closes"
+  (headless-window-type! shell "Quick. ")
+  (turns 2)
+  (check-equal? (run! view 'save) 'done)
+  (check-regexp-match #rx"Quick[.] " (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0))
+  (check-false (unsaved? view))
+  (headless-window-type! shell "Last. ")
+  (turns 2)
+  (answering "Cancel" (close-file! view))
+  (check-equal? (length asked) 1)
+  (check-true (unsaved? view))
+  (until "the last words" (lambda () (regexp-match? #rx"Last[.] " (shown-slide-notes-words (slides-now) 0))))
+  (check-equal? (faults) '()))
+
 (test-case "a file that is no presentation is refused in words, and nothing was reported"
   (answering "OK" (check-false (open-file! (put! "wrong.pptx" "hello"))))
   (check-true (pair? asked))
   (check-regexp-match #rx"not a [.]pptx file" (bytes->slide-file #"hello"))
   (check-equal? (faults) '())
+  (close-all!))
+
+(test-case "a signed file opens to be read, and is saved without its signature once the person changes it all the same"
+  (define view (open-file! (put! "signed.pptx" (signed-file talk))))
+  (define (held) (why-to-read (document-record-ref (view-record (current-workspace) view))))
+  (define (copy!) (run! view 'slide-duplicate (slide-selection (read-shown-slides (bytes->slide-file talk)) 0)))
+  (turns)
+  (check-regexp-match #rx"takes the signature out" (first (held)))
+  (check-exn #rx"cannot be changed here" copy!)
+  (check-equal? (run! view 'edit-anyway) 'done)
+  (until "it can be changed" (lambda () (not (held))))
+  (check-equal? (copy!) 'done)
+  (check-equal? (run! view 'save) 'done)
+  (define now (file->bytes (build-path folder "signed.pptx")))
+  (check-false (signed-file? now))
+  (check-equal? (slide-file-count (bytes->slide-file now)) 4)
   (close-all!))
 
 (test-case "what the library says of slides"

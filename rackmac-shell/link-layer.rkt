@@ -14,12 +14,15 @@
 (provide link-layer
          (contract-out
           ;; The view whose text an element is in, or #f: for what stands in the text, such as a picture.
-          [view-round (-> element? (or/c #f view-id?))]))
+          [view-round (-> element? (or/c #f view-id?))]
+          ;; A signal of the decoration sources that this text is shown with, or #f where it is not in a pane.
+          [marks-round (-> element? any/c)]))
 
 ;; text-element: that of the editor there now. link-at: a place in the text -> document-link or #f. on-follow: is given such a place.
 (define-element link-layer
   #:properties (properties [view #f #:contract (or/c #f view-id?)]
                            [text-element #f #:contract (or/c #f element?)]
+                           [marks-of-text (lambda () #f) #:contract (takes/c (-> any/c))]          ; gives that signal
                            [link-at void #:contract (takes/c (-> exact-nonnegative-integer? any/c))]
                            [on-follow #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
   #:intrinsic (lambda (el) (intrinsic-size (car (element-children el))))
@@ -57,6 +60,8 @@
   (sel-range-empty? (selection-main (text-view-state-selection (text-view-state-of (property el 'text-element))))))
 
 (define (view-round el) (let ([its (findf link-layer? (element-ancestors el))]) (cond [its (property its 'view)] [(current-paper) => for-paper-view] [else #f])))
+
+(define (marks-round el) (let ([its (findf link-layer? (element-ancestors el))]) (and its ((property its 'marks-of-text)))))
 
 (define longest-shown 300)
 (define how-to (if (eq? (system-type) 'macosx) "Command-click to open" "Ctrl+click to open"))

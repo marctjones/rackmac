@@ -6,6 +6,7 @@
 ;; Rally loads its readers and writers of HTML and RTF when one is first used. A part may do that in the background, where a module can be left half made (#923).
 (void (html->styled-text "") (rtf->styled-text ""))
 (provide-through with-office-font text-style)
+(provide font-there?)
 (provide-handed
  text-view text-view-dispatch! text-view-run! text-view-scroll-to! text-view-select! text-view-set-selection! text-document
  make-editor-state state-field state-filter state-reconfigure effect-type decoration-provider decoration-set-filter

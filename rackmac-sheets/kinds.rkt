@@ -9,7 +9,7 @@
   [day-order (-> (listof string?) (or/c #f 'ymd 'dmy 'mdy))]             ; how these all are written as days, or #f when one is none
   [written-day (-> string? (or/c 'ymd 'dmy 'mdy) (or/c #f exact-integer?))]))      ; a number that is larger for a later day
 
-(define number-text #px"^\\s*(\\(?)([-+]?)\\p{Sc}?\\s?([-+]?)([0-9][0-9.,'\u00A0\u202F ]*)([eE][-+]?[0-9]+)?\\s?(%?)\\p{Sc}?(\\)?)\\s*$")
+(define number-text #px"^\\s*(\\(?)([-+]?)\\p{Sc}?\\s?([-+]?)([0-9][0-9.,'\u00A0\u202F ]*|[.][0-9]+|,(?:[0-9]{1,2}|[0-9]{4,}))([eE][-+]?[0-9]+)?\\s?(%?)\\p{Sc}?(\\)?)\\s*$")
 (define (written-number s)
   (define m (and (< 0 (string-length s) 40) (regexp-match number-text s)))
   (define digits (and m (plain-digits (fifth m))))

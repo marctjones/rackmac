@@ -66,8 +66,9 @@
     (scan text separator (lambda (row column _from _to _quoted? _start _end) (and (< row looked-at) (hash-set! counts row (add1 column)) #t)))
     (define several (filter (lambda (n) (> n 1)) (hash-values counts)))
     (if (null? several) 0 (/ (apply max (map length (group-by values several))) (hash-count counts))))
-  (define scored (for/list ([s (in-list (remove-duplicates (list usual #\, #\; #\tab #\|)))]) (cons s (score s))))
-  (define best (argmax cdr scored))        ; the usual one comes first, so it wins a tie
+  ;; When two divide the rows equally well, the first of these is it: a comma is also in sentences and before decimals, and a tab nearly nowhere else.
+  (define scored (for/list ([s (in-list '(#\tab #\; #\| #\,))]) (cons s (score s))))
+  (define best (argmax cdr scored))
   (if (zero? (cdr best)) usual (car best)))
 
 (define (number-like? s)

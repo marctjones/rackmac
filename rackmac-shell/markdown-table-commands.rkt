@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Table menu of a note: a new table, its rows and columns, and charts of it. They change the note's text, as what is typed in a cell does (markdown-table.rkt),
-;; so they work in Source too. For a table that stands alone, not one in a list or a quote.
+;; so they work in Source too. A table in a list or a quote is changed as one that stands alone is.
 (require racket/list racket/match racket/string
          (only-in "../rally/rally/element.rkt" inputs-key)
          (only-in "../rally/rally/editor.rkt" decoration-kind decoration-spec inline-view-inputs inline-view? rope-length rope-ref-string sel-range-from selection-cursor selection-main shown-as-content shown-as?)
@@ -16,7 +16,7 @@
 (define (caret ctx) (sel-range-from (selection-main (or (view-state-selection (view-of (context-workspace ctx) (context-view ctx))) (selection-cursor 0)))))
 (define (table-here ctx)
   (define at (caret ctx))
-  (findf (lambda (b) (and (md:table? b) (<= (md:block-start b) at (md:block-end b)))) (md:document-children (parsed (context-value ctx)))))
+  (findf (lambda (b) (and (md:table? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-in (md:document-children (parsed (context-value ctx))))))
 ;; Whether the commands show as ones that can be chosen. The menu bar asks that at every key, so nothing is parsed for it: the look says where the shown
 ;; tables are, and in any other a line has a bar. Where that is wrong the command says that there is no table.
 (define (in-table? ctx)
@@ -45,22 +45,20 @@
 ;; change: (grid alignments row column) -> (values grid alignments row column), the caret's cell being the last two; a grid of #f takes the table away.
 (define (change-table! ctx label change)
   (define t (or (table-here ctx) (raise-user-error "There is no table here.")))
-  (define doc (parsed (context-value ctx)))
-  (define grid (table-grid t))
-  (define place (or (table-position->place t (caret ctx)) '(0 0 0)))
-  (define-values (new alignments row column) (change grid (md:table-alignments t) (first place) (second place)))
+  (define-values (from to) (values (md:block-start t) (md:block-end t)))
+  (define lines (rope-ref-string (document-text (context-value ctx)) from to))
+  (define its (or (lines->table-source lines) (raise-user-error "There is no table here.")))
+  (define grid (table-grid (table-source-table its)))
+  (define place (or (table-position->place (table-source-table its) (table-source-in its (- (caret ctx) from))) '(0 0 0)))
+  (define-values (new alignments row column) (change grid (md:table-alignments (table-source-table its)) (first place) (second place)))
   (cond
     [new
-     (define edits (for/list ([e (in-list (table-grid-edits doc t new #:alignments alignments))]) (list (md:edit-start e) (md:edit-end e) (md:edit-text e))))
-     (edit-document! ctx edits #:label label)
-     ;; its cells are elsewhere now, and a tree of the table alone says where
-     (define from (md:block-start t))
-     (define lines
-       (for/fold ([lines (rope-ref-string (document-text (context-value ctx)) from (md:block-end t))]) ([e (in-list (sort edits > #:key first))])
-         (string-append (substring lines 0 (- (first e) from)) (third e) (substring lines (- (second e) from)))))
-     (define its (findf md:table? (md:document-children (md:parse-document lines #:extensions md:all-extensions))))
-     (when its (select! ctx (+ from (table-place->position its row column 0))))]
-    [else (change! ctx (list (list (md:block-start t) (md:block-end t) "")) (md:block-start t) label)]))
+     (define edits (table-source-edits its new #:alignments alignments))
+     (edit-document! ctx (for/list ([e (in-list edits)]) (list (+ from (md:edit-start e)) (+ from (md:edit-end e)) (md:edit-text e))) #:label label)
+     ;; its cells are elsewhere now, and the new lines alone say where
+     (define after (lines->table-source (md:apply-edits lines edits)))
+     (when after (select! ctx (+ from (table-source-out after (table-place->position (table-source-table after) row column 0)))))]
+    [else (change! ctx (list (list from to "")) from label)]))
 
 (define (insert-at l n v) (append (take l n) (list v) (drop l n)))
 (define (remove-at l n) (append (take l n) (drop l (add1 n))))
@@ -142,7 +140,7 @@
 (define-table-command (table-delete) 30 30 in-table? "&Delete Table" "Takes away the table that the caret is in, with what is in it."
   (change-table! ctx "Delete Table" (lambda (_grid alignments row column) (values #f alignments row column))))
 
-(define (blocks-of ctx) (md:document-children (parsed (context-value ctx))))
+(define (blocks-of ctx) (blocks-in (md:document-children (parsed (context-value ctx)))))
 (define (chart-here ctx)
   (define at (caret ctx))
   (findf (lambda (b) (and (chart-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-of ctx)))

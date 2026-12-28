@@ -19,7 +19,7 @@
     #:omit-constructor]
   [struct registry-kind
     ([name symbol?] [key/c contract?] [value/c contract?] [combine (or/c 'resolve 'all)] [doc string?]
-     [role (or/c 'callback 'command 'service 'data 'task)] [prepare (or/c #f procedure?)]
+     [role (or/c 'callback 'commit 'command 'service 'data 'task)] [prepare (or/c #f procedure?)]
      [access (or/c 'anyone 'kernel known-request? procedure?)] [shared? boolean?] [taken (or/c 'refuse 'leave-out)])
     #:omit-constructor]
   [struct left-out ([entry entry?] [for entry?]) #:omit-constructor]

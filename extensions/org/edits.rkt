@@ -2,7 +2,7 @@
 ;; What the commands do to an Org text. Each gives the changes to make, as a list of (list from to new) in the order of the text
 ;; and with places in the text as it was, or those in a `moved`, or #f when it does not apply. A change covers no more than it has to.
 (require racket/list racket/string "parser.rkt")
-(provide (struct-out moved) heading-at set-state next-state set-priority priority-at set-tags tags-at move-heading-down move-heading-up
+(provide (struct-out moved) heading-at state-at set-state next-state set-priority priority-at set-tags tags-at move-heading-down move-heading-up
          demote-heading promote-heading set-heading-level toggle-mark apply-changes headings-of nodes-of at-place? path-to blank-from line-start words-end newline-at)
 
 (define (apply-changes s changes)
@@ -63,6 +63,7 @@
                     (define gap? (memv (string-ref s (sub1 at)) '(#\space #\tab)))
                     (list (list at at (string-append (if gap? "" " ") "[#" new "]" (if (= at line) "" " "))))]
                [else '()]))))
+(define (state-at d place) (let ([h (heading-at d place)]) (and h (cadr (node-facts h)))))
 (define (priority-at d place) (let ([h (heading-at d place)]) (and h (caddr (node-facts h)))))
 ;; Where a heading's words begin: after its stars and its state.
 (define (after-state s h)

@@ -36,18 +36,17 @@
 (define depth (make-parameter 0))
 
 (define (drawings-of d text-of)
-  (define relations (for/hash ([r (in-list (part-rels (docx-pkg d) (docx-main d)))] #:when (and (rel-target r) (not (equal? (rel-mode r) "External"))))
-                      (values (rel-id r) (cons (or (rel-type r) "") (resolve-target (docx-main d) (rel-target r))))))
+  (define relations (part-targets (docx-pkg d) (docx-main d)))
   ;; worked out for the first drawing, as most documents have none
   (define colors
     (delay
-      (let* ([theme (for/first ([r (in-hash-values relations)] #:when (string-suffix? (car r) "/theme")) (cdr r))] [bytes (and theme (package-ref (docx-pkg d) theme))])
+      (let* ([theme (related-name (docx-pkg d) (docx-main d) "theme")] [bytes (and theme (package-ref (docx-pkg d) theme))])
         (palette (read-theme (and bytes (xdoc-root (bytes->xdoc bytes)))) (read-color-map #f) #f))))
   ;; one copy of a picture, however often it is shown
   (define pictures (make-hash))
   (define (bytes-of id)
     (define r (hash-ref relations (or id "") #f))
-    (and r (hash-ref! pictures (cdr r) (lambda () (let ([b (package-ref (docx-pkg d) (cdr r))]) (and b (bytes->immutable-bytes b)))))))
+    (and r (not (rel-outside? r)) (hash-ref! pictures (rel-target r) (lambda () (let ([b (package-ref (docx-pkg d) (rel-target r))]) (and b (bytes->immutable-bytes b)))))))
   (define (words-of content)
     (and (< (depth) deepest)
          (parameterize ([depth (add1 (depth))])

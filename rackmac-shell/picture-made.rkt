@@ -2,12 +2,13 @@
 ;; The pixels of a picture that was changed (picture-change.rkt), and the file that holds them. Rally writes PNG and JPEG, so only those can be changed.
 (require racket/contract/base racket/match
          (only-in "../rally/rally/draw.rkt" draw-image! draw-image-scaled! picture-pixels picture-size picture? pixels->picture render-picture write-picture)
-         "picture-change.rkt" "picture-colors.rkt" "shown-picture.rkt")
+         "picture-change.rkt" "photo-facts.rkt" "picture-colors.rkt" "shown-picture.rkt")
 (provide
  (contract-out
   [changed-picture (-> picture? picture-change? picture?)]
   ;; The file's bytes with the change made, in the same format. It takes its time. exn:fail:user says why it cannot be.
-  [changed-file (-> bytes? (or/c 'png 'jpeg) picture-change? bytes?)]))
+  ;; facts?: whether a photo keeps what its camera wrote of the time, the camera and the place, as the person's own file does.
+  [changed-file (->* (bytes? (or/c 'png 'jpeg) picture-change?) (#:facts? any/c) bytes?)]))
 
 (define (changed-picture whole change)
   (match-define (picture-change crop turns size) change)
@@ -47,5 +48,8 @@
          (bytes-set! to (+ at 3) (bytes-ref from (+ source 3)))))
      (pixels->picture wide high to)]))
 
-(define (changed-file bytes format change)
-  (with-colors-of bytes format (write-picture (changed-picture (read-whole bytes) change) format)))
+(define (changed-file bytes format change #:facts? [facts? #f])
+  (define now (changed-picture (read-whole bytes) change))
+  (define made (with-colors-of bytes format (write-picture now format)))
+  (define-values (wide high) (picture-size now))
+  (if (and facts? (eq? format 'jpeg)) (with-facts-of bytes made (cons wide high)) made))

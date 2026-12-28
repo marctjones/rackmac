@@ -1,11 +1,13 @@
 #lang racket/base
 ;; Which names a file may be given: those that macOS, Windows and Linux all allow, since folders of notes are shared among them.
 (require racket/contract/base racket/string)
-(provide (contract-out [note-name? (-> string? boolean?)]                    ; whether the folders of notes list it as a note
+(provide note-endings
+         (contract-out [note-name? (-> string? boolean?)]                    ; whether the folders of notes list it as a note
                        [problem-with-name (-> string? (or/c #f string?))]     ; a sentence for the person, or #f when it is a good name
                        [good-name (-> string? (or/c #f string?))]))             ; what is left of one that somebody else chose; #f for nothing
 
-(define (note-name? name) (regexp-match? #px"(?i:[.](?:md|markdown|txt))$" name))
+(define note-endings '("md" "markdown" "txt"))
+(define (note-name? name) (regexp-match? (pregexp (string-append "(?i:[.](?:" (string-join note-endings "|") "))$")) name))
 
 (define kept-by-windows #px"^(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)")
 (define longest 255)                 ; bytes, as Linux counts them; the others allow no less

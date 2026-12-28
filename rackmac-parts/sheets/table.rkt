@@ -81,7 +81,14 @@
     ;; after the ring has moved on, which empties the line
     (cond [(string? answer) (call-soon (lambda () (signal-set! said answer)))]
           [change (call-soon (lambda () (let ([words (sheet-change-answer (whole-now) change)]) (when words (signal-set! said words)))))])
+    (set! last-answer answer)
     answer)
+  ;; what became of the last change: 'done, 'running, why it was refused, or #f when there was nothing to change
+  (define last-answer #f)
+  (define (finish-typing!)
+    (set! last-answer #f)
+    (for ([grid (in-hash-values grids)]) (sheet-grid-finish! grid))
+    (and (memq last-answer '(#f done)) #t))
   (define (grid-of i)
     (or (hash-ref grids i #f)
         (let* ([now (list-ref showing i)] [s (signal-peek now)]
@@ -318,7 +325,7 @@
     (lambda ()
       ((document-pane-goes! p) go-to-place!)
       ((document-pane-commands! p)
-       (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
+       (hasheq 'finish-typing finish-typing! 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
                'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-filter-values ask-values! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown current? showing))]) (signal-observe! s (lambda (_) (tell!)))))

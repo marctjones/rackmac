@@ -83,7 +83,7 @@
 (define (decimal-comma? texts)
   (define (some? rx) (for/or ([t (in-list texts)]) (and (regexp-match? rx t) (written-number t) #t)))
   (and (some? #px"^[^.,]*(?:[.][0-9]{3})*,(?:[0-9]{1,2}|[0-9]{4,})[^0-9]*$|[.][0-9]{3},[0-9]")
-       (not (some? #px"^[^.,]*(?:,[0-9]{3})*[.](?:[0-9]{1,2}|[0-9]{4,})[^0-9]*$|,[0-9]{3}[.][0-9]"))))
+       (not (some? #px"^[^.,]*(?:,[0-9]{3})*[.](?:[0-9]{1,2}|[0-9]{4,})[^0-9]*$|,[0-9]{3}[.][0-9]|^[^0-9.,]*[.][0-9]"))))
 (define (with-point t comma?) (if comma? (string-replace (string-replace t "." "") "," ".") t))
 (define (number-in t comma?)
   (define plain (string-replace (with-point t comma?) "%" ""))

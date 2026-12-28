@@ -322,7 +322,7 @@ The registry is one immutable value in one box. Every extension point is an entr
   (name key/c value/c combine doc role prepare)
   #:transparent)
 ;; combine: 'resolve (one entry wins by scope, §8), or 'all (every entry applies, e.g. listeners, menu items)
-;; role: 'callback, 'command, 'service, 'data or 'task: the budget the procedures in its values run under (§10.2)
+;; role: 'callback, 'commit, 'command, 'service, 'data or 'task: the budget the procedures in its values run under (§10.2)
 ;; prepare: #f, or (key value) -> value, run by register! after the contract: what a kind checks or completes
 ```
 
@@ -515,6 +515,7 @@ left for Line". A test never opens anything.
 | `context-value` | `(-> context? (or/c #f any/c))` | E: the document's value, or `#f` |
 | `context-record` | `(-> context? (or/c #f document-record?))` | E: the document's record, for its version |
 | `context-selection` | `(-> context? (or/c #f (list/c from to)))` | Parts only: what is chosen in the text the command was run in |
+| `context-derived` | `(-> context? symbol? any/c)` | Parts only: what was last worked out from the document under that name (`derived`), or `#f` |
 | `context-focus` | `(-> context? any/c)` | Parts only: the value of what the person was at, such as a panel's row, or `#f` |
 | `context-setting` | `(-> context? symbol? any/c)` | E: §8.4, in this context's scope |
 | `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
@@ -604,7 +605,7 @@ Writing a file is the one piece of I/O the kernel owns, because recovery and sav
 
 It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
 not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,
-which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the rename is still Racket's, with no replace call (#865).
+which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the new file replaces the old one in one step too. While another program has the file open that is tried for 2 seconds; then the old file is put aside first, where that program allows it, and otherwise it stays and Save says so (#865).
 
 ### 7.7 Invocations
 
@@ -1050,8 +1051,8 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | Budget | Default | On overrun |
 |---|---|---|
 | A command body (the shell's or the kernel's) | not timed | Stop ends it |
-| A part's callback (listener, filter, hook, provider) | 100 ms of its own work, from its limits; 1 s when it waits (§9.2) | its thread is ended, and it is reported |
-| What a part does as a service, such as an edit of a document | 2 s of its own work, from its limits; 10 s when it waits | as for a callback. It is a part of the command that asked, and grows with the document |
+| A part's callback (hook, predicate, provider) | 100 ms of its own work, from its limits; 1 s when it waits (§9.2) | its thread is ended, and it is reported |
+| What a part does as a service, such as an edit of a document, and what filters or hears a change of one | 2 s of its own work, from its limits; 10 s when it waits | as for a callback. It is a part of the command that asked, and grows with the document |
 | A part's command body | 50 ms soft, 2 s of its own work hard, 10 s when it waits | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
 | A part's memory: what it keeps, and what a call or a thread of its own uses, looked at after each large collection | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |

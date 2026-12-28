@@ -3,7 +3,7 @@
 ;; inside it. Folders that programs fill, and what is hidden, are left out.
 (require racket/contract/base racket/list
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts file-read folder-file folder-list folder-subfolder)
-         (only-in "../rally/rally/platform/files.rkt" cloud-only?))
+         (only-in "../rally/rally/platform/files.rkt" cloud-only?) (only-in "../rackmac-sheets/encoding.rkt" utf-8->text))
 (provide (contract-out
           ;; proc: is given a grant for each file and its text, by name, those of a folder before those of the folders in it. go-on?: is asked before each; when it says no,
           ;; nothing more is read. Gives whether there were more files than are looked at. For a thread of its own.
@@ -39,4 +39,4 @@
     (define file (folder-file folder name 'read))
     (define facts (file-facts file))
     (and facts (<= (hash-ref facts 'size) most-bytes) (not (cloud-only? (cadr (grant-request file))))
-         (let ([bytes (file-read file)]) (and (not (regexp-match? #rx#"\0" bytes)) (cons file (bytes->string/utf-8 bytes)))))))
+         (let* ([bytes (file-read file)] [text (and (not (regexp-match? #rx#"\0" bytes)) (utf-8->text bytes))]) (and text (cons file text))))))

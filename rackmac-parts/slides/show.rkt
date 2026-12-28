@@ -92,7 +92,7 @@
   (define (commit! target old new) ((document-pane-run! p) 'slide-words (car target) (if (cdr target) (string-join (map number->string (cdr target)) " ") "notes") old new))
   (define shape-writer (make-writer commit!))
   (define notes-writer (make-writer commit!))
-  (define (flush-all!) (writer-flush! shape-writer) (writer-flush! notes-writer))
+  (define (flush-all!) (let ([shape? (writer-flush! shape-writer)] [notes? (writer-flush! notes-writer)]) (and shape? notes?)))
   (define (name-now) (shown-slide-name (now) (signal-peek at)))
   ;; place: of what was clicked on the slide, or #f. Words are opened to type in; anything else gets a frame round it.
   (define (open-shape! place)
@@ -134,12 +134,16 @@
     (define outcome ((document-pane-run! p) name))
     (unless (memq outcome '(done running)) (set! to-type? #f))
     outcome)
+  ;; What was just taken off the slide, until the file was read again. An Undo before that brings it back unseen: the next reading has it still.
+  (define taken #f)
   (define ((on-thing name))
     (flush-all!)
     (close-shape!)
     (tell-chosen!)
     (define outcome ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large))))
-    (when (or (eq? name 'slide-remove-thing) (and (eq? name 'slide-cut) (memq outcome '(done running)))) (choose! #f))
+    (when (or (eq? name 'slide-remove-thing) (and (eq? name 'slide-cut) (memq outcome '(done running))))
+      (set! taken (slide-view-chosen large))
+      (choose! #f))
     outcome)
   ;; Copy and Cut are about what is chosen, with its words for other programs; with nothing chosen Copy takes the words on the slide.
   (define (copy!)
@@ -247,6 +251,7 @@
                                              (lambda () (writer-flush! notes-writer)) #:on-enter (lambda () (choose-frame! #f)) #:grow 1))))))
   (define (tell! i)
     (close-shape!)
+    (set! taken #f)
     (slide-view-show! large i)
     (list-view-scroll-to! small i)
     (open-notes!)
@@ -263,7 +268,9 @@
       (shown-slides-changed! old v)
       ;; what is chosen may stand elsewhere among the others now, and what has come, or came back, is chosen
       (define come (and same? (shown-slide-come old from v to)))
-      (define moved (and same? (shown-slide-place-now old from v to was)))
+      (define back (and same? (not was) (= (length (shown-slide-movables old from)) (length (shown-slide-movables v to))) taken))
+      (set! taken #f)
+      (define moved (and same? (shown-slide-place-now old from v to (or was back))))
       ;; without its row or column, the table
       (define chosen (or come (and moved (if (shown-slide-shape v to moved) moved (take moved 1)))))
       (define type? (and come to-type?))
@@ -288,7 +295,7 @@
       (define ((on-words name)) (flush-all!) (tell-chosen!) ((document-pane-run! p) name))
       ((document-pane-commands! p)
        (for/fold ([its (let ([finds (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
-                         (if to-read? finds (hash-set* finds 'copy copy! 'cut cut! 'paste paste! 'paste-forms (lambda () (list own-form 'text 'picture)))))])
+                         (if to-read? finds (hash-set* finds 'finish-typing flush-all! 'copy copy! 'cut cut! 'paste paste! 'paste-forms (lambda () (list own-form 'text 'picture)))))])
                  ([name (in-list (if to-read? '() (append look-commands add-commands thing-commands)))])
          (hash-set its name
                    (cond [(memq name add-commands) (adds name)] [(memq name thing-commands) (on-thing name)] [else (on-words name)]))))

@@ -2,13 +2,15 @@
 ;; What is pasted or dropped into a note (rackmac #963), in the window without one on the screen: pictures are kept beside it, other files and addresses
 ;; become links, and words are pasted as in any text.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/rally/main.rkt" as-files as-html as-picture as-text clip [document-save! save!] drag-data focus! set-clipboard! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" as-files as-html as-picture as-text clip [document-save! save!] drag-data focus! request-clipboard set-clipboard! signal-peek window-content window-root)
          (only-in "../../rally/rally/draw.rkt" fill-rect! read-picture render-picture write-picture picture-size)
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main selection-ranges selection-single sel-range sel-range-from text-view? text-view-range-rects)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
-         (only-in "../../rally/rally/draw.rkt" rect-x rect-y)
+         (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-drop! window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
+         (only-in "../../rally/rally/private/tree/drag.rkt" arriving-drag-data) (only-in "../../rally/rally/private/runtime/root/drag.rkt" root-drag-leave! root-drag-over!)
+         (only-in "../../rally/rally/private/windows/door-development.rkt" window-png)
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" (only-in "../shown-picture.rkt" picture-density) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -62,6 +64,33 @@
   (becomes view "Look: \n")
   (close-all!))
 
+;; PNG bytes that say how many pixels there are to a metre.
+(define (with-density png n)
+  (define (four v) (integer->integer-bytes* v))
+  (define chunk (bytes-append #"pHYs" (four n) (four n) (bytes 1)))
+  (bytes-append (subbytes png 0 33) (four 9) chunk (four (crc-of chunk)) (subbytes png 33)))
+(define (integer->integer-bytes* v) (integer->integer-bytes v 4 #f #t))
+(define (crc-of bs)
+  (bitwise-xor #xffffffff
+               (for/fold ([c #xffffffff]) ([b (in-bytes bs)])
+                 (for/fold ([c (bitwise-xor c b)]) ([_ 8]) (if (odd? c) (bitwise-xor #xedb88320 (arithmetic-shift c -1)) (arithmetic-shift c -1))))))
+
+(test-case "a screenshot of a sharp screen shows at the size it had there, and a scan at its own (#998)"
+  (define png (write-picture red 'png))
+  (check-equal? (map (lambda (n) (picture-density (with-density png n))) '(5669 5670 7559 8504 2835 3780 11811)) '(2 2 2 3 1 1 1))
+  (check-equal? (picture-density png) 1)
+  (put! "plain.png" png)
+  (put! "sharp.png" (with-density png 5669))
+  (define view (open-note! "![a](plain.png) ![b](sharp.png)\n"))
+  (define (sizes)
+    (window-run-frame! shell)
+    (for/list ([p (in-list (filter picture-in-text? (element-descendants (window-content shell))))] #:when (pair? (picture-in-text-state p)))
+      (define b (element-absolute-bounds p))
+      (cons (rect-w b) (rect-h b))))
+  (until "both" (lambda () (= (length (sizes)) 2)))
+  (check-equal? (sizes) '((40 . 20) (20 . 10)))
+  (close-all!))
+
 (test-case "a program that copies words with a picture of them gives the words"
   (define view (open-note! "\n"))
   (paste! (as-text "A1") (as-picture red))
@@ -107,6 +136,42 @@
   (becomes view "One [a.pdf](a.pdf)two\n")
   (close-all!))
 
+;; What Mail or Photos drags: files that they write only once they are dropped.
+(define (promised . names)
+  (arriving-drag-data #:text #f #:files '() #:forms '(files)
+                      #:read (lambda (_wanted folder on-answer)
+                               (set! written-to folder)
+                               (on-answer 'files (for/list ([n (in-list names)])
+                                                   (define path (build-path folder n))
+                                                   (if (regexp-match? #rx"png$" n) (call-with-output-file path (lambda (out) (void (write-bytes (write-picture red 'png) out)))) (call-with-output-file path (lambda (out) (write-string "x" out))))
+                                                   (path->string path))))))
+(define written-to #f)
+(define (place-of text from to)          ; in the window, inside the left half of its first letter
+  (define at (element-absolute-bounds text))
+  (define letter (first (text-view-range-rects text from to)))
+  (values (+ (rect-x at) (rect-x letter) 1) (+ (rect-y at) (rect-y letter) 5)))
+
+(test-case "files that another program only promised are kept beside the note, and nothing is left in the temporary folder (#998)"
+  (define view (open-note! "One two\n" "mail.md"))
+  (define-values (x y) (place-of (text-element) 4 5))
+  (check-equal? (root-drop! (window-root shell) x y (promised "Contract.pdf" "Photo.png")) 'copy)
+  (becomes view "One [Contract.pdf](mail%20assets/Contract.pdf)\n![Photo](mail%20assets/Photo.png)two\n")
+  (check-true (file-exists? (file "mail assets/Contract.pdf")))
+  (until "the folder to go" (lambda () (not (directory-exists? written-to))))
+  (close-all!))
+
+(test-case "while a file is dragged over a note there is a mark where it would go (#998)"
+  (open-note! "One two\n" "mark.md")
+  (define text (text-element))
+  (define-values (x y) (place-of text 4 5))
+  (define (shown) (window-run-frame! shell) (define-values (png _w _h) (window-png shell)) png)
+  (define before (shown))
+  (root-drag-over! (window-root shell) x y (drag-data #:files (list (file "a.pdf"))) #:actions '(copy) #:mods '())
+  (check-false (equal? (shown) before))
+  (root-drag-leave! (window-root shell))
+  (check-equal? (shown) before)
+  (close-all!))
+
 (test-case "a plain text takes no files, and pastes words"
   (define view (open-note! "x" "plain.txt"))
   (paste! (as-files (list (file "a.pdf"))))
@@ -141,4 +206,38 @@
   (select! view 0 12)
   (apply paste! both)
   (becomes view "Head\none\nAfter\n")
+  (close-all!))
+
+(define (copied form) (let ([got #f]) (request-clipboard (list form) (lambda (_ value) (set! got value))) got))
+(define (starts html) (regexp-replace* #rx"<meta[^>]*>| style=\"[^\"]*\"" html ""))
+
+(test-case "what is copied from a note has its formatting for other programs, and is Markdown as text"
+  (define view (open-note! "# Plan\n\nSome **bold** words\n\n- one\n- two\n"))
+  (select! view 0 28)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (copied 'text) "# Plan\n\nSome **bold** words\n")
+  (check-equal? (starts (copied 'html)) "<h1>Plan</h1><p>Some <b>bold</b> words</p>")
+  (select! view 15 19)
+  (press! shell '(meta #\x)) (turns)
+  (check-equal? (list (copied 'text) (starts (copied 'html))) '("bold" "<span><b>bold</b></span>"))
+  (becomes view "# Plan\n\nSome **** words\n\n- one\n- two\n")
+  (check-equal? (run! view 'undo) 'done)
+  (becomes view "# Plan\n\nSome **bold** words\n\n- one\n- two\n")
+  ;; nothing is chosen: what is there stays
+  (select! view 3 3)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (copied 'text) "bold")
+  (close-all!))
+
+(test-case "where a note shows its marks, and in a text, only the words are copied"
+  (define view (open-note! "Some **bold** words\n"))
+  (check-equal? (run! view 'show-markdown-source) 'done)
+  (frame!)
+  (select! view 5 13)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (list (copied 'text) (copied 'html)) '("**bold**" #f))
+  (define plain (open-note! "a **b**\n" "plain.txt"))
+  (select! plain 2 7)
+  (press! shell '(meta #\c)) (turns)
+  (check-equal? (list (copied 'text) (copied 'html)) '("**b**" #f))
   (close-all!))

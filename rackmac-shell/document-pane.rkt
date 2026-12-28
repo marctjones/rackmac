@@ -186,6 +186,11 @@
                      (if value
                          (subject #f (list (presented value (address 'workspace (list 'chosen view)) (workspace-version (signal-peek workspace-signal)) #f)) #f)
                          no-subject))))
+;; Among the commands of a view can be one that is none, 'finish-typing (entries.rkt).
+(finish-typing-with! (lambda (view)
+                       (define finish (hash-ref (own-commands (hash-ref owns view nothing)) 'finish-typing #f))
+                       (or (not finish)
+                           (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: what was typed: ~a" (exn-message e)) #f)]) (finish)))))
 (define (document-focused! view)
   (set! front view)
   (when (and view (hash-has-key? owns view)) (tell! view)))

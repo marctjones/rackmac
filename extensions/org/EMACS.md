@@ -33,6 +33,8 @@ after a documented command ran on it. `extensions/tests/org/dump.el` and `comman
 - A task that repeats goes back to the first state of its sequence when it is done. `+1w` moves its date by one week, `++1w` to the first such day still to come, `.+1w` to a week from today. A day that a month does not have runs over into the next: a month after January 31 is March 3.
 - Only dates in `<…>` that are the heading's own move, not those of headings under it. The time it was done goes into the property `LAST_REPEAT` and a line under the task.
 - Planning a day for a task that was closed takes its `CLOSED` away.
+- A new time goes first in the drawer `LOGBOOK`, after the days and the properties; a drawer that is empty after `org-clock-cancel` goes too. A task that is done is not timed any more.
+- Tables of time (`org-clock-report`, `org-update-dblock`) were compared for each scope and block that ours knows, with the caption, the columns and `1d 3:35` for more than a day. What a `CLOCK:` line says after `=>` counts only when it has no times.
 
 Where ours differ on purpose:
 
@@ -43,6 +45,10 @@ Where ours differ on purpose:
 - Emacs gives every row of a table the indentation of the first; ours leaves each row where it begins.
 - Ours refuses to add or take away rows and columns where a table has formulas, and to take away its only column.
 - Emacs moves a whole list out when its first item is; ours only moves an item out from under another one.
+- An archive begins with a title and the file's own states, not with a line for Emacs. `ARCHIVE_FILE` has the file's name without its folder, and in an archive of the same file the tags of the headings above are only in `ARCHIVE_ITAGS`.
+- Of finished headings Emacs asks one after another among those directly under the caret's; ours takes all of the file, but no step of a task that is still open.
+- Time is counted by the clock on the wall, also over a night in which the clocks are changed. When a heading has `CLOCK:` lines and no drawer for them, Emacs moves them into the new one; ours leaves them below it.
+- In a table of time, a bar in a title is written `\vert{}`, where Emacs lets it make a new cell, and of a title with a link or marks nothing is changed. A table with formulas, or with a parameter that ours does not know, is left as it is.
 - What a state asks to have noted, as in `WAIT(w@)`, is not noted.
 
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.

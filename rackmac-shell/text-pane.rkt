@@ -6,7 +6,7 @@
 ;; What a person types is an edit-text command. The view shows the document that the service has, whoever changed it, with what was typed and waits for its
 ;; turn (typing.rkt).
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
+         (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal signal-map signal-peek signal-ref signal-set! signal-view signal-view-child text)
          (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
          (only-in "../rally/rally/editor.rkt" line-number-source make-editor-state text-style)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
@@ -34,7 +34,8 @@
   (void (register! 'menu-item command (menu-item command 'edit 30 (* 10 order)))))
 
 (define (text-pane view #:attach attach #:link-at link-at #:follow follow)
-  (define given (pane-of view (lambda (element)
+  (define found (signal #f #:equal? eq?))
+  (define given (pane-of view found (lambda (element)
                                 (set-property! sections 'text-element element)
                                 (set-property! links 'text-element element)
                                 (set-property! arrivals 'text-element element)
@@ -50,6 +51,8 @@
                                #:heading-at (lambda (place) (heading-at (signal-peek shown-signal) view place))
                                #:on-toggle (lambda (place) (run-from-window! view 'toggle-section place))))
   (define links (link-layer sections #:grow 1 #:view view #:link-at link-at #:on-follow follow))
+  (define marks (computed (lambda () (append (signal-ref (pane-decorations given)) (let ([its (signal-ref found)]) (if its (list its) '()))))))
+  (set-property! links 'marks-of-text (lambda () marks))
   (define arrivals (arrival-layer links #:grow 1 #:view view))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
   arrivals)
@@ -79,7 +82,7 @@
 (define numbers (list (line-number-source)))
 (define nothing (new-document-record 1 'text (make-document (string->rope "")) #f))
 
-(define (pane-of view attach)
+(define (pane-of view found attach)
   ;; Closed, a view is out of the workspace before its element is out of the window.
   (define record (signal-map (lambda (w) (or (view-record w view) nothing)) shown-signal #:equal? eq?))
   (define value (signal-map document-record-value record #:equal? eq?))
@@ -149,6 +152,7 @@
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))
         (handed (lambda (search text with done) (handed (find-apart! search text with done))))
+        (handed (lambda (source) (signal-set! found source)))
         (handed (lambda (words places) (run-from-window! view 'list-found words places)))
         ;; While something in the text has the keyboard only a program, such as Find, selects here, and then that is what is selected.
         (handed (lambda (selection)

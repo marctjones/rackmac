@@ -12,7 +12,7 @@
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 
-;; role: which limits apply. 'callback (a listener, filter, hook, predicate), 'command (a command's body or wrap), 'service
+;; role: which limits apply. 'callback (a hook, predicate), 'commit (what filters or hears a change), 'command (a command's body or wrap), 'service
 ;; (its slot's deadline is checked by service-ref), 'data (decoding, presenting), 'task (off the loop: no limit).
 ;; kept: the procedure as the kernel holds it (ambient.rkt).
 (struct owned (owner role kept)
@@ -188,8 +188,9 @@
   (define l (owner-limits o))
   (case role
     [(callback) (limits-callback-ms l)]
-    ;; What a service does for a command is a part of that command's work, and grows with the document as it does.
-    [(command service) (limits-command-ms l)]
+    ;; What a service does for a command is a part of that command's work, and grows with the document as it does. So does what filters or hears
+    ;; its change: the part that keeps Undo was turned off for a long document's (rackmac #1015).
+    [(command service commit) (limits-command-ms l)]
     [(data load) (limits-load-ms l)]
     [else #f]))
 
@@ -242,7 +243,7 @@
 
 (define (soft-limit role)
   (case role
-    [(callback) (kernel-setting 'kernel.budget.callback-ms 2)]
+    [(callback commit) (kernel-setting 'kernel.budget.callback-ms 2)]
     [(command) (kernel-setting 'kernel.budget.command-ms 50)]
     [else #f]))
 (define (check-time o role subject elapsed)

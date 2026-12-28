@@ -81,7 +81,7 @@ ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would 
 
 **Sharing with a Word user.** File > Export as Word… writes a `.docx` (with the organization's template if one is chosen in Settings, under Notes: its styles, page, headers and footers); File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
 system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
-saved as Word (from the simple word processor on); File > Import Word Document as a Note… makes a Markdown note of it, with its pictures in a folder beside the note, and says what is not in there, such as comments. Paste with Formatting keeps the bold and the bullets of a few paragraphs from Word; Copy as Rich Text puts formatted
+saved as Word (from the simple word processor on); File > Import Word Document as a Note… makes a Markdown note of it, with its pictures in a folder beside the note, and says what is not in there, such as comments. Paste with Formatting keeps the bold and the bullets of a few paragraphs from Word; Copy puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
@@ -182,7 +182,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
 - **F6** goes to the next document or panel that shows, and ⇧F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
-- **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
+- **The outline** shows the headings, set in by their level. In a note a heading in a quote or a list is not one of them. It follows the caret, and a click goes to the heading.
 - **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first. The new name is typed in the note's row, which F2 does too, and Escape leaves the old one.
 - **Show All Files**, in the menu of an added folder, lists every file in it but the hidden ones, and Show Only Notes goes back. A click opens a file in Rackmac when it can show it, and otherwise in the program that it is for; a file that could be a program is only shown in its folder. Files are renamed, moved and deleted as notes are, and keep their ending. Show in Finder (or the system's own name for it) and Copy Path are there for notes too. The search and the links go on looking at notes only. A folder lists 5,000 files at most, and says so when it has more.
 - **Rename Several Files…**, in the menu when several files are chosen, shows each old name with the new one beside it. A name is typed, or made for all: Replace words, Add before, Add after, Number them, Put the date first (the one in the name, or else the day the file was last changed). A name that cannot be used says why, and nothing happens before Rename. Links in notes are asked about once, and Undo Rename takes all of it back.
@@ -232,6 +232,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Paste from Earlier… (Edit, ⇧⌘V)** lists the last thirty texts that were copied or cut in Rackmac, the newest first, and pastes the one that is chosen in a text or a table. They are forgotten when Rackmac ends, and Forget What Was Copied empties the list. What other programs copy is never in it, so a password from a password manager is not.
 - **Change Case… and Sort Lines… (Edit)** work on what is selected in a note or a plain text: capitals, small letters, Title Case or Sentence case for its words, or for the word at the caret, and A to Z or Z to A for its lines. Break Lines at a Width…, Remove Spaces at Line Ends, Swap Words and Swap Lines are in Find a Command only. In a note, headings, lists, tables and code are not broken, and the two spaces that make a line break stay.
 - **Remove Duplicate Lines, Keep Only Lines With…, Remove Lines With… and Number Lines…** are in Find a Command too. The first three work on the selected lines, or on all when nothing is selected; numbers go only to lines that are selected.
+- **Change Case… in a .docx, .odt or Docling document** leaves each letter its look, links and comments. The commands for lines are not offered there.
 - **Find (⌘F)** has boxes for Match case and Whole words, and one for a Pattern (a regular expression) once Patterns in Find is on in Settings. A pattern is looked for while you go on typing: Stop, another search or closing Find ends it, and so do ten seconds. List All shows every line that has a match in the panel of the searches, and a click goes there.
 - **Go to Line… (Edit)** takes the number of a line, and so does a click on the caret's place in the status line. Past the last line it goes to the last.
 - **Word Count… (Tools)** counts words, characters and paragraphs of what is selected, or of the whole document, and says how long it takes to read. While something is selected the status line has its words, and a click on them counts the rest.
@@ -250,20 +251,36 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
   when there is nothing to fix.
 - **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note, and one on its box, or Space, marks it done. The menu of a right click starts or
   cancels it, or gives it another day; the note changes, open or not. A task with `start` and a day is not there before it.
-- **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open.
+  A part can bring the tasks of another kind of file, such as an Org file, and then such files in the folders are listed and have their tasks there too, and the person is reminded of the times in them as of those in notes.
+- **Move Heading To… (Edit)** shows in a file whose part knows how, such as an Org file. It moves the heading at the caret, with all under it, under another heading of the file or of another such file in the folders, which need not be open. The picker
+  has each heading with those above it, and with its file when that is another one. In one file it is a step of Undo; Undo Rename, Move or Replace takes a move between two files back.
+- **Archive Heading and Archive All Finished (Edit)** show in such a file too, when its part has an archive. They move a heading, or all that are done, into the archive that the file has: a file beside it, which is made, or a heading in it. They are taken back as a move is.
+- **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open. When a part can add to files of its own kind, Settings has a choice of the Inbox.
 - **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
-- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
+- **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place. One that another program changed shows anew when the person comes back to the window.
   A picture on the web or on another computer is not fetched; its words show.
 - **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
-  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
+  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging. While something is dragged, a line in the text
+  shows where it will go. An attachment out of Mail or a picture out of Photos is kept in the note's folder of pictures, and one dropped elsewhere in the window goes to Downloads and opens.
 - **Paste with Formatting (Edit)** puts what another program copied into a note as Markdown: headings, lists, tables, links, code, bold and italic. Its pictures are left out, and nothing is fetched. Paste puts its words alone.
-- **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, and Escape or an arrow at the edge leaves the table. Only the characters
+  In a Word document it does the same, with the document's own styles and lists. What was copied in Rackmac itself, in a document or in a note, comes into a Word document with its
+  formatting by Paste too: bold, colours, links and the like stay, whole paragraphs keep their style, list and alignment, and font and size are those of the place. The cells of a table
+  come in with tabs between them, and pictures are left out.
+- **Copy and Cut in a note** give other programs its headings, lists, tables, links, bold and italic, so that they look right in an Outlook message or a Word document. A program that takes only text, and Rackmac itself, gets the Markdown. A link to another
+  note is its words there, and a picture what it is called. Where the note shows its marks, in Source, the text is all that is copied.
+- **What stands at the start of a note between two lines of `---`**, its title, tags and other properties, shows as one line with the title and the tags. It opens while the caret is in
+  it: with a click, with View > Note Properties, or when Find goes there. A note opens with the caret below it. Markdown Source always shows all of it.
+- **A block of code** whose first line names a language, such as ```` ```python ````, has the colours that a file in that language has. Without a name, or with one Rackmac does not know,
+  it has none.
+- **A footnote** is written `[^1]` in the text and `[^1]: Its words` on a line of its own, as in other Markdown programs. Both show as a raised number, counted in the order of the text. Insert Footnote (Format) puts in the next one and goes to the end of the
+  note for its words. Resting on a number says them, and a click with Command or Ctrl goes there and back. In a Word document that a note is exported to they are Word's own footnotes. A mark without words shows as typed. A footnote is one paragraph.
+- **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, Shift-Return breaks the line in the cell (written `<br>`, shown as a sign), and Escape or an arrow at the edge leaves the table. Only the characters
   of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
-  quote, or one of more than 1,200 cells, shows as it was typed.
+  quote is one like any other, and what Find finds or the spelling marks is marked in the cells. One of more than 1,200 cells shows as it was typed.
 - **A chart in a note is drawn from the table above it** and changes as the table does. Chart… in the Table menu puts one below the table, or makes the one at the caret another kind: columns, bars, lines, a pie or scattered points. In
   the file it is a block of code named `chart` with lines such as `kind: column` and `title: Sales`; `stacked: yes` and `columns: Month, North` can be typed in Source. One that cannot be drawn says why in its place.
 - **A diagram in a note is a small Mermaid flowchart**: a block of code named `mermaid`, which other programs draw too. Diagram in the Table menu puts one in; its words and links are changed in Source. One with anything that Rackmac does not
-  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it.
+  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it. Charts and diagrams show in lists and quotes too.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: earlier versions

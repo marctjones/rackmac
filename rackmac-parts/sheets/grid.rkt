@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The grid that shows a sheet: every cell it draws, the looks, the merges, and the keys for Copy, Cut and Paste.
 (require rackmac/elements rackmac/editor rackmac/sheets)
-(provide sheet-grid sheet-grid-go! sheet-grid-cell)
+(provide sheet-grid sheet-grid-go! sheet-grid-cell sheet-grid-finish!)
 
 ;; now: a signal of the sheet, so that the grid stays, with its place and the keyboard, when something in it changes. changes?: a signal, whether
 ;; something can be changed. typed!, cleared! and moved! are given places that show, sized! a column and its width once it stays, and says whether
@@ -66,6 +66,8 @@
 (define (sheet-grid-go! grid row column)
   (grid-view-select! grid (list 'cell row column))
   (grid-view-scroll-to! grid row column))
+;; What is typed in a cell and not entered yet goes in it.
+(define (sheet-grid-finish! grid) (grid-view-commit! grid))
 (define (sheet-grid-cell grid) (grid-view-active-cell grid))
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
@@ -77,24 +79,24 @@
     (unless (and asked (eq? (car asked) (sheet-looks s))) (set! asked (cons (sheet-looks s) (plain? s))))
     (cdr asked))
   (grid-source #:revision now
-               #:rows (lambda () (let ([s (signal-peek now)]) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
+               #:rows (kept-while now (lambda (s) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
-               #:columns (lambda () (let ([s (signal-peek now)]) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
-               #:cell (lambda (r c) (cell-text (signal-peek now) r c))
+               #:columns (kept-while now (lambda (s) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
+               #:cell (cell-by-block now cell-text)
                #:cell-edit-text (lambda (r c) (text-to-edit (signal-peek now) r c))
-               #:column-label (lambda (c) (column-letters (column-number (signal-peek now) c)))
-               #:row-label (lambda (r) (number->string (add1 (row-number (signal-peek now) r))))
-               #:align (lambda (r c) (let ([s (signal-peek now)]) (cell-align s (cell-at s r c))))
-               #:editable? (lambda (_r _c) (signal-peek changes?))
-               #:cell-style (lambda (r c)
-                              (define s (signal-peek now))
-                              (cond
-                                [(plain-now? s) #f]
-                                [else
-                                 (define found (cell-at s r c))
-                                 (define l (look-at s r c found))
-                                 (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
-                                 (hash-ref! styles (cons l color) (lambda () (style-of l color)))]))
+               #:column-label (kept-while now (lambda (s c) (column-letters (column-number s c))))
+               #:row-label (kept-while now (lambda (s r) (number->string (add1 (row-number s r)))))
+               #:align (cell-by-block now (lambda (s r c) (cell-align s (cell-at s r c))))
+               #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
+               #:cell-style (cell-by-block now
+                                           (lambda (s r c)
+                                             (cond
+                                               [(plain-now? s) #f]
+                                               [else
+                                                (define found (cell-at s r c))
+                                                (define l (look-at s r c found))
+                                                (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
+                                                (hash-ref! styles (cons l color) (lambda () (style-of l color)))])))
                #:merges (lambda (range)
                           (let ([s (signal-peek now)])
                             (if (eq? (sheet-merges s) no-merges)
@@ -119,10 +121,13 @@
 (define (style-of l number-color)
   (define fill (look-fill l))
   (define color (or number-color (look-color l) (and fill (if (light? fill) "#000000" "#ffffff"))))
-  (define size (and (look-size l) (max 1/4 (min 8 (look-size l)))))
-  (and (or color fill size (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom)))
+  ;; the widths of the columns are for the file's font: in another one, larger than the grid's own, numbers would be cut
+  (define its-font (let ([f (look-font l)]) (and f (font-there? (car f)) f)))
+  (define times (if its-font (* 4/3 1/13 (cdr its-font)) (look-size l)))         ; of the grid's own font, which has 13 pixels
+  (define size (and times (max 1/4 (min 8 times))))
+  (and (or color fill size its-font (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom)))
        (cell-style #:text (text-style #:color color #:weight (and (look-bold? l) 'bold) #:slant (and (look-italic? l) 'italic)
-                                      #:underline (and (look-underline? l) 'line) #:strike (and (look-strike? l) 'line) #:size size)
+                                      #:underline (and (look-underline? l) 'line) #:strike (and (look-strike? l) 'line) #:family (and its-font (car its-font)) #:size size)
                    #:fill fill #:wrap? (look-wrap? l) #:vertical-align (look-vertical l))))
 (define (light? color)
   (define (channel i) (string->number (substring color i (+ i 2)) 16))

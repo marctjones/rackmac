@@ -35,6 +35,11 @@
   [waiting-change! (-> document-number? exact-positive-integer? any/c (values (or/c #f change?) (or/c #f exact-nonnegative-integer?)))]
   [drop-waiting! (-> document-number? exact-positive-integer? void?)]     ; one that was answered, if it is still there
   [show-latest! (-> void?)]
+  ;; What is typed in a field of a view and is not in its document yet, such as in a cell of a table, goes there. Whether it did, or there was none.
+  [finish-typing! (-> view-id? boolean?)]
+  [finish-typing-with! (-> (-> view-id? any/c) void?)]
+  ;; Before a view closes: what is typed is in its document, and no command that may still change it is running. Otherwise the person is told.
+  [ready-to-close? (-> view-id? boolean?)]
   [tell-of-news! (-> any/c void?)]                                      ; for other threads: the window shows the latest soon
   [wait-answering (-> evt? (or/c #f real?) any)]
   [ask-window! (-> (-> any/c) any)]          ; for a command: what thunk gives on the interface thread
@@ -411,8 +416,16 @@
 ;; One value is what a command acts on; several are, for one that takes many.
 (define (chosen-subject chosen) (subject (and (= (length chosen) 1) (first chosen)) chosen #f))
 
+;; Before a document is saved or closed. The view knows how (document-pane.rkt).
+(define finisher (lambda (_view) #t))
+(define (finish-typing-with! proc) (set! finisher proc))
+(define (finish-typing! view) (and (finisher view) #t))
+;; Before the command begins, since a change is made only when no other command runs.
+(define (finish-before! view name) (when (and view (eq? name 'save)) (finish-typing! view)))
+
 ;; Runs a command in a view, as a person's own act: 'done, or why not. view: #f while no document is open.
 (define (run! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
+  (finish-before! view name)
   (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
   (begin0 (wait-answering (run-command-evt name ctx #:arguments arguments) #f)
           (show-latest!)))
@@ -450,14 +463,26 @@
 ;; this is a callback of Rally's, where an exception would only be logged.
 (define patience 0.25)   ; seconds
 (define (run-from-window! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
+  (finish-before! view name)
   (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
   (define answer (run-command-evt name ctx #:arguments arguments))
   (define (failed-with told) (lambda (e) (told (failure-told e)) 'failed))
   (define outcome (with-handlers ([exn:fail? (failed-with change-workspace!)]) (wait-answering answer patience)))
   (unless outcome
-    (void (thread (lambda () (signal-post! news (list (with-handlers ([exn:fail? (failed-with arrange!)]) (sync answer))))))))
+    (define rest (thread (lambda () (signal-post! news (list (with-handlers ([exn:fail? (failed-with arrange!)]) (sync answer)))))))
+    (set! under-way (cons (cons view rest) (still-under-way))))
   (show-latest!)
   (or outcome 'running))
+;; The commands that the window no longer waits for: each one's view, and the thread that ends with it. For the window's thread.
+(define under-way '())
+(define (still-under-way) (filter (lambda (c) (not (thread-dead? (cdr c)))) under-way))
+(define (ready-to-close? view)
+  (define (ended? c) (or (not (eqv? (car c) view)) (and (wait-answering (cdr c) patience) #t)))
+  (and (finish-typing! view)
+       (or (andmap ended? (still-under-way))
+           (begin
+             (change-workspace! (message-change (make-message "A command is still at work here. Close this when it has ended, or stop it first." #:level 'warning)))
+             #f))))
 ;; In the command's own words, without the name of its part.
 (define (failure-told e)
   (define cause (and (exn:fail:kernel:owner? e) (exn:fail:kernel:owner-cause e)))

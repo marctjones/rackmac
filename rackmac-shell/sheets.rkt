@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
          (only-in "../rally/rally/main.rkt" call-soon grid-range-bottom grid-range-left grid-range-right grid-range-top
                   grid-view-active-cell grid-view-selected-range grid-view?)
-         (except-in "../rackmac-sheets/main.rkt" sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters)
+         (except-in "../rackmac-sheets/main.rkt" sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters) (only-in "../rackmac-docx/signature.rkt" signature-lost)
          (only-in "chart-paint.rkt" paint-chart!) "slide-pictures.rkt"
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
@@ -21,6 +21,7 @@
   [read-workbook-sheets (-> workbook? (or/c string? (listof sheet?)))]
   [workbook-sheets-now (-> workbook? (or/c #f (listof sheet?)))]      ; when they were read
   [bytes->workbook (-> bytes? (or/c string? workbook?))]      ; quick; or why it cannot be opened
+  [workbook-held (-> workbook? (or/c #f (list/c string? boolean?)))]      ; why it opens to be read, and whether it can be changed all the same
   [workbook->bytes (-> workbook? (or/c string? bytes?))]      ; or why it cannot be saved
   ;; The workbook after a change of the sheet with this name, or a string that says why it cannot be made. Its sheets are read then.
   [change-workbook (-> workbook? string? change/c (or/c string? workbook?))]
@@ -103,6 +104,7 @@
                                (log-warning "rackmac: a workbook was not read: ~a" (exn-message e))
                                "This file cannot be read. It is damaged, or it is not a .xlsx file.")])
     (open-workbook bytes)))
+(define (workbook-held w) (and (workbook-signed? w) (list signature-lost #t)))
 (define workbook->bytes
   (kernels-own (lambda (w)
                  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this .xlsx file. The one on the disk is as it was.")])
@@ -259,5 +261,5 @@
 (provide row-number column-number sheet-rows sheet-columns sheet-frozen-rows sheet-frozen-columns cell-text
          sheet-width sheet-widths sheet-height sheet-heights sheet-hidden-columns sheet-looks sheet-lines sheet-merges
          sheet-most-rows sheet-most-columns visible-index cell-at cell-align cell-value cell-shown cell-column
-         look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap? look-vertical
+         look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap? look-vertical look-font
          no-merges merges-in merge-top merge-left merge-bottom merge-right text-to-edit line-row line-cells)

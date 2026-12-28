@@ -39,6 +39,8 @@
   ;; Whether the view shows its file by another kind than the one of its source (text-source below): #f, or 'page, or 'source.
   [source-or-page (-> workspace? view-id? (or/c #f 'page 'source))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
+  ;; Closes it, and asks first when there is something to save. What is still being typed counts; when that could not be put in the document, the view stays.
+  [close-file! (-> view-id? void?)]
   [show-view! (-> view-id? any)]                              ; brings its tab to the front, with the focus
   ;; Opens the file whose tab was closed last and that is still there, where the tab was, with the caret and the scroll it had. #f when there is none.
   [reopen-closed! (-> (or/c #f view-id?))]
@@ -46,6 +48,7 @@
   [refusal? (-> string? boolean?)]                            ; whether this is why some content could not be written, and not why the disk took none
   ;; The part, by its id, that is off and without which the view's document cannot be saved, or #f. A computed signal that asks follows it.
   [part-missing (-> view-id? (or/c #f symbol?))]
+  [part-of-kind (-> symbol? (or/c #f symbol?))]               ; the part that had this kind of document, when it is off
   ;; The words alone of what the view shows, or #f when it is no text; and writes them to a file, as plain text. The document stays as it is, unsaved.
   [words-in (-> view-id? (or/c #f string?))]
   [save-words! (-> view-id? path? void?)]
@@ -158,9 +161,10 @@
                    (raise-user-error (format "No part that is on knows the kind of document \u201C~a\u201D." name)))))
 ;; The part, by its id, that is off and without which the record cannot be written, or #f. Of a kind that is all data the kernel writes the files
 ;; (make-text-kind), so those are saved as before.
+(define (gone-kind name) (and (not (registry-lookup 'document-kind name)) (hash-ref kinds-there-were name #f)))
+(define (part-of-kind name) (let ([e (gone-kind name)]) (and e (owner-id (entry-owner e)))))
 (define (part-missing-for record)
-  (define name (document-record-kind record))
-  (define e (and (not (registry-lookup 'document-kind name)) (hash-ref kinds-there-were name #f)))
+  (define e (gone-kind (document-record-kind record)))
   (and e
        (or (document-kind-keeps-file? (entry-value e)) (document-kind-methods (entry-value e)))
        (owner-id (entry-owner e))))
@@ -230,15 +234,20 @@
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
 (define (content-as named bytes path)
   (define kind (kind-of-content named bytes))
-  (define recoded (and (utf-8-files? kind) (not (bytes-utf-8-length bytes)) (not (says-other-encoding? bytes path)) (old-text->utf-8 bytes)))
+  (define recoded
+    (and (utf-8-files? kind)
+         (cond [(not (bytes-utf-8-length bytes)) (and (not (says-other-encoding? bytes path)) (old-text->utf-8 bytes))]
+               [(marked? bytes) (subbytes bytes 3)]
+               [else #f])))
   (define-values (value its-origin) (read-document kind (or recoded bytes) path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value its-origin) (or recoded bytes)))
     (raise-user-error "Saving it from here would damage it. It is not text, or it has something in it that would be lost."))
-  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) (why-held value (and (absolute-path? path) path))))
+  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) (why-held (document-kind-name kind) value (and (absolute-path? path) path))))
 
 ;; ---- text that is not in UTF-8 (#434)
 
-;; Programs on Windows also write text in Windows-1252 and in UTF-16. The kinds whose files are UTF-8 read such a file as UTF-8, and the bytes that
+;; Programs on Windows also write text in Windows-1252 and in UTF-16, and UTF-8 with a mark before it (Excel's "CSV UTF-8"), by which Excel knows it again. The mark is
+;; no letter of the text: what is typed at the start comes after it. The kinds whose files are UTF-8 read such a file as UTF-8, and the bytes that
 ;; were read are the document's origin, by which it is written in its own encoding again.
 (define (utf-8-files? kind)
   (and (eq? (document-kind-round-trip kind) 'exact) (not (document-kind-keeps-file? kind)) (text? ((document-kind-empty kind)))))
@@ -248,6 +257,7 @@
   (and (not (regexp-match? #px"[\u0080-\u009F]" text))
        (equal? (text->bytes text bytes) bytes)
        (let ([made (string->bytes/utf-8 text)]) (and (no-controls? made) made))))
+(define (marked? bytes) (regexp-match? #rx#"^\357\273\277" bytes))
 (define (no-controls? bytes) (not (regexp-match? #rx#"[\0-\b\16-\32\34-\37]" bytes)))
 ;; A web page that names an encoding which Rackmac cannot write shows as a page only.
 (define (says-other-encoding? bytes path)
@@ -256,8 +266,8 @@
 ;; made: what the kind wrote, in UTF-8. With a character that Windows-1252 does not have it stays that, with the mark that says so.
 (define (in-its-encoding made from path)
   (define written (text->bytes (bytes->string/utf-8 made) (origin-bytes from)))
-  (define told? (or (own? path) (and (file-exists? path) (bytes-utf-8-length (file->bytes path)))))   ; at an earlier Save
-  (when (and (regexp-match? #rx#"^\357\273\277" written) (not told?))
+  (define told? (or (own? path) (marked? (origin-bytes from)) (and (file-exists? path) (bytes-utf-8-length (file->bytes path)))))   ; at an earlier Save
+  (when (and (marked? written) (not told?))
     (tell! "\u201C~a\u201D has characters now that its old Windows encoding does not have, so it was saved as UTF-8." path))
   written)
 (define refusals (make-hash))            ; the sentences of the kinds that refused, as Rally hands them on (document-not-kept)
@@ -270,6 +280,7 @@
   (define made
     (with-handlers ([exn:fail:user? (lambda (e) (hash-set! refusals (exn-message e) #t) (raise e))])
       (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from))))
+  (unless (or (own? path) (equal? path (document-record-source record))) (check-new-name record kind made path))
   (define keeps? (and (not (own? path)) (keeps-versions? path)))
   ;; What is written over, which may be another program's. Not what was opened: that may have been cleared from the versions since.
   (define before (and keeps? (file-now path (document-kind-keeps-file? kind))))
@@ -278,6 +289,25 @@
   (when (and before (document-kind-keeps-file? kind) (not (equal? made (car before)))) (keep-original! path (car before)))
   (save-file! path made)
   (when keeps? (saved! path before made)))
+;; A file is read by its name, here and in other programs. So a document that gets another file gets one whose name says what will be in it: a .docx document
+;; saved as Report or Report.pdf would be opened by nothing, and a table of a .csv file saved as Prices.xlsx is damaged to Excel. Nor is it written over
+;; another document that is open.
+(define (check-new-name record kind made path)
+  (define name (path->string (file-name-from-path path)))
+  (define other (view-of-file path))
+  (define its (and other (view-record (current-workspace) other)))
+  (when (and its (not (eqv? (document-record-ref its) (document-record-ref record))))
+    (raise-user-error (format "\u201C~a\u201D is open in another tab. Close that one first, or give this document another name." name)))
+  (define source (document-record-source record))
+  (define ending (let ([its (and source (path-get-extension source))]) (if its (bytes->string/utf-8 its #\?) (extension-of kind))))
+  (define ended? (path-get-extension path))
+  (define fits?
+    (if ended?
+        (with-handlers ([exn:fail? (lambda (_) #f)]) (content-as (kind-for path) made path) #t)
+        (or (string=? ending "") (memq (document-kind-name kind) '(text code)))))
+  (unless fits?
+    (raise-user-error (format "\u201C~a\u201D would not open again, because this document is a ~a file. Give it a name that ends in ~a.~a" name ending ending
+                              (if (and ended? (regexp-match? #rx#"(?i:^[.](?:pdf|docx|xlsx)$)" ended?)) " The menus have commands that make files of other kinds, where there are any for this document." "")))))
 ;; What the file has, with its time; #f when there is none, or it is too large to be a version and does not have to be kept.
 (define (file-now path has-to-be-kept?)
   (and (file-exists? path)
@@ -307,6 +337,19 @@
   (define selection (and old (view-state-selection old)))
   (if (and selection (text? value) (selection-length-ok? selection (rope-length (document-text value)))) selection (selection-cursor 0)))
 
+;; Of a kind of text whose first lines are not for typing in, such as the front matter of a note: where the caret begins.
+;;
+;;   (register! 'text-start 'markdown (lambda (value) place) #:scope (in-kind 'markdown))
+(define-registry-kind text-start
+  #:key symbol? #:value (-> any/c exact-nonnegative-integer?)
+  #:doc "Where the caret is in a document that has just been opened, when that is not at its start.")
+(define (caret-to-start! view value)
+  (define w (current-workspace))
+  (define its (and (text? value) (equal? (view-state-selection (view-of w view)) (selection-cursor 0)) (resolve-every 'text-start (scope-chain w (current-registry) view))))
+  (when (pair? its)
+    (define place (with-handlers ([exn:fail? (lambda (_) 0)]) ((entry-value (first its)) value)))
+    (when (<= 1 place (rope-length (document-text value))) (update-view! view #:selection (selection-cursor place)))))
+
 ;; Puts the content in the view as a document of its own, with nothing to undo, in place of the one there.
 (define (show-content! view c)
   (define w (current-workspace))
@@ -318,6 +361,7 @@
          (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
                                             #:modes (let ([v (view-of w view)]) (if v (view-state-modes v) '()))))
          (if old (list (close-change (document-record-ref old))) '()))
+  (caret-to-start! view (content-value c))
   (when old (call-service 'documents 'close (document-record-ref old))))
 
 ;; ---- the tabs ---------------------------------------------------------------------------------------
@@ -398,7 +442,7 @@
                       #:equal? eq?)
             #:read (lambda (path) (and (not (stood-in?)) (read-content view path)))
             #:write write-record! #:same? same-content?
-            #:ready? (lambda () (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
+            #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
@@ -425,6 +469,11 @@
 (define (read-again! view)
   (define d (document-set-ref files view))
   (and (document-open! d (signal-peek (document-path d))) #t))
+
+(define (close-file! view)
+  (when (ready-to-close? view)
+    (show-latest!)
+    (document-set-close! files view)))
 
 (define copy-names (make-hasheqv))      ; view -> the name of what it is a copy of
 (define (open-copy! name bytes #:to-read? [to-read? #f])

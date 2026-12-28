@@ -935,6 +935,18 @@
   (check-not-exn (lambda () (after w '(order-rows 2 #(3 2) 0 3))))
   (check-not-exn (lambda () (after w '(order-rows 0 #(1 0) 4 5))) "columns beside the table"))
 
+(test-case "an Excel table without headings: its first row is sorted with the others, added up, and can be typed in"
+  (define table-xml (format "<table xmlns=\"~a\" id=\"1\" name=\"Costs\" displayName=\"Costs\" ref=\"A1:B3\" headerRowCount=\"0\"><tableColumns count=\"2\"><tableColumn id=\"1\" name=\"Column1\"/><tableColumn id=\"2\" name=\"Column2\"/></tableColumns></table>" main))
+  (define w (book (string-append (rows (list (c "A1" "Rent") (c "B1" 800)) (list (c "A2" "Food") (c "B2" 300)) (list (c "A3" "Bus") (c "B3" 90))) "<tableParts count=\"1\"><tablePart/></tableParts>")
+                  #:more (list (cons "xl/worksheets/_rels/s0.xml.rels" (relations '("t" "table" "../tables/table1.xml"))) (cons "xl/tables/table1.xml" table-xml))))
+  (define-values (where headings? change) (sorted-at w 1 0 #f))
+  (check-equal? where (area 0 0 2 1))
+  (check-false headings?)
+  (check-equal? (table-of (after w change)) '(("Bus" "90") ("Food" "300") ("Rent" "800")))
+  (define now (after w '(cells ((0 0 "House") (0 3 "=SUM(Costs[Column2])")))))
+  (check-equal? (cell-text (sheet-named now "Goods") 0 3) "1190")
+  (check-equal? (part-of now "xl/tables/table1.xml") (string->bytes/utf-8 table-xml) "the names of its columns stay"))
+
 (test-case "a sort stays below the headings of a filter, also under a title"
   (define w (book (string-append (rows (list (c "A1" "Stock")) (list (c "A2" "Name") (c "B2" "Price")) (list (c "A3" "Tea") (c "B3" 9)) (list (c "A4" "Bun") (c "B4" 2))) "<autoFilter ref=\"A2:B4\"/>")))
   (define-values (where _headings? change) (sorted-at w 2 1 #f))

@@ -13,7 +13,7 @@
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
          package-ref package-xdoc package-set package-without package-names
-         package-with-part package-with-new-part part-rels main-document-name rels-name resolve-target content-type)
+         package-with-part package-with-new-part part-rels related-name related-root part-targets rel-outside? main-document-name rels-name resolve-target content-type)
 
 (struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
 (struct pkg (parts) #:transparent)
@@ -91,12 +91,38 @@
       (if i (values (substring part-name 0 (add1 i)) (substring part-name (add1 i))) (values "" part-name))))
   (string-append dir "_rels/" file ".rels"))
 
+;; Kept as long as the tree that they are in: a long document asks for its styles, comments and pictures again and again, and can have a thousand relationships.
+(define relations (make-weak-hasheq))
 (define (part-rels p part-name)
   (define d (package-xdoc p (if (string=? part-name "") "_rels/.rels" (rels-name part-name))))
-  (if d
-      (for/list ([e (in-list (x-elements (xdoc-root d)))] #:when (regexp-match? #rx"Relationship$" (symbol->string (x-name e))))
-        (rel (x-attr e 'Id) (x-attr e 'Type) (x-attr e 'Target) (x-attr e 'TargetMode)))
-      '()))
+  (define (read)
+    (for/list ([e (in-list (x-elements (xdoc-root d)))] #:when (regexp-match? #rx"Relationship$" (symbol->string (x-name e))))
+      (rel (x-attr e 'Id) (x-attr e 'Type) (x-attr e 'Target) (x-attr e 'TargetMode))))
+  (cond [(not d) '()]
+        [(hash-ref relations d #f)]
+        [else (define made (read)) (hash-set! relations d made) made]))
+
+;; Relationship id -> the relationship, with a target in the file as the name of its part. Every text box is read as a document of its own, and asks for this.
+(define targets (make-weak-hasheq))
+(define (part-targets p from)
+  (define its (part-rels p from))
+  (define (read)
+    (for/hash ([r (in-list its)])
+      (values (rel-id r) (if (rel-outside? r) r (struct-copy rel r [target (resolve-target from (or (rel-target r) ""))])))))
+  (cond [(null? its) (hash)]
+        [(hash-ref targets its #f)]
+        [else (define made (read)) (hash-set! targets its made) made]))
+(define (rel-outside? r) (equal? (rel-mode r) "External"))
+
+;; The part that `from` leads to by a relationship whose type ends with /kind, or #f: its name, and the root of its tree.
+(define (related-name p from kind)
+  (define end (string-append "/" kind))
+  (define r (findf (lambda (r) (string-suffix? (or (rel-type r) "") end)) (part-rels p from)))
+  (and r (resolve-target from (rel-target r))))
+(define (related-root p from kind)
+  (define name (related-name p from kind))
+  (define d (and name (package-xdoc p name)))
+  (and d (xdoc-root d)))
 
 ;; A relationship target is relative to the source part's folder; "/word/x.xml" is absolute.
 (define (resolve-target source-part target)

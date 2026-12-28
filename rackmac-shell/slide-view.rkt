@@ -8,7 +8,7 @@
          (only-in "../rally/rally/draw.rkt" picture? render-picture)
          (only-in "../rally/rally/element.rkt" element-descendants element-root-of has-state? root-focused)
          (only-in "../rackmac-flow/main.rkt" cell-attrs cell-children make-flow-doc flow-loss-node flow-loss-what flow-loss-detail flow-text flow-doc-blocks node-attrs)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt"
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt" (only-in "../rackmac-docx/signature.rkt" signature-lost)
          "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          "elsewhere.rkt" "slide-frame.rkt" "slide-paint.rkt" "slide-pictures.rkt")
 (define index/c exact-nonnegative-integer?)
@@ -22,6 +22,7 @@
  (contract-out
   [bytes->slide-file (-> bytes? (or/c string? presentation?))]        ; quick; or why it cannot be opened
   [slide-file->bytes (-> presentation? bytes?)]
+  [slide-file-held (-> presentation? (or/c #f (list/c string? boolean?)))]     ; why it opens to be read, and whether it can be changed all the same
   [empty-slide-file (-> presentation?)]
   ;; It takes its time, on another processor: for a derived or start-work. A string says why they cannot be shown.
   [read-shown-slides (-> presentation? (or/c string? shown-slides?))]
@@ -88,6 +89,7 @@
                                "This file cannot be read. It is damaged, or it is not a .pptx file.")])
     (open-presentation bytes)))
 (define slide-file->bytes presentation-bytes)
+(define (slide-file-held p) (and (presentation-signed? p) (list signature-lost #t)))
 (define (empty-slide-file) (open-presentation (empty-presentation-bytes)))
 
 ;; texts, notes: of each slide. missing: a slide's id -> sentences. small: the small pictures of slides, and lines: who waits for one; only the window's

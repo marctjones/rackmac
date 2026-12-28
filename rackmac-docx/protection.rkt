@@ -29,12 +29,8 @@
 
 (define (on? e) (and e (not (member (x-attr e 'w:val) '("0" "false" "off")))))
 
-(define (settings-name d)
-  (define r (for/first ([r (in-list (part-rels (docx-pkg d) (docx-main d)))] #:when (regexp-match? #rx"/settings$" (or (rel-type r) ""))) r))
-  (and r (resolve-target (docx-main d) (rel-target r))))
-(define (custom-name d)
-  (define r (for/first ([r (in-list (part-rels (docx-pkg d) ""))] #:when (regexp-match? #rx"/custom-properties$" (or (rel-type r) ""))) r))
-  (cond [r (resolve-target "" (rel-target r))] [(package-ref (docx-pkg d) "docProps/custom.xml") "docProps/custom.xml"] [else #f]))
+(define (settings-name d) (related-name (docx-pkg d) (docx-main d) "settings"))
+(define (custom-name d) (or (related-name (docx-pkg d) "" "custom-properties") (and (package-ref (docx-pkg d) "docProps/custom.xml") "docProps/custom.xml")))
 
 (define (final-property? e)
   (and (x? e) (regexp-match? #rx"(^|:)property$" (symbol->string (x-name e))) (equal? (x-attr e 'name) "_MarkAsFinal")))

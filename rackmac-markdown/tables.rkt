@@ -6,9 +6,11 @@
 ;; and a row that is new or gone leaves the other lines alone. A line without a pipe at both ends is written again when a cell of it changes, as | a | b |:
 ;; without its first word, a | b would be a row of one cell. When the number of columns changes every line is written again.
 ;;
-;; For a table whose lines have nothing before them: not one in a list or a quote.
-(require racket/contract/base racket/list racket/match racket/string "ast.rkt" "inlines.rkt" (only-in "../rally/rally/text.rkt" normalize-edits))
+;; The lines of a table in a list or a quote have blanks or > before them. table-source takes those away and knows the way back, so that everything
+;; else here has a table that stands alone.
+(require racket/contract/base racket/list racket/match racket/string "ast.rkt" "inlines.rkt" (only-in "blocks.rkt" parse-blocks) (only-in "../rally/rally/text.rkt" normalize-edits))
 
+(define place/c (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)))
 (define grid/c (non-empty-listof (non-empty-listof string?)))
 (define alignment/c (or/c 'left 'center 'right #f))
 (provide
@@ -20,9 +22,21 @@
   [new-table (->* (grid/c) ((listof alignment/c) #:line-break string?) string?)]      ; its lines, without a break after the last
   [cell-words-inlines (-> string? exact-nonnegative-integer? (listof inline?))]
   [same-cell? (-> string? string? boolean?)]   ; whether two are written alike
+  ;; A table by itself, made from its lines as they stand in a note, from where the head starts to the end of the last row. #f: they are no table.
+  [lines->table-source (-> string? (or/c #f table-source?))]
+  [table-source? (-> any/c boolean?)]
+  [table-source-text (-> table-source? string?)]                  ; the lines it was made from
+  [table-source-table (-> table-source? table?)]                  ; its places are those of its own text: these two say where they are in the lines, and back
+  [table-source-out (-> table-source? exact-nonnegative-integer? exact-nonnegative-integer?)]
+  [table-source-in (-> table-source? exact-nonnegative-integer? exact-nonnegative-integer?)]
+  [table-source-between (-> table-source? string?)]              ; what a new line of it starts with
+  ;; As table-grid-edits, in the lines. A new line starts as the one below the head does.
+  [table-source-edits (->* (table-source? grid/c) (#:alignments (or/c #f (listof alignment/c))) (listof edit?))]
+  [blocks-in (-> (listof block?) (listof block?))]                ; these and those in their lists and quotes, in the order they stand
   ;; A place in a cell's words is one in the text, and the other way round: (list row column place), or #f outside every cell.
   [table-place->position (-> table? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)]
-  [table-position->place (-> table? exact-nonnegative-integer? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)))]))
+  [table-position->place (-> table? exact-nonnegative-integer? place/c)]
+  [table-positions->places (-> table? (listof exact-nonnegative-integer?) (listof place/c))]))          ; that of each, for many at once
 
 (define (cell-rows t) (cons (table-head t) (table-rows t)))
 (define (table-grid t) (for/list ([row (in-list (cell-rows t))]) (map content row)))
@@ -37,8 +51,22 @@
   (if in (+ (segment-source-start in) (min (- place (segment-content-start in)) (segment-source-length in))) (block-start c)))
 (define (table-position->place t position)
   (for*/first ([(row r) (in-indexed (cell-rows t))] [(c n) (in-indexed row)] #:when (<= (block-start c) position (block-end c)))
-    (define in (for/last ([g (in-list (table-cell-segments c))] #:when (<= (segment-source-start g) position)) g))
-    (list r n (if in (+ (segment-content-start in) (min (- position (segment-source-start in)) (segment-content-length in))) 0))))
+    (list r n (place-in-cell c position))))
+(define (place-in-cell c position)
+  (define in (for/last ([g (in-list (table-cell-segments c))] #:when (<= (segment-source-start g) position)) g))
+  (if in (+ (segment-content-start in) (min (- position (segment-source-start in)) (segment-content-length in))) 0))
+(define (table-positions->places t positions)
+  (define cells (for*/vector ([(row r) (in-indexed (cell-rows t))] [(c n) (in-indexed row)]) (vector c r n)))
+  ;; the last cell that starts at the place or before it
+  (define (cell-at position)
+    (let find ([low 0] [high (vector-length cells)])
+      (cond [(= low high) (and (> low 0) (vector-ref cells (sub1 low)))]
+            [else (define mid (quotient (+ low high) 2))
+                  (if (<= (block-start (vector-ref (vector-ref cells mid) 0)) position) (find (add1 mid) high) (find low mid))])))
+  (for/list ([position (in-list positions)])
+    (match (cell-at position)
+      [(vector c r n) #:when (<= position (block-end c)) (list r n (place-in-cell c position))]
+      [_ #f])))
 
 ;; ---- writing ----------------------------------------------------------------------------------------
 
@@ -137,6 +165,49 @@
   (cond [(= (length a) (length b)) (values 0 0)]       ; then each is the one that stands where it was
         [else (define before (run a b))
               (values before (run (reverse (drop a before)) (reverse (drop b before))))]))
+
+;; ---- in a list or a quote ---------------------------------------------------------------------------
+
+;; lines: a vector, for each line where it starts and ends in doc's text, and where its start is in `text`. between: what a new line starts with.
+(struct table-source (text doc table lines between))
+(struct line-at (own end there))
+(define (lines->table-source text)
+  (define-values (kept lines between _own _there)
+    (for/fold ([kept '()] [lines '()] [between ""] [own 0] [there 0] #:result (values (reverse kept) (reverse lines) between own there))
+              ([line (in-list (regexp-match* #rx"[^\n]*\n|[^\n]+$" text))] [i (in-naturals)])
+      ;; a row that starts with > would be no row of this table
+      (define before (if (zero? i) "" (first (regexp-match #px"^[ \t>]*" line))))
+      (define its (substring line (string-length before)))
+      (values (cons its kept) (cons (line-at own (+ own (string-length its)) (+ there (string-length before))) lines) (if (= i 1) before between)
+              (+ own (string-length its)) (+ there (string-length line)))))
+  (define doc (parse-blocks (string-append* kept) #:extensions all-extensions))
+  (define blocks (document-children doc))
+  (and (= (length blocks) 1) (table? (first blocks)) (table-source text doc (first blocks) (list->vector lines) between)))
+(define (table-source-out s place)
+  (define its (last-line-before s line-at-own place))
+  (+ (line-at-there its) (- place (line-at-own its))))
+(define (table-source-in s place)
+  (define its (last-line-before s line-at-there place))
+  (min (+ (line-at-own its) (- place (line-at-there its))) (line-at-end its)))       ; one in what was taken away is at the start of its line
+;; The last line that starts at the place or before it; the first one starts at 0 in both.
+(define (last-line-before s start place)
+  (define lines (table-source-lines s))
+  (let find ([low 0] [high (vector-length lines)])       ; the one at low does, and none from high on
+    (define mid (quotient (+ low high) 2))
+    (cond [(= mid low) (vector-ref lines low)]
+          [(<= (start (vector-ref lines mid)) place) (find mid high)]
+          [else (find low mid)])))
+(define (table-source-edits s grid #:alignments [alignments #f])
+  (define (with-between new) (string-replace new "\n" (string-append "\n" (table-source-between s))))
+  (for/list ([e (in-list (table-grid-edits (table-source-doc s) (table-source-table s) grid #:alignments alignments))])
+    (edit (table-source-out s (edit-start e)) (table-source-out s (edit-end e)) (with-between (edit-text e)))))
+
+(define (blocks-in blocks)
+  (append* (for/list ([b (in-list blocks)])
+             (cons b (cond [(block-quote? b) (blocks-in (block-quote-children b))]
+                           [(list-block? b) (blocks-in (list-block-children b))]
+                           [(list-item? b) (blocks-in (list-item-children b))]
+                           [else '()])))))
 
 (define (lines-of text from to)
   (let loop ([start from])

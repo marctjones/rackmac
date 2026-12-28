@@ -188,7 +188,7 @@
 (define (size-of detail)
   (define wide (or (second detail) usual-width))
   (define high (or (third detail) (* 3/4 wide)))
-  (define factor (min 1 (/ widest wide)))
+  (define factor (min 1 (/ widest (max 1 wide))))        ; a line that goes straight down has no width
   (values (max 1 (* factor wide)) (max 1 (* factor high)) factor))
 (define (room-for detail scale) (let-values ([(w h _factor) (size-of detail)]) (* 4 w h scale scale)))
 

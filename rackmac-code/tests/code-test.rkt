@@ -9,6 +9,7 @@
 (test-case "a file's language is known by its ending"
   (check-equal? (map language-of-name '("a.PY" "b.rkt" "c.tar.gz" "Makefile" "x.yml" "p.html")) '(python racket #f #f yaml html))
   (check-equal? (language-files 'yaml) '("*.yaml" "*.yml"))
+  (check-equal? (map language-of-word '("Python" "py" "sh" "SQL" "typescript" "yml" "mermaid" "")) '(python python shell sql javascript yaml #f #f))
   (check-equal? (language-title 'sql) "SQL"))
 
 (test-case "Racket"

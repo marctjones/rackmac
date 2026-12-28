@@ -5,8 +5,9 @@
 (define index/c exact-nonnegative-integer?)
 (provide
  (contract-out
-  ;; sheet: its index. columns: their names, from left to right. totals?: whether its last row has them.
-  [struct table ([name string?] [sheet index/c] [top index/c] [left index/c] [bottom index/c] [right index/c] [columns (listof string?)] [totals? boolean?])]
+  ;; sheet: its index. columns: their names, from left to right. totals?: whether its last row has them. headings?: whether its first row has the names.
+  [struct table ([name string?] [sheet index/c] [top index/c] [left index/c] [bottom index/c] [right index/c] [columns (listof string?)] [totals? boolean?] [headings? boolean?])]
+  [table-first-row (-> table? index/c)]      ; the first below its headings
   ;; sheets: with rows and columns as the file counts them. changed: (list sheet row column) for each cell that has something else than before, or whose
   ;; formula means other cells. names: (cons its name in small letters, and the index of the sheet that it is for or #f) -> its formula.
   ;; hidden: the hidden rows of each sheet. filtered: of a sheet, the first and last row of what each filter that is set there is about. today: the date and time, as a number of the workbook's calendar.
@@ -18,7 +19,8 @@
   [asked (-> #:formula string? #:as (or/c 'value 'range) #:at place? #:sheets (vectorof sheet?) #:names hash? #:tables (listof table?)
              #:hidden (vectorof vector?) #:filtered (-> index/c (listof (cons/c index/c index/c))) #:date1904? boolean? #:today real? any/c)]))
 
-(struct table (name sheet top left bottom right columns totals?) #:transparent)
+(struct table (name sheet top left bottom right columns totals? headings?) #:transparent)
+(define (table-first-row t) (if (table-headings? t) (add1 (table-top t)) (table-top t)))
 (define last-row 1048576)
 (define last-column 16384)
 (define (key sheet row column) (+ (* (+ (* sheet last-row) row) last-column) column))
@@ -69,11 +71,11 @@
     (define its (and t (table-words words)))
     (define (column-of name) (let ([i (index-where (table-columns t) (lambda (c) (string-ci=? c name)))]) (and i (+ (table-left t) i))))
     (define columns (and its (map column-of (cdr its))))
-    (define-values (first-data last-data) (if t (values (add1 (table-top t)) (- (table-bottom t) (if (table-totals? t) 1 0))) (values 0 0)))
+    (define-values (first-data last-data) (if t (values (table-first-row t) (- (table-bottom t) (if (table-totals? t) 1 0))) (values 0 0)))
     (define rows
       (and its
            (case (car its)
-             [(data) (cons first-data last-data)] [(all) (cons (table-top t) (table-bottom t))] [(headers) (cons (table-top t) (table-top t))]
+             [(data) (cons first-data last-data)] [(all) (cons (table-top t) (table-bottom t))] [(headers) (and (table-headings? t) (cons (table-top t) (table-top t)))]
              [(totals) (and (table-totals? t) (cons (table-bottom t) (table-bottom t)))]
              [(this-row) (and (= (table-sheet t) (place-sheet at)) (<= first-data (place-row at) last-data) (cons (place-row at) (place-row at)))]
              [else #f])))

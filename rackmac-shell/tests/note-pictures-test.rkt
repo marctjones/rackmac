@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main sel-range-from text-view?)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants element-size)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
-         (only-in "../../rally/rally/test.rkt" find-all press! root-pointer! window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" find-all headless-activate! press! root-pointer! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -52,6 +52,22 @@
   (check-regexp-match #rx"not there" (first all))
   (check-regexp-match #rx"network" (third all))
   (check-equal? (length (find-all shell #:name #rx"^Picture not shown: [abcd]$")) 4)
+  (close-all!))
+
+(test-case "a picture that another program changed shows anew when the person comes back to the window (#998)"
+  (picture-file "changing.png" 30 20)
+  (open-note! "![x](changing.png)\n")
+  (void (shown 1))
+  (check-equal? (first (states 1)) '(30 . 20))
+  (picture-file "changing.png" 60 50)
+  (headless-activate! shell #f) (frame!)
+  (check-equal? (first (states 1)) '(30 . 20))
+  (headless-activate! shell #t)
+  (until "the new one" (lambda () (frame!) (equal? (first (states 1)) '(60 . 50))))
+  (check-equal? (size-w (element-size (first (pictures)))) 60.0)
+  (delete-file (file "changing.png"))
+  (headless-activate! shell #f) (headless-activate! shell #t)
+  (until "none" (lambda () (frame!) (string? (first (states 1)))))
   (close-all!))
 
 (test-case "a picture is found once the note is saved beside it"
