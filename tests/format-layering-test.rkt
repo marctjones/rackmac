@@ -36,8 +36,7 @@
     ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
     ("rackmac-odf"      ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
     ("rackmac-rtf"      ("base" "rackmac-docx" "rackmac-svg") ())
-    ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
-    ("rackmac-markdown" ("base" "rally-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
+    ("rackmac-markdown" ("base" "rally-text" "rackmac-flow") ())
     ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))
 
 ;; Never, whatever the row says.
@@ -115,5 +114,5 @@
   (check-regexp-match #rx"may not require rackmac-shell$"
                       (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt"
                                        (simple-form-path (build-path repo-root "rackmac-shell" "main.rkt"))))
-  (check-false (require-problem "rackmac-markdown" '("base") '(("pdf.rkt" "draw-lib" 734)) "rackmac-markdown/pdf.rkt" "racket/draw"))
+  (check-false (require-problem "rackmac-markdown" '("base") '(("x.rkt" "draw-lib" 734)) "rackmac-markdown/x.rkt" "racket/draw"))
   (check-false (require-problem "rackmac-flow" '("base") '() "rackmac-flow/x.rkt" "racket/list")))

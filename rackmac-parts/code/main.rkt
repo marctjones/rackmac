@@ -10,6 +10,7 @@
 (define (start _grants)
   ;; A web page has the ending of one of the languages, and shows as a page: its text is of this kind when that is asked for.
   (define files (append-map language-files (remq 'html code-languages)))
+  (register! 'kind-words 'code (kind-words "code" "Code" #f 30))
   (register! 'document-kind 'code
              (make-text-kind 'code #:parent 'text #:files files
                              #:examples '("" "def f(x):  # note\n    return 'é'\n")

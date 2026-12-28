@@ -114,7 +114,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   it can become a version like the others; pictures keep it (PICTURES.md). Nothing is saved when it cannot be kept.
 - Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
-  by typing or by Replace, look like the first of them. New .docx Document in the File menu (`rackmac-shell/window.rkt`) makes one with
+  by typing or by Replace, look like the first of them. New .docx Document in the File menu (`kind-words` in the part's `main.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
 - Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
   for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. A merged cell that a new

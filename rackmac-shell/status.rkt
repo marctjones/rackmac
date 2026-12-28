@@ -11,7 +11,7 @@
          "../rackmac-kernel/main.rkt"
          (only-in "entries.rkt" offered-segment offered-segment? offered-segment-name
                   status-segment status-segment? status-segment-text status-segment-command status-segment-order)
-         (only-in "activity.rkt") "keys.rkt" (only-in "panel.rkt" panel-in-front?) (only-in "paper.rkt" page-words) (only-in "recording.rkt" recording?) "registry-changes.rkt" "workspace.rkt")
+         (only-in "activity.rkt") (only-in "files.rkt" kind-shown-as) "keys.rkt" (only-in "panel.rkt" panel-in-front?) (only-in "paper.rkt" page-words) (only-in "recording.rkt" recording?) "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now. command: what a click runs, or #f.
 (struct shown-segment (name text command) #:transparent)
@@ -111,25 +111,7 @@
 
 (define (kind-name ctx)
   (define record (context-record ctx))
-  (and record
-       (case (document-record-kind record)
-         [(text) "Plain Text"]
-         [(csv) "CSV"]
-         [(docx) ".docx"]
-         [(doc) ".doc"]
-         [(xlsx) ".xlsx"]
-         [(docling) "Docling"]
-         [(open-text) ".odt"]
-         [(rtf) ".rtf"]
-         [(picture) "Picture"]
-         [(pptx) ".pptx"]
-         [(xls) ".xls"]
-         [(ppt) ".ppt"]
-         [(markdown) (if (memq 'markdown-source (view-state-modes (hash-ref (workspace-views (context-workspace ctx))
-                                                                            (context-view ctx))))
-                         "Markdown Source"
-                         "Markdown")]
-         [else (symbol->string (document-record-kind record))])))
+  (and record (kind-shown-as (document-record-kind record) (view-state-modes (hash-ref (workspace-views (context-workspace ctx)) (context-view ctx))))))
 
 ;; Always there, so that what stands after it stays where it is.
 (register! 'status-segment 'message (status-segment (lambda (_) (message-words (signal-peek message-shown))) #f -20))
