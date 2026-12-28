@@ -82,7 +82,7 @@
                (next (unsafe-fx+ close 1)))))))
 
 (define (text-between bs from to raw?)
-  (define s (bytes->string/utf-8 bs #\uFFFD from to))
+  (define s (let ([s (bytes->string/utf-8 bs #\uFFFD from to)]) (if (= (find bs from to 13) to) s (regexp-replace* #rx"\r\n?" s "\n"))))      ; XML's rule for ends of lines
   (if (or raw? (= (find bs from to 38) to)) s (regexp-replace* #px"&(#[0-9]{1,8}|#x[0-9a-fA-F]{1,8}|[a-z]{2,4});" s entity)))
 (define (entity all name)
   (case name

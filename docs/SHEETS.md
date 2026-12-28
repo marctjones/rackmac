@@ -59,7 +59,7 @@ comments, links, drawings, the ranges of charts, and the rules of other sheets (
 
 - *Rejected:* writing a new workbook from what Rackmac understands. It would lose what Rackmac does not know.
 
-**4. Formulas are worked out again for the cells that hang on a change** (`calculate.rkt`, about 150 functions). One that cannot be shows **?**, never its old value, and is saved without a value. The file asks Excel to work everything out when it opens it.
+**4. Formulas are worked out again for the cells that hang on a change** (`calculate.rkt`, about 150 functions, and array formulas with one result; one that fills several cells is left to Excel). One that cannot be shows **?**, never its old value, and is saved without a value. The file asks Excel to work everything out when it opens it.
 
 **5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet but for the cells that it leaves open for typing, a part of an array formula, sorting over merged cells or so that a formula would lose the cells it uses, another heading for a table's column that formulas or names use, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
 

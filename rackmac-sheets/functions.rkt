@@ -6,6 +6,7 @@
 (require racket/contract/base racket/list racket/math racket/string "kinds.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "scan.rkt" "values.rkt")
 (provide (contract-out [function-takes (-> string? (or/c #f 'one 'ranges))]                  ; what a function of this name, in capitals, is given: one value for each argument, or ranges; #f: there is none
                        [result-of (-> any/c place? book? any/c)]                             ; a value, or '? for unknown
+                       [first-result-of (-> any/c place? book? any/c)]                       ; the same, of an array formula
                        [range-of (-> any/c place? book? (or/c '? zone? list?))]))            ; the cells, or the values that are no cells'
 
 (struct matrix (rows columns values))      ; values: a vector, row after row
@@ -17,7 +18,7 @@
   (values '|#VALUE!| '|#NUM!| '|#N/A| '|#DIV/0!| '|#REF!| '|#NAME?|))
 (define (error-value? v) (and (symbol? v) (not (memq v '(TRUE FALSE ?)))))
 
-;; The formula's cell, the workbook, and whether ranges are worked out value by value, as in SUMPRODUCT.
+;; The formula's cell, the workbook, and whether ranges are worked out value by value, as in SUMPRODUCT and in an array formula.
 (struct context (place book each?))
 
 (define (result-of tree place b)
@@ -26,6 +27,12 @@
     (define v (work tree c))
     (when (matrix? v) (give-up))       ; it would fill more than its cell
     (tidy (or (one v c) 0))))
+;; What an array formula shows in its first cell.
+(define (first-result-of tree place b)
+  (define c (context place b #t))
+  (with-handlers ([fault? fault-error] [unknown? (lambda (_) '?)])
+    (define v (work tree c))
+    (tidy (or (used (if (range? v) ((reader v c) 0 0) v)) 0))))
 (define (range-of tree place b)
   (define c (context place b #f))
   (with-handlers ([fault? (lambda (_) '())] [unknown? (lambda (_) '?)])
@@ -59,8 +66,13 @@
 
 (define (number v)
   (cond [(not v) 0] [(real? v) v] [(eq? v 'TRUE) 1] [(eq? v 'FALSE) 0]
-        [(string? v) (or (read-number (string-trim v)) (if (or (written-number v) (written-time v) (day-order (list v))) (give-up) (fail no-value)))]
+        [(string? v) (or (read-number (string-trim v)) (if (or (written-number v) (written-time v) (maybe-day? v)) (give-up) (fail no-value)))]
         [else (used v)]))
+;; Whether Excel may read it as a day, which depends on the country and on today: 3/4/2026, 1 Dec 2025 or Jan 24.
+(define (maybe-day? s)
+  (and (< (string-length s) 40) (regexp-match? #rx"[0-9]" s)
+       (or (day-order (list s)) (regexp-match? #px"(?i:(?<![a-z])(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))" s))
+       #t))
 (define (whole v) (exact-floor (number v)))
 (define (words v)
   (cond [(not v) ""] [(string? v) v] [(real? v) (general-text v 15)] [else (used v) (symbol->string v)]))
@@ -114,7 +126,8 @@
        [(percent) (each c (lambda (v) (/ (number v) 100)) (work (cadr tree) c))]
        [else (each c (hash-ref operators (car tree)) (work (cadr tree) c) (work (caddr tree) c))])]))
 ;; Of one value each, or of ranges value by value.
-(define (each c f . all)
+(define (each c f . all) (each-of c f all used))
+(define (each-of c f all given)      ; given: what f is given for a value, or raises
   (cond
     [(and (context-each? c) (ormap (lambda (v) (or (zone? v) (matrix? v))) all))
      (define rows (apply max (map high all)))
@@ -127,7 +140,7 @@
                (with-handlers ([fault? fault-error])
                  (apply f (for/list ([get (in-list gets)] [h (in-list highs)] [w (in-list wides)])
                             (define-values (y x) (values (if (= h 1) 0 i) (if (= w 1) 0 j)))
-                            (if (and (< y h) (< x w)) (used (get y x)) (fail not-there)))))))]
+                            (if (and (< y h) (< x w)) (given (get y x)) (fail not-there)))))))]
     [else (apply f (for/list ([v (in-list all)]) (one v c)))]))
 
 ;; ---- ranges -----------------------------------------------------------------------------------------
@@ -194,7 +207,7 @@
           [(member (string-upcase rest) '("TRUE" "FALSE")) (string->symbol (string-upcase rest))]
           [else rest]))
   (define equal
-    (cond [(real? target) (lambda (v) (or (and (real? v) (= v target)) (and (string? v) (eqv? (read-number (string-trim v)) target))))]
+    (cond [(real? target) (lambda (v) (or (and (real? v) (= v target)) (and (string? v) (if (maybe-day? v) (give-up) (eqv? (read-number (string-trim v)) target)))))]
           [(symbol? target) (lambda (v) (eq? v target))]
           [(string=? target "") (if (string=? op "") (lambda (v) (or (not v) (equal? v ""))) not)]
           [else (matches-text target)]))
@@ -210,7 +223,7 @@
   (define first-one (caar pairs))
   (define-values (rows columns) (values (high first-one) (wide first-one)))
   (unless (for/and ([p (in-list pairs)]) (and (= (high (car p)) rows) (= (wide (car p)) columns))) (fail no-value))
-  (define tests (map (lambda (p) (meets (one (cdr p) c))) pairs))
+  (define tests (map (lambda (p) (meets (with-handlers ([fault? fault-error]) (one (cdr p) c)))) pairs))      ; an error is counted like any other value
   (define gets (map (lambda (p) (reader (car p) c)) pairs))
   (define all-empty? (andmap (lambda (t) (t #f)) tests))
   (define strict (for/first ([p (in-list pairs)] [t (in-list tests)] #:unless (t #f)) (cons (car p) t)))
@@ -223,7 +236,10 @@
      (define reach (min rows (apply max (map (lambda (p) (used-rows (car p) c)) pairs))))
      (for* ([i (in-range reach)] [j (in-range columns)]) (when (for/and ([t (in-list tests)] [get (in-list gets)]) (t (known (get i j)))) (proc i j)))
      (if all-empty? (* (- rows reach) columns) 0)]))
-(define (pairs-of all) (if (and (pair? all) (even? (length all))) (let next ([all all]) (if (null? all) '() (cons (cons (car all) (cadr all)) (next (cddr all))))) (give-up)))
+(define (pairs-of all)
+  (if (and (pair? all) (even? (length all)))
+      (let next ([all all]) (if (null? all) '() (cons (cons (used (car all)) (cadr all)) (next (cddr all)))))
+      (give-up)))
 (define (values-where from pairs c)      ; the numbers of a range at those places
   (define first-one (caar pairs))
   ;; SUMIF takes a range as large as the first one, from its corner
@@ -232,7 +248,7 @@
   (define out '())
   (where-met pairs c (lambda (i j) (let ([v (used (get i j))]) (when (real? v) (set! out (cons v out))))))
   (reverse out))
-(define (same-size from pairs) (unless (and (= (high from) (high (caar pairs))) (= (wide from) (wide (caar pairs)))) (fail no-value)))
+(define (same-size from pairs) (used from) (unless (and (= (high from) (high (caar pairs))) (= (wide from) (wide (caar pairs)))) (fail no-value)))
 
 ;; ---- looking up -------------------------------------------------------------------------------------
 
@@ -261,6 +277,13 @@
                    (cond [(or (not x) (error-value? x) (not (= (rank x) (rank sought)))) (next (add1 i) found)]
                          [(ok? (compare x sought)) (next (add1 i) i)]
                          [else found])]))]))
+;; The place of the one that comes closest after a value, or before it, in any order.
+(define (nearest v line c beyond?)
+  (define-values (at _best)
+    (for*/fold ([at #f] [best #f]) ([x+i (in-list (let ([out '()]) (for-each-in line c (lambda (i j x) (set! out (cons (cons (known x) (max i j)) out)))) (reverse out)))])
+      (define x (car x+i))
+      (if (and (not (error-value? x)) (= (rank x) (rank (or v 0))) (beyond? (compare x v)) (or (not at) (beyond? (compare best x)))) (values (cdr x+i) x) (values at best))))
+  at)
 (define (looked-up all c down?)      ; VLOOKUP, and HLOOKUP when it is not down
   (define-values (sought where index) (values (one (first all) c) (second all) (whole (one (third all) c))))
   (define near? (or (< (length all) 4) (yes? (one (fourth all) c))))
@@ -292,6 +315,11 @@
 (define (month-length year month) (- (date->day year (add1 month) 1 #t) (date->day year month 1 #t)))
 (define (seconds-of v) (let ([n (number v)]) (when (negative? n) (fail no-number)) (modulo (exact-round (* 86400 (- n (floor n)))) 86400)))
 (define (week-day n c) (modulo (+ (exact-floor n) (if (book-date1904? (context-book c)) 5 6)) 7))      ; 0 for a Sunday
+;; The week that has the year's first Thursday is the first; each begins on a Monday.
+(define (iso-week day c)
+  (define thursday (+ day (- 3 (modulo (sub1 (week-day day c)) 7))))
+  (define-values (year _m _d) (date-of thursday c))
+  (add1 (quotient (- thursday (day-of year 1 1 c)) 7)))
 (define (work-days from to free c)
   (define-values (low high) (values (min from to) (max from to)))
   (define n (for/sum ([d (in-inclusive-range low high)] #:unless (or (memv (week-day d c) '(0 6)) (memv d free))) 1))
@@ -299,11 +327,22 @@
 
 ;; ---- the functions ----------------------------------------------------------------------------------
 
+;; IF and its like, of every value in a range. What they are given may be an error in places that are not asked for.
+(define (every-value? v c) (and (context-each? c) (several? v)))
+(define (result tree c) (with-handlers ([fault? fault-error]) (work tree c)))
+(define (filled-in v) (if (error-value? v) (fail v) (or v 0)))      ; an empty cell in an array is a zero
+(define ((instead-of bad?) all c)
+  (define v (result (first all) c))
+  (cond [(every-value? v c) (each-of c (lambda (v other) (filled-in (if (bad? v) other v))) (list v (result (second all) c)) known)]
+        [else (define its (with-handlers ([fault? fault-error]) (one v c))) (if (bad? its) (work (second all) c) (used its))]))
 ;; Those that need not all of their arguments, or are asked about an error.
 (define lazy
   (hash
    "IF" (lambda (all c)
-          (cond [(yes? (one (work (first all) c) c)) (if (null? (cdr all)) 'TRUE (work (second all) c))]
+          (define asked (work (first all) c))
+          (cond [(every-value? asked c)
+                 (each-of c (lambda (v a b) (filled-in (if (yes? v) a b))) (list asked (if (null? (cdr all)) 'TRUE (result (second all) c)) (if (< (length all) 3) 'FALSE (result (third all) c))) known)]
+                [(yes? (one asked c)) (if (null? (cdr all)) 'TRUE (work (second all) c))]
                 [(< (length all) 3) 'FALSE]
                 [else (work (third all) c)]))
    "IFS" (lambda (all c) (let next ([all (pairs-of all)]) (cond [(null? all) (fail not-there)] [(yes? (one (work (caar all) c) c)) (work (cdar all) c)] [else (next (cdr all))])))
@@ -315,8 +354,7 @@
                       [(zero? (compare v (one (work (car left) c) c))) (work (cadr left) c)]
                       [else (next (cddr left))])))
    "CHOOSE" (lambda (all c) (define i (whole (one (work (first all) c) c))) (if (< 0 i (length all)) (work (list-ref all i) c) (fail no-value)))
-   "IFERROR" (lambda (all c) (with-handlers ([fault? (lambda (_) (work (second all) c))]) (one (work (first all) c) c)))
-   "IFNA" (lambda (all c) (with-handlers ([(lambda (e) (and (fault? e) (eq? (fault-error e) not-there))) (lambda (_) (work (second all) c))]) (one (work (first all) c) c)))
+   "IFERROR" (instead-of error-value?) "IFNA" (instead-of (lambda (v) (eq? v not-there)))
    "SUMPRODUCT" (lambda (all c)
                   (define inside (struct-copy context c [each? #t]))
                   (define its (map (lambda (a) (work a inside)) all))
@@ -380,8 +418,39 @@
      => (lambda (f)
           (define its (map (lambda (a) (work a c)) all))
           (if (procedure-arity-includes? f (length its)) (apply each c f its) (give-up)))]
-    [(hash-ref wide-ones name #f) => (lambda (f) (f (map (lambda (a) (work a c)) all) c))]
+    [(hash-ref wide-ones name #f)
+     => (lambda (f)
+          ;; two work out an array at some places without being asked to, and those that count what meets a condition take an error for one
+          (define its
+            (for/list ([a (in-list all)] [i (in-naturals)])
+              (define array? (or (and (string=? name "INDEX") (= i 0)) (and (string=? name "LOOKUP") (> i 0))))
+              ((if (hash-has-key? conditions name) result work) a (if array? (struct-copy context c [each? #t]) c))))
+          (wide-call f name its c))]
     [else (give-up)]))
+;; Where every value of a range is worked out by itself, one that takes a single value at a place is asked for each that a range has there.
+(define (wide-call f name all c)
+  (define single? (hash-ref singles name (lambda () (lambda (_i) #f))))
+  (define asked (for/list ([v (in-list all)] [i (in-naturals)] #:when (single? i)) v))
+  (cond
+    [(and (context-each? c) (ormap several? asked))
+     (when (> (* (apply max (map high asked)) (apply max (map wide asked)) (apply max (map (lambda (v) (* (used-rows v c) (wide v))) all))) 20000000) (give-up))
+     (each-of c
+              (lambda now
+                (define-values (its _left)
+                  (for/fold ([its '()] [left now]) ([v (in-list all)] [i (in-naturals)]) (if (single? i) (values (cons (car left) its) (cdr left)) (values (cons v its) left))))
+                (one (f (reverse its) c) c))
+              asked (if (hash-has-key? conditions name) known used))]
+    [else (f all c)]))
+(define conditions      ; which arguments are conditions, by their index
+  (hash "COUNTIF" (lambda (i) (= i 1)) "SUMIF" (lambda (i) (= i 1)) "AVERAGEIF" (lambda (i) (= i 1)) "COUNTIFS" odd?
+        "SUMIFS" (lambda (i) (and (even? i) (> i 0))) "AVERAGEIFS" (lambda (i) (and (even? i) (> i 0))) "MINIFS" (lambda (i) (and (even? i) (> i 0))) "MAXIFS" (lambda (i) (and (even? i) (> i 0)))))
+(define singles         ; which arguments are one value
+  (let ([every (lambda (_i) #t)] [first-one zero?] [second-one (lambda (i) (= i 1))])
+    (for/fold ([all conditions])
+              ([p (in-list `((,every "YEAR" "MONTH" "DAY" "WEEKDAY" "WEEKNUM" "ISOWEEKNUM" "DATEDIF" "DATE" "TEXT" "CONCATENATE")
+                             (,first-one "MATCH" "VLOOKUP" "HLOOKUP" "LOOKUP" "XLOOKUP" "RANK" "RANK.EQ") (,second-one "LARGE" "SMALL")))]
+               #:when #t [name (in-list (cdr p))])
+      (hash-set all name (car p)))))
 (define (function-takes name)
   (cond [(or (hash-has-key? plain name) (member name '("ISBLANK" "ISNUMBER" "ISTEXT" "ISNONTEXT" "ISLOGICAL"))) 'one]
         [(or (hash-has-key? about name) (hash-has-key? lazy name) (hash-has-key? wide-ones name)) 'ranges] [else #f]))
@@ -438,7 +507,7 @@
                (when (< i 1) (fail no-value))
                (define start (min (string-length s) (sub1 i)))
                (string-append (substring s 0 start) (words new) (substring s (min (string-length s) (+ start (counted n))))))
-   "VALUE" (lambda (v) (cond [(string? v) (or (read-number (string-trim v)) (written-number v) (written-time v) (if (day-order (list v)) (give-up) (fail no-value)))] [else (number v)]))
+   "VALUE" (lambda (v) (cond [(string? v) (or (read-number (string-trim v)) (written-number v) (written-time v) (if (maybe-day? v) (give-up) (fail no-value)))] [else (number v)]))
    "CHAR" (lambda (v) (let ([n (whole v)]) (if (< 0 n 128) (string (integer->char n)) (give-up))))
    "CODE" (lambda (v) (let ([s (words v)]) (cond [(string=? s "") (fail no-value)] [(< (char->integer (string-ref s 0)) 128) (char->integer (string-ref s 0))] [else (give-up)])))
    "DAYS" (lambda (to from) (- (whole to) (whole from)))
@@ -486,7 +555,7 @@
 (define (where f)        ; SUMIFS and its like: the range first
   (lambda (all c) (define pairs (pairs-of (cdr all))) (same-size (car all) pairs) (f (values-where (car all) pairs c))))
 (define (where-one f)    ; SUMIF and its like: the range last, or none
-  (lambda (all c) (f (values-where (if (= (length all) 3) (third all) (first all)) (list (cons (first all) (second all))) c))))
+  (lambda (all c) (f (values-where (used (if (= (length all) 3) (third all) (first all))) (pairs-of (take all 2)) c))))
 (define (joined all c) (string-append* (texts-in all c)))
 (define (texts-in all c)
   (append* (for/list ([v (in-list all)])
@@ -497,7 +566,7 @@
 (define needs      ; how many arguments, from and to
   (hash "SUMIF" '(2 . 3) "AVERAGEIF" '(2 . 3) "COUNTIF" '(2 . 2) "SUMIFS" '(3 . 255) "AVERAGEIFS" '(3 . 255) "MINIFS" '(3 . 255) "MAXIFS" '(3 . 255) "COUNTIFS" '(2 . 254)
         "VLOOKUP" '(3 . 4) "HLOOKUP" '(3 . 4) "MATCH" '(2 . 3) "INDEX" '(2 . 3) "XLOOKUP" '(3 . 6) "LOOKUP" '(2 . 3) "LARGE" '(2 . 2) "SMALL" '(2 . 2) "RANK" '(2 . 3) "RANK.EQ" '(2 . 3)
-        "DATE" '(3 . 3) "YEAR" '(1 . 1) "MONTH" '(1 . 1) "DAY" '(1 . 1) "WEEKDAY" '(1 . 2) "EDATE" '(2 . 2) "EOMONTH" '(2 . 2) "TODAY" '(0 . 0) "NOW" '(0 . 0) "NETWORKDAYS" '(2 . 3)
+        "DATE" '(3 . 3) "YEAR" '(1 . 1) "MONTH" '(1 . 1) "DAY" '(1 . 1) "WEEKDAY" '(1 . 2) "WEEKNUM" '(1 . 2) "ISOWEEKNUM" '(1 . 1) "DATEDIF" '(3 . 3) "TRANSPOSE" '(1 . 1) "EDATE" '(2 . 2) "EOMONTH" '(2 . 2) "TODAY" '(0 . 0) "NOW" '(0 . 0) "NETWORKDAYS" '(2 . 3)
         "WORKDAY" '(2 . 3) "ROWS" '(1 . 1) "COLUMNS" '(1 . 1) "TEXT" '(2 . 2) "TEXTJOIN" '(3 . 255) "COUNTBLANK" '(1 . 1) "NPV" '(2 . 255)))
 (define (moved-months v by c)
   (define-values (y m d) (date-of v c))
@@ -539,29 +608,41 @@
              (when (or (> row (high v)) (> column (wide v))) (fail bad-reference))
              (part v c (if (zero? row) 0 (sub1 row)) (if (zero? column) 0 (sub1 column)) (if (zero? row) (high v) 1) (if (zero? column) (wide v) 1)))
    "LOOKUP" (lambda (all c)
-              (define line (second all))
-              (unless (or (= (high line) 1) (= (wide line) 1)) (give-up))
+              ;; of one range with rows and columns it looks along the longer side, and takes what is at the other end
+              (define its (second all))
+              (define across? (> (wide its) (high its)))
+              (define-values (line from)
+                (cond [(or (= (high its) 1) (= (wide its) 1)) (values its (last all))]
+                      [(= (length all) 3) (fail not-there)]
+                      [across? (values (part its c 0 0 1 (wide its)) (part its c (sub1 (high its)) 0 1 (wide its)))]
+                      [else (values (part its c 0 0 (high its) 1) (part its c 0 (sub1 (wide its)) (high its) 1))]))
               (define at (or (place-in (one (first all) c) line c 'below) (fail not-there)))
-              (define from (last all))
               (used ((reader from c) (if (= (wide from) 1) at 0) (if (= (wide from) 1) 0 at))))
    "XLOOKUP" (lambda (all c)
                (define-values (line from) (values (second all) (third all)))
                (define (given i usual) (if (> (length all) i) (number (one (list-ref all i) c)) usual))
                (define mode (given 4 0))
-               (unless (and (memv mode '(0 2)) (= 1 (given 5 1))) (give-up))
+               (unless (and (memv mode '(-1 0 1 2)) (= 1 (given 5 1))) (give-up))
                (define sought (one (first all) c))
-               (define at (place-in (if (and (string? sought) (zero? mode)) (regexp-replace* #rx"[*?~]" sought "~\\0") sought) line c 'same))
+               (define at
+                 (or (place-in (if (and (string? sought) (not (= mode 2))) (regexp-replace* #rx"[*?~]" sought "~\\0") sought) line c 'same)
+                     (and (memv mode '(-1 1)) (nearest sought line c (if (= mode 1) positive? negative?)))))
                (cond [at (if (= (wide line) 1) (part from c at 0 1 (wide from)) (part from c 0 at (high from) 1))]
                      [(> (length all) 3) (or (fourth all) (fail not-there))]
                      [else (fail not-there)]))
+   "TRANSPOSE" (lambda (all c)
+                 (define v (first all))
+                 (when (> (* (high v) (wide v)) 2000000) (give-up))
+                 (define get (reader v c))
+                 (matrix (wide v) (high v) (for*/vector #:length (* (wide v) (high v)) ([j (in-range (wide v))] [i (in-range (high v))]) (get i j))))
    "ROWS" (lambda (all _c) (high (first all))) "COLUMNS" (lambda (all _c) (wide (first all)))
    "CONCATENATE" (lambda (all c) (string-append* (map (lambda (v) (words (one v c))) all))) "CONCAT" joined
    "TEXTJOIN" (lambda (all c)
-                (define skip? (yes? (one (second all) c)))
+                (define skip? (or (not (second all)) (yes? (one (second all) c))))      ; left out, it is yes
                 (string-join (filter (lambda (s) (not (and skip? (string=? s "")))) (texts-in (cddr all) c)) (words (one (first all) c))))
    "TEXT" (lambda (all c)
             (define-values (v f) (values (one (first all) c) (parse-number-format (words (one (second all) c)))))
-            (define-values (text _color) (if (string? v) (format-text f v) (format-number f (number v) #:date1904? (book-date1904? (context-book c)))))
+            (define-values (text _color) (if (and (string? v) (not (read-number (string-trim v)))) (if (maybe-day? v) (give-up) (format-text f v)) (format-number f (number v) #:date1904? (book-date1904? (context-book c)))))
             text)
    "TODAY" (lambda (_all c) (exact-floor (book-today (context-book c)))) "NOW" (lambda (_all c) (book-today (context-book c)))
    "DATE" (lambda (all c) (apply day-of (append (map (lambda (v) (exact-truncate (number (one v c)))) all) (list c))))
@@ -569,7 +650,28 @@
    "DAY" (lambda (all c) (let-values ([(_y _m d) (date-of (one (first all) c) c)]) d))
    "WEEKDAY" (lambda (all c)
                (define day (week-day (number (one (first all) c)) c))
-               (case (if (= (length all) 2) (whole (one (second all) c)) 1) [(1) (add1 day)] [(2) (add1 (modulo (sub1 day) 7))] [(3) (modulo (sub1 day) 7)] [else (give-up)]))
+               (define kind (if (= (length all) 2) (whole (one (second all) c)) 1))
+               (case kind [(1) (add1 day)] [(2) (add1 (modulo (sub1 day) 7))] [(3) (modulo (sub1 day) 7)]
+                 [(11 12 13 14 15 16 17) (add1 (modulo (- day (- kind 10)) 7))] [else (fail no-number)]))
+   "WEEKNUM" (lambda (all c)
+               (define day (whole (one (first all) c)))
+               (define kind (if (= (length all) 2) (whole (one (second all) c)) 1))
+               (define-values (year _m _d) (date-of day c))
+               (define first-day (case kind [(1 17) 0] [(2 11) 1] [(12 13 14 15 16) (- kind 10)] [(21) #f] [else (fail no-number)]))      ; of the week, 0 for a Sunday
+               (cond [first-day (define start (day-of year 1 1 c))
+                                (add1 (quotient (+ (- day start) (modulo (- (week-day start c) first-day) 7)) 7))]
+                     [else (iso-week day c)]))
+   "ISOWEEKNUM" (lambda (all c) (iso-week (whole (one (first all) c)) c))
+   "DATEDIF" (lambda (all c)
+               (define-values (from to) (values (whole (one (first all) c)) (whole (one (second all) c))))
+               (when (> from to) (fail no-number))
+               (define-values (y m d) (date-of from c))
+               (define-values (y2 m2 d2) (date-of to c))
+               (define months (- (+ (* 12 (- y2 y)) (- m2 m)) (if (< d2 d) 1 0)))
+               (case (string-upcase (words (one (third all) c)))
+                 [("D") (- to from)] [("M") months] [("Y") (quotient months 12)] [("YM") (remainder months 12)]
+                 [("YD" "MD") (give-up)]      ; Excel's own answers are wrong for some days, as its documentation says
+                 [else (fail no-number)]))
    "EDATE" (lambda (all c) (let-values ([(y m d) (moved-months (one (first all) c) (one (second all) c) c)]) (day-of y m (min d (month-length y m)) c)))
    "EOMONTH" (lambda (all c) (let-values ([(y m _d) (moved-months (one (first all) c) (one (second all) c) c)]) (day-of y m (month-length y m) c)))
    "NETWORKDAYS" (lambda (all c) (work-days (whole (one (first all) c)) (whole (one (second all) c)) (free-days (cddr all) c) c))

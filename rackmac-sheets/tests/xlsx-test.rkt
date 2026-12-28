@@ -138,3 +138,6 @@
     (check-false (equal? its plain))
     (check-equal? (what its) (what plain))
     (check-equal? (what (workbook-bytes (workbook-changed (open-workbook its) "Two" '(cells ((0 0 "8")))))) '(("One" "Tea" "2") ("Two" "8" "")))))
+(test-case "a line that ends as in Windows has one line break"
+  (define s (sheet-with #:texts "<si><t>Tea\r\nfor two</t></si>" "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>"))
+  (check-equal? (cell-value (cell-at s 0 0)) "Tea\nfor two"))

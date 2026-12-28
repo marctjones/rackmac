@@ -185,8 +185,8 @@
                (define-values (i row column v) (apply values r))
                (define old (cell-at (sheet-of st i) row column))
                (define now (cell column v (if old (cell-style old) 0) (and old (cell-formula old))))
-               ;; the formula stays as it is written; of an array formula nothing is written but that its values are not known
-               (list i row column now (cond [(or (not v) (eq? v '?) (and old (spread? (cell-formula old)))) 'no-value] [(and old (cell-formula old)) 'value] [else #f])))))
+               ;; the formula stays as it is written; of an array formula of several cells nothing is written but that its values are not known
+               (list i row column now (cond [(or (not v) (eq? v '?) (and old (spread? (cell-formula old)) (not (one-cell? (cell-formula old))))) 'no-value] [(and old (cell-formula old)) 'value] [else #f])))))
 
 (define (cells-put w st all)
   (define by-sheet (for/fold ([h (hasheqv)]) ([c (in-list all)]) (hash-update h (car c) (lambda (its) (cons (cdr c) its)) '())))
@@ -241,9 +241,9 @@
     (hash-ref its column (lambda () (hash-ref (sheet-row-looks s) row (lambda () (hash-ref (sheet-column-looks s) column 0)))))))
 (define array-words "This cell is part of an array formula, which can only be changed in Excel.")
 ;; Whether a place is in what an array formula fills.
-(define (spreads-in s)
+(define (spreads-in s #:several? [several? #f])      ; several?: only those with more than one cell
   (define all
-    (for*/list ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (spread? (cell-formula c)))
+    (for*/list ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (and (spread? (cell-formula c)) (not (and several? (one-cell? (cell-formula c))))))
       (define m (regexp-match #rx"^([^:]+):?(.*)$" (spread-range (cell-formula c))))
       (define a (or (and m (parse-place (cadr m))) (cons (line-row l) (cell-column c))))
       (cons a (or (and m (parse-place (caddr m))) a))))
@@ -251,7 +251,7 @@
     (for/or ([a (in-list all)]) (and (<= (caar a) bottom) (<= top (cadr a)) (<= (cdar a) right) (<= left (cddr a))))))
 
 (define (cells-typed w st i typed)
-  (define array? (spreads-in (sheet-of st i)))
+  (define array? (spreads-in (sheet-of st i) #:several? #t))
   (define style-at (styles-in st i))
   (define names (for/hash ([t (in-list (book-file-tabs (book-of w st)))]) (values (string-foldcase (tab-name t)) #t)))
   (define-values (with cells)

@@ -9,7 +9,9 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 
 **Editing**, in the menus Format and Table: marks, headings and their levels, states, priorities, tags, scheduled days and deadlines, dates, lists, boxes (a click ticks one), and tables. A task that repeats goes to its next date when it is done. Each command is one step of Undo, and changes only the lines it is about.
 
-**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; fold headings; show an agenda; run code; export.
+**Collapsing** a section to its heading is Rackmac's own, in the menu View, and works from the outline that this gives. A heading that is moved while it is collapsed opens.
+
+**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda; run code; export.
 
 | File | What it is |
 |---|---|

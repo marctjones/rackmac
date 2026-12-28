@@ -4,7 +4,7 @@
          (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width)
          (only-in "../../rally/rally/test.rkt" current-print-answer)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
 ;; By a command, since what a command leaves for later runs with the parameters of the kernel's own thread.
 (define-command (stand-in) #:title "Stand In" #:help "Answers the print dialog."
@@ -61,6 +61,14 @@
   (define line (inked (first (pages view))))
   (type! view "\n")
   (check-= (inked (first (pages view))) line 50))
+
+(test-case "what a view has collapsed is on the paper all the same"
+  (define view (opened "Folds.md" "# One\n\nfirst words\n\n# Two\n\nsecond words\n"))
+  (until "the outline" (lambda () (= 2 (length (headings-in (current-workspace) view)))))
+  (define whole (inked (first (pages view))))
+  (check-equal? (run! view 'collapse-all) 'done)
+  (check-equal? (length (view-state-folds (view-of (current-workspace) view))) 2)
+  (check-equal? (inked (first (pages view))) whole))
 
 (test-case "a list of other notes has its answer on the paper"
   (define notes (build-path (path-only (put! "beside.txt" "")) "Printed notes"))
