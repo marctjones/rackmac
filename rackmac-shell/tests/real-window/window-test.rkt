@@ -51,6 +51,9 @@
 (test-case "Find a Command runs one, and closing asks about unsaved text"
   (check-equal? (play (new-person) 'finding) 0))
 
+(test-case "names are offered while a program is typed, and Return takes one"
+  (check-equal? (play (new-person) 'names) 0))
+
 (test-case "the system's spelling checker marks words, and the menu of a right click corrects one"
   (check-equal? (play (new-person) 'spelling) 0))
 

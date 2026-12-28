@@ -108,7 +108,7 @@
   (define its (findf (lambda (o) (eq? (owner-id o) 'text)) (loaded-owners)))
   (unless (registry-lookup 'command 'hang) (fail "the copy has no command hang: is start's argument still named _grants?"))
   (for ([_ (in-range 3)] #:when (equal? (used 'text) '(person))) (with-handlers ([exn:fail? void]) (run! view 'hang)))
-  (until "Rackmac's own" (lambda () (equal? (used 'text) '(shipped))))
+  (until "Rackmac's own" (lambda () (and (equal? (used 'text) '(shipped)) (registry-lookup 'command 'paste-text))))   ; it is loaded before it has started
   (check-equal? (own-part-state (part 'text)) 'stopped)
   (paste! view "x")
   (check-equal? (text-in view) "xone two")
