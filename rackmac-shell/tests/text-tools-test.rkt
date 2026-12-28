@@ -2,7 +2,7 @@
 ;; The part text-tools: case, order, width and ends of the selected lines (rackmac #901).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/editor.rkt" selection-main selection-single sel-range-from sel-range-to)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes) (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set-in text-change)
+         "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes) (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set-in text-change)
          "../files.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 
 (start-shell!)
@@ -56,6 +56,28 @@
   (run! view 'undo)
   (check-equal? (string-trim (text-in view)) "THE OFFICE IS")
   (check-equal? (bold) was))
+
+(test-case "what a change of another part says of the letters that it puts in a letter stays, also while changes are tracked (#1012)"
+  (define (document) (document-record-value (view-record (current-workspace) view)))
+  (define (said . keys) (for/list ([r (in-list (property-set-in (document-properties (document)) 0 (string-length (text-in view))))] #:when (memq (third r) keys)) (list (substring (text-in view) (first r) (second r)) (third r) (fourth r))))
+  (define (commit! edits set remove)
+    (define d (call-service 'documents 'hand (document-record-ref (view-record (current-workspace) view)) '(read commit-one)))
+    (define now (call-service 'documents 'read d))
+    (check-not-false (call-service 'documents 'commit-one d (snapshot-version now) (text-change (snapshot-value now) edits #:set set #:remove remove) (hasheq 'label "Other"))))
+  (define body "<w:p><w:r><w:t xml:space=\"preserve\">one two </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>three</w:t></w:r></w:p>")
+  (define (open! name) (set! view (open-file! (put! name (docx-bytes body)))))
+  (open! "said.docx")
+  ;; two words change places, and one that was bold is not any more; what is said of a word that was there is not about these letters
+  (commit! '((0 3 "four\r\nfive") (8 13 "six\u0001 seven")) '((6 10 italic #t) (11 14 underline #t)) '((15 18 bold)))
+  (check-equal? (string-trim (text-in view)) "four\nfive two six seven")
+  (check-equal? (said 'italic 'underline 'bold) '(("five" italic #t) (" seven" bold #t)))
+  (run! view 'undo)
+  (check-equal? (said 'bold) '(("three" bold #t)))
+  (open! "tracked.docx")
+  (run! view 'wordprocessor-track-changes)
+  (commit! '((4 7 "2")) '((4 5 italic #t)) '())
+  (check-equal? (string-trim (text-in view)) "one two2 three")
+  (check-equal? (said 'italic 'bold) '(("2" italic #t) ("three" bold #t))))
 
 (test-case "sorting"
   (check-equal? (after 'sort-lines "x\nPear\napple\nZoe\nend" "Pear\napple\nZoe\n" "A to Z") (lines "x" "apple" "Pear" "Zoe" "end"))

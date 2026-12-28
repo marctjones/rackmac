@@ -9,7 +9,7 @@
                   rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-line-count rope-ref-string
                   rope-offset->line rope-line->offset rope-line-end rope-line-string
                   property-set? empty-property-set property-set-put property-set-at property-set-in property-set->list property-set-count
-                  property-step rich-text rich-text-change rich-text-change-steps rich-text-change-text
+                  property-step property-step-from property-step-key property-step-put? property-step-to property-step-value rich-text rich-text-change rich-text-change-steps rich-text-change-text
                   text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties
                   text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref
                   text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells
@@ -51,6 +51,8 @@
   [document-change-with (->* (document-change?) (#:set (listof setting/c) #:remove (listof removal/c)) document-change?)]
   [document-difference (-> document? document? document-change?)]
   [document-change-edits (-> document-change? (listof edit/c))]
+  [document-change-sets (-> document-change? (listof setting/c))]
+  [document-change-removals (-> document-change? (listof removal/c))]
   [change-places (-> document-change? (listof (cons/c position/c position/c)))]))
 
 ;; Whether two values of a document are the same content, also when it was changed and changed back.
@@ -89,3 +91,7 @@
                (if (string=? a b) '() (list (list start (- (string-length a) end) (substring b start (- (string-length b) end)))))
                #:set (property-set->list (document-properties to)) #:remove (for/list ([key (in-list keys)]) (list 0 (string-length b) key))))
 (define (document-change-edits c) (changes-replacements (rich-text-change-text c)))
+(define (document-change-sets c)
+  (for/list ([s (in-list (rich-text-change-steps c))] #:when (property-step-put? s)) (list (property-step-from s) (property-step-to s) (property-step-key s) (property-step-value s))))
+(define (document-change-removals c)
+  (for/list ([s (in-list (rich-text-change-steps c))] #:unless (property-step-put? s)) (list (property-step-from s) (property-step-to s) (property-step-key s))))

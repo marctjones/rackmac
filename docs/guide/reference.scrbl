@@ -599,6 +599,8 @@ A change to @tt{d}. Each edit is a list of from, to and the new text, with the p
 @tt{set} is a list of from, to, key and value, and @tt{remove} one of from, to and key, both with the positions of the text after the edits. Values are plain data.}
 @defproc[(document-change? [v any/c]) boolean?]{Whether @tt{v} is a change to such a document.}
 @defproc[(document-change-edits [c document-change?]) (listof list?)]{Its edits, as @racket[text-change] takes them.}
+@defproc[(document-change-sets [c document-change?]) (listof list?)]{What it sets, as @racket[text-change] takes it.}
+@defproc[(document-change-removals [c document-change?]) (listof list?)]{What it takes away, as @racket[text-change] takes it.}
 @defproc[(document-change-with [c document-change?] [#:set set (listof list?) '()] [#:remove remove (listof list?) '()]) document-change?]{
 The same change, and after it these settings and removals, as @racket[text-change] takes them.}
 @defproc[(document-difference [from document?] [to document?]) document-change?]{

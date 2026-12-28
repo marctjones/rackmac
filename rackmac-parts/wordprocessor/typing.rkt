@@ -1,6 +1,6 @@
 #lang rackmac/part
-;; What a change of a .docx document's text becomes before it is made. What is typed looks like what is before it, a new paragraph is like
-;; the one it came from, and what cannot be written back into the file stays as it is: so nobody finds out at Save that something is lost.
+;; What a change of a .docx document's text becomes before it is made. What is typed looks like what is before it, but for what the change itself says of its
+;; letters, a new paragraph is like the one it came from, and what cannot be written back into the file stays as it is: so nobody finds out at Save that something is lost.
 ;;
 ;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
 ;; one between two paragraphs that are not in the same cell, nor the last, nor the end of a section, which has the settings of its pages. Neither is part of a field: all of it or none. Nothing
@@ -24,13 +24,44 @@
     [(row-by-tab document asked (and (tracking? document) (list (author-of note) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (other-format document))) row))]
     [else
      (define each (if (hash-ref note 'each-letter #f) (append-map (lambda (one) (by-look document one)) asked) asked))
-     (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort each < #:key first))))
+     (define in-order (sort each < #:key first))
+     (define its-edits (map (lambda (one) (allowed-edits document one)) in-order))
+     (define allowed (append* its-edits))
+     (define (with-its-letters made) (letters-said made change in-order its-edits))
      (define-values (its-next others) (after-heading document allowed (and (tracking? document) (not (other-format document)) (author-of note))))
      (cond [(null? allowed) #f]
            [(tracking? document)
             (define-values (made sets) (tracked-edits document allowed (author-of note) (time-stamp)))
-            (and (or (pair? made) (pair? sets)) (dressed document made (append its-next sets) others))]
-           [else (dressed document allowed its-next others)])]))
+            (and (or (pair? made) (pair? sets)) (with-its-letters (dressed document made (append its-next sets) others)))]
+           [else (with-its-letters (dressed document allowed its-next others))])]))
+;; The change that was made of these edits, with what the one that was asked for says of the letters that it puts in (rackmac #1012). allowed: of each edit, those
+;; that may be made of it. Its words are one of them, and stay one when they are tracked.
+(define (letters-said made asked edits allowed)
+  (define (of-letters said) (filter (lambda (s) (memq (third s) (cons 'link letters))) said))
+  (define-values (sets removals) (values (of-letters (document-change-sets asked)) (of-letters (document-change-removals asked))))
+  (define (puts-in? one) (not (string=? (third one) "")))
+  (define made-edits (document-change-edits made))
+  ;; where each of these begins, in the text that they give
+  (define (starts edits)
+    (for/fold ([its '()] [shift 0] #:result (reverse its)) ([e (in-list edits)])
+      (values (cons (+ (first e) shift) its) (+ shift (- (string-length (third e)) (- (second e) (first e)))))))
+  (cond
+    [(and (null? sets) (null? removals)) made]
+    [else
+     ;; (list where-asked where-made string) of those that are put in
+     (define words
+       (for/list ([w (in-list (for/list ([one (in-list edits)] [its (in-list allowed)] [at (in-list (starts edits))] #:when (ormap puts-in? its)) (list at (third one))))]
+                  [place (in-list (for/list ([e (in-list made-edits)] [at (in-list (starts made-edits))] #:when (puts-in? e)) at))])
+         (list (first w) place (second w))))
+     (define (moved said)
+       (for*/list ([s (in-list said)] [w (in-list words)]
+                   [string (in-value (third w))]
+                   [a (in-value (max 0 (- (first s) (first w))))] [b (in-value (min (string-length string) (- (second s) (first w))))] #:when (< a b)
+                   [run (in-list (regexp-match-positions* #rx"[^\r\n]+" string a b))]
+                   ;; without what a file cannot have as a letter
+                   [from (in-value (string-length (plain (substring string 0 (car run)))))] [to (in-value (string-length (plain (substring string 0 (cdr run)))))] #:when (< from to))
+         (list* (+ (second w) from) (+ (second w) to) (cddr s))))
+     (document-change-with made #:set (moved sets) #:remove (moved removals))]))
 ;; An edit whose letters each take the place of one (rackmac #1012), as edits of letters that look the same, so that each new one has the look of the old.
 (define (by-look document one)
   (define-values (from to string) (values (first one) (second one) (third one)))
