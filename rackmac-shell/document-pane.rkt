@@ -140,8 +140,12 @@
                  (handed (lambda (name . arguments)
                            (define command (registry-lookup 'command name))
                            (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
-                           (define outcome (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))
-                           (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))
+                           (cond
+                             ;; a timer of the part's can come after the tab was closed
+                             [(not (view-of (signal-peek workspace-signal) view)) "The document is closed."]
+                             [else
+                              (define outcome (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))
+                              (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)])))
                  (handed (lambda (go)
                            (own-change! view (lambda (o) (struct-copy own o [go go])))
                            (when (and to-show (equal? (car to-show) view)) (show-place! view (cdr to-show)))))
