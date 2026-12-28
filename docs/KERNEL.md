@@ -1051,6 +1051,11 @@ For each invocation, in order of arrival:
 | `run?` and accessors | | E |
 | `recent-runs` | `(-> exact-nonnegative-integer? (listof run?))` | S: for recording and Repeat |
 | `last-run` | `(-> (or/c #f run?))` | S: the palette itself is never last; the command chosen in it is |
+| `follow-next!`, `stop-following!` | `(-> (-> symbol? any) (-> trace? any) void?)` | S: follows the next command that the first says yes to, and gives the second its `trace` |
+
+**Following a command** (#686, `private/trace.rkt`). There is one place where an owner's code is entered (§9.2), so one place tells of every call from one owner into another:
+whose code, what, how deep, how long, how long without the calls it made, and whether it failed. Meanwhile a thread of the kernel's looks each millisecond at what the innermost of
+these calls is doing, which says in which functions the time went, also inside a part. So the times are a little longer than without. While nothing is followed, a call costs one look into a box.
 
 The loop never waits on a person (§7.3) and never waits on a worker (§10.3). A command of the shell's that moves the caret waits for the interface thread, which answers
 also while it waits for a command itself (`ask-window!` in `rackmac-shell/workspace.rkt`). Rally's interface thread sends invocations and

@@ -6,7 +6,7 @@
 ;; Also here, because they need each other: telling the reporter, calling a service with its fallback, and unloading an
 ;; owner (which a part that keeps failing brings on itself).
 (require (only-in "awake.rkt" awake-ms) "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
-         "service.rkt" "strikes.rkt")
+         "service.rkt" "strikes.rkt" "trace.rkt")
 (provide kernel-setting call-as-owner owned? owned-owner owned-proc owned-as own crossing takes? watch-call
          failure ended-early at-memory-limit! report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-in-place-of! bring-providers! turned-off? turn-on!)
 
@@ -101,6 +101,11 @@
 
 (define (call-as-owner o thunk #:role [role 'callback] #:subject [subject #f])
   (define caller (current-owner))
+  (define f (and (not (eq? o caller)) (following)))
+  (if f
+      (call-traced f (owner-id o) role subject (lambda () (enter-owner o caller (noting-thread f thunk) role subject)))
+      (enter-owner o caller thunk role subject)))
+(define (enter-owner o caller thunk role subject)
   (cond
     [(eq? o caller) (thunk)]
     [(owner-ended? o) (raise-refused "~a is not loaded" (owner-id o))]

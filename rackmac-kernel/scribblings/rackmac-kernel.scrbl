@@ -1479,6 +1479,29 @@ that the calling code is in.
 (current-run-id)
 ]}
 
+@deftogether[(
+@defproc[(follow-next! [which? (-> symbol? any)] [tell (-> trace? any)]) void?]
+@defproc[(stop-following!) void?]
+@defstruct*[trace ([command symbol?] [ms real?] [calls (listof traced-call?)] [left-out exact-nonnegative-integer?] [places (listof traced-place?)])
+            #:omit-constructor]
+@defstruct*[traced-call ([owner symbol?] [role symbol?] [subject any/c] [depth exact-nonnegative-integer?] [ms real?] [own-ms real?] [failed? boolean?])
+            #:omit-constructor]
+@defstruct*[traced-place ([name (or/c #f symbol?)] [site (or/c #f srcloc?)] [ms real?] [all-ms real?])
+            #:omit-constructor]
+)]{
+Follows the next command whose name @racket[which?] says yes to, once, and calls @racket[tell] with what was seen, on a thread of its own. @racket[stop-following!] takes that back
+when no such command has begun.
+
+A @racket[traced-call] is a call from one owner's code into another's: into whose, in which role, and what was called. @racket[trace-calls] has them in the order they began,
+the first 5000, and @racket[trace-left-out] says how many more there were. @racket[traced-call-own-ms] leaves out the calls that it made itself. A
+@racket[traced-place] is a function that was seen running, by looking at the command every millisecond. @racket[traced-place-ms] is about how long it was the innermost
+one, and @racket[traced-place-all-ms] is with what it called.
+
+@examples[#:eval ev
+(follow-next! (lambda (name) (eq? name 'no-such-command)) (lambda (t) (writeln (trace-ms t))))
+(stop-following!)
+]}
+
 @defproc[(start-kernel!) void?]{
 Says that everything to be loaded is loaded: runs the hook @racketidfont{kernel-started}.
 

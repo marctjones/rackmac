@@ -367,6 +367,14 @@ checks. The panel @menu{Checks} lists each with its result, and a click goes to 
 A check runs with what your part may do, no more and no less. One that writes a file really writes it.
 
 @; ------------------------------------------------------------------------------------------------
+@section[#:tag "slow"]{Finding out why it is slow, or not asked}
+
+Choose @menu{Tools > Follow the Next Command}, and then the command: with its key, in a menu or in Find a Command. The panel @menu{Followed Command} lists what it called, in the
+order it did: whose code that was, how long it took, and how long without what it called itself. So a listener or a service of yours that is missing in the list was not asked.
+Below stand the functions in which the time went, also those inside your part. A double click on one shows it in its program. These times are about right, not exact: they come from
+looking at the command a thousand times a second.
+
+@; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}
 
 Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem.
