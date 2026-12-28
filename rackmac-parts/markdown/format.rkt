@@ -79,7 +79,7 @@
     (if (regexp-match? may-be-item (line-at value place)) (md:list-enter-edits (parsed value) place) (values #f #f)))
   (define due (if item-edits (due-edits value place) '()))
   (and item-edits
-       (line-break (map plain-edit (append due item-edits))
+       (line-break (for/list ([e (in-list (append due item-edits))]) (list (md:edit-start e) (md:edit-end e) (md:edit-text e)))
                    (+ caret (for/sum ([e (in-list due)]) (- (string-length (md:edit-text e)) (- (md:edit-end e) (md:edit-start e)))))
                    "New List Item")))
 ;; A day typed in words becomes a date when the line of a task is finished: `due friday`.

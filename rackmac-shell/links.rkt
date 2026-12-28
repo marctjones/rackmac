@@ -26,6 +26,7 @@
           ;; Where a target leads, for a document in this file, or in none yet. Nothing on any disk is looked at.
           [link-place (->* (string? (or/c #f path?)) ((or/c 'windows 'unix 'macosx))
                            (or/c (list/c 'web string?) (list/c 'heading string?) (list/c 'path path? (or/c #f string?)) (list/c 'refused string?)))]
+          [web-address? (-> string? boolean?)]               ; whether it is the whole address of a page or of mail, which such a link can open
           ;; Who knows where a note is that is not at the path of a link: proc is given the path, the link's target, and a procedure to call with where it is, or #f.
           [find-notes-with! (-> (-> path? string? (-> (or/c #f path?) any) any) void?)]
           ;; A file that Rackmac does not show itself, for the person's own click: a document opens with the system, any other is shown in its folder.
@@ -52,6 +53,7 @@
 
 (define web #px"^(?i:https?://|mailto:)")
 (define whole-address #px"^(?i:https?://|mailto:)[^\u0000-\u0020\u007f\"<>]+$")
+(define (web-address? s) (regexp-match? whole-address s))
 (define (link-place target document [system (system-type)])
   (define (no why) (list 'refused why))
   (define home (path->directory-path (find-system-path 'home-dir)))

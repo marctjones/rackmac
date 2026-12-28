@@ -2,8 +2,8 @@
 ;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/path racket/runtime-path
-         "../rackmac-kernel/main.rkt" "offering.rkt" (only-in "views.rkt") (only-in "markdown.rkt") (only-in "in-text.rkt")
-         (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
+         "../rackmac-kernel/main.rkt" "offering.rkt" (only-in "views.rkt") (only-in "markdown.rkt") (only-in "in-text.rkt") (only-in "note-names.rkt")
+         (only-in "derived.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
   ;; On the interface thread. Gives a question for each of the person's parts that is not approved.
@@ -17,6 +17,7 @@
 (define-offer offer!)
 (offer! 'rackmac/markdown "markdown.rkt" #:needs '(documents read))
 (offer! 'rackmac/in-text "in-text.rkt" #:needs '(view elements))
+(offer! 'rackmac/notes "note-names.rkt" #:needs '(notes names))
 
 (define-runtime-path shipped "../rackmac-parts")
 (define shipped-folder (simple-form-path shipped))

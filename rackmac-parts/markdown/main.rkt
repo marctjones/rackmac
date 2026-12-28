@@ -1,21 +1,21 @@
 #lang rackmac/part
 ;; Markdown notes: the kind and how a note looks (kind.rkt, look.rkt), what is drawn in one in place of a block of code (chart.rkt, diagram.rkt), and the commands for it. A copy
-;; of this part carries them. rackmac/markdown reads a note. Each add-markdown-…! is a piece that still runs as the shell (#1036).
-(require rackmac/markdown "code.rkt" "exports.rkt" "format.rkt" "imports.rkt" "kind.rkt" "tasks.rkt")
+;; of this part carries them. rackmac/markdown reads a note.
+(require "arrivals.rkt" "code.rkt" "exports.rkt" "footnotes.rkt" "format.rkt" "formulas.rkt" "headings.rkt" "imports.rkt" "kind.rkt" "links.rkt" "properties.rkt" "table-commands.rkt" "tasks.rkt" "view-commands.rkt")
 (provide start)
 
 (define (start _grants)
   (add-kind!)
   (add-formatting!)
-  (add-markdown-links!)
-  (add-markdown-headings!)
+  (add-links!)
+  (add-headings!)
   (add-tasks!)
-  (add-markdown-table-commands!)
-  (add-markdown-formulas!)
-  (add-markdown-view-commands!)
+  (add-table-commands!)
+  (add-formulas!)
+  (add-view-commands!)
   (add-code!)
-  (add-markdown-arrivals!)
-  (add-markdown-footnotes!)
-  (add-markdown-properties!)
+  (add-arrivals!)
+  (add-footnotes!)
+  (add-properties!)
   (add-exports!)
   (add-imports!))

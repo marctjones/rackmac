@@ -85,6 +85,9 @@
   [margin-note-type presentation-type?]
   [struct kept-version ([id exact-positive-integer?] [time exact-integer?] [size exact-nonnegative-integer?] [name (or/c #f string?)] [original? boolean?])]
   [kept-version-type presentation-type?]
+  ;; What an entry of the kind `text-arrivals` is told of a file that was put in a text (brought-in.rkt). name: the file's. target: what a link to it says, from the text's folder.
+  ;; beside?: whether it is in that folder itself. picture?: whether it can show in the text.
+  [struct arrived-file ([name string?] [target string?] [beside? boolean?] [picture? boolean?])]
   [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
   [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct (command-link document-link)
@@ -114,11 +117,11 @@
   [struct text-date
     ([place exact-nonnegative-integer?] [title string?] [what (or/c 'on 'due)] [task? boolean?] [day day/c] [time minutes/c] [end-time minutes/c]
      [repeats (or/c #f (list/c exact-positive-integer? (or/c 'day 'week 'month 'year)))] [lead (or/c #f exact-nonnegative-integer?)])]
+  ;; What an entry of the kind `line-break` gives (commands.rkt): edits, each (list from to words), in place of the line break; where the caret goes, in the text after them; and what Undo calls it.
+  [struct line-break ([edits (non-empty-listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))] [caret exact-nonnegative-integer?] [label string?])]
   ;; What an entry of the kind `text-sections` gives (section-moves.rkt). find: the section that a place is in, with its heading and all under it, as (list from to title). headings: those
   ;; of the text, in order. move is given a text, the place of a section in it, and the text and the place of the heading that it goes under, or #f for the top level. It gives
   ;; where in that text it goes and what is put there, or words that say why it cannot be.
-  ;; What an entry of the kind `line-break` gives (commands.rkt): edits, each (list from to words), in place of the line break; where the caret goes, in the text after them; and what Undo calls it.
-  [struct line-break ([edits (non-empty-listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))] [caret exact-nonnegative-integer?] [label string?])]
   ;; What an entry of the kind `text-archives` gives (section-archive.rkt). finished: the sections of a text that are done, in order, as section-format's find gives one. archive is given a text, the
   ;; places of the sections that go, and the file's name. It gives the name of the file beside it that they go to, or #f for the same one; what is in that file when it is made; and what is
   ;; asked with its text, without the sections, where they go and what is put there. Or words that say why it cannot be.
@@ -325,6 +328,8 @@
   #:transparent
   #:methods gen:presentable [(define (present-text e) (outline-entry-title e))])
 
+;; A file that was put in a text (brought-in.rkt).
+(struct arrived-file (name target beside? picture?) #:transparent)
 ;; A link in a text (links.rkt): where it stands, where it goes, written as in Markdown, and the words that show for it.
 (struct document-link (from to target words) #:transparent)
 ;; One that runs a command of the part that found it, such as opening what is attached to a message. target: what a pointer that rests on it is told.

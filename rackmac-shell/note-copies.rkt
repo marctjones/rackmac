@@ -9,7 +9,7 @@
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-images)
          "../rackmac-notes/from-word.rkt" (only-in "../rackmac-notes/view-query.rkt" answer?) "../rackmac-notes/web.rkt" "../rackmac-notes/word.rkt"
          (only-in "../rackmac-docx/main.rkt" docx? open-docx) (only-in "docx.rkt" chart-shown drawing-shown format-of-file other-format->docx)
-         "elsewhere.rkt" "entries.rkt" "exporting.rkt" "links.rkt" (only-in "markdown-arrivals.rkt" assets-folder path->target) (only-in "note-views.rkt" ask-notes!) (only-in "old-office.rkt" old-doc->docx)
+         "elsewhere.rkt" "entries.rkt" "exporting.rkt" "links.rkt" (only-in "brought-in.rkt" assets-folder path->target) (only-in "note-views.rkt" ask-notes!) (only-in "old-office.rkt" old-doc->docx)
          (only-in "photo.rkt" jpeg-turn) (only-in "picture-change.rkt" no-change) (only-in "picture-made.rkt" changed-file) (only-in "settings.rkt" set-setting! setting-now)
          "shown-picture.rkt" (only-in "text-picture.rkt" names-local-picture?))
 (provide word-picture word-picture?       ; bytes of a PNG, JPEG, GIF or BMP, and how wide and high it is shown

@@ -161,7 +161,7 @@ files made up for them and none from Excel. **Nobody has opened a file in the wi
 file behaves is not known. `rackmac-shell/tests/shown-files-test.rkt` opens a CSV file and
 a .xlsx file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.
 
-Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part, and draws the grid.
+Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, which has no window either; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part, with the kinds of document, the grid, what is chosen in it (`chosen.rkt`) and the commands. A copy of the part carries all of that. Charts and pictures are drawn with `rackmac/drawings`.
 
 **11. A person can say what a column of a CSV file has** (Table menu, Kind of Column): text, numbers, or dates in one of three orders. Sorting and the filter go by it, and text stands at the left. Otherwise it is worked
 out from the cells, where 3/4/2026 is a day in March. The choice belongs to the open table, by the column's heading: the file does not change, and closing it forgets the choice, as does another heading. Excel's cells say

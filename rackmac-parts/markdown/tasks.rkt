@@ -27,7 +27,7 @@
 ;; ---- the task at the caret --------------------------------------------------------------------------
 
 (define (caret ctx) (first (or (context-selection ctx) '(0 0))))
-(define (the-task ctx) (or (task-on (text-in ctx) (caret ctx)) (error "There is no task at the caret. Checklist in the Format menu makes one.")))
+(define (the-task ctx) (or (task-on (whole-text ctx) (caret ctx)) (error "There is no task at the caret. Checklist in the Format menu makes one.")))
 (define (rewrite! ctx item new label) (change! ctx (line-edits item new) #:label label))
 (define (move! ctx item kind label)
   (rewrite! ctx item (moved-to item kind) label)
@@ -36,7 +36,7 @@
 ;; An item without a box gets one. The second click of two selects something, and what is typed next must not take the box's place: the caret goes after the box.
 (define (mark-done ctx position)
   (define at (or position (caret ctx)))
-  (define item (task-on (text-in ctx) at))
+  (define item (task-on (whole-text ctx) at))
   (define box (and position (md:task-box-at (tree-in ctx) position)))
   (if item
       (move! ctx item (if (memq (kind-of item) '(open in-progress)) 'done 'open) "Mark Done")
@@ -45,7 +45,7 @@
 (define (kind-of item) (item-line-kind (outline-item-item item) (outline-item-workflow item)))
 
 (define (due-now ctx)
-  (define t (task-on (text-in ctx) (caret ctx)))
+  (define t (task-on (whole-text ctx) (caret ctx)))
   (or (and t (item-line-field-value (outline-item-item t) 'due)) ""))
 (define (set-due ctx day) (set-field ctx 'due (due-from day) "Due Date"))
 

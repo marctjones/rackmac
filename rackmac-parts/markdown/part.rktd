@@ -1,7 +1,8 @@
 (part 1
  (id markdown)
- (needs (view elements) (documents read) (documents change)
-        (call (command switch-mode)) (call (command work-out-formulas)) (call (command select-range))
+ (needs (view elements) (documents read) (documents change) (notes names)
+        (call (command switch-mode)) (call (command select-range)) (call (command put-answer)) (call (command open-or-make-note))
+        (call (command bring-files)) (call (command paste-as-markdown)) (call (command change-heading))
         (call (command record-task-move)) (call (command show-explanation))
         (call (command choose-new-file)) (call (command open-new-file))
         (call (command run-code-apart)) (call (command stop-code-block)) (call (command forget-allowed-code))

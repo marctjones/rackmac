@@ -3,7 +3,7 @@
 ;; makes files, such as the Markdown part. The document itself stays as it is, and where it is saved.
 (require racket/contract/base racket/path
          (only-in "../rally/rally/main.rkt" call-soon choose-file)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/owner.rkt" grant-request) (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) "files.rkt" (only-in "markdown-arrivals.rkt" assets-folder) (only-in "folders.rkt" listed-notes) "picked.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/owner.rkt" grant-request) (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) "files.rkt" (only-in "brought-in.rkt" assets-folder) (only-in "folders.rkt" listed-notes) "picked.rkt" "workspace.rkt")
 (provide choose-new-file open-new-file
  (contract-out
   [title-of (-> document-record? string?)]            ; the name of its file without the ending, or Untitled
