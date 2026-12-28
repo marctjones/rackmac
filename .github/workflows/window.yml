@@ -132,4 +132,4 @@ jobs:
         with:
           name: mac-app
           path: dist/*.dmg
-          retention-days: 1
+          retention-days: 14

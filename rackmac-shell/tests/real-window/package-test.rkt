@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The packaged application for macOS as a person has it, on GitHub's machines only (rackmac #939, #970): the disk image that tools/package/main.rkt made,
 ;; in the folder that RACKMAC_PACKAGE names, is opened and the application copied out of it, started by the system, given documents, typed in and
-;; ended. Unlike scenes.rkt this looks from outside, since nothing of the test is in the program: the keys are the system's, and what the window shows
-;; is asked of its accessibility tree.
+;; ended. Unlike scenes.rkt this looks from outside, since nothing of the test is in the program: the keys are the system's, and the window's
+;; title, which is that of the document in front, is asked of the system.
 (require "only-on-github.rkt" rackunit racket/file racket/path racket/string racket/system
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data app-paths) "documents.rkt" "screen.rkt")
 
@@ -36,8 +36,7 @@
   (and ok? (car (string-split said))))
 (define (system-events . lines)
   (run! "osascript" "-e" (string-join `("tell application \"System Events\" to tell process \"Rackmac\"" ,@lines "end tell") "\n")))
-;; What the window's accessibility tree says, as one text.
-(define (window-says) (system-events "return {name, description, value} of (entire contents of window 1)"))
+(define (window-title) (string-trim (system-events "return name of window 1")))     ; the document that is in front
 (define (press! character . modifiers)
   (void (system-events "set frontmost to true" (format "keystroke ~s using {~a}" character (string-join modifiers ", ")))))
 
@@ -64,8 +63,10 @@
   (check-true (let-values ([(ok? said) (run "codesign" "--verify" "--deep" "--strict" "--verbose=2" (path->string application))]) (display said) ok?))
   (define binaries (filter (lambda (f) (or (equal? f program) (regexp-match? #rx"[.]dylib$|/Racket$" (path->string f)))) (for/list ([f (in-directory application)]) f)))
   (check-pred pair? binaries)
-  (for* ([b (in-list binaries)] [line (in-list (cdr (string-split (run! "otool" "-L" (path->string b)) "\n")))])
-    (check-regexp-match #rx"^[ \t]*(/System/|/usr/lib/|@)" line (path->string b))))
+  ;; a library's own name comes first among what it needs, and says only where it was made
+  (define (needs b) (remove* (string-split (run! "otool" "-DX" (path->string b)) "\n") (map (lambda (l) (cadr (regexp-match #px"^\\s*(.*?) \\(comp" l))) (string-split (run! "otool" "-LX" (path->string b)) "\n"))))
+  (for* ([b (in-list binaries)] [library (in-list (needs b))])
+    (check-regexp-match #rx"^(/System/|/usr/lib/|@)" library (path->string b))))
 
 (define documents (make-temporary-directory "documents-~a"))
 (test-case "the application starts from the system, and shows a document of each format"
@@ -74,7 +75,7 @@
   (for ([path (in-list (write-documents! documents))])
     (define name (path->string (file-name-from-path path)))
     (run! "open" "-a" (path->string application) (path->string path))
-    (until (format "~a in the window" name) (lambda () (string-contains? (window-says) name)))
+    (until (format "~a in the window" name) (lambda () (equal? (window-title) name)))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))))
 
@@ -87,7 +88,7 @@
   (define path (build-path documents "Typed.md"))
   (display-to-file "" path)
   (run! "open" "-a" (path->string application) (path->string path))
-  (until "the empty note in the window" (lambda () (string-contains? (window-says) "Typed.md")))
+  (until "the empty note in the window" (lambda () (equal? (window-title) "Typed.md")))
   (sleep 1)
   (system-events "set frontmost to true" "keystroke \"The garden opens at nine.\"")
   (sleep 1)
@@ -96,7 +97,7 @@
   (until "the file to have the text" (lambda () (equal? (file->string path) "The garden opens at nine.")))
   (quit!)
   (start!)
-  (until "the note to be back" (lambda () (string-contains? (window-says) "Typed.md")))
+  (until "the note to be back" (lambda () (equal? (window-title) "Typed.md")))
   (look! "second-start")
   (quit!))
 
