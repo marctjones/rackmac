@@ -5,11 +5,7 @@
          "data-reader.rkt" "grant.rkt" "libraries.rkt" (only-in "line-marks.rkt" mark-lines) "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
-<<<<<<< HEAD
-         part-libraries names-for-parts part-namespace compile-part compile-module declare-part! start-of kept-part keep-part! read-form compile-tried
-=======
-         part-libraries names-for-parts every-name-for-parts file-that-defines part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
->>>>>>> origin/develop
+         part-libraries names-for-parts every-name-for-parts file-that-defines part-namespace compile-part compile-module declare-part! start-of kept-part keep-part! read-form compile-tried
          ordinary-part? ordinary-namespace start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------

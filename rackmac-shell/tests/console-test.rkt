@@ -100,6 +100,7 @@
   (gives (string-append "(register! 'command 'shout (make-command 'shout (lambda (context document) (define now (call-service 'documents 'read document))"
                         " (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) '((0 1 \"A\"))) (hasheq 'label \"Shout\")) (void))"
                         " #:title \"Shout\" #:help \"Shouts.\" #:arguments (list (make-argument 'document document-handle-type))))") "> ")
+  (sleep 1) (turns) (println (its-text))
   (until "the command" (lambda () (command? 'shout)))
   (check-equal? (run! v 'shout) 'done)
   (check-equal? (text-in v) "A note"))
