@@ -2,7 +2,7 @@
 ;; What is pasted or dropped into a note (rackmac #963), in the window without one on the screen: pictures are kept beside it, other files and addresses
 ;; become links, and words are pasted as in any text.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/rally/main.rkt" as-files as-picture as-text clip [document-save! save!] drag-data focus! set-clipboard! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" as-files as-html as-picture as-text clip [document-save! save!] drag-data focus! set-clipboard! signal-peek window-content window-root)
          (only-in "../../rally/rally/draw.rkt" fill-rect! read-picture render-picture write-picture picture-size)
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main selection-ranges selection-single sel-range sel-range-from text-view? text-view-range-rects)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
@@ -119,4 +119,26 @@
   (define view (open-note! "" "ins.md"))
   (choosing (file "a.pdf") (run! view 'insert-file) (turns))
   (becomes view "[a.pdf](a.pdf)")
+  (close-all!))
+
+(test-case "Paste with Formatting puts what was copied elsewhere there as Markdown, in one step of undo, and Paste its words alone"
+  (define view (open-note! "Before\nAfter\n"))
+  (define both (list (as-text "Head\none") (as-html "<h2>Head</h2><ul><li>one</li></ul>")))
+  (select! view 6 6)
+  (set-clipboard! (apply clip both))
+  (check-equal? (run! view 'paste-formatted) 'done)
+  (becomes view "Before\n\n## Head\n\n- one\n\nAfter\n")
+  (check-equal? (run! view 'undo) 'done)
+  (becomes view "Before\nAfter\n")
+  (set-clipboard! (clip (as-text "x y") (as-html "x <b>y</b>")))
+  (select! view 0 6)
+  (check-equal? (run! view 'paste-formatted) 'done)
+  (becomes view "x **y**\nAfter\n")
+  (set-clipboard! (clip (as-text "*only* words")))
+  (select! view 0 7)
+  (check-equal? (run! view 'paste-formatted) 'done)
+  (becomes view "*only* words\nAfter\n")
+  (select! view 0 12)
+  (apply paste! both)
+  (becomes view "Head\none\nAfter\n")
   (close-all!))

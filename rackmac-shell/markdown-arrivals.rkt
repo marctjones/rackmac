@@ -5,12 +5,15 @@
 ;;   stays where it is.
 ;; - Any other file becomes a link to it, and a note in the same folder one by its name, [[Other]].
 ;; - A web address that is pasted over chosen words makes them a link.
+;; - Paste with Formatting puts what another program copied there as Markdown, with its headings, lists, tables and links (#613). Paste puts its words alone, as the owner
+;;   decided (docs/DECISIONS.md, 2026-12-18). Nothing is fetched for either.
 ;;
 ;; The file keeps ordinary Markdown with relative targets, so a folder of notes can be moved. Each is one step of Undo, which leaves the picture's file.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-path document-save! document-set-ref signal-peek)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-path document-save! document-set-ref request-clipboard signal-peek)
+         (only-in "../rally/rally/text.rkt" html->styled-text rtf->styled-text styled-text-string) "../rackmac-notes/from-copied.rkt"
          (only-in "../rally/rally/draw.rkt" picture? write-picture)
-         (only-in "../rally/rally/editor.rkt" rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
+         (only-in "../rally/rally/editor.rkt" rope->string rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          "arrivals.rkt" (only-in "commands.rkt" edit-document! read-only-document? text-edits-type) "elsewhere.rkt" "file-names.rkt" "files.rkt" "links.rkt"
          "menus.rkt" "workspace.rkt")
@@ -136,11 +139,50 @@
       (arrange! (lambda (w)
                   (define its (view-of w view))
                   (if its ((view-change view (with-view its #:selection (selection-cursor (+ (second (last edits)) end)))) w) w))))))
+;; ---- what was copied with its formatting
+
+(define readers (list (cons 'html (lambda (s) (html->styled-text s #:rich? #t))) (cons 'rtf (lambda (s) (rtf->styled-text s #:rich? #t)))))
+(for ([r (in-list '(html rtf))]) (void ((cdr (assq r readers)) "")))       ; loaded before a thread needs them (rackmac #923)
+(define (paste-formatted! view selection version)
+  (define-values (from to) (values (sel-range-from selection) (sel-range-to selection)))
+  (define (words! s) (insert! view (list (list from to s)) version))
+  (let ask ([forms '(html rtf text)])
+    (request-clipboard forms
+      (lambda (form value)
+        (case form
+          [(#f) (tell! "There is no text to paste.")]
+          [(text) (words! value)]
+          [else
+           (void (thread (lambda ()
+                           (define made (elsewhere 'read-copied #:parallel? #f
+                                                   (lambda ()
+                                                     (define styled ((cdr (assq form readers)) value))
+                                                     (and styled (not (string=? (string-trim (styled-text-string styled)) "")) (call-with-values (lambda () (copied->markdown styled)) cons)))))
+                           (call-soon (lambda ()
+                                        (if (pair? made)
+                                            (let ([record (view-record (signal-peek workspace-signal) view)])
+                                              (when record (words! (if (cdr made) (car made) (with-room (car made) (rope->string (document-text (document-record-value record))) from to)))))
+                                            ;; it says nothing that can be read, or more than is read: the next form
+                                            (ask (rest (memq form forms)))))))))])))))
+;; Paragraphs stand on lines of their own, with an empty one before and after them.
+(define (with-room markdown text from to)
+  (define-values (before after) (values (substring text 0 (min from (string-length text))) (substring text (min to (string-length text)))))
+  (define room-before (cond [(regexp-match? #px"(?:^|\n\r?\n)$" before) ""] [(regexp-match? #rx"\n$" before) "\n"] [else "\n\n"]))
+  (define room-after (cond [(regexp-match? #px"^\r?\n(?:\r?\n|$)" after) ""] [(string=? after "") "\n"] [(regexp-match? #px"^\r?\n" after) "\n"] [else "\n\n"]))
+  (define all (string-append room-before markdown room-after))
+  (if (regexp-match? #rx"\r\n" text) (string-replace all "\n" "\r\n") all))
+(define (may-insert? ctx) (and (context-view ctx) (context-record ctx) (not (read-only-document? (context-record ctx)))))
+(define (place-in ctx) (selection-main (or (view-state-selection (view-of (context-workspace ctx) (context-view ctx))) (selection-cursor 0))))
+(define-command (paste-formatted)
+  #:title "Paste with &Formatting" #:repeatable? #f #:applies may-insert? #:scope here
+  #:help "Pastes what was copied in another program with its headings, lists, tables, links, bold and italic. Paste puts only the words there."
+  (let ([view (context-view ctx)] [place (place-in ctx)] [version (document-record-version (context-record ctx))])
+    (call-soon (lambda () (paste-formatted! view place version)))))
+(void (register! 'menu-item 'paste-formatted (menu-item 'paste-formatted 'edit 20 15) #:scope here))
 (define-command (insert-file)
   #:title "Insert Pictures or &Files\u2026" #:help "Shows pictures in the note, which are kept beside it, and links to other files." #:repeatable? #f
-  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) (not (read-only-document? (context-record ctx))))) #:scope here
-  (let* ([view (context-view ctx)] [selection (view-state-selection (view-of (context-workspace ctx) view))]
-         [at (selection-main (or selection (selection-cursor 0)))] [version (document-record-version (context-record ctx))])
+  #:applies may-insert? #:scope here
+  (let* ([view (context-view ctx)] [at (place-in ctx)] [version (document-record-version (context-record ctx))])
     (call-soon (lambda ()
                  (choose-file #f 'open #:multiple? #t #:title "Insert Pictures or Files"
                               (lambda (paths) (when (pair? paths) (bring! view (map (lambda (p) (if (path? p) p (string->path p))) paths) (sel-range-from at) (sel-range-to at) version))))))))
