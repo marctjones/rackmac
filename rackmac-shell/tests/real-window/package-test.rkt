@@ -1,0 +1,123 @@
+#lang racket/base
+;; The packaged application for macOS as a person has it, on GitHub's machines only (rackmac #939, #970): the disk image that tools/package/main.rkt made,
+;; in the folder that RACKMAC_PACKAGE names, is opened and the application copied out of it, started by the system, given documents, typed in and
+;; ended. Unlike scenes.rkt this looks from outside, since nothing of the test is in the program: the keys are the system's, and the window's
+;; title, which is that of the document in front, is asked of the system.
+(require "only-on-github.rkt" rackunit racket/file racket/path racket/port racket/string
+         (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data app-paths) "documents.rkt" "screen.rkt")
+
+(define (made-in folder) (or (for/first ([f (in-list (directory-list folder #:build? #t))] #:when (path-has-extension? f #".dmg")) f) (error 'package-test "no disk image in ~a" folder)))
+(define image (made-in (or (getenv "RACKMAC_PACKAGE") (error "RACKMAC_PACKAGE names no folder"))))
+(define pictures (string->path (or (getenv "RACKMAC_TEST_PICTURES") (error "RACKMAC_TEST_PICTURES names no folder"))))
+(define (look! name) (picture! (build-path pictures (format "app-~a.png" name))))
+
+;; Runs a program of the system: whether it ended with 0, and what it wrote. One that has not ended after two minutes is killed, and did not.
+(define (run program . arguments)
+  (define-values (process out in _errors) (apply subprocess #f #f 'stdout (find-executable-path program) arguments))
+  (close-output-port in)
+  (define said (open-output-string))
+  (define reader (thread (lambda () (copy-port out said))))
+  (define ended? (and (sync/timeout 120 process) #t))
+  (unless ended? (subprocess-kill process #t))
+  (sync/timeout 5 reader)
+  (values (and ended? (eqv? 0 (subprocess-status process))) (string-append (if ended? "" "(killed after two minutes) ") (get-output-string said))))
+(define (run! program . arguments)
+  (define-values (ok? said) (apply run program arguments))
+  (unless ok? (error 'run! "~a ~s: ~a" program arguments said))
+  said)
+(define (say form . values) (apply printf form values) (newline) (flush-output))   ; at once, for a run that is ended from outside
+
+;; The minutes are for a machine that hangs, not a limit on speed.
+(define (until what ok? #:seconds [seconds 60])
+  (define end (+ (current-inexact-monotonic-milliseconds) (* 1000 seconds)))
+  (let loop ()
+    (cond [(ok?)]
+          [(> (current-inexact-monotonic-milliseconds) end) (look! "failed") (error 'until "waited in vain for ~a" what)]
+          [else (sleep 0.2) (loop)])))
+
+(define application (build-path "/Applications" "Rackmac.app"))
+(define program (build-path application "Contents" "MacOS" "Rackmac"))
+(define (its-process)
+  (define-values (ok? said) (run "pgrep" "-f" (path->string program)))
+  (and ok? (car (string-split said))))
+(define (system-events . lines)
+  (run! "osascript" "-e" (string-join `("tell application \"System Events\" to tell process \"Rackmac\"" ,@lines "end tell") "\n")))
+(define (window-title) (string-trim (system-events "return name of window 1")))     ; the document that is in front
+(define (press! character . modifiers)
+  (void (system-events "set frontmost to true" (format "keystroke ~s using {~a}" character (string-join modifiers ", ")))))
+
+;; Rackmac says itself when a start is over (launch.rkt): its mark goes two seconds after the window opened.
+(define mark (build-path (app-dirs-data (app-paths "Rackmac")) "starting"))
+(define (start! . arguments)
+  (define began (current-inexact-monotonic-milliseconds))
+  (apply run! "open" "-a" (path->string application) arguments)
+  (until "the start to begin" (lambda () (file-exists? mark)) #:seconds 120)
+  (until "the start to be over" (lambda () (not (file-exists? mark))) #:seconds 300)
+  (say "the start was over after ~a s" (round (/ (- (current-inexact-monotonic-milliseconds) began) 1000))))
+(define (quit!)
+  (press! "q" "command down")
+  (until "Rackmac to end" (lambda () (not (its-process))))
+  (say "it has ended"))
+
+(test-case "the disk image has the application, which is whole and needs nothing of the machine that made it"
+  (define volume (make-temporary-directory "volume-~a"))
+  (run! "hdiutil" "attach" "-nobrowse" "-readonly" "-mountpoint" (path->string volume) (path->string image))
+  (delete-directory/files application #:must-exist? #f)
+  (run! "ditto" (path->string (build-path volume "Rackmac.app")) (path->string application))
+  (check-true (link-exists? (build-path volume "Applications")))
+  (run! "hdiutil" "detach" (path->string volume))
+  ;; without a whole seal macOS calls a downloaded copy damaged, and gives no way to open it
+  (check-true (let-values ([(ok? said) (run "codesign" "--verify" "--deep" "--strict" "--verbose=2" (path->string application))]) (display said) ok?))
+  (define binaries (filter (lambda (f) (or (equal? f program) (regexp-match? #rx"[.]dylib$|/Racket$" (path->string f)))) (for/list ([f (in-directory application)]) f)))
+  (check-pred pair? binaries)
+  ;; a library's own name comes first among what it needs, and says only where it was made
+  (define (needs b) (remove* (string-split (run! "otool" "-DX" (path->string b)) "\n") (map (lambda (l) (cadr (regexp-match #px"^\\s*(.*?) \\(comp" l))) (string-split (run! "otool" "-LX" (path->string b)) "\n"))))
+  (for* ([b (in-list binaries)] [library (in-list (needs b))])
+    (check-regexp-match #rx"^(/System/|/usr/lib/|@)" library (path->string b))))
+
+(define documents (make-temporary-directory "documents-~a"))
+(test-case "the application starts from the system, and shows a document of each format"
+  (start!)
+  (look! "start")
+  (for ([path (in-list (write-documents! documents))])
+    (define name (path->string (file-name-from-path path)))
+    (run! "open" "-a" (path->string application) (path->string path))
+    (until (format "~a in the window" name) (lambda () (equal? (window-title) name)))
+    (say "~a shows" name)
+    (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
+    (look! (regexp-replace* #rx"[. ]" name "-"))))
+
+(test-case "it uses nothing of Racket or of Rackmac's source on this machine"
+  (define open-files (string-split (run! "lsof" "-Fn" "-p" (its-process)) "\n"))
+  (define ours (list (path->string (path-only image)) "/Applications/Racket" "/opt/homebrew/"))
+  (check-equal? (filter (lambda (f) (ormap (lambda (o) (string-contains? f o)) ours)) open-files) '()))
+
+(test-case "what is typed is saved, and the next start has the documents again"
+  (define path (build-path documents "Typed.md"))
+  (display-to-file "" path)
+  (run! "open" "-a" (path->string application) (path->string path))
+  (until "the empty note in the window" (lambda () (equal? (window-title) "Typed.md")))
+  (sleep 1)
+  (system-events "set frontmost to true" "keystroke \"The garden opens at nine.\"")
+  (sleep 1)
+  (look! "typed")
+  (say "typed")
+  (press! "s" "command down")
+  (until "the file to have the text" (lambda () (equal? (file->string path) "The garden opens at nine.")))
+  (quit!)
+  (start!)
+  (until "the note to be back" (lambda () (equal? (window-title) "Typed.md")))
+  (look! "second-start")
+  (quit!))
+
+;; What macOS says to a person who opens a copy from the web. Nothing is required of it, since it is the system's: the picture and the words are for the
+;; release notes.
+(test-case "a copy that was downloaded"
+  (run! "xattr" "-r" "-w" "com.apple.quarantine" (format "0083;~a;Safari;" (number->string (current-seconds) 16)) (path->string application))
+  (for ([command (in-list `(("spctl" "--status") ("spctl" "--assess" "--type" "execute" "--verbose=4" ,(path->string application)) ("sw_vers")))])
+    (define-values (_ok? said) (apply run command))
+    (say "~a: ~a" (string-join command) said))
+  (define opening (thread (lambda () (let-values ([(_ok? said) (run "open" "-a" (path->string application))]) (say "open: ~a" said)))))   ; it waits for the person's answer
+  (sleep 15)
+  (look! "downloaded")
+  (kill-thread opening))

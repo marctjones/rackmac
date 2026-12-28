@@ -50,7 +50,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - One file: `raco test <file>`, never `racket <file>`, which prints a failure and still exits 0. The new core's tests are in each package's `tests/`. `tests/` at the top holds the format-library checks.
 - **In a real window, on GitHub's machines only.** `rackmac-shell/tests/real-window/` starts Rackmac in a window of the system, presses keys and clicks as a
   person does, and takes pictures. Anywhere else each of its files says that it was skipped. When Marc asks for tests, push a tag: `try-macos-N`, `try-linux-N`,
-  `try-windows-N`, or `try-all-N` for the three. What a person does is a scene in `scenes.rkt`, and `window-test.rkt` plays each in a run of its own. The
+  `try-windows-N`, or `try-all-N` for the three; where no tag can be pushed, `.github/workflows/window.yml` says how to start it by hand, and there `mac-app` makes the application for macOS and opens it (`package-test.rkt`). What a person does is a scene in `scenes.rkt`, and `window-test.rkt` plays each in a run of its own. The
   pictures are in the run's files for a day; delete them there once you have them, since that space is shared.
 - **Never on the person's own settings.** A test that reads a setting or makes files requires `rackmac-shell/tests/isolated.rkt` first.
 - A test of something in a window uses Rally's host without a screen. Assert what is so, and not how it is drawn.

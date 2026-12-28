@@ -9,7 +9,8 @@
 ;;    come with Racket and are not among its libraries, such as syntax-color, the modules that are required go in with those libraries.
 ;; 2. Has raco rally-bundle make an application of start.rkt with that folder beside it.
 (require racket/cmdline racket/file racket/list racket/path racket/runtime-path racket/set racket/string racket/system
-         (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rackmac-shell/version.rkt" app-version))
+         (only-in pkg/lib pkg-directory) (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rally/rally/platform/private/native-set.rkt" native-set)
+         (only-in "../../rackmac-shell/version.rkt" app-version))
 
 (define-runtime-path root-given "../..")
 (define-runtime-path start "start.rkt")
@@ -72,16 +73,26 @@
   (make-parent-directory* to)
   (copy-file from to #t))
 
-;; rally-sandbox is the program that holds a sandboxed worker on Linux and Windows; macOS has its own.
-(define natives '("rally-skia" "rally-accesskit" "rally-sandbox"))
-;; Rally's own libraries and that program, where cargo has built them: Rally looks for them at the same place.
-(define (copy-native! rally to)
-  (define suffix (bytes->string/utf-8 (system-type 'so-suffix)))
-  (for* ([library (in-list natives)])
-    (define folder (build-path "native" library "target" "release"))
-    (when (directory-exists? (build-path rally folder))
-      (for ([file (in-list (directory-list (build-path rally folder)))] #:when (or (string-suffix? (path->string file) suffix) (member (path->string file) '("rally_sandbox" "rally_sandbox.exe"))))
-        (copy! (build-path rally folder file) (build-path to folder file))))))
+;; Rally's native libraries as Rally publishes them, in the packages that come with it for this system (rally/info.rkt), and not as cargo built them here: those
+;; are the ones that are tested, and with each are the licence texts of all that is linked into it (#863). On macOS nothing takes the place of AccessKit's
+;; and of rally-sandbox, the program that holds a sandboxed worker, since the system has its own.
+(define natives (if (eq? (system-type 'os) 'macosx) '("rally-skia") '("rally-skia" "rally-accesskit" "rally-sandbox")))
+(define platform (string-replace (path->string (system-library-subpath #f)) "\\" "-"))
+(define (native-package library)
+  (define name (format "~a-~a-~a" library platform (native-set set)))
+  (or (pkg-directory name) (error 'package "the package ~a is not installed: install Rally with raco pkg install" name)))
+;; Without the number of their set, and where cargo would put them, which is where Rally looks first.
+(define (copy-native! to)
+  (for ([library (in-list natives)])
+    (define from (native-package library))
+    (define found
+      (or (for*/first ([f (in-list (directory-list from))] [parts (in-value (regexp-match #rx"^(.*)-[0-9]+([.](?:so|dylib|dll))$" (path->string f)))] #:when parts)
+            (cons f (string-append (cadr parts) (caddr parts))))
+          (error 'package "~a has no library" from)))
+    (define program? (equal? library "rally-sandbox"))   ; it is published with a library's name
+    (define it (build-path to "native" library "target" "release" (cond [(not program?) (cdr found)] [(eq? (system-type 'os) 'windows) "rally_sandbox.exe"] [else "rally_sandbox"])))
+    (copy! (build-path from (car found)) it)
+    (when (and program? (not (eq? (system-type 'os) 'windows))) (file-or-directory-permissions it #o755))))
 
 ;; Racket's libraries for TLS, where it comes with its own (start.rkt loads them).
 (define (copy-tls! app)
@@ -101,7 +112,7 @@
   (for ([file (in-list '("LICENSE" "THIRD-PARTY-NOTICES.md"))])
     (copy! (build-path root file) (build-path to file))
     (copy! (build-path rally file) (build-path to "rally" file)))
-  (for ([library (in-list natives)]) (copy-files! (build-path rally "native" library "licenses") library))
+  (for ([library (in-list natives)]) (copy-directory/files (build-path (native-package library) "licenses") (build-path to library)))
   (copy-files! (find-share-dir) "racket" #:named #rx"^LICENSE"))
 
 ;; Compiled where they are now. The parts are data here: the kernel compiles each when it loads it, and keeps the result in the person's cache.
@@ -131,7 +142,7 @@
   (copy-packages! root (cons (build-path root "rackmac-parts" "info.rkt") ours) app)
   (copy-packages! rally rallys (build-path app "rally"))
   (copy! (build-path rally "info.rkt") (build-path app "rally" "info.rkt"))   ; Rally reads its version there while it is compiled
-  (copy-native! rally (build-path app "rally"))
+  (copy-native! (build-path app "rally"))
   (copy-tls! app)
   (copy-licenses! rally app)
   (unless (add-pdf-program! app #:licenses (build-path app "licenses"))

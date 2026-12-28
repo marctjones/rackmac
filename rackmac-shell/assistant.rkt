@@ -35,7 +35,8 @@
 (struct talk (level documents told model turns lines writing doing) #:transparent)
 (define (new-talk level) (talk level (if (eq? level 'programming) '() 'front) '() #f '() '() #f #f))
 (define now (box #f))      ; #f until it is asked for, since the setting may not be there yet
-(define (talk-now) (or (unbox now) (begin (box-cas! now #f (new-talk (setting-now 'assistant.level))) (unbox now))))
+;; box-cas! may fail on an ARM computer with nobody else at the box, so it is looked at again.
+(define (talk-now) (or (unbox now) (begin (box-cas! now #f (new-talk (setting-now 'assistant.level))) (talk-now))))
 (define (change! f)
   (define old (talk-now))
   (unless (box-cas! now old (f old)) (change! f))
