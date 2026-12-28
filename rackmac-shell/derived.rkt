@@ -8,10 +8,10 @@
 ;; moves with each edit until the next one is computed.
 (require racket/contract/base racket/list racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
          "../rackmac-kernel/main.rkt" (only-in "derive-again.rkt" on-derive-again!) "entries.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide derived derived? derived-compute derived-pause derived-of derived-when
+(provide derived derived? derived-compute derived-pause derived-of derived-when derived-paper?
          (contract-out
-          ;; For what cannot wait until it is there, such as a page to print. done: is given the record with all that is computed from it computed now, on the window's thread.
-          [with-all-derived! (-> document-record? workspace? (-> document-record? any) void?)]))
+          ;; For what cannot wait until it is there, such as a page to print. done: is given the record with all that is computed from it for paper computed now, on the window's thread.
+          [with-derived-for-paper! (-> document-record? workspace? (-> document-record? any) void?)]))
 
 (define-registry-kind derived
   #:key symbol? #:value derived? #:role 'task #:access '(documents read)
@@ -76,8 +76,8 @@
                    (lambda () (call-soon (lambda () (ended! key ask (- (current-inexact-monotonic-milliseconds) began))))))))))
 (define (made-of e record) ((derived-compute (entry-value e)) (if (eq? (derived-of (entry-value e)) 'record) record (document-record-value record))))
 
-(define (with-all-derived! record w done)
-  (define wanted (hash->list (wanted-of w (current-registry) (document-record-ref record))))
+(define (with-derived-for-paper! record w done)
+  (define wanted (filter (lambda (its) (derived-paper? (entry-value (cdr its)))) (hash->list (wanted-of w (current-registry) (document-record-ref record)))))
   (let next ([wanted wanted] [record record])
     (cond
       [(null? wanted) (call-soon (lambda () (done record)))]

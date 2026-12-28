@@ -8,7 +8,7 @@
              (make-setting-spec 'spelling.check boolean? #t #:doc "Whether words that may be misspelled are marked." #:scopes '(document kind folder everywhere)))
   (register! 'settings-item 'spelling.check
              (settings-item "Check spelling" "Marks words that the system's dictionary does not have." "Text" 30 'switch))
-  (register! 'derived 'spelling (derived marks 400 #:of 'record #:when 'spelling.check) #:doc "The words that may be misspelled.")
+  (register! 'derived 'spelling (derived marks 400 #:of 'record #:when 'spelling.check #:paper? #f) #:doc "The words that may be misspelled.")
   (register! 'selection-decorations 'spelling shown)
 
   (define document (make-argument 'document document-handle-type))
