@@ -24,9 +24,14 @@ is still open stays with it. An archive opens as an Org file does, but it is not
 **Reminders:** Rackmac reminds you of what has a time in these files as it does for your notes, while it runs: deadlines, scheduled days and other dates in `<>`, such as `<2027-01-08 Fri 14:00>`, but not of what is done. How long before is the setting
 "Remind me", unless the heading has the property `APPT_WARNTIME`, in minutes, or the date says it in hours, such as `-2h`. Export Dates to a Calendar File has these dates too.
 
+**Time spent**, in the menu Format: Start Timing notes in the file when you began to work on the heading at the caret, and Stop Timing when you stopped and how long it took, as a `CLOCK:` line in the drawer `LOGBOOK`, which is what `org-clock-in` and
+`org-clock-out` write. The status line says what is timed in the file that you see. Only one thing is timed at once: starting another ends it, also in another file that is open, and so does the state that says it is done. What is timed is in the file, so it goes
+on when Rackmac is closed. When the other file was closed meanwhile, or Rackmac was, its time goes on, and Stop Timing in that file ends it. Table of Time puts a table at the caret that says how long each heading of the file took, ever or in a day, week, month or year,
+and Update Tables of Time counts again. In a table from Emacs it knows `:scope file` and `subtree`, `:maxlevel` and `:block`; one that asks for more stays as it is, and you are told why.
+
 **Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
 
-**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export.
+**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|
@@ -35,6 +40,7 @@ is still open stays with it. An archive opens as an Org file does, but it is not
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
 | `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
 | `sections.rkt` | What a heading has under it, how it reads under another one, and what an archive has |
+| `clocks.rkt` | What is being timed, how long headings took, and tables of that |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 

@@ -325,6 +325,7 @@ that there are when the person is asked.}
 
 @defproc[(context? [v any/c]) boolean?]{Whether @tt{v} is a context.}
 @defproc[(context-value [ctx context?]) any/c]{The value of the document it was run in. For a text this is a document of @tt{rackmac/text}.}
+@defproc[(context-derived [ctx context?] [name symbol?]) any/c]{What was last worked out from that document under this name, by an entry of the kind @tt{derived}, or @tt{#f}.}
 @defproc[(context-selection [ctx context?]) (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
 Where what is chosen begins and ends, the same twice when there is only a caret, and @tt{#f} without a text.}
 @defproc[(context-document [ctx context?]) (or/c #f exact-positive-integer?)]{
