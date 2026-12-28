@@ -1,12 +1,12 @@
 #lang rackmac/part
 ;; The grid that shows a sheet: every cell it draws, the looks, the merges, and the keys for Copy, Cut and Paste.
 (require rackmac/elements rackmac/editor rackmac/sheets)
-(provide sheet-grid sheet-grid-go! sheet-grid-cell sheet-grid-finish!)
+(provide sheet-grid sheet-grid-go! sheet-grid-cell)
 
 ;; now: a signal of the sheet, so that the grid stays, with its place and the keyboard, when something in it changes. changes?: a signal, whether
 ;; something can be changed. typed!, cleared! and moved! are given places that show, sized! a column and its width once it stays, and says whether
 ;; that became a change; menu gives a column's actions. copied! and cut!: Copy and Cut, which know formulas and looks. Paste stays the window's, which
-;; gives the clipboard's text to the table.
+;; gives the clipboard's text to the table. Gives the grid, and what puts into the file now what is typed there and a column that was just made wider.
 (define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:on-width [sized! #f] #:column-menu menu
                     #:on-copy copied! #:on-cut cut!)
   (define first-one (signal-peek now))
@@ -19,12 +19,17 @@
     (signal-update! widths (lambda (all) (hash-set all column its)))
     ;; while the edge is dragged there is one after the other. One that goes into the file is the sheet's own as soon as there is a sheet that has it
     (when sized!
-      (call-after 300 (lambda ()
-                        (when (last-one?)
-                          (define before (signal-peek now))
-                          (cond [(not (and (signal-peek changes?) (sized! column w))) (forget!)]
-                                [(eq? (signal-peek now) before) (letrec ([stop (signal-observe! now (lambda (_) (stop) (forget!)))]) (void))]
-                                [else (forget!)]))))))
+      (define (settle!)
+        (when (eq? (hash-ref settling column #f) settle!)
+          (hash-remove! settling column)
+          (define before (signal-peek now))
+          (cond [(not (and (signal-peek changes?) (sized! column w))) (forget!)]
+                [(eq? (signal-peek now) before) (letrec ([stop (signal-observe! now (lambda (_) (stop) (forget!)))]) (void))]
+                [else (forget!)])))
+      (hash-set! settling column settle!)
+      (call-after 300 settle!)))
+  ;; the widths that are not in the file yet, by the column's number: what puts each there. Saving and closing don't wait for the 300 ms
+  (define settling (make-hasheqv))
   (define (area-of range) (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)))
   (define (pressed e)
     (and (shortcut? e) (not (grid-view-editing? grid))
@@ -58,7 +63,9 @@
     (lambda ()
       (invalidate! grid '(accessibility))
       (signal-observe! changes? (lambda (_) (invalidate! grid '(accessibility))))))
-  grid)
+  (values grid (lambda ()
+                 (grid-view-commit! grid)
+                 (for ([settle! (in-list (hash-values settling))]) (settle!)))))
 ;; How many of the first columns stay while the others scroll: those that the file has frozen, as long as they leave room for the others.
 (define most-held 600)       ; pixels
 (define (columns-held s)
@@ -69,8 +76,6 @@
 (define (sheet-grid-go! grid row column)
   (grid-view-select! grid (list 'cell row column))
   (grid-view-scroll-to! grid row column))
-;; What is typed in a cell and not entered yet goes in it.
-(define (sheet-grid-finish! grid) (grid-view-commit! grid))
 (define (sheet-grid-cell grid) (grid-view-active-cell grid))
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.

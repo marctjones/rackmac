@@ -9,7 +9,7 @@
 (define section/c exact-nonnegative-integer?)
 (define other-format/c (or/c 'odt 'rtf))
 (provide
- (struct-out page) pages-in sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
+ (struct-out page) pages-in paper-sections-in sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
  typed-address
  story-kind story-type story-here? story-words story-lines
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
