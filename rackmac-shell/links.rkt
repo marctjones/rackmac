@@ -16,8 +16,8 @@
          (only-in "../rally/rally/main.rkt" ask-choice call-soon computed signal-observe! signal-peek signal-ref)
          (only-in "../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (only-in "../rally/rally/platform/files.rkt" open-file open-url reveal!)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write!)
-         "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write!) (only-in "../rackmac-markdown/headings.rkt" slug)
+         "entries.rkt" "file-names.rkt" "files.rkt" (only-in "folding.rkt" fold-link) "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide open-link (struct-out document-link)
          (contract-out
           [follow-click! (-> view-id? exact-nonnegative-integer? any)]       ; the link at this place was clicked
@@ -41,7 +41,8 @@
 ;; Of entries with one name, the one in the nearest scope counts, so a mode can take a kind's away.
 (define (link-in-view w view position)
   (define record (view-record w view))
-  (for/or ([e (in-list (if record (remove-duplicates (resolve-every 'text-links (chain-at w view)) eq? #:key entry-key) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link))))
+  (or (fold-link w view position)
+      (for/or ([e (in-list (if record (remove-duplicates (resolve-every 'text-links (chain-at w view)) eq? #:key entry-key) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link)))))
 ;; A command that a link names is run as if the person had chosen it, so it can only be one of the part that found the link.
 (define (own-command? link e w view)
   (or (not (command-link? link))
@@ -178,13 +179,6 @@
     (void (open-file! path))))
 
 ;; ---- headings -----------------------------------------------------------------------------------------
-
-;; As GitHub and most others write one in a link: "What is left?" is what-is-left.
-(define (slug s)
-  (list->string
-   (for*/list ([c (in-string (string-foldcase (string-trim s)))] #:when (or (memv c '(#\space #\- #\_)) (memq (char-general-category c) word-categories)))
-     (if (char=? c #\space) #\- c))))
-(define word-categories '(lu ll lt lm lo mn mc me nd nl no))
 
 ;; Puts the caret at the heading. Those of a document that was just opened are worked out in the background: they are waited for, until
 ;; there are some, or the person has gone on to change the text or close it.

@@ -257,20 +257,21 @@ A document's record, or @racket[#f] when it is not open; and the value of a root
 
 @deftogether[(
 @defstruct*[view-state ([ref document-number?] [presentation symbol?] [selection any/c] [scroll any/c]
-                        [modes (listof symbol?)])
+                        [modes (listof symbol?)] [folds list?])
             #:omit-constructor]
 @defproc[(make-view-state [ref document-number?] [#:presentation presentation symbol? 'text]
                           [#:selection selection any/c #f] [#:scroll scroll any/c #f]
-                          [#:modes modes (listof symbol?) '()])
+                          [#:modes modes (listof symbol?) '()] [#:folds folds list? '()])
          view-state?]
 @defproc[(view-id? [v any/c]) boolean?]
 )]{
-One view of a document: how it is shown, what is selected and which modes are on in it. A view id is a
-symbol or a number.
+One view of a document: how it is shown, what is selected, which modes are on in it and what it folds, which the
+shell keeps there as it likes. A view id is a symbol or a number.
 
 @examples[#:eval ev
 (view-state-presentation (make-view-state note))
 (view-state-modes (make-view-state note #:modes '(focus)))
+(view-state-folds (make-view-state note))
 (view-id? 'main)
 ]}
 

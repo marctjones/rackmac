@@ -7,7 +7,7 @@
          "../../../rackmac-kernel/main.rkt"
          (only-in "../../../rackmac-shell/decorations.rkt" selection-decorations-for)
          (only-in "../../../rackmac-shell/entries.rkt" command-link-arguments command-link? derived-compute document-link-target document-link-words outline-entry-title pressed-link?)
-         "../../../rackmac-shell/files.rkt" (only-in "../../../rackmac-shell/links.rkt" follow-click! link-in-view) "../../../rackmac-shell/window.rkt" "../../../rackmac-shell/workspace.rkt")
+         "../../../rackmac-shell/files.rkt" (only-in "../../../rackmac-shell/links.rkt" follow-click! link-in-view) (only-in "../../../rackmac-shell/outline.rkt" headings-in) "../../../rackmac-shell/window.rkt" "../../../rackmac-shell/workspace.rkt")
 (define-runtime-path extension "../../org")
 (define-runtime-path files "files")
 (define-runtime-path hostile "hostile")
@@ -121,6 +121,36 @@
     (check-true (string-contains? said (third step)) (format "~s: ~s" step said))
     (check-equal? (text-in view) s))
   (close-all!))
+
+(test-case "Rackmac collapses a section of an Org file, and only the view knows"
+  (define s "* TODO One\n- [ ] a\n** Under\nwords\n* Two\nmore\n")
+  (define view (open! "fold.org" s))
+  (until "the outline" (lambda () (pair? (headings-in (current-workspace) view))))
+  (at! view (place-of view "One"))
+  (check-equal? (run! view 'collapse-section) 'done)
+  (check-equal? (map (lambda (f) (list (fold-from f) (fold-to f))) (view-state-folds (view-of (current-workspace) view))) (list (list 10 (sub1 (place-of view "* Two")))))
+  (check-equal? (text-in view) s)
+  (check-false (unsaved? view))
+  (check-equal? (run! view 'org-next-state '#:document) 'done)
+  (check-equal? (length (view-state-folds (view-of (current-workspace) view))) 1 "a change of the heading leaves it collapsed")
+  (close-all!))
+
+(test-case "whatever a command does to a collapsed heading, what is hidden is still just what is under one"
+  (define s "* One\n- [ ] a\n** Under\nwords\n* Two\nmore\n* Three\n")
+  (for ([name '(org-next-state org-deeper org-move-down org-move-up org-heading-3 org-schedule)])
+    (define view (open! "folds.org" s))
+    (until "the outline" (lambda () (= 4 (length (headings-in (current-workspace) view)))))
+    (for ([words '("Two" "One")]) (at! view (place-of view words)) (run! view 'collapse-section))
+    (when (eq? name 'org-move-up) (at! view (place-of view "Two")))
+    (check-equal? (if (eq? name 'org-schedule) (run! view name '#:document "2027-01-08") (run! view name '#:document)) 'done)
+    (turns)
+    (define now (text-in view))
+    (check-not-equal? now s (format "~a" name))
+    (for ([f (in-list (view-state-folds (view-of (current-workspace) view)))])
+      (define line (last (regexp-split #rx"\n" (substring now 0 (fold-from f)))))
+      (check-regexp-match #rx"^[*]+ " line (format "~a: ~s" name now))
+      (check-regexp-match #rx"^(\n[*]+ |\n?$)" (substring now (fold-to f)) (format "~a: ~s" name now)))
+    (close-all!)))
 
 (test-case "a click on a box ticks it"
   (define view (open! "box.org" "- [ ] a\n"))
