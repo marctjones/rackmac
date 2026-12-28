@@ -32,7 +32,7 @@
 ;; Of the word processor's sort: one that has paper of its own, or that only shows as such a document does.
 (define shown-as-word (cons 'docling (map format-to-read-name texts-to-read)))
 (define (own-sizes? record w view) (and (or (memq (document-record-kind record) shown-as-word) (paper-of record w view)) #t))
-(define word-theme (light 1))
+(define word-theme (theme-refine (light 1) 'text-view (list (style-rule #:part 'table-line 'border 'text))))      ; as the window has them on pages (look.rkt)
 (define word-font (theme-font word-theme))
 (define usual-margin 72)        ; for one that does not say
 

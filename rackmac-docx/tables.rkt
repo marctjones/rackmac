@@ -288,7 +288,8 @@
   (define widths (wanted-widths w))
   (tbl '() (append
             (list (x 'w:tblPr '() (list (x 'w:tblW '((w:w . "0") (w:type . "auto")) '())
-                                        (x 'w:tblBorders '() (map line '(w:top w:left w:bottom w:right w:insideH w:insideV)))))
+                                        (x 'w:tblBorders '() (map line '(w:top w:left w:bottom w:right w:insideH w:insideV)))
+                                        (x 'w:tblCellMar '() (list (twips 'w:left 108) (twips 'w:right 108)))))
                   (x 'w:tblGrid '() (for/list ([w (in-list widths)]) (x 'w:gridCol (list (cons 'w:w (number->string w))) '()))))
             (for/list ([pieces (in-list (pieces-of (map cdr (wanted-rows w))))])
               (row '() (for/list ([p (in-list pieces)])

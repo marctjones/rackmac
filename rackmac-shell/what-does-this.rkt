@@ -18,6 +18,7 @@
           [thing-title (-> thing? string?)]
           [thing-help (-> thing? (or/c #f string?))]      ; what it does, in a sentence or two
           [thing-lines-in-words (-> thing? (listof string?))]   ; who made it and who changes it
+          [open-source! (-> (cons/c path? exact-positive-integer?) void?)]   ; shows the file with that line selected
           [explain! (-> thing? any)]))   ; the window about it, which is shown
 
 (struct thing (kind key) #:transparent)

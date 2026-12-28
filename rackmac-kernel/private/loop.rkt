@@ -4,7 +4,7 @@
 ;; at a time and holds nothing the next one needs, so Stop may kill it and start another.
 (require racket/async-channel racket/match racket/treelist
          "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "provide.rkt" "resolve.rkt" "run-log.rkt" "service.rkt"
-         "registry.rkt")
+         "registry.rkt" "trace.rkt")
 (provide invoke run-command run-command-evt stop! start-kernel!)
 
 (define-hook before-command [invocation invocation?] #:doc "A command is about to run, with its arguments filled.")
@@ -206,10 +206,15 @@
      (define complete (struct-copy invocation inv [arguments (drop-trailing slots)] [context here]))
      (define active (active-run id (command-name c) event (context-document ctx) (stopped-evt j)))
      (parameterize ([current-run active])
-       (run-hook 'before-command complete)
-       (define results (call-command (command-name c) here arguments))
-       (define r (run id complete (entry-owner e) time (command-repeatable? c)))
-       (run-hook 'after-command r)
+       (define-values (r results)
+         (call-followed
+          id (command-name c)
+          (lambda ()
+            (run-hook 'before-command complete)
+            (define results (call-command (command-name c) here arguments))
+            (define r (run id complete (entry-owner e) time (command-repeatable? c)))
+            (run-hook 'after-command r)
+            (values r results))))
        (ended r results))]))
 
 ;; What was only read from the subject, or left out, at the end of the list need not be said.
