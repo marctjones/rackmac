@@ -1,0 +1,113 @@
+#lang racket/base
+;; The packaged application for macOS as a person has it, on GitHub's machines only (rackmac #939, #970): the disk image that tools/package/main.rkt made,
+;; in the folder that RACKMAC_PACKAGE names, is opened and the application copied out of it, started by the system, given documents, typed in and
+;; ended. Unlike scenes.rkt this looks from outside, since nothing of the test is in the program: the keys are the system's, and what the window shows
+;; is asked of its accessibility tree.
+(require "only-on-github.rkt" rackunit racket/file racket/path racket/string racket/system
+         (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data app-paths) "documents.rkt" "screen.rkt")
+
+(define (made-in folder) (or (for/first ([f (in-list (directory-list folder #:build? #t))] #:when (path-has-extension? f #".dmg")) f) (error 'package-test "no disk image in ~a" folder)))
+(define image (made-in (or (getenv "RACKMAC_PACKAGE") (error "RACKMAC_PACKAGE names no folder"))))
+(define pictures (string->path (or (getenv "RACKMAC_TEST_PICTURES") (error "RACKMAC_TEST_PICTURES names no folder"))))
+(define (look! name) (picture! (build-path pictures (format "app-~a.png" name))))
+
+;; Runs a program of the system: whether it ended with 0, and what it wrote.
+(define (run program . arguments)
+  (define out (open-output-string))
+  (define ok? (parameterize ([current-output-port out] [current-error-port out]) (apply system* (find-executable-path program) arguments)))
+  (values ok? (get-output-string out)))
+(define (run! program . arguments)
+  (define-values (ok? said) (apply run program arguments))
+  (unless ok? (error 'run! "~a ~s: ~a" program arguments said))
+  said)
+
+;; The minutes are for a machine that hangs, not a limit on speed.
+(define (until what ok? #:seconds [seconds 60])
+  (define end (+ (current-inexact-monotonic-milliseconds) (* 1000 seconds)))
+  (let loop ()
+    (cond [(ok?)]
+          [(> (current-inexact-monotonic-milliseconds) end) (look! "failed") (error 'until "waited in vain for ~a" what)]
+          [else (sleep 0.2) (loop)])))
+
+(define application (build-path "/Applications" "Rackmac.app"))
+(define program (build-path application "Contents" "MacOS" "Rackmac"))
+(define (its-process)
+  (define-values (ok? said) (run "pgrep" "-f" (path->string program)))
+  (and ok? (car (string-split said))))
+(define (system-events . lines)
+  (run! "osascript" "-e" (string-join `("tell application \"System Events\" to tell process \"Rackmac\"" ,@lines "end tell") "\n")))
+;; What the window's accessibility tree says, as one text.
+(define (window-says) (system-events "return {name, description, value} of (entire contents of window 1)"))
+(define (press! character . modifiers)
+  (void (system-events "set frontmost to true" (format "keystroke ~s using {~a}" character (string-join modifiers ", ")))))
+
+;; Rackmac says itself when a start is over (launch.rkt): its mark goes two seconds after the window opened.
+(define mark (build-path (app-dirs-data (app-paths "Rackmac")) "starting"))
+(define (start! . arguments)
+  (define began (current-inexact-monotonic-milliseconds))
+  (apply run! "open" "-a" (path->string application) arguments)
+  (until "the start to begin" (lambda () (file-exists? mark)) #:seconds 120)
+  (until "the start to be over" (lambda () (not (file-exists? mark))) #:seconds 300)
+  (printf "the start was over after ~a s\n" (round (/ (- (current-inexact-monotonic-milliseconds) began) 1000))))
+(define (quit!)
+  (press! "q" "command down")
+  (until "Rackmac to end" (lambda () (not (its-process)))))
+
+(test-case "the disk image has the application, which is whole and needs nothing of the machine that made it"
+  (define volume (make-temporary-directory "volume-~a"))
+  (run! "hdiutil" "attach" "-nobrowse" "-readonly" "-mountpoint" (path->string volume) (path->string image))
+  (delete-directory/files application #:must-exist? #f)
+  (run! "ditto" (path->string (build-path volume "Rackmac.app")) (path->string application))
+  (check-true (link-exists? (build-path volume "Applications")))
+  (run! "hdiutil" "detach" (path->string volume))
+  ;; without a whole seal macOS calls a downloaded copy damaged, and gives no way to open it
+  (check-true (let-values ([(ok? said) (run "codesign" "--verify" "--deep" "--strict" "--verbose=2" (path->string application))]) (display said) ok?))
+  (define binaries (filter (lambda (f) (or (equal? f program) (regexp-match? #rx"[.]dylib$|/Racket$" (path->string f)))) (for/list ([f (in-directory application)]) f)))
+  (check-pred pair? binaries)
+  (for* ([b (in-list binaries)] [line (in-list (cdr (string-split (run! "otool" "-L" (path->string b)) "\n")))])
+    (check-regexp-match #rx"^[ \t]*(/System/|/usr/lib/|@)" line (path->string b))))
+
+(define documents (make-temporary-directory "documents-~a"))
+(test-case "the application starts from the system, and shows a document of each format"
+  (start!)
+  (look! "start")
+  (for ([path (in-list (write-documents! documents))])
+    (define name (path->string (file-name-from-path path)))
+    (run! "open" "-a" (path->string application) (path->string path))
+    (until (format "~a in the window" name) (lambda () (string-contains? (window-says) name)))
+    (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
+    (look! (regexp-replace* #rx"[. ]" name "-"))))
+
+(test-case "it uses nothing of Racket or of Rackmac's source on this machine"
+  (define open-files (string-split (run! "lsof" "-Fn" "-p" (its-process)) "\n"))
+  (define ours (list (path->string (path-only image)) "/Applications/Racket" "/opt/homebrew/"))
+  (check-equal? (filter (lambda (f) (ormap (lambda (o) (string-contains? f o)) ours)) open-files) '()))
+
+(test-case "what is typed is saved, and the next start has the documents again"
+  (define path (build-path documents "Typed.md"))
+  (display-to-file "" path)
+  (run! "open" "-a" (path->string application) (path->string path))
+  (until "the empty note in the window" (lambda () (string-contains? (window-says) "Typed.md")))
+  (sleep 1)
+  (system-events "set frontmost to true" "keystroke \"The garden opens at nine.\"")
+  (sleep 1)
+  (look! "typed")
+  (press! "s" "command down")
+  (until "the file to have the text" (lambda () (equal? (file->string path) "The garden opens at nine.")))
+  (quit!)
+  (start!)
+  (until "the note to be back" (lambda () (string-contains? (window-says) "Typed.md")))
+  (look! "second-start")
+  (quit!))
+
+;; What macOS says to a person who opens a copy from the web. Nothing is required of it, since it is the system's: the picture and the words are for the
+;; release notes.
+(test-case "a copy that was downloaded"
+  (run! "xattr" "-r" "-w" "com.apple.quarantine" (format "0083;~a;Safari;" (number->string (current-seconds) 16)) (path->string application))
+  (for ([command (in-list `(("spctl" "--status") ("spctl" "--assess" "--type" "execute" "--verbose=4" ,(path->string application)) ("sw_vers")))])
+    (define-values (_ok? said) (apply run command))
+    (printf "~a: ~a\n" (string-join command) said))
+  (define-values (_ok? said) (run "open" "-a" (path->string application)))
+  (printf "open: ~a\n" said)
+  (sleep 10)
+  (look! "downloaded"))

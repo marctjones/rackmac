@@ -3,6 +3,9 @@
 # schedule:
 #   try-macos-N, try-linux-N, try-windows-N   that system
 #   try-all-N                                 the three
+# or by hand, from the same request, where a tag cannot be pushed: gh api -X POST repos/marctjones/rackmac/actions/workflows/window.yml/dispatches
+# -f ref=develop -f 'inputs[what]=all'. There mac-app is one more: it makes the application for macOS with its disk image, opens it as a person
+# would (package-test.rkt), and keeps the image with the run's files.
 #
 # Only the standard machines, which cost a public repository nothing. The pictures and what was said are in the run's files, for a day.
 name: window
@@ -10,6 +13,12 @@ name: window
 on:
   push:
     tags: ['try-macos-*', 'try-linux-*', 'try-windows-*', 'try-all-*']
+  workflow_dispatch:
+    inputs:
+      what:
+        type: choice
+        options: [all, macos, linux, windows, mac-app]
+        required: true
 
 permissions:
   contents: read
@@ -20,10 +29,11 @@ defaults:
 
 jobs:
   window:
+    if: inputs.what != 'mac-app'
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ startsWith(github.ref_name, 'try-all-') && fromJSON('["macos", "linux", "windows"]') || startsWith(github.ref_name, 'try-macos-') && fromJSON('["macos"]') || startsWith(github.ref_name, 'try-linux-') && fromJSON('["linux"]') || fromJSON('["windows"]') }}
+        system: ${{ fromJSON((inputs.what == 'all' || startsWith(github.ref_name, 'try-all-')) && '["macos", "linux", "windows"]' || (inputs.what == 'macos' || startsWith(github.ref_name, 'try-macos-')) && '["macos"]' || (inputs.what == 'linux' || startsWith(github.ref_name, 'try-linux-')) && '["linux"]' || '["windows"]') }}
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.system == 'macos' && 'macos-latest' || matrix.system == 'linux' && 'ubuntu-24.04' || 'windows-latest' }}
     timeout-minutes: 40
@@ -55,7 +65,12 @@ jobs:
         run: |
           mkdir logs pictures
           raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt 2>&1 | tee logs/compile.txt
+      # each system has a clock of its own for them (rackmac #941)
+      - name: Time limits
+        if: ${{ !cancelled() }}
+        run: raco test rackmac-kernel/tests/time-test.rkt 2>&1 | tee logs/time.txt
       - name: Real windows
+        if: ${{ !cancelled() }}
         timeout-minutes: 20
         env:
           RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
@@ -69,4 +84,54 @@ jobs:
           path: |
             logs
             pictures
+          retention-days: 1
+
+  mac-app:
+    if: inputs.what == 'mac-app'
+    name: the application for macOS
+    runs-on: macos-latest
+    timeout-minutes: 60
+    concurrency:
+      group: window-macos
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: arm64
+          variant: CS
+          distribution: full
+      # The application takes the library from where cargo builds it (tools/package/main.rkt)
+      - name: Rally, with its library for macOS
+        run: |
+          cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml
+          raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+      - name: Make the application
+        run: |
+          mkdir logs pictures
+          raco make -j 3 rackmac-shell/main.rkt tools/package/main.rkt rackmac-shell/tests/real-window/package-test.rkt 2>&1 | tee logs/compile.txt
+          racket tools/package/main.rkt -o dist 2>&1 | tee logs/package.txt
+          shasum -a 256 dist/*.dmg | tee logs/sha256.txt
+      - name: Open it
+        timeout-minutes: 20
+        env:
+          RACKMAC_PACKAGE: ${{ github.workspace }}/dist
+          RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
+        run: raco test rackmac-shell/tests/real-window/package-test.rkt 2>&1 | tee logs/app.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: mac-app-tested
+          path: |
+            logs
+            pictures
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: mac-app
+          path: dist/*.dmg
           retention-days: 1
