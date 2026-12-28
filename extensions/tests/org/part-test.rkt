@@ -2,7 +2,7 @@
 ;; The extension as a person has it: its folder among their own parts, loaded as any part is, in Rackmac without a window.
 (require "../../../rackmac-shell/tests/isolated.rkt" "../../../rackmac-shell/tests/support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string racket/tcp
          (only-in "../../../rally/rally/main.rkt" document-save!)
-         (only-in "../../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec decoration-to sel-range-from selection-main selection-single styled-style styled?)
+         (only-in "../../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec decoration-to sel-range-from selection-main selection-single shown-as-content styled-style styled?)
          (only-in "../../../rally/rally/platform/files.rkt" test-files-calls)
          "../../../rackmac-kernel/main.rkt"
          (only-in "../../../rackmac-shell/decorations.rkt" selection-decorations-for)
@@ -151,6 +151,23 @@
       (check-regexp-match #rx"^[*]+ " line (format "~a: ~s" name now))
       (check-regexp-match #rx"^(\n[*]+ |\n?$)" (substring now (fold-to f)) (format "~a: ~s" name now)))
     (close-all!)))
+
+(test-case "a character that is written by name shows as itself, and as its name at the caret"
+  (define s "* The \\alpha one\nFrom \\alpha{} to *\\beta*, \\frac12 \\rarr; \\unknown, \\shy and =\\gamma= \\alpha2.\n\n| \\delta |\n")
+  (define view (open! "names.org" s))
+  (define (shown-at place)
+    (define-values (out end)
+      (for/fold ([out '()] [end 0]) ([d (in-list (sort (filter (lambda (d) (eq? (decoration-kind d) 'replace)) (looks view place)) < #:key decoration-from))])
+        (define spec (decoration-spec d))
+        (values (list* (if spec (shown-as-content spec) "") (substring s end (max end (decoration-from d))) out) (max end (decoration-to d)))))
+    (string-append* (reverse (cons (substring s end) out))))
+  (define rest "\n\n| \\delta |\n")
+  (check-equal? (shown-at (string-length s)) (string-append "The \u03B1 one\nFrom \u03B1 to \u03B2, \u00BD \u2192; \\unknown, \\shy and \\gamma \u03B12." rest))
+  (check-equal? (shown-at (+ 2 (place-of view "\\alpha{}"))) (string-append "The \u03B1 one\nFrom \\alpha{} to \u03B2, \u00BD \u2192; \\unknown, \\shy and \\gamma \u03B12." rest))
+  (check-equal? (shown-at (place-of view "beta")) (string-append "The \u03B1 one\nFrom \u03B1 to *\\beta*, \u00BD \u2192; \\unknown, \\shy and \\gamma \u03B12." rest))
+  (check-equal? (text-in view) s)
+  (check-false (unsaved? view))
+  (close-all!))
 
 (test-case "a click on a box ticks it"
   (define view (open! "box.org" "- [ ] a\n"))

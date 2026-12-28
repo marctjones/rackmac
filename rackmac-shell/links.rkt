@@ -54,17 +54,20 @@
 (define whole-address #px"^(?i:https?://|mailto:)[^\u0000-\u0020\u007f\"<>]+$")
 (define (link-place target document [system (system-type)])
   (define (no why) (list 'refused why))
+  (define home (path->directory-path (find-system-path 'home-dir)))
   (define (at name heading)
     (cond
+      [(regexp-match #px"^~(?:/+(.*))?$" name)            ; in the person's own folder, wherever the document is
+       => (lambda (m) (within home (if (member (cadr m) '(#f "")) 'same (cadr m)) heading))]
       [(not (path-string? name)) (no "This link names no file.")]
       [(regexp-match? #rx"^[/\\\\][/\\\\]" name) (no "This link leads to another computer on the network. Rackmac does not open it.")]
       [(not (or document (complete-path? name))) (no "Save this document first: the link starts from its folder.")]
-      [else
-       (define from (or document (find-system-path 'home-dir)))
-       (define path (simplify-path (path->complete-path name (or (path-only from) from)) #f))
-       (if (equal? (disk-of path system) (disk-of from system))
-           (list 'path path heading)
-           (no "This link leads to another disk or computer. Rackmac does not open it."))]))
+      [else (within (or (and document (path-only document)) home) name heading)]))
+  (define (within folder name heading)
+    (define path (simplify-path (path->complete-path name folder) #f))
+    (if (equal? (disk-of path system) (disk-of folder system))
+        (list 'path path heading)
+        (no "This link leads to another disk or computer. Rackmac does not open it.")))
   (with-handlers ([exn:fail? (lambda (_) (no "This link cannot be read."))])
     (cond
       [(regexp-match? web target) (if (regexp-match? whole-address target) (list 'web target) (no "This is not an address that can be opened."))]

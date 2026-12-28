@@ -5,7 +5,7 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 
 **To use it**, copy this folder into your folder of own parts and turn it on in the Parts window. On a Mac that folder is `~/Library/Application Support/Rackmac/parts`.
 
-**What it does now:** headings, lists, tables, blocks and marks show as in a note; the outline; links to the web, to files and to places in the file. The marks of a word or a link show while the caret is at it. Opening a file, clicking in it and editing it run and fetch nothing.
+**What it does now:** headings, lists, tables, blocks and marks show as in a note; the outline; links to the web, to files and to places in the file. The marks of a word or a link show while the caret is at it. A character written by name, such as `\alpha`, shows as itself, by the names of the HTML standard; names that only Org has, such as `\to`, show as they are written, and so do all names in a table. Opening a file, clicking in it and editing it run and fetch nothing.
 
 **Editing**, in the menus Format and Table: marks, headings and their levels, states, priorities, tags, scheduled days and deadlines, dates, lists, boxes (a click ticks one), and tables. A task that repeats goes to its next date when it is done. Each command is one step of Undo, and changes only the lines it is about.
 

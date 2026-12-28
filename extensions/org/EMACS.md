@@ -7,7 +7,7 @@ after a documented command ran on it. `extensions/tests/org/dump.el` and `comman
 
 **What was not done.** Nobody opened the source of Org or of its tests, and nothing was copied from them or from the examples in its documents.
 
-**How much it was.** Written from the description alone, the parser agreed with Emacs on 43 of our 61 files. The other 18 needed the rules below. Now it agrees on 60; the last, `entities`, agrees when it is given Org's list of named characters (`\alpha` and so on), which is not in the extension until its owner has decided about it. With that list it also agrees on 14 real files and on 9,977 of 10,000 random and damaged ones.
+**How much it was.** Written from the description alone, the parser agreed with Emacs on 43 of our 61 files. The other 18 needed the rules below. Now it agrees on 60; the last, `entities`, agrees when it is told which names Org knows for characters (`\alpha` and so on). The extension does not have that list: it goes by the names of the HTML standard, so a name that only one of the two has reads differently. With Org's list it also agrees on 14 real files and on 9,977 of 10,000 random and damaged ones.
 
 | What Emacs does that the description does not say, or says otherwise | Seen in (`files/`) |
 |---|---|
