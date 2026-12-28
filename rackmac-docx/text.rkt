@@ -274,9 +274,8 @@
         (for/hasheq ([p (in-list (own-paragraphs (docx-body d)))]) (values p #t))))
   (define b (make-builder))
   (define-values (its-numbering next-label!) (make-numbering (formatting-numbering f) (part-root d "styles")))
-  (define targets       ; relationship id -> where it goes, a part's name when it is in the file
-    (for/hash ([r (in-list (part-rels (docx-pkg d) (docx-main d)))])
-      (values (rel-id r) (if (equal? (rel-mode r) "External") (rel-target r) (resolve-target (docx-main d) (or (rel-target r) ""))))))
+  (define targets (part-targets (docx-pkg d) (docx-main d)))
+  (define (target-of id) (let ([r (hash-ref targets id #f)]) (and r (rel-target r))))          ; where it goes, a part's name when it is in the file
   (define next-styles
     (if next?
         (for*/hash ([root (in-value (part-root d "styles"))] #:when root [s (in-list (x-kids-named root 'w:style))]
@@ -348,12 +347,12 @@
 
   (define (picture-detail e)
     (define found (picture-in e))
-    (define part (and found (hash-ref targets (first found) #f)))
+    (define part (and found (target-of (first found))))
     (define its-bytes (bytes-of part))
     (and its-bytes (append (list part) (rest found) (list its-bytes))))
   (define (chart-detail e)
     (define found (chart-in e))
-    (define part (and found (hash-ref targets (first found) #f)))
+    (define part (and found (target-of (first found))))
     (define its-bytes (bytes-of part))
     (and its-bytes (append (list part) (rest found) (list its-bytes (bytes-of (part-of-type (docx-main d) "/theme")) (bytes-of (part-of-type part "/themeOverride"))))))
   (define drawing-of (drawings-of d (lambda (blocks) (let ([t (docx->text (docx-with-body d blocks))]) (cons (word-text-string t) (word-text-settings t))))))
@@ -506,7 +505,7 @@
       [else (void)]))
   (define (link-target attributes)
     (define (its name) (cdr (or (assq name attributes) '(#f . #f))))
-    (define to (hash-ref targets (its 'r:id) #f))
+    (define to (target-of (its 'r:id)))
     (define place (its 'w:anchor))
     (cond [(and to place) (string-append to "#" place)] [to to] [place (string-append "#" place)] [else #f]))
 

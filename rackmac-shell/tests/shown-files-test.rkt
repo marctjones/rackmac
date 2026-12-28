@@ -2,7 +2,7 @@
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and a .xlsx file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
+         (only-in "../../rally/rally/main.rkt" cell-style-text grid-source-cell-style [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-size element-visible? property shortcut-mod size-h size-w)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
@@ -11,7 +11,7 @@
          (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts picture-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" decoration-set->list decoration-spec inline-image? selection-cursor shown-as-content shown-as?) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" text-style-family text-style-size decoration-set->list decoration-spec inline-image? selection-cursor shown-as-content shown-as?) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
 (define-runtime-path old-pages-file "../../rackmac-old-office/tests/files/pages.doc")
@@ -109,6 +109,16 @@
 (define rent "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Rent</t></is></c></row></sheetData>")
 (define (book-with cells . charts) (workbook-of (list (list "Data" "visible" cells)) #:more (apply chart-parts charts)))
 (define (drawn-chart? el) (and (canvas? el) (< 100 (size-w (element-size el)) 901) (< 100 (size-h (element-size el)) 701)))
+
+(test-case "cells have the file's font, as large as in Excel, where it or a stand-in is there"
+  (define styles (string-append "<fonts><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><sz val=\"22\"/><name val=\"No Such Font\"/></font></fonts><fills/><borders/>"
+                                "<cellXfs><xf numFmtId=\"0\" fontId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\"/></cellXfs>"))
+  (define cells "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\" s=\"1\"><v>2</v></c></row></sheetData>")
+  (computed (opened "fonts.xlsx" (workbook-of (list (list "Data" "visible" cells)) #:styles styles)) 'xlsx-sheets)
+  (define (text-look column) (cell-style-text (grid-source-cell-style (property (shown grid-view?) 'source) 0 column)))
+  (check-equal? (text-style-family (text-look 0)) "Calibri")
+  (check-= (* 13 (text-style-size (text-look 0))) (* 11 4/3) 0.01)
+  (check-equal? (list (text-style-family (text-look 1)) (text-style-size (text-look 1))) '(#f 2)))
 
 (test-case "the charts of a sheet show beside its table, and can be hidden"
   (define view (opened "charts.xlsx" (book-with rent columns pie (chart-xml "<c:radarChart/>"))))

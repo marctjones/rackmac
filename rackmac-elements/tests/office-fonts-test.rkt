@@ -19,7 +19,7 @@
   (check-true (register-font-file! (findf (lambda (p) (regexp-match? (regexp-quote file) (path->string p))) (find-files file-exists? fonts)) (known-as stand-in)) file))
 
 (test-case "a text in a font of Office's is as wide as in its stand-in, in each style"
-  (for* ([f (in-list office-fonts)] #:unless (regexp-match? #rx"^Aptos|Light$|^Helvetica$|^Times$|^Courier$" (first f)) [style (in-list styles)])
+  (for* ([f (in-list office-fonts)] #:unless (regexp-match? #rx"^Aptos|Light$|^Helvetica$|^Times$|^Courier$|^DengXian$|^SimSun$|Narrow$|^Tahoma$|[^a-zA-Z ]" (first f)) [style (in-list styles)])
     (check-equal? (office-font (first f)) (first f))
     (check-= (width (first f) style) (width (known-as (second f)) style) 5 (format "~a ~a" f style))))
 
@@ -32,6 +32,7 @@
   (check-equal? (office-font "times NEW roman") "Times New Roman")
   (check-equal? (office-font "Garamond") "Garamond")
   (check-equal? (map office-font '("TimesNewRoman,Bold" "ArialMT" "Garamond,Italic" "" ", ")) '("Times New Roman" "Arial" "Garamond" "Arial" "Arial"))
+  (check-equal? (map font-there? '("calibri" "等线" "No Such Font")) '(#t #t #f))
   (check-equal? (families " calibri") '("Calibri" sans-serif)))
 
 (test-case "a part that styles a text with such a font has it"

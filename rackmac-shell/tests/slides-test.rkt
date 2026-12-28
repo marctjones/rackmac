@@ -133,17 +133,23 @@
   (define hanging (drawn (deck-file (list (sld (text "" "<a:pPr marL=\"635000\" indent=\"-635000\"><a:buNone/></a:pPr>"))))))
   (check-true (ink? hanging 300 200 40 40)))
 
-(test-case "a chart is drawn in its place"
-  (define file
-    (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"
+(define (chart-deck chart)
+  (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"
                                          "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/>"
                                          "</a:graphicData></a:graphic></p:graphicFrame>")))
-               #:rels '(("c" "chart" "../charts/chart1.xml")) #:more (list (cons "ppt/charts/chart1.xml" bar-chart))))
-  (define p (drawn file))
+               #:rels '(("c" "chart" "../charts/chart1.xml")) #:more (list (cons "ppt/charts/chart1.xml" chart))))
+(test-case "a chart is drawn in its place"
+  (define p (drawn (chart-deck bar-chart)))
   (define (red-in? x y w h) (for*/or ([i (in-range x (+ x w) 5)] [j (in-range y (+ y h) 5)]) (equal? (color-at p i j) '(255 0 0))))
   (check-true (red-in? 300 100 200 300) "the taller column, at the right")
   (check-false (red-in? 100 100 200 100) "nothing above the lower one")
   (check-false (red-in? 520 100 200 300) "nothing outside"))
+(test-case "a chart's gradient is one colour, from its middle"
+  (define (stop at color) (format "<a:gs pos=\"~a\"><a:srgbClr val=\"~a\"/></a:gs>" at color))
+  (for ([way '("<a:lin ang=\"5400000\"/>" "<a:path path=\"circle\"/>")])
+    (define gradient (string-append "<a:gradFill><a:gsLst>" (stop 0 "FFFFFF") (stop 50000 "00FF00") (stop 100000 "FFFFFF") "</a:gsLst>" way "</a:gradFill>"))
+    (define p (drawn (chart-deck (string-replace bar-chart "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>" gradient))))
+    (check-true (for*/or ([i (in-range 300 500 5)] [j (in-range 100 400 5)]) (equal? (color-at p i j) '(0 255 0))) way)))
 
 (test-case "how a camera says that a photo is to be turned"
   ;; a JPEG's beginning with one segment, and in that one a table with one entry: tag 274, a short, once, its value

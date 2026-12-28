@@ -70,7 +70,7 @@
   (define automatic
     (string-append "<number:currency-style style:name=\"P0\"><number:number number:decimal-places=\"2\" number:min-integer-digits=\"1\" number:grouping=\"true\"/><number:text> </number:text><number:currency-symbol>€</number:currency-symbol></number:currency-style>"
                    "<number:currency-style style:name=\"N1\"><style:text-properties fo:color=\"#ff0000\"/><number:text>-</number:text><number:number number:decimal-places=\"2\" number:min-integer-digits=\"1\" number:grouping=\"true\"/><number:text> </number:text><number:currency-symbol>€</number:currency-symbol><style:map style:condition=\"value()&gt;=0\" style:apply-style-name=\"P0\"/></number:currency-style>"
-                   "<style:style style:name=\"base\" style:family=\"table-cell\"><style:text-properties fo:font-weight=\"bold\" fo:font-size=\"20pt\"/><style:table-cell-properties fo:border=\"1pt solid #112233\"/></style:style>"
+                   "<style:style style:name=\"base\" style:family=\"table-cell\"><style:text-properties fo:font-weight=\"bold\" fo:font-size=\"20pt\" fo:font-family=\"'Times New Roman'\"/><style:table-cell-properties fo:border=\"1pt solid #112233\"/></style:style>"
                    "<style:style style:name=\"money\" style:family=\"table-cell\" style:parent-style-name=\"base\" style:data-style-name=\"N1\"><style:table-cell-properties fo:border-left=\"none\" style:vertical-align=\"middle\" fo:wrap-option=\"wrap\"/><style:paragraph-properties fo:text-align=\"center\"/></style:style>"
                    "<style:style style:name=\"w\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"100pt\"/></style:style>"))
   (define s (first (book #:automatic automatic (table "A" "<table:table-column table:style-name=\"w\" table:default-cell-style-name=\"money\"/>" (row (number 1234.5)) (row (number -3))))))
@@ -80,6 +80,7 @@
   (define l (look-of s (cell-at s 0 0)))
   (check-equal? (list (look-bold? l) (look-size l) (look-align l) (look-vertical l) (look-wrap? l) (look-borders l))
                 '(#t 2.0 center center #t ((right . "#112233") (top . "#112233") (bottom . "#112233"))))
+  (check-equal? (look-font l) '("Times New Roman" . 20.0))
   (check-equal? (hash-ref (sheet-widths s) 0) 142.0))
 
 (test-case "hidden rows and columns, merged cells and rows that stay in view"

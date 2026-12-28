@@ -15,7 +15,7 @@
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
                 [color color/c] [fill color/c] [align (or/c #f 'start 'center 'end)] [vertical (or/c 'top 'center 'bottom)] [wrap? boolean?]
-                [borders (listof (cons/c (or/c 'left 'right 'top 'bottom) color/c))])]
+                [borders (listof (cons/c (or/c 'left 'right 'top 'bottom) color/c))] [font (or/c #f (cons/c string? (>/c 0)))])]
   [plain-look look?]
   [struct merge ([top index/c] [left index/c] [bottom index/c] [right index/c])]
   [make-merges (-> (listof merge?) merges?)]
@@ -53,9 +53,10 @@
 ;; in the sheet's looks. formula: without the =.
 (struct cell (column value style formula) #:authentic)
 (struct line (row cells) #:authentic)     ; cells in the order of their columns
-;; size: a factor of the sheet's usual size, or #f. align: #f when the value decides. borders: the sides that have one.
-(struct look (format bold? italic? underline? strike? size color fill align vertical wrap? borders) #:transparent)
-(define plain-look (look general-format #f #f #f #f #f #f #f #f 'bottom #f '()))
+;; size: a factor of the sheet's usual size, or #f. align: #f when the value decides. borders: the sides that have one. font: the name that the file says, and
+;; the size in points; #f where it says none.
+(struct look (format bold? italic? underline? strike? size color fill align vertical wrap? borders font) #:transparent)
+(define plain-look (look general-format #f #f #f #f #f #f #f #f 'bottom #f '() #f))
 (struct merge (top left bottom right) #:transparent)
 ;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
 ;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:

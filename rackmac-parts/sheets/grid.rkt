@@ -119,10 +119,13 @@
 (define (style-of l number-color)
   (define fill (look-fill l))
   (define color (or number-color (look-color l) (and fill (if (light? fill) "#000000" "#ffffff"))))
-  (define size (and (look-size l) (max 1/4 (min 8 (look-size l)))))
-  (and (or color fill size (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom)))
+  ;; the widths of the columns are for the file's font: in another one, larger than the grid's own, numbers would be cut
+  (define its-font (let ([f (look-font l)]) (and f (font-there? (car f)) f)))
+  (define times (if its-font (* 4/3 1/13 (cdr its-font)) (look-size l)))         ; of the grid's own font, which has 13 pixels
+  (define size (and times (max 1/4 (min 8 times))))
+  (and (or color fill size its-font (look-bold? l) (look-italic? l) (look-underline? l) (look-strike? l) (look-wrap? l) (not (eq? (look-vertical l) 'bottom)))
        (cell-style #:text (text-style #:color color #:weight (and (look-bold? l) 'bold) #:slant (and (look-italic? l) 'italic)
-                                      #:underline (and (look-underline? l) 'line) #:strike (and (look-strike? l) 'line) #:size size)
+                                      #:underline (and (look-underline? l) 'line) #:strike (and (look-strike? l) 'line) #:family (and its-font (car its-font)) #:size size)
                    #:fill fill #:wrap? (look-wrap? l) #:vertical-align (look-vertical l))))
 (define (light? color)
   (define (channel i) (string->number (substring color i (+ i 2)) 16))
