@@ -45,6 +45,12 @@
   (until "the rows" (lambda () (pair? (find-all shell #:name "Something else."))))
   (check-true (pair? (find-all shell #:name "It is broken."))))
 
+(test-case "its details lead to the line, in the part's own file"
+  (define row (first (rows)))
+  (details-of row "Go to Line 3")
+  (define (its-view) (findf (lambda (v) (regexp-match? #rx"break-it" (text-in v))) (open-views)))
+  (until "the program at the line" (lambda () (and (its-view) (= 3 (line-in (its-view)))))))
+
 (test-case "its details offer to turn the part off"
   (define row (first (rows)))
   (details-of row "OK")

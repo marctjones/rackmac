@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a part may reach outside Rackmac (private/doors.rkt, private/places.rkt, rackmac #946): each door with its grant and without,
 ;; that nothing leads out of a folder, and what no part is ever given. The kernel has a home of this test's own here.
-(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/string racket/tcp openssl
+(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/string racket/tcp openssl (only-in compiler/find-exe find-exe)
          "../main.rkt" (except-in "../private/doors.rkt" file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
          (only-in "../private/ambient.rkt" owner-grants)
          (only-in "../private/compartment.rkt" call-in-compartment compartment-owner make-compartment start-work)
@@ -201,6 +201,8 @@
   (check-equal? (file->bytes (build-path folder "own.txt")) #"own"))
 
 (define (sublist? start whole) (and (<= (length start) (length whole)) (equal? start (take whole (length start)))))
+;; Without the \\?\ that Windows needs before a path with an unusual name.
+(define (plain path) (regexp-replace #rx"^[\\][\\][?][\\]([a-zA-Z]:)" path "\\1"))
 (test-case "whatever the name, a file in the folder or nothing"
   (define gen:name
     (gen:map (gen:list (gen:one-of '(".." "." "/" "//" "\\" "~" "~/" "old" "note.txt" "outside.txt" "OLD" " " "\0" "é" "..." "%2e%2e")) #:max-length 7)
@@ -212,7 +214,7 @@
        (with-handlers ([exn:fail? (lambda (_) #f)])
          (with-grant (folder-request notes 'read) (lambda (g) (second (grant-request (folder-file g name)))))))
      (check-false (reads-outside? notes name))
-     (when got (check-true (sublist? (explode-path notes) (explode-path (simplify-path got))) got)))))
+     (when got (check-true (sublist? (explode-path notes) (explode-path (simplify-path (plain got)))) got)))))
 
 ;; ---- what no part is given --------------------------------------------------------------------------
 
@@ -357,6 +359,42 @@
        (define wrong (next p))
        (list hello first-answer second-answer wrong (next p) (next p))))
    '((output #"ready\n") (output #"you said one\n") (output #"you said two\n") (errors #"bye\n") (ended 4) (ended 4))))
+;; The same on every system, Windows too, with Racket as the program.
+(define racket-program (list 'program (text (find-exe))))
+(define (with-racket expression use)
+  (with-grant racket-program (lambda (g) (in-work (lambda () (use (program-start g (list "-I" "" "-l" "racket/base" "-e" expression)) g))))))
+(define (up-to-line p) (let loop ([said #""]) (if (regexp-match? #rx#"\n" said) said (let ([n (next p)]) (if (eq? (first n) 'output) (loop (bytes-append said (second n))) (error 'up-to-line "~s" n))))))
+(define (word said) (first (regexp-match #px#"^[^\r\n]*" said)))
+;; A file that a program writes to again and again shows by its size whether it still runs.
+(define (goes-on? file)
+  (define before (file-size file))
+  (sleep 1.5)
+  (> (file-size file) before))
+(define (writes-for-ever file) (format "(let loop () (with-output-to-file ~s #:exists 'append (lambda () (write-string \"x\"))) (sleep 0.1) (loop))" (text file)))
+(test-case "a program of any system says things while it runs, takes input and ends with its code"
+  (check-equal?
+   (with-racket "(displayln 'ready) (flush-output) (let loop () (define l (read-line (current-input-port) 'any)) (unless (eof-object? l) (printf \"you said ~a\\n\" l) (flush-output) (loop))) (exit 4)"
+     (lambda (p _g)
+       (define hello (word (up-to-line p)))
+       (program-write! p #"one\n")
+       (define answer (word (up-to-line p)))
+       (program-close-input! p)
+       (list hello answer (next p))))
+   '(#"ready" #"you said one" (ended 4))))
+(test-case "on any system Stop ends a program and what it started"
+  (define-values (its childs) (values (put! (at "own.txt") #"") (put! (at "child.txt") #"")))
+  (define child (format "(call-with-values (lambda () (subprocess (current-output-port) #f (current-error-port) ~s \"-l\" \"racket/base\" \"-e\" ~s)) void)" (text (find-exe)) (writes-for-ever childs)))
+  (define (running? file) (soon? (lambda () (positive? (file-size file)))))
+  (check-equal?
+   (with-racket (string-append child " (displayln 'started) (flush-output) " (writes-for-ever its))
+     (lambda (p _g)
+       (define both? (call-as-the-person* (lambda () (and (running? its) (running? childs)))))
+       (program-stop! p)
+       (define end (let loop () (define n (next p)) (if (eq? (first n) 'ended) n (loop))))
+       (list both? end (call-as-the-person* (lambda () (list (goes-on? its) (goes-on? childs)))))))
+   ;; what it started is there ended by the program that has the window: rackmac-shell/tests/program-end-test.rkt
+   `(#t (ended #f) (#f ,(eq? (system-type) 'windows)))))
+
 (test-on-unix "all of it comes, however much and however short the program ran"
   (for ([_ 40]) (check-equal? (with-script "echo a; echo b >&2" (lambda (p _g) (list (next p) (next p) (next p)))) '((output #"a\n") (errors #"b\n") (ended 0))))
   (define said (with-script "i=0; while [ $i -lt 40000 ]; do echo 0123456789012345678; i=$((i+1)); done" (lambda (p _g) (rest-of p))))
@@ -457,21 +495,22 @@
       (lambda () (check-equal? (limited said) (list #"a\n" code)))))
   (check-equal? asked '("/bin/sh" ("-c" "echo a") 50)))
 
+(define git (if (eq? (system-type) 'windows) "C:\\Tools\\git.exe" "/usr/bin/git"))      ; a whole path; nothing here runs it
 (test-case "a program that a part asks for by name is the one that the person pointed to, and none before that"
   (define q '(program "git"))
   (check-true (request? q))
-  (check-false (request? '(program "git" "/usr/bin/git")) "a part cannot say itself which one")
+  (check-false (request? `(program "git" ,git)) "a part cannot say itself which one")
   (for ([bad '("../git" "bin/git" "" "-x" "a b")]) (check-false (request? (list 'program bad))))
   (define (given approved)
     (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved approved))
     (hash-ref (owner-grants (compartment-owner c)) q #f))
   (check-false (given '()))
   (check-false (given (list q)))
-  (check-false (given '((program "/usr/bin/git"))))
-  (check-false (given '((program "hg" "/usr/bin/hg"))))
-  (define g (given '((program "git" "/usr/bin/git"))))
+  (check-false (given `((program ,git))))
+  (check-false (given `((program "hg" ,git))))
+  (define g (given `((program "git" ,git))))
   (check-equal? (grant-request g) q)
-  (check-equal? (grant-program g) (string->path "/usr/bin/git")))
+  (check-equal? (grant-program g) (string->path git)))
 (test-on-unix "a program that was pointed to runs"
   (define q '(program "echo"))
   (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved '((program "echo" "/bin/echo"))))
@@ -489,16 +528,16 @@
   (check-equal? (question-before asked) '())
   (check-false (program-from-before 'asks-git q))
   (check-exn exn:fail? (lambda () (answer-question! asked (list q))) "it has to be said which")
-  (check-exn #rx"did not ask" (lambda () (answer-question! asked '((program "hg" "/usr/bin/hg")))))
-  (define p (load-part! folder #:limits long-limits #:approval (answer-question! asked '((program "git" "/usr/bin/git")))))
+  (check-exn #rx"did not ask" (lambda () (answer-question! asked `((program "hg" ,git)))))
+  (define p (load-part! folder #:limits long-limits #:approval (answer-question! asked `((program "git" ,git)))))
   (check-equal? (part-started p) 2 "and what every part has")
   (end-part! p)
   (check-false (part-question folder) "it is not asked again")
   (void (write! q '(clipboard-read)))
   (check-equal? (question-before (part-question folder)) (list q))
-  (check-equal? (program-from-before 'asks-git q) "/usr/bin/git")
-  (for ([words (list (request-words q) (request-words '(program "git" "/usr/bin/git")) (request-words '(program "/usr/bin/git")))]
-        [rx '(#rx"program git that you point to" #rx"program /usr/bin/git, which" #rx"program /usr/bin/git, which")])
+  (check-equal? (program-from-before 'asks-git q) git)
+  (for ([words (list (request-words q) (request-words `(program "git" ,git)) (request-words `(program ,git)))]
+        [rx (list #rx"program git that you point to" (regexp (regexp-quote (format "program ~a, which" git))) (regexp (regexp-quote (format "program ~a, which" git))))])
     (check-regexp-match rx words)))
 
 ;; ---- the environment, the clipboard and the system ----------------------------------------------------

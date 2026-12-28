@@ -113,5 +113,5 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 - M-x is Find a Command, and C-g is Stop, or Escape.
 - A mode is a kind of document, and a package is a part. What Does This Do? in the Tools menu takes the place of describe-key and describe-function.
-- New Command and Load This Part take the place of the init file and eval-buffer.
+- New Command and Load This Part take the place of the init file and eval-buffer, and Racket Console that of ielm.
 - The keys are those of Office and the system. Change Shortcut gives a command others.
