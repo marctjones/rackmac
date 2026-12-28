@@ -349,6 +349,24 @@ made it, and which others change it, stand in for it or give it a key. @menu{Sho
 are good examples. For a part it lists all that the part adds; @menu{What It Adds} in the Parts window shows the same.
 
 @; ------------------------------------------------------------------------------------------------
+@section[#:tag "checks"]{Checking that it still works}
+
+A part can say what is expected of it. Then you can change it and see at once whether it still does the rest.
+
+@program["docs/guide/parts/checked/main.rkt"]
+
+Choose @menu{Tools > Check This Part} with a file of the part in front. It saves and loads the part, as @menu{Load This Part} does, and runs its
+checks. The panel @menu{Checks} lists each with its result, and a click goes to it in the program.
+
+@itemlist[
+ @item{@racket[part-check] is for a procedure of yours: @racket[(expect is wanted)] says what the first should be. The check ends at the first that is another.}
+ @item{@racket[command-check] is for a command: the text of a document, and what it should be afterwards. @tt{#:select} says what is selected in it, from which
+       letter to which, and @tt{#:arguments} what the command would otherwise ask for. The command runs in a document of its own, which no tab shows and
+       nothing keeps.}]
+
+A check runs with what your part may do, no more and no less. One that writes a file really writes it.
+
+@; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}
 
 Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem.
