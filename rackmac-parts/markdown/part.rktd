@@ -3,6 +3,7 @@
  (needs (view elements) (documents read) (documents change)
         (call (command switch-mode)) (call (command work-out-formulas)) (call (command select-range))
         (call (command record-task-move)) (call (command show-explanation))
+        (call (command choose-new-file)) (call (command open-new-file))
         (call (command run-code-apart)) (call (command stop-code-block)) (call (command forget-allowed-code))
         (replace (key-binding "Mod+B")) (replace (key-binding "Mod+I")) (replace (key-binding "Mod+K")) (replace (key-binding "Mod+Alt+F"))
         (replace (key-binding "Mod+Shift+C")) (replace (key-binding "Mod+Shift+L")) (replace (key-binding "Mod+Shift+U"))
