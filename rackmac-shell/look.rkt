@@ -6,7 +6,7 @@
                   system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale
                   system-look? system-theme theme-font theme?)
          (only-in "../rally/rally/editor.rkt" text-style)
-         "../rackmac-kernel/main.rkt" "menus.rkt" "registry-changes.rkt" "settings.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "menus.rkt" "on-paper.rkt" "registry-changes.rkt" "settings.rkt" "workspace.rkt")
 (provide bigger-text smaller-text usual-text-size
          (contract-out
           [window-theme (-> system-look? theme?)]              ; for a window's #:follow-appearance
@@ -60,7 +60,8 @@
 
 (struct text-look (larger font wrap? line-spacing line-numbers?) #:transparent)     ; larger: how much so than usual
 ;; A setting may be for one kind of document or one folder, so it is asked where the view is.
-(define (text-look-in view)
+(define (text-look-in view) (cond [(current-paper) => (lambda (p) (signal (for-paper-look p)))] [else (look-on-screen view)]))
+(define (look-on-screen view)
   (define changes (registry-signal))
   (computed (lambda ()
               (signal-ref changes)

@@ -226,9 +226,9 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 
 **Emacs:** prints text as PostScript, plainly, and Org exports to HTML, PDF through LaTeX, and more.
 
-**Rackmac today:** the new shell does not print, and a note cannot leave as Word or PDF. Between file formats there are copies: an OpenDocument text or an old .doc opens as a .docx copy, and a table as an .xlsx one.
+**Rackmac today:** notes, texts and programs print and leave as PDF. A note cannot leave as Word yet. Between file formats there are copies: an OpenDocument text or an old .doc opens as a .docx copy, and a table as an .xlsx one.
 
-**Wanted:** more than anything else on this page by an office worker. It is planned: Print (#777), and export of a note to Word and PDF (#902, #613).
+**Wanted:** more than anything else on this page by an office worker. What is left: export of a note to Word (#902, #613), and printing Word documents (rally #524).
 
 *Shell and built-in parts, L together. Rally can lay out pages, print them and write a PDF. This plan only asks that it stays early in its step.*
 
