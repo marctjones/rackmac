@@ -137,8 +137,8 @@
 ;; ---- the guard and the code inspector alone ---------------------------------------------------------
 
 ;; The same compartment with all of Racket as the part's language. kept?: from the compiled form as it is kept on disk, which is declared without being
-;; compiled again, as at the next start.
-(define (try-hole forms #:kept? [kept? #f])
+;; compiled again, as at the next start. lines?: as a part that is not one of Rackmac's own is compiled, with its lines kept track of.
+(define (try-hole forms #:kept? [kept? #f] #:lines? [lines? #f])
   (define c (make-compartment 'hole #f (part-namespace (hasheq)) (limits (* 256 1024 1024) 60000 60000 60000)))
   (define o (compartment-owner c))
   (define namespace (compartment-namespace c))
@@ -146,7 +146,7 @@
   (dynamic-wind
    void
    (lambda ()
-     (define form (compile-module "hole" (map (lambda (f) (datum->syntax #f f)) forms) namespace #:language 'racket/base))
+     (define form (compile-module "hole" (map (lambda (f) (datum->syntax #f f)) forms) namespace #:language 'racket/base #:lines? lines?))
      (declare-part! (list (if kept? (written-and-read form) form)) namespace)
      (call-in-compartment c (lambda () ((dynamic-require ''hole 'start)) 'got-out) #:deadline-ms 60000))
    (lambda () (unload-owner! o))))
@@ -187,6 +187,7 @@
 (for* ([h (in-list holes)] [kept? '(#f #t)])
   (test-case (format "stopped below the part language~a: ~a" (if kept? ", from its kept form" "") (car h))
     (check-exn (cadr h) (lambda () (try-hole (caddr h) #:kept? kept?)))
+    (check-exn (cadr h) (lambda () (try-hole (caddr h) #:kept? kept? #:lines? #t)))
     (check-all-is-well)))
 
 ;; ---- what (full) allows -----------------------------------------------------------------------------

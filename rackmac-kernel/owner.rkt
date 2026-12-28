@@ -36,7 +36,8 @@
   [exn:fail:kernel:refused? (-> any/c boolean?)]
   [exn:fail:kernel:owner? (-> any/c boolean?)]
   [exn:fail:kernel:owner-owner (-> exn:fail:kernel:owner? owner?)]
-  [exn:fail:kernel:owner-cause (-> exn:fail:kernel:owner? any/c)]))
+  [exn:fail:kernel:owner-cause (-> exn:fail:kernel:owner? any/c)]
+  [error-line (-> any/c (or/c #f (cons/c string? exact-positive-integer?)))]))      ; where in a part: its file and the line
 
 ;; A reader only: the parameter itself could be set.
 (define (owner-now) (current-owner))
