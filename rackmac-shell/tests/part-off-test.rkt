@@ -3,8 +3,10 @@
 ;; part on again.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
          (only-in "../../rally/rally/main.rkt" document-save!)
-         (only-in "../../rally/rally/test.rkt" click! find find-all)
+         (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes)
+         (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/main.rkt" grid-view? window-content)
+         (only-in "../../rackmac-sheets/main.rkt" csv->sheet new-workbook)
          "../approvals.rkt" "../files.rkt" "../parts.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -107,6 +109,28 @@
   (load-with-approval! at #:owner shell)
   (until "the bar to go" (lambda () (null? (bar))))
   (save! view)
+  (close-all!))
+
+(test-case "a table whose part goes says so in its place, the text editor stays, and the table is back with the part (#1057)"
+  (define-values (bytes _words) (new-workbook (list (csv->sheet "a,b\n1,2\n"))))
+  (define note (open-file! (put! "n.txt" "a text")))
+  (define view (open-file! (put! "t.xlsx" bytes)))
+  (define (grid) (findf grid-view? (element-descendants (window-content shell))))
+  (until "the table" grid)
+  (unload-owner! (findf (lambda (o) (eq? (owner-id o) 'sheets)) (loaded-owners)))
+  ;; The window hears of it from a thread. A frame before that asks the table that is gone: the app reports it and draws the next, and here it is raised.
+  (sleep 0.1)
+  (with-handlers ([(lambda (e) (and (exn:fail? e) (regexp-match? #rx"sheets has no views" (exn-message e)))) void]) (turns 1) (window-run-frame! shell))
+  (turns)
+  (window-run-frame! shell)
+  (until "the sentence" (lambda () (pair? (find-all shell #:name #rx"which shows such files, is off"))))
+  (turns)
+  (check-false (grid))
+  (check-equal? (for/list ([r (in-list (recent-reports 100))] #:when (regexp-match? #rx"rich-text|set aside" (report-message r))) (report-message r)) '())
+  (run! note 'edit-text '((0 0 "still ")))
+  (check-equal? (text-in note) "still a text")
+  (click! (find shell #:role 'button #:name "Turn On Part"))
+  (until "the table again" grid)
   (close-all!))
 
 (test-case "Rackmac's own part comes back too, without a new start"
