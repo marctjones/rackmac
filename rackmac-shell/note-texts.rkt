@@ -5,12 +5,13 @@
          (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string)
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-sheets/encoding.rkt" utf-8->text) (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
-         (only-in "../rackmac-markdown/outline.rkt" item-line-kind outline-item-item outline-item-workflow outline-item? outline-tasks) "note-links.rkt" "workspace.rkt")
+         (only-in "../rackmac-markdown/outline.rkt" item-line-kind outline-item-item outline-item-workflow outline-item? outline-tasks) (only-in "../rackmac-markdown/edits.rkt" front-matter-field) "note-links.rkt" "workspace.rkt")
 (provide (contract-out
           [struct note-text ([file grant?] [text string?] [the-links promise?] [the-tasks promise?])]
           [note-text-path (-> note-text? path?)]
           [note-text-links (-> note-text? (listof note-link?))]
-          [note-text-tasks (-> note-text? (listof outline-item?))]       ; those that are open or in progress
+          [note-text-tasks (-> note-text? (listof outline-item?))]       ; those that are open or in progress; none of a template
+          [template? (-> string? boolean?)]                    ; whether the text of a note says so of itself (docs/OUTLINE-FORMAT.md, 2)
           ;; files: grants to read them. work: is given the notes that can be read, in the order of the files, and the files of those that were left out, on a thread
           ;; of its own. done: what work gave, on the window's thread. For the window's thread.
           [with-note-texts! (-> (listof grant?) (-> (listof note-text?) (listof path?) any/c) (-> any/c any) void?)]
@@ -30,9 +31,11 @@
 ;; Most notes have none, and need no parse: no box that is not ticked, and no heading that starts with a word in capitals.
 (define may-have-tasks #px"(?m:^[ \t>]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\\[[ /]\\]|^[ >]{0,9}#{1,6}[ \t]+[A-Z][A-Z0-9_-]*(?:[ \t]|$))")
 (define (tasks-in text)
-  (if (regexp-match? may-have-tasks text)
+  (if (and (regexp-match? may-have-tasks text) (not (template? text)))
       (filter (lambda (t) (memq (item-line-kind (outline-item-item t) (outline-item-workflow t)) '(open in-progress))) (outline-tasks text))
       '()))
+
+(define (template? text) (equal? (front-matter-field text "template") "true"))
 
 (define kept-aliases (make-weak-hasheq))      ; note-text -> its other names. Only a task that has the turn uses it
 (define (aliases-of n) (or (hash-ref kept-aliases n #f) (let ([its (aliases-in (note-text-text n))]) (hash-set! kept-aliases n its) its)))

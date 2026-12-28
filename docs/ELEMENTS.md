@@ -150,7 +150,7 @@ and `(new-docling)` an empty one. `docling-mark` finds what every such file has 
 
 `rackmac/to-read` (`rackmac-shell/to-read.rkt`) needs none too: the formats of other programs that show in the views of .docx, .xlsx and .pptx files, to read only, each a `format-to-read` in a list ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)).
 
-`rackmac/days` (`rackmac-shell/days.rkt`) needs none: `day-type`, for a command's argument that is a day, asks for it in words or from a calendar and gives what was typed; `day-from-words` says which day that is, seen from `(today)`; `no-day?` whether it was none; and `not-a-day` what to tell the person of words that are no day.
+`rackmac/days` (`rackmac-shell/days.rkt`) needs none: `day-type`, for a command's argument that is a day, asks for it in words or from a calendar and gives what was typed; `day-from-words` says which day that is, seen from `(today)`; `no-day?` whether it was none; and `not-a-day` what to tell the person of words that are no day. `(day-after "2027-01-08" 30)` is so many days on, or back with a number less than 0, and `weekday-of` is 0 for a Sunday to 6.
 
 `rackmac/characters` (`rackmac-shell/characters.rkt`) needs none: `(named-character "alpha")` is `"α"`, by the names of the HTML standard, or `#f` where it has no such name.
 

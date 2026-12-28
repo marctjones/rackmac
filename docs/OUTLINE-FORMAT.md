@@ -50,7 +50,7 @@ Keys with a meaning to Rackmac:
 | `aliases` | former titles; links to them still resolve (decision 5) |
 | `workflow` | the note's workflow (section 4) |
 | `created` | the day the note was made |
-| `template` | `true` marks the note as a template |
+| `template` | `true` marks the note as a template: its tasks and days do not count |
 | `export.*` | export options |
 
 ## 3. Items: headings and list items

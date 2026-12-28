@@ -25,7 +25,13 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - A line with a box is a task. Click its box when it is done.
 - End the line with a day, such as `due friday` or `due in 2 weeks`, and press Return.
 - **Today** in the View menu shows the open tasks of all your notes, by day.
+- **Calendar** in the View menu shows a month, with a dot on each day that something is due. Click a day to see it at the top of Today, and click it again to take it away.
 - **Capture** (Shift+Cmd+I) adds a task to the note Inbox, without leaving what you are doing.
+
+## Days
+
+- **Today's Note** in the File menu opens a note for today, in the folder Daily Notes. **Template for Today's Note** has what each new one begins with: `{{date}}` in it becomes the day, and `{{day}}` the day as after `due`.
+- **Count Days** in the Tools menu says how many days and working days there are between two days, or which day is `30 days` or `10 working days` from another. For the holidays, choose a calendar file (.ics) that has them.
 
 ## Work with Word, Excel and PowerPoint files
 

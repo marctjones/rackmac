@@ -172,7 +172,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 - **Today's Note** in File: opens the note of the day, and makes it the first time, from a template if there is one. That is the diary, as an ordinary note.
 - **Count Days…**: between two days, or a day so many days or working days from another. It says how it counted.
 
-*Built-in parts. The calendar that picks a day is there. The panel M, the other two S each. #1020, after #771. Holidays come from a calendar file that the person adds.*
+*Built on 2026-12-28 (#1020); docs/PRODUCT.md says how each behaves. Holidays come from a calendar file that the person adds.*
 
 **Left out:** sunrise, moon phases, other calendars and a diary file.
 

@@ -492,8 +492,7 @@
   (define view (opened "letter.eml" letter))
   (choosing at (run! view 'save-attachments) (settle!))
   ;; one that is still being written has another name until it is whole
-  (until "the files" (lambda () (let ([names (map path->string (directory-list at))]) (and (= 6 (length names)) (not (ormap (lambda (n) (regexp-match? #rx"^rkttmp" n)) names))))))
-  (check-equal? (sort (map path->string (directory-list at)) string<?) '("Inside.eml" "Notes.txt" "Prices 2.csv" "Prices.csv" "run.command" "setup.exe"))
+  (until "the files" (lambda () (equal? (sort (map path->string (directory-list at)) string<?) '("Inside.eml" "Notes.txt" "Prices 2.csv" "Prices.csv" "run.command" "setup.exe"))))
   (check-equal? (file->string (build-path at "Prices.csv")) "mine")
   (check-equal? (file->bytes (build-path at "Prices 2.csv")) #"Name,Price\nTea,3.50\n")
   (check-equal? (file->bytes (build-path at "setup.exe")) #"MZ\0\1")

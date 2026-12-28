@@ -11,7 +11,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor) (only-in "../rally/rally/text.rkt" apply-edits edit)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "text-tasks.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" appointment-row appointments-on calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "text-tasks.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
@@ -20,7 +20,10 @@
           [moved-to (-> outline-item? kind/c item-line?)]
           ;; Writes in the log that the task was moved, and says when one that repeats is due again. path: its note's, or #f.
           [task-moved! (-> (or/c #f path?) outline-item? kind/c void?)]
-          [due-from (-> string? (or/c #f date/c))]))         ; from what a person typed; #f for none. It raises for what is no day.
+          [due-from (-> string? (or/c #f date/c))]          ; from what a person typed; #f for none. It raises for what is no day.
+          [days-with-tasks (-> context? (listof date/c))]   ; for each open task that is due on one, its day; a signal's value
+          [day-in-today (-> (or/c #f date/c))]              ; the one that Today shows before all others; a signal's value
+          [show-day-in-today! (-> date/c any)]))            ; the one that shows already goes out of it again
 
 ;; ---- a task's line --------------------------------------------------------------------------------------
 
@@ -237,8 +240,9 @@
 (define provider (following (lambda (chain) (provider-of 'today chain)) active-view))
 (define known-formats (following (lambda (_chain) (task-formats)) active-view))
 (define last-rows (list #f #f '()))      ; what was found and the provider that the rows are for, and the rows
-(define (today-rows ctx) (append (calendar-rows) (task-rows ctx)))
-(define (task-rows ctx)
+(define (today-rows ctx) (append (chosen-day-rows ctx) (calendar-rows) (task-rows ctx)))
+;; What was found last, once it is seen to that all are looked through again when something changed.
+(define (found-now ctx)
   (define texts
     (for/hash ([(number r) (in-hash (workspace-documents (context-workspace ctx)))] #:when (and (path? (document-record-source r)) (document? (document-record-value r))))
       (values number (document-record-version r))))
@@ -248,7 +252,9 @@
     (unless looking?
       (set! looking? #t)
       (if (signal-peek found) (look-soon!) (call-soon look!))))
-  (define answer (signal-ref found))
+  (signal-ref found))
+(define (task-rows ctx)
+  (define answer (found-now ctx))
   (define now (signal-ref provider))
   (cond
     [(not answer) (if (any-notes-folder?) (list (panel-item 'looking '("Looking\u2026") "Looking\u2026" '() #f)) '())]
@@ -265,6 +271,36 @@
 (define (left-out-row n)
   (define words (format "~a not looked at: too large, or only in the cloud" (if (= n 1) "1 note was" (format "~a notes were" n))))
   (if (zero? n) '() (list (panel-item 'left-out (list words) words '() #f))))
+
+;; ---- one day --------------------------------------------------------------------------------------------
+
+;; The day that was chosen in the calendar, whose tasks and appointments stand before all others. #f for none.
+(define shown-day (signal #f))
+(define (day-in-today) (signal-ref shown-day))
+(define (show-day-in-today! day)
+  (define w (signal-peek workspace-signal))
+  (define there? (panel-in-front? (shown-layout w) 'today))
+  (signal-set! shown-day (if (and there? (equal? day (signal-peek shown-day))) #f day))
+  (unless there? (void (run-from-window! (active-view w) 'show-panel 'today))))
+(define (chosen-day-rows ctx)
+  (define day (signal-ref shown-day))
+  (define its
+    (if day
+        (append (map (lambda (e) (appointment-row e day)) (appointments-on day))
+                (for/list ([p (in-list (due-by-day ctx))] #:when (string=? (car p) day))
+                  (define words (format "~a  \u2013 ~a" (note-task-title (cdr p)) (stem-of (path-of (cdr p)))))
+                  (panel-item (list 'due words) (list words "") (cdr p) '() #f)))
+        '()))
+  (cond [(not day) '()]
+        [else (list (panel-item (list 'day day) (list (format "~a (~a)" (day-in-words day (today)) (length its)) "") #f
+                                (if (null? its) (list (panel-item 'nothing '("Nothing is due" "") #f '() #f)) its) #t))]))
+;; (cons day note-task) of each open task that has a day.
+(define (due-by-day ctx)
+  (define answer (found-now ctx))
+  (if answer
+      (for/list ([t (in-list (second answer))] [o (in-list (third answer))] #:when (open-task-days o)) (cons (date-add-days (first answer) (open-task-days o)) t))
+      '()))
+(define (days-with-tasks ctx) (map car (due-by-day ctx)))
 
 ;; ---- what is done to one of them ------------------------------------------------------------------------
 

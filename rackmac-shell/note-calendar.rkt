@@ -10,7 +10,14 @@
          (contract-out
           [calendar-rows (-> (listof panel-item?))]           ; for Today; a signal's value
           ;; Reads the files again that changed, or all when it is another day. For the window's thread.
-          [look-at-calendars! (-> any)]
+          ;; month: the first and the last day of one that is wanted as well, or #f. As it was, when it is not said.
+          [look-at-calendars! (->* () (#:month (or/c #f (cons/c date/c date/c))) any)]
+          [appointments-on (-> date/c (listof event?))]        ; of the next seven days, or that month; a signal's value
+          [appointment-row (-> event? date/c panel-item?)]     ; for Today, seen from this day
+          ;; Asks for a calendar file, and gives its path to done.
+          [choose-calendar! (-> string? (-> string? any) any)]
+          ;; done: is given, for each file, a list of the events of each range of days (first . last). For the window's thread.
+          [read-calendars! (-> (listof string?) (listof (cons/c date/c date/c)) (-> (listof (listof (listof event?))) any) any)]
           [local-minutes (-> exact-integer? (values exact-integer? exact-nonnegative-integer?))]   ; seconds since 1970 -> the day's number and the minute here
           [clock-words (-> exact-nonnegative-integer? string?)]
           ;; What has a day in a note, or in a file that a part knows the tasks of, by its format. Only for the work of with-note-texts!.
@@ -34,7 +41,7 @@
     [else
      (define its
        (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the days of ~a were not read: ~a" (note-text-path n) (exn-message e)) '())])
-         (cond [(not format) (dated-in text)] [(task-format-dates format) => (lambda (dates) (filter-map as-dated (dates text)))] [else '()])))
+         (cond [(not format) (if (template? text) '() (dated-in text))] [(task-format-dates format) => (lambda (dates) (filter-map as-dated (dates text)))] [else '()])))
      (hash-set! kept-dated n (cons format its))
      its]))
 ;; One of a part's. #f for a day that the calendar does not have.
@@ -49,60 +56,87 @@
 ;; ---- appointments -----------------------------------------------------------------------------------
 
 (define files (setting 'calendar-files '() #:contract (listof string?)))
-(define appointments (signal '()))    ; (list day events)
-(define seen #f)                       ; the day, and the facts of each file, that they were read for
+(define appointments (signal #f))      ; (list day events month events-of-the-month), or #f before they were read
+(define month #f)                      ; (cons first-day last-day), of which the calendar wants them too
+(define seen #f)                       ; the day, the month and the facts of each file, that they were read for
 (define reading? #f)
 (define most-bytes 20000000)
 (define (facts path) (and (file-exists? path) (list path (file-size path) (file-or-directory-modify-seconds path))))
+(define (week-from day) (cons day (number->day (+ 7 (day->number day)))))
 
-(define (look-at-calendars!)
+;; For each of the files, for each of the ranges, its events. One that cannot be read has none.
+(define (read-calendars! paths ranges done)
+  (define grants (for/list ([path (in-list paths)]) (let ([f (facts path)]) (and f (<= (second f) most-bytes) (picked-grant path 'file 'read)))))
+  (void
+   (spawn-task #:name 'read-calendars
+     (lambda (_w)
+       (define found
+         (for/list ([g (in-list grants)])
+           (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a calendar file was not read: ~a" (exn-message e)) (map (lambda (_) '()) ranges))])
+             (define text (if g (bytes->string/utf-8 (file-read g) #\?) ""))
+             (for/list ([r (in-list ranges)]) (calendar-events text #:from (car r) #:to (cdr r) #:local local-minutes)))))
+       (call-soon (lambda ()
+                    (for ([g (in-list grants)] #:when g) (revoke-grant! g))
+                    (done found)))))))
+
+(define (look-at-calendars! #:month [its-month month])
+  (set! month its-month)
   (define day (today))
-  (define now (cons day (map facts (signal-peek files))))
+  (define now (list* day month (map facts (signal-peek files))))
   (unless (or reading? (equal? now seen))
     (set! reading? #t)
-    (define to-read (for/list ([f (in-list (cdr now))] #:when (and f (<= (second f) most-bytes))) (picked-grant (first f) 'file 'read)))
-    (void
-     (spawn-task #:name 'read-calendars
-       (lambda (_w)
-         (define found
-           (for/list ([g (in-list to-read)] #:when g)
-             (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a calendar file was not read: ~a" (exn-message e)) '())])
-               (calendar-events (bytes->string/utf-8 (file-read g) #\?) #:from day #:to (number->day (+ 7 (day->number day))) #:local local-minutes))))
-         (call-soon (lambda ()
-                      (for ([g (in-list to-read)] #:when g) (revoke-grant! g))
-                      (set! reading? #f)
-                      (set! seen now)
-                      (signal-set! appointments (list day (append* found))))))))))
+    (define asked month)
+    (read-calendars! (signal-peek files) (cons (week-from day) (if asked (list asked) '()))
+      (lambda (found)
+        (set! reading? #f)
+        (set! seen now)
+        (signal-set! appointments (list day (append-map first found) asked (if asked (append-map second found) '())))
+        (look-at-calendars!)))))       ; nothing, unless a file or the month became another meanwhile
+
+(define (appointments-on day)
+  (define now (signal-ref appointments))
+  (cond [(not now) '()]
+        [else
+         (define-values (from to) (let ([m (third now)]) (if m (values (car m) (cdr m)) (values #f #f))))
+         (define its (if (and from (string<=? from day to)) (fourth now) (second now)))
+         (filter (lambda (e) (string<=? (event-day e) day (event-end-day e))) its)]))
+(define (appointment-row e day)
+  (define words (string-append (event-title e) (if (string=? (event-where e) "") "" (string-append "  \u2013 " (event-where e)))))
+  (define when (string-append (if (string<=? (event-day e) day) "" (string-append (day-in-words (event-day e) day) " ")) (cond [(event-time e) => clock-words] [else ""])))
+  (panel-item (list 'appointment (event-day e) (event-time e) words) (list words when) #f '() #f))
 
 (define (calendar-rows)
   (define now (signal-ref appointments))
   (cond
-    [(or (null? now) (null? (second now))) '()]
+    [(or (not now) (null? (second now))) '()]
     [else
      (define day (first now))
      (define-values (of-today later) (partition (lambda (e) (string<=? (event-day e) day)) (second now)))
-     (define (row e)
-       (define words (string-append (event-title e) (if (string=? (event-where e) "") "" (string-append "  \u2013 " (event-where e)))))
-       (define when (string-append (if (string<=? (event-day e) day) "" (string-append (day-in-words (event-day e) day) " ")) (cond [(event-time e) => clock-words] [else ""])))
-       (panel-item (list 'appointment (event-day e) (event-time e) words) (list words when) #f '() #f))
-     (define (in-group title its open?) (if (null? its) '() (list (panel-item (list 'appointments title) (list (format "~a (~a)" title (length its)) "") #f (map row its) open?))))
+     (define (in-group title its open?)
+       (if (null? its) '() (list (panel-item (list 'appointments title) (list (format "~a (~a)" title (length its)) "") #f (map (lambda (e) (appointment-row e day)) its) open?))))
      (append (in-group "Appointments Today" of-today #t) (in-group "Appointments, Next 7 Days" later #f))]))
+
+;; Asks for a calendar file. done: is given its path.
+(define (choose-calendar! title done)
+  (choose-file #f 'open #:title title
+               (lambda (paths)
+                 (when paths
+                   (define path (written-path (first paths)))
+                   (cond [(not (regexp-match? #px"(?i:[.](?:ics|ical|ifb|icalendar))$" path)) (tell! (format "\u201C~a\u201D is not a calendar file. Its name should end in .ics." (name-of (string->path path))))]
+                         [(not (may-be-granted? (string->path path))) (tell! "This file cannot be shown.")]
+                         [else (done path)])))))
 
 (define-command (add-calendar)
   #:title "Show a &Calendar File in Today\u2026" #:repeatable? #f
   #:help "Shows the appointments of an .ics file, such as one that Outlook or Apple Calendar saved, above your tasks in Today. Rackmac only reads the file, and reads it again when it changes."
   (call-soon
    (lambda ()
-     (choose-file #f 'open #:title "Choose a Calendar File"
-                  (lambda (paths)
-                    (when paths
-                      (define path (written-path (first paths)))
-                      (cond [(not (regexp-match? #px"(?i:[.](?:ics|ical|ifb|icalendar))$" path)) (tell! (format "\u201C~a\u201D is not a calendar file. Its name should end in .ics." (name-of (string->path path))))]
-                            [(not (may-be-granted? (string->path path))) (tell! "This file cannot be shown.")]
-                            [else
-                             (unless (member path (signal-peek files)) (signal-set! files (append (signal-peek files) (list path))))
-                             (look-at-calendars!)
-                             (run-from-window! (active-view (signal-peek workspace-signal)) 'show-panel 'today)])))))))
+     (choose-calendar! "Choose a Calendar File"
+                       (lambda (path)
+                         (unless (member path (signal-peek files)) (signal-set! files (append (signal-peek files) (list path))))
+                         (look-at-calendars!)
+                         (define w (signal-peek workspace-signal))
+                         (unless (panel-in-front? (shown-layout w) 'today) (void (run-from-window! (active-view w) 'show-panel 'today))))))))
 (define-command (remove-calendars)
   #:title "Remove Calendar Files from Today" #:help "No longer shows appointments in Today. The files stay as they are." #:repeatable? #f
   #:applies (lambda (_ctx) (pair? (signal-ref files)))

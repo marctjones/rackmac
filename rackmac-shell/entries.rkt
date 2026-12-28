@@ -119,6 +119,7 @@
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
      [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]
+  [struct calendar-request ([month any/c] [marks any/c] [today any/c] [chosen any/c] [turn! (-> exact-integer? (integer-in 1 12) any)] [choose! (-> string? any)] [in-words (-> string? string?)])]
   ;; what a part, and the window itself, registers
   [struct menu-title ([label string?] [order exact-integer?])]
   [struct menu-item ([what menu-content/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]
@@ -347,6 +348,11 @@
 (struct panel-request (title columns activate-on empty rows source at chosen finding? open ticked tick!) #:transparent)
 ;; opens?: whether opening it does something; otherwise the view may show or hide the rows below it. box?: whether it has a box to tick.
 (struct panel-row (key cells children open? opens? box?) #:transparent)
+
+;; What the service `calendar` is asked to draw. Signals: month, the year and the month that show, as a pair; marks, a hash from each day of it on which something is due or happens, such as
+;; "2027-01-08", to how many things; today; and chosen, the day that the panel Today shows, or #f. turn! shows another month, and choose! shows a day in Today.
+;; in-words: gives the whole of a day as this computer writes it.
+(struct calendar-request (month marks today chosen turn! choose! in-words) #:transparent)
 
 (define (document-name record)
   (define source (document-record-source record))

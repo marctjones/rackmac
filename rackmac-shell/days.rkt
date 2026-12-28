@@ -4,9 +4,11 @@
 ;;
 ;;   (make-argument 'day day-type #:prompt "Due (tomorrow, Friday, in 2 weeks, Dec 21, none)")
 ;;   (day-from-words "next friday" (today))         ; or #f
-(require racket/contract/base racket/string "../rackmac-kernel/main.rkt" (only-in "date-words.rkt" clock-time day-from-words today))
+(require racket/contract/base racket/string "../rackmac-kernel/main.rkt" (only-in "../rackmac-markdown/outline.rkt" date/c date-add-days date-weekday) (only-in "date-words.rkt" clock-time day-from-words today))
 (provide day-type today clock-time day-from-words
          (contract-out
+          [rename date-add-days day-after (-> date/c exact-integer? date/c)]      ; so many days after a day; before it with a number less than 0
+          [rename date-weekday weekday-of (-> date/c (integer-in 0 6))]            ; 0 is Sunday
           [no-day? (-> string? boolean?)]                        ; nothing, or "none"
           [not-a-day (-> string? string?)]))                     ; what is said of words that are no day
 

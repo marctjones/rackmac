@@ -448,6 +448,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @racket[panel-item], each with the number of its heading, from 0, for a value} "200")
        (list @tt{folders} @elem{A list of grants for folders, those of them whose files are all to be shown and not only the notes, the endings of the names of the files that are listed in the others, such as @tt{"md"}, and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
        (list @tt{today} @elem{A list of @racket[open-task]. Gives a list of @racket[panel-item], each task's with its number, from 0, for a value} "200")
+       (list @tt{calendar} @elem{A @racket[calendar-request]. Gives a view} "200")
        (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @racket[panel-request]; gives a view} "200")
        (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
@@ -1073,6 +1074,16 @@ not before @tt{starts} days from now. @tt{waits} has the names of what has to be
 (define call (open-task "Call Bob" "Lease" "Friday" 3 #f #f 'high 'open '()))
 (map panel-item-cells (by-note (list call)))
 (list (open-task-days call) (open-task-warn call) (open-task-starts call) (open-task-priority call) (open-task-state call))
+}|
+
+@defstruct*[calendar-request ([month any/c] [marks any/c] [today any/c] [chosen any/c] [turn! (-> exact-integer? (integer-in 1 12) any)] [choose! (-> string? any)] [in-words (-> string? string?)])]{
+What @tt{calendar} is asked to draw. The first four are signals: the year and the month that show, as a pair; a hash from each day of that month with something due to how many things; today; and the day that the panel Today shows, or @tt{#f}.
+A day is @tt{"2027-01-08"}. @tt{turn!} shows another month, @tt{choose!} shows a day in Today, and @tt{in-words} gives the whole of a day as this computer writes it.}
+
+@example[#:libraries '(rackmac/shell)]|{
+(define request (calendar-request '(2027 . 1) (hash "2027-01-08" 2) "2027-01-04" #f void void values))
+(define (due-on day) (hash-ref (calendar-request-marks request) day 0))
+(list (calendar-request-month request) (due-on "2027-01-08") (due-on (calendar-request-today request)))
 }|
 
 @defstruct*[text-task ([place exact-nonnegative-integer?] [title string?] [due (or/c #f string?)] [start (or/c #f string?)] [warn (or/c #f exact-nonnegative-integer?)]

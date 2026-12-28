@@ -23,7 +23,7 @@
 (define shipped-folder (simple-form-path shipped))
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
 (define needed '(documents history settings text))
-(define others '(picker files session keys menus panels outline folders editor code markdown wordprocessor sheets pictures slides mail pages versions text-tools clipboard-history spelling today assistant))
+(define others '(picker files session keys menus panels outline folders editor code markdown wordprocessor sheets pictures slides mail pages versions text-tools clipboard-history spelling today calendar assistant))
 
 (define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
   (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)
