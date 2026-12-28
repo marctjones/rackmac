@@ -191,9 +191,11 @@
         [else (define its (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the tasks of ~a were not found: ~a" (note-text-path n) (exn-message e)) '())])
                             (define all ((task-format-find format) (note-text-text n)))
                             (define end (string-length (note-text-text n)))
-                            (filter (lambda (t) (<= (text-task-place t) end)) all)))
+                            (for/list ([t (in-list all)] #:when (<= (text-task-place t) end))
+                              (struct-copy text-task t [due (real-day (text-task-due t))] [start (real-day (text-task-start t))]))))
               (hash-set! kept-by-part n (cons format its))
               its]))
+(define (real-day day) (and day (date/c day) day))      ; a file can say February 30
 (define (line-number text place) (add1 (for/sum ([c (in-string text 0 place)]) (if (char=? c #\newline) 1 0))))
 (define (line-at text place)
   (define (from i) (if (or (= i 0) (char=? (string-ref text (sub1 i)) #\newline)) i (from (sub1 i))))
@@ -208,7 +210,7 @@
 (define (look!)
   (define question wanted)
   (define now (today))
-  (define formats (make-hash))            ; path -> the format of its tasks
+  (define formats (hash))                 ; path -> the format of its tasks
   (define (tasks-of all-files left-out)
     (define-values (others notes) (partition (lambda (n) (hash-ref formats (note-text-path n) #f)) all-files))
     (define by-part (append* (for/list ([n (in-list others)]) (tasks-by-part n (hash-ref formats (note-text-path n)) now))))
@@ -224,10 +226,7 @@
     (if (equal? question wanted) (set! looking? #f) (look-soon!)))
   (call-with-notes! #:tasks? #t
                     (lambda (files)
-                      (for ([f (in-list files)])
-                        (define path (string->path (cadr (grant-request f))))
-                        (define format (task-format-of path))
-                        (when format (hash-set! formats path format)))
+                      (set! formats (task-formats-of (map (lambda (f) (string->path (cadr (grant-request f)))) files)))
                       (with-note-texts! files tasks-of done))))
 (define (look-soon!)
   (void (spawn-task #:name 'wait-for-tasks

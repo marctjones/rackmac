@@ -82,6 +82,14 @@
   (check-true (string-suffix? (substring (text-in view) 0 (caret view)) "** STARTED Paint"))
   (run! view 'undo)
   (close-all!))
+(test-case "a day that the calendar does not have takes no other task away"
+  (write! "odd.org" "* TODO Odd day\nDEADLINE: <2027-02-30 Tue>\n")
+  (run! #f 'refresh-notes)
+  (void (until "it" (lambda () (row-of "Odd day"))))
+  (check-equal? (second (panel-item-cells (row-of "Odd day"))) "")
+  (delete-file (note "odd.org"))
+  (run! #f 'refresh-notes)
+  (void (until "it to be gone" (lambda () (not (row-of "Odd day"))))))
 (test-case "what the file has no state for is said, and nothing changes"
   (write! "plain.org" "* TODO Sweep\r\n* TODO Mop\r\n")
   (run! #f 'refresh-notes)
@@ -127,6 +135,6 @@
 (test-case "only the part that has a kind may say what tasks its files have"
   (check-not-false (task-format-of (note "work.org")))
   (check-false (task-format-of (note "Home.md")))
-  (define id (register! 'text-tasks 'code (task-format (lambda (_) '()) (lambda (_t _p _w) '()) #f)))
+  (define id (register! 'text-tasks 'code (task-format (lambda (_) '()) (lambda (_t _p _w) '()) #f #f)))
   (check-false (task-format-of (note "a.py")))
   (check-equal? (task-endings) '("org")))

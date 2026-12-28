@@ -14,6 +14,12 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 **Tasks in Today:** the `.org` files in your folders of notes are listed there, and the panel Today has their open tasks among those of your notes. There a task can be done, started, cancelled or given another day. A deadline is the day
 that it is due, or else the scheduled day. Under one that says `COMMENT`, or has the tag `ARCHIVE`, nothing is a task.
 
+**Moving a heading:** Move Heading To, in the menu Edit, moves the heading at the caret with all under it to the end of another heading, in this file or in another `.org` file in your folders of notes, or to the end of a file. Its levels
+change with it. A state that the other file does not know is said, and then nothing moves. Links to the heading are not changed. In Emacs this is `org-refile`.
+
+**Reminders:** Rackmac reminds you of what has a time in these files as it does for your notes, while it runs: deadlines, scheduled days and other dates in `<>`, such as `<2027-01-08 Fri 14:00>`, but not of what is done. How long before is the setting
+"Remind me", unless the heading has the property `APPT_WARNTIME`, in minutes, or the date says it in hours, such as `-2h`. Export Dates to a Calendar File has these dates too.
+
 **Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
 
 **What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export.
@@ -23,7 +29,8 @@ that it is due, or else the scheduled day. Under one that says `COMMENT`, or has
 | `parser.rkt` | Reads Org text, and after an edit only what the edit touched. Knows nothing of Rackmac |
 | `edits.rkt`, `lists.rkt`, `tables.rkt`, `dates.rkt` | What each command changes, as a list of replacements. They know nothing of Rackmac |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
-| `tasks.rkt` | Which tasks a file has for Today, and what becomes of one there |
+| `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
+| `sections.rkt` | What a heading has under it, and how it reads under another one |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 

@@ -5,14 +5,16 @@
 (require (only-in "../rally/rally/main.rkt" action?) (only-in "../rally/rally/editor.rkt" text-search?)
          (only-in "../rally/rally/private/tree/text-decoration.rkt" decoration-source-key)
          "../rackmac-kernel/window.rkt" "passed.rkt")
-(provide handed hand provide-handed (struct-out windows-own))
+(provide handed hand provide-handed (struct-out windows-own) (struct-out rallys-keeper))
 
 ;; An action is a procedure, and so is a spring for a transition; both are Rally's structs, and what the part put in an action was
 ;; handed over when it was made.
 ;; A procedure that Rally gave a part, such as the one that ends an observation. It is no code of the part's, so it does its work also when
 ;; the part has ended.
 (struct windows-own (proc) #:property prop:procedure (lambda (self) (call-window (windows-own-proc self))))
-(define (rallys-own? p) (or (action? p) (windows-own? p) (struct? p) (rallys-source? p)))
+;; What keeps a part's answers for Rally (blocks.rkt). It keeps them outside the part, and enters the part by itself when one is missing.
+(struct rallys-keeper (proc) #:property prop:procedure (struct-field-index proc))
+(define (rallys-own? p) (or (action? p) (windows-own? p) (rallys-keeper? p) (struct? p) (rallys-source? p)))
 ;; What marks a text and says by a key what it goes by, such as search-source. Rally keeps the heights of a text's lines by that key, and one that is wrapped
 ;; has none: then all pages of a document were laid out again for each letter typed in Find. The search for a pattern is still handed over, since a
 ;; pattern can take for ever, and the part's limits are what ends it.

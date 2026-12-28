@@ -7,7 +7,7 @@
 ;; from its start.
 (require racket/list racket/string)
 (provide (struct-out node) (struct-out settings) settings-todo settings-done (struct-out chunk) (struct-out org-text)
-         default-settings chunk-nodes org-text-edit org-text-text read-document org-text-tree each-heading split-chunks read-chunk text-settings settings-with-entities node-shift line-end)
+         default-settings chunk-nodes org-text-edit org-text-text read-document org-text-tree each-heading whole-headings split-chunks read-chunk text-settings settings-with-entities node-shift line-end)
 
 ;; type: symbol. begin, end: with the blank lines or spaces after it. inside, inside-end: its contents, or #f.
 ;; blank: how many blank lines (an element) or spaces (an object) stand after it. facts: a list, by type.
@@ -908,6 +908,13 @@
   (node (node-type n) (move (node-begin n)) (move (node-end n)) (move (node-inside n)) (move (node-inside-end n)) (node-blank n) (node-facts n)
         (for/list ([c (in-list (node-children n))]) (node-shift c by))))
 
+;; The same, with its text too but without the headings under it: (list node text place).
+(define (whole-headings d)
+  (define-values (all _end)
+    (for/fold ([all '()] [at 0]) ([c (in-list (org-text-chunks d))])
+      (define s (chunk-text c))
+      (values (if (> (chunk-level c) 0) (cons (list (car (chunk-nodes c)) s at) all) all) (+ at (string-length s)))))
+  (reverse all))
 ;; The whole as one tree, with headings inside headings and positions from the start of the file.
 ;; Each heading by itself, without what is under it: proc is given its node and its text, in which the node starts at 0, and where that is in the file.
 (define (each-heading d proc)

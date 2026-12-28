@@ -91,7 +91,7 @@ is called with a hash from each request to its grant. A command that needs less 
        (list @tt{(clipboard-read)} "Reading the clipboard")
        (list @tt{(open-with-system)} "Opening links and files in other programs")
        (list @tt{(observe-input)} "Being told of the keys that are pressed")
-       (list @tt{(notes tasks)} "Saying which tasks are in the files of the part's own kinds, in the folders of notes")
+       (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes")
        (list @tt{(documents titles)} "The names of the open documents")
        (list @tt{(documents read)} "The above, and what is in every open document")
        (list @tt{(documents change)} "The above, and changing every open document")
@@ -135,6 +135,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-pages} "a symbol" @elem{a procedure of a document's record that gives a @racket[paper-look], to have it shown on pages, or @tt{#f}. It is asked on every key} @tt{(documents read)})
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
+       (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
@@ -786,12 +787,30 @@ What is dragged, for @tt{drag}, in at least one of these forms. It takes no file
 @defproc[(request-drag-data [data drag-data?] [wanted (listof symbol?)] [on-answer (-> (or/c #f symbol?) any/c any)]) any]{
 Asks for the first of @tt{wanted} that can be had of what was dropped. @tt{on-answer} is called with the form and its value, or with @racket[#f] twice. The form @racket['files] is refused.}
 
+@bold{For a grid with many cells}
+
+Each call into a part has a price, and a grid asks for every cell that it draws. These two make procedures for @tt{grid-source} that keep what the part said, for as long as the signal, which is the source's @tt{#:revision},
+has the same value.
+
+@defproc[(kept-while [revision signal?] [proc (or/c (-> any/c any/c) (-> any/c exact-nonnegative-integer? any/c))]) procedure?]{
+For @tt{#:rows} and @tt{#:columns}, where @tt{proc} is given the signal's value, and for @tt{#:row-label} and @tt{#:column-label}, where it is given the row or column too.}
+@defproc[(cell-by-block [revision signal?] [proc (-> any/c exact-nonnegative-integer? exact-nonnegative-integer? any/c)]) procedure?]{
+For @tt{#:cell}, @tt{#:align}, @tt{#:editable?} and @tt{#:cell-style}: @tt{proc} is given the signal's value, a row and a column. It is asked for the cells round about at the same time, so also for some that do not show, and for some past the
+last row or column, for which it must give something too.}
+
 
 @example[#:libraries '(rackmac/elements rackmac/shell) #:needs '((view elements))]|{
 (define clock
   (element-view "Clock" (lambda () (text (signal-map (lambda (seconds) (format "~a s" seconds)) (signal 0))))))
 (element-view? clock)
 (register! 'panel 'clock (panel "Clock" 'right clock))
+(define sheet (signal (vector "one" "two" "three")))
+(define source
+  (grid-source #:revision sheet
+               #:rows (kept-while sheet (lambda (its) (vector-length its)))
+               #:columns (lambda () 1)
+               #:cell (cell-by-block sheet (lambda (its r c) (if (and (< r (vector-length its)) (= c 0)) (vector-ref its r) "")))))
+(grid-source-cell source 1 0)
 (define data (drag-data #:text "hello"))
 (drag-data? data)
 (with-handlers ([exn:fail? exn-message]) (drag-data #:files '("~/todo.md")))
@@ -1041,10 +1060,12 @@ not before @tt{starts} days from now. @tt{waits} has the names of what has to be
 An open task in a text of a part's own kind. @tt{place} is in its line. @tt{due} and @tt{start} are days, such as @tt{"2027-01-08"}, and @tt{warn} is how many days before it is due it wants to be seen.}
 @defstruct*[task-format ([find (-> string? (listof text-task?))]
                          [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f string?))) (or/c string? list?))]
-                         [add (or/c #f (-> string? text-task? list?))])]{
+                         [add (or/c #f (-> string? text-task? list?))]
+                         [dates (or/c #f (-> string? (listof text-date?)))])]{
 What an entry of the kind @tt{text-tasks} holds, under the name of the part's own kind of text. Rackmac lists files of that kind in the person's folders of notes, reads them, with what is open
 and not saved, and shows their tasks in Today. @tt{change} is given a text, the place of a task and what is to become of it. It gives edits, each @tt{(list from to words)}, or words for the person that say why it cannot be.
 @tt{add} is given a text and a task that Capture has for it, with place 0, and gives the edits that put it there; with it, such a file can be chosen as the Inbox in Settings.
+@tt{dates} gives what has a day in a text: Rackmac reminds of what has a time as well, as it does for notes, and writes all of it with Export Dates to a Calendar File. So a part needs no timer and no notification of its own.
 The part opens no file. It is called on a thread beside the window's:}
 
 @example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
@@ -1056,13 +1077,46 @@ The part opens no file. It is called on a thread beside the window's:}
   (if (eq? what 'done) (list (list (+ place 1) (+ place 2) "x")) "A task list only knows open and done."))
 (define (add text task) (list (list 0 0 (string-append "[ ] " (text-task-title task) "\n"))))
 (register! 'document-kind 'errands (make-text-kind 'errands #:doc "A list of errands." #:files '("*.errands")))
-(define errands (task-format find change add))
+(define (dates text) (for/list ([t (in-list (find text))]) (text-date (text-task-place t) (text-task-title t) 'on #t "2027-01-08" 540 #f #f #f)))
+(define errands (task-format find change add dates))
 (register! 'text-tasks 'errands errands)
 (define t (car (find "Today:\n[ ] Call the printer\n")))
 (list (text-task-place t) (text-task-title t) (text-task-due t) (text-task-start t) (text-task-warn t) (text-task-priority t) (text-task-state t))
 ((task-format-change errands) "" (text-task-place t) 'done)
 (task-format-find errands)
 ((task-format-add errands) "" t)
+(define d (first ((task-format-dates errands) "[ ] Call the printer\n")))
+(list (text-date-place d) (text-date-title d) (text-date-what d) (text-date-task? d) (text-date-day d) (text-date-time d) (text-date-end-time d) (text-date-repeats d) (text-date-lead d))
+}|
+
+@defstruct*[text-date ([place exact-nonnegative-integer?] [title string?] [what (or/c 'on 'due)] [task? boolean?] [day string?] [time (or/c #f exact-nonnegative-integer?)] [end-time (or/c #f exact-nonnegative-integer?)]
+                       [repeats (or/c #f (list/c exact-positive-integer? (or/c 'day 'week 'month 'year)))] [lead (or/c #f exact-nonnegative-integer?)])]{
+What has a day in a text of a part's own kind, and is not done. @tt{what} is @racket['due] for a deadline. Times are minutes after midnight. An event that repeats, for which @tt{task?} is
+@racket[#f], comes back by itself; a task does when its text changes. @tt{lead} is how many minutes before its time the text itself asks to be reminded; for @racket[#f] the setting Remind me says it.}
+@defstruct*[section-format ([find (-> string? exact-nonnegative-integer? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+                            [headings (-> string? (listof outline-entry?))]
+                            [move (-> string? exact-nonnegative-integer? string? (or/c #f exact-nonnegative-integer?) (or/c string? (list/c exact-nonnegative-integer? string?)))])]{
+What an entry of the kind @tt{text-sections} holds, under the name of the part's own kind of text. With it the command Move Heading To works in such files: Rackmac offers the headings of this file and of
+those in the person's folders of notes, which are listed because the kind has @tt{text-tasks} too, and writes both files. @tt{find} gives where the section that a place is in begins and ends, with all under its heading, and its title. @tt{move} is given a text, a place
+in the section, the text that it goes to and the place of the heading there that it goes under, or @racket[#f] for the top level. It gives where in that text it goes and the words that are put there, or
+words for the person that say why it cannot be. In the same file, the text that it goes to is given without the section. All three are called on a thread beside the window's:}
+
+@example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
+;; one line is a section, and all are at the top level
+(define (starts text) (cons 0 (filter (lambda (i) (< i (string-length text))) (map cdr (regexp-match-positions* #rx"\n" text)))))
+(define (find text place)
+  (define from (last (filter (lambda (i) (<= i place)) (starts text))))
+  (define line (car (regexp-match #rx"[^\n]*\n?" text from)))
+  (list from (+ from (string-length line)) (string-trim line)))
+(define (headings text) (for/list ([i (in-list (starts text))]) (outline-entry 1 (third (find text i)) i)))
+(define (move text place to under)
+  (list (if under (second (find to under)) (string-length to)) (string-append (third (find text place)) "\n")))
+(register! 'document-kind 'lines (make-text-kind 'lines #:doc "A list of lines." #:files '("*.lines")))
+(define lines (section-format find headings move))
+(register! 'text-sections 'lines lines)
+((section-format-find lines) "One\nTwo\n" 5)
+(map outline-entry-title ((section-format-headings lines) "One\nTwo\n"))
+((section-format-move lines) "One\nTwo\n" 5 "Three\n" #f)
 }|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and

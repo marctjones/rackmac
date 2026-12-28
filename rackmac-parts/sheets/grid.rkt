@@ -77,24 +77,24 @@
     (unless (and asked (eq? (car asked) (sheet-looks s))) (set! asked (cons (sheet-looks s) (plain? s))))
     (cdr asked))
   (grid-source #:revision now
-               #:rows (lambda () (let ([s (signal-peek now)]) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
+               #:rows (kept-while now (lambda (s) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
-               #:columns (lambda () (let ([s (signal-peek now)]) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
-               #:cell (lambda (r c) (cell-text (signal-peek now) r c))
+               #:columns (kept-while now (lambda (s) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
+               #:cell (cell-by-block now cell-text)
                #:cell-edit-text (lambda (r c) (text-to-edit (signal-peek now) r c))
-               #:column-label (lambda (c) (column-letters (column-number (signal-peek now) c)))
-               #:row-label (lambda (r) (number->string (add1 (row-number (signal-peek now) r))))
-               #:align (lambda (r c) (let ([s (signal-peek now)]) (cell-align s (cell-at s r c))))
-               #:editable? (lambda (_r _c) (signal-peek changes?))
-               #:cell-style (lambda (r c)
-                              (define s (signal-peek now))
-                              (cond
-                                [(plain-now? s) #f]
-                                [else
-                                 (define found (cell-at s r c))
-                                 (define l (look-at s r c found))
-                                 (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
-                                 (hash-ref! styles (cons l color) (lambda () (style-of l color)))]))
+               #:column-label (kept-while now (lambda (s c) (column-letters (column-number s c))))
+               #:row-label (kept-while now (lambda (s r) (number->string (add1 (row-number s r)))))
+               #:align (cell-by-block now (lambda (s r c) (cell-align s (cell-at s r c))))
+               #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
+               #:cell-style (cell-by-block now
+                                           (lambda (s r c)
+                                             (cond
+                                               [(plain-now? s) #f]
+                                               [else
+                                                (define found (cell-at s r c))
+                                                (define l (look-at s r c found))
+                                                (define-values (_text color) (if (real? (and found (cell-value found))) (cell-shown s found) (values #f #f)))
+                                                (hash-ref! styles (cons l color) (lambda () (style-of l color)))])))
                #:merges (lambda (range)
                           (let ([s (signal-peek now)])
                             (if (eq? (sheet-merges s) no-merges)

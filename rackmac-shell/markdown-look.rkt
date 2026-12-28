@@ -290,12 +290,11 @@
 
 ;; Each heading's level, its words without the marks, and where it starts. A heading with no words yet is left out.
 (define (look-headings look text)
-  (define all (decoration-set->list look))
-  (define marks (decoration-set (filter (lambda (d) (eq? (decoration-kind d) 'replace)) all)))
-  (for*/list ([d (in-list all)]
+  (define (marks-in from to) (filter (lambda (d) (eq? (decoration-kind d) 'replace)) (decorations-in look from to)))
+  (for*/list ([d (in-list (decoration-set->list look))]
               [level (in-value (heading-level-of d))]
               #:when level
-              [words (in-value (words-in text (decoration-from d) (decoration-to d) (decorations-in marks (decoration-from d) (decoration-to d))))]
+              [words (in-value (words-in text (decoration-from d) (decoration-to d) (marks-in (decoration-from d) (decoration-to d))))]
               #:unless (string=? words ""))
     (list level words (decoration-from d))))
 (define (heading-level-of d)

@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" call-soon choose-file setting signal signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) (only-in "../rackmac-kernel/part/kernel.rkt" file-read)
-         "../rackmac-notes/calendar.rkt" "../rackmac-notes/dated.rkt" "date-words.rkt" "entries.rkt" "folders.rkt" "menus.rkt" "note-texts.rkt" "panel.rkt" "picked.rkt" "workspace.rkt")
+         "../rackmac-notes/calendar.rkt" "../rackmac-notes/dated.rkt" (only-in "../rackmac-markdown/outline.rkt" date/c repeat) "date-words.rkt" "entries.rkt" "folders.rkt" "menus.rkt" "note-texts.rkt" "panel.rkt" "picked.rkt" "text-tasks.rkt" "workspace.rkt")
 (provide add-calendar remove-calendars export-dates
          (contract-out
           [calendar-rows (-> (listof panel-item?))]           ; for Today; a signal's value
@@ -13,10 +13,11 @@
           [look-at-calendars! (-> any)]
           [local-minutes (-> exact-integer? (values exact-integer? exact-nonnegative-integer?))]   ; seconds since 1970 -> the day's number and the minute here
           [clock-words (-> exact-nonnegative-integer? string?)]
-          ;; What has a day in the notes, and of which: (list note-text dated ...). Only for the work of with-note-texts!.
-          [dated-of (-> note-text? (listof dated?))]
+          ;; What has a day in a note, or in a file that a part knows the tasks of, by its format. Only for the work of with-note-texts!.
+          [dated-of (-> note-text? (or/c #f task-format?) (listof dated?))]
           [stem-of (-> path? string?)]))
 
+(define (path-of file) (string->path (cadr (grant-request file))))
 (define (stem-of path) (regexp-replace #rx"[.][^.]*$" (name-of path) ""))
 (define (say! words) (change-workspace! (message-change (make-message words))))
 (define (local-minutes seconds)
@@ -24,12 +25,26 @@
   (values (day->number (format "~a-~a-~a" (date-year d) (date-month d) (date-day d))) (+ (* 60 (date-hour d)) (date-minute d))))
 (define (clock-words minutes) (let ([two (lambda (n) (if (< n 10) (format "0~a" n) (number->string n)))]) (format "~a:~a" (two (quotient (modulo minutes 1440) 60)) (two (remainder minutes 60)))))
 
-(define kept-dated (make-weak-hasheq))
-(define (dated-of n)
-  (or (hash-ref kept-dated n #f)
-      (let ([its (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the days of ~a were not read: ~a" (note-text-path n) (exn-message e)) '())]) (dated-in (note-text-text n)))])
-        (hash-set! kept-dated n its)
-        its)))
+(define kept-dated (make-weak-hasheq))       ; note-text -> (cons format dateds)
+(define (dated-of n format)
+  (define had (hash-ref kept-dated n #f))
+  (define text (note-text-text n))
+  (cond
+    [(and had (eq? (car had) format)) (cdr had)]
+    [else
+     (define its
+       (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the days of ~a were not read: ~a" (note-text-path n) (exn-message e)) '())])
+         (cond [(not format) (dated-in text)] [(task-format-dates format) => (lambda (dates) (filter-map as-dated (dates text)))] [else '()])))
+     (hash-set! kept-dated n (cons format its))
+     its]))
+;; One of a part's. #f for a day that the calendar does not have.
+(define (as-dated d)
+  (define-values (day event?) (values (text-date-day d) (not (text-date-task? d))))
+  (define r (text-date-repeats d))
+  (and (date/c day)
+       (dated (text-date-title d) (text-date-what d) (text-date-task? d) day (text-date-time d) (text-date-end-time d) (and r (repeat (first r) (second r) #f #f))
+              ;; an event that repeats is known by its day too, since one heading can have several
+              (and r event? (format "~a ~a ~a" (text-date-title d) day (text-date-time d))) (text-date-lead d) (text-date-place d))))
 
 ;; ---- appointments -----------------------------------------------------------------------------------
 
@@ -105,9 +120,11 @@
        (choose-file #f 'save #:name "Notes.ics" #:title "Export Dates"
                     (lambda (paths) (when paths (export! (simple-form-path (first paths))))))))))
 (define (export! path)
-  (define (entries notes _left-out) (for*/list ([n (in-list notes)] [d (in-list (dated-of n))]) (calendar-entry d #:note (stem-of (note-text-path n)))))
-  (call-with-notes!
+  (call-with-notes! #:tasks? #t
    (lambda (files)
+     (define formats (task-formats-of (map path-of files)))
+     (define (entries notes _left-out)
+       (for*/list ([n (in-list notes)] [d (in-list (dated-of n (hash-ref formats (note-text-path n) #f)))]) (calendar-entry d #:note (stem-of (note-text-path n)))))
      (with-note-texts! files entries
        (lambda (all)
          (with-handlers ([exn:fail? (lambda (e) (tell! (format "The calendar file was not written. ~a" (exn-message e))))])

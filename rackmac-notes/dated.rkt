@@ -5,15 +5,15 @@
  (contract-out
   ;; task?: whether it is one that is left to do; else it is an event, and comes back by itself when it repeats. what: 'on for the day that something happens,
   ;; 'due for a deadline. time, end-time: minutes after midnight, or #f.
-  ;; lead: how many minutes before its time the line itself asks to be reminded, or #f.
+  ;; lead: how many minutes before its time the line itself asks to be reminded, or #f. place: where its line starts.
   [struct dated ([title string?] [what (or/c 'on 'due)] [task? boolean?] [day date/c] [time (or/c #f exact-nonnegative-integer?)] [end-time (or/c #f exact-nonnegative-integer?)]
-                 [repeats (or/c #f repeat?)] [id (or/c #f string?)] [lead (or/c #f exact-positive-integer?)] [item outline-item?])]
+                 [repeats (or/c #f repeat?)] [id (or/c #f string?)] [lead (or/c #f exact-nonnegative-integer?)] [place exact-nonnegative-integer?])]
   [dated-in (-> string? (listof dated?))]             ; of a note's text; not what is done or cancelled
   ;; Those whose time comes, less their own lead or else this one, in minutes, after `from` and not after `to`, each with the day it is on. Moments are minutes since 1970 where the reader is.
   [reminders (-> (listof dated?) #:lead exact-nonnegative-integer? #:from exact-integer? #:to exact-integer? (listof (cons/c dated? date/c)))]
   [calendar-entry (-> dated? #:note string? dated-entry?)]))
 
-(struct dated (title what task? day time end-time repeats id lead item))
+(struct dated (title what task? day time end-time repeats id lead place))
 
 (define may-have #px"(?:due|on) \\d{4}-\\d{2}-\\d{2}")
 (define (dated-in text)
@@ -27,7 +27,7 @@
          (define-values (time end-time) (times-of (value 'at)))
          (define warn (value 'warn))
          (define lead (and warn (zero? (duration-days warn)) (duration-minutes warn)))
-         (define (make what day time end-time) (dated (item-line-title-text l) what (and kind #t) day time end-time (value 'every) (value 'id) lead i))
+         (define (make what day time end-time) (dated (item-line-title-text l) what (and kind #t) day time end-time (value 'every) (value 'id) lead (outline-item-pos i)))
          (if (memq kind '(done cancelled)) '()
              ;; the time is of the day that it happens; without one, of the deadline
              (append (if on (list (make 'on on time end-time)) '()) (if due (list (if on (make 'due due #f #f) (make 'due due time end-time))) '())))))
