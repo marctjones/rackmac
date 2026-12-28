@@ -7,7 +7,8 @@
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type switch-mode
-         (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
+         (contract-out [read-only-here? (-> context? boolean?)]               ; the same of the document that a command was run in, for a part, whose context has no record
+                       [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
                        ;; before it is shown: nothing changes this document. why: what the person is told of it, and whether they may change it all the same.
                        [only-to-read! (->* (document-number?) ((or/c #f why-to-read/c)) void?)]
                        [why-to-read (-> document-number? (or/c #f why-to-read/c))]
@@ -18,6 +19,8 @@
 (define (read-only-document? record)
   (define kind (registry-lookup 'document-kind (document-record-kind record)))
   (or (hash-has-key? (signal-ref to-read) (document-record-ref record)) (and kind (document-kind-read-only? (entry-value kind)))))
+
+(define (read-only-here? ctx) (let ([record (context-record ctx)]) (and record (read-only-document? record))))
 
 ;; Such as an earlier version. Its view says so, and the filter refuses what a command would do to it all the same.
 (define to-read (signal (hasheqv)))      ; document's number -> (cons the entry of its filter, why)

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the window's program offers parts beside Rally's (rackmac-elements): `(require rackmac/shell)`, `(require rackmac/docx)`, `(require rackmac/docling)`, `(require rackmac/mail)`, `(require rackmac/old-office)`, `(require rackmac/pages)`, `(require rackmac/to-read)`, `(require rackmac/days)`, `(require rackmac/characters)`,
 ;; `(require rackmac/pdf)`, `(require rackmac/sheets)`, `(require rackmac/pictures)`, `(require rackmac/slides)` and `(require rackmac/code)`. The drawing libraries take a grant. rackmac/code reads a string and takes none. Requiring this module offers them.
-;; rackmac/markdown and rackmac/in-text are offered from start.rkt: their modules need the views, which require this.
+;; rackmac/markdown, rackmac/in-text and rackmac/notes are offered from start.rkt: their modules need the views, which require this.
 (require "offering.rkt" (only-in "entries.rkt") (only-in "characters.rkt") (only-in "code-lib.rkt") (only-in "days.rkt") (only-in "docling.rkt") (only-in "docx.rkt") (only-in "mail.rkt") (only-in "old-office.rkt") (only-in "pages.rkt") (only-in "pdf.rkt") (only-in "pictures.rkt") (only-in "sheets.rkt") (only-in "slides.rkt") (only-in "to-read.rkt") (only-in "spelling.rkt"))
 
 (define-offer offer!)

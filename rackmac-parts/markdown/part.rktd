@@ -1,7 +1,7 @@
 (part 1
  (id markdown)
- (needs (view elements) (documents read) (documents change)
-        (call (command switch-mode)) (call (command work-out-formulas))
+ (needs (view elements) (documents read) (documents change) (notes names)
+        (call (command switch-mode)) (call (command work-out-formulas)) (call (command select-range)) (call (command bring-files)) (call (command paste-as-markdown))
         (replace (command edit-text))
         (replace (key-binding "Mod+B")) (replace (key-binding "Mod+I")) (replace (key-binding "Mod+K")) (replace (key-binding "Mod+Alt+F"))
         (replace (key-binding "Mod+Shift+C")) (replace (key-binding "Mod+Shift+L")) (replace (key-binding "Mod+Shift+U"))

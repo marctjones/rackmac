@@ -83,6 +83,9 @@
   [margin-note-type presentation-type?]
   [struct kept-version ([id exact-positive-integer?] [time exact-integer?] [size exact-nonnegative-integer?] [name (or/c #f string?)] [original? boolean?])]
   [kept-version-type presentation-type?]
+  ;; What an entry of the kind `text-arrivals` is told of a file that was put in a text (brought-in.rkt). name: the file's. target: what a link to it says, from the text's folder.
+  ;; beside?: whether it is in that folder itself. picture?: whether it can show in the text.
+  [struct arrived-file ([name string?] [target string?] [beside? boolean?] [picture? boolean?])]
   [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
   [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct (command-link document-link)
@@ -318,6 +321,8 @@
   #:transparent
   #:methods gen:presentable [(define (present-text e) (outline-entry-title e))])
 
+;; A file that was put in a text (brought-in.rkt).
+(struct arrived-file (name target beside? picture?) #:transparent)
 ;; A link in a text (links.rkt): where it stands, where it goes, written as in Markdown, and the words that show for it.
 (struct document-link (from to target words) #:transparent)
 ;; One that runs a command of the part that found it, such as opening what is attached to a message. target: what a pointer that rests on it is told.
