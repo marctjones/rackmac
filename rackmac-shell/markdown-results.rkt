@@ -4,7 +4,7 @@
 (require racket/contract/base racket/file racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" call-soon choose-file) (only-in "../rally/rally/editor.rkt" rope->string)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!) (only-in "../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/tables.rkt" blocks-in) "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
          (only-in "folders.rkt" listed-notes name-of tell!) "menus.rkt" "note-views.rkt" "workspace.rkt" "markdown-view.rkt")
 (provide add-markdown-results!
          (contract-out
@@ -12,7 +12,7 @@
           [text-with-results (-> string? (or/c #f string?) (-> string? any) void?)]))
 
 (define (text-with-results text this done)
-  (define views (if (regexp-match? #rx"(?i:```|~~~)" text) (filter view-block? (md:document-children (md:parse-document text #:extensions md:all-extensions))) '()))
+  (define views (if (regexp-match? #rx"(?i:```|~~~)" text) (filter view-block? (blocks-in (md:document-children (md:parse-document text #:extensions md:all-extensions)))) '()))
   (define break (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
   ;; one after another, from the last, so that the places of those before it stay
   (let next ([left (reverse views)] [text text])
