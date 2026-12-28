@@ -14,7 +14,7 @@
          (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rackmac-markdown/outline.rkt" date-add-days date-add-months) (only-in "../date-words.rkt" today)
          (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (rename-in (only-in "../../rally/rally/test.rkt" act! click! find find-all type! window-run-frame!) [find find-in] [type! type-in!])
-         "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../markdown-view.rkt" "../markdown-view-commands.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../markdown-view.rkt" "../window.rkt" "../workspace.rkt")
 
 (define notes (build-path test-temp-dir "Views"))
 (make-directory* notes)

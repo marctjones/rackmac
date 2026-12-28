@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Types of note, made and used without code (rackmac #692, #905, #902). A template is a note in the folder Templates of a folder of notes. New from Template asks for what it
-;; wants to know, in a form, and makes the note where it says. New Type of Note makes a template from a form, and Note Fields (markdown-properties.rkt) shows the fields of a note in one.
+;; wants to know, in a form, and makes the note where it says. New Type of Note makes a template from a form, and Note Fields (note-fields.rkt) shows the fields of a note in one.
 ;; What a template says is read by rackmac-notes/note-types.rkt, as data. Some come with Rackmac, and a part can bring more, each an entry of the kind `note-type`.
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" button call-soon choice column computed row scroll-area signal signal-peek signal-ref signal-set! signal-view text text-field)

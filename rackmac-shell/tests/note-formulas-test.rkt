@@ -1,8 +1,8 @@
 #lang racket/base
-;; Formulas under a note's tables, kept up to date while it is edited (rackmac-shell/markdown-formulas.rkt).
+;; Formulas under a note's tables, kept up to date while it is edited (rackmac-parts/markdown/formulas.rkt).
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/string
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-formulas.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt" only-to-read!) "../files.rkt" "../menus.rkt" "../window.rkt" "../workspace.rkt")
 
 (define (note a b) (string-append "| K | V | W |\n|---|---|---|\n| a | " a " | " b " |\n\n```formula\nW = V * 2\n```\n"))
 (start-shell!)
@@ -50,4 +50,18 @@
   (replace! view "| 4 |" "| 5 |")
   (shows view (string-replace (note "5" "15") "V * 2" "thrice(V)"))
   (unregister! e)
+  (close-all!))
+
+(test-case "a formula that cannot be worked out is said, and a note that is only to be read has no such command"
+  (define view (open-file! (put! "Wrong.md" (string-replace (note "4" "1") "V * 2" "Z * 2"))))
+  (turns)
+  (define before (text-in view))
+  (check-exn #rx"Z \\* 2" (lambda () (run! view 'work-out-formulas)))
+  (check-equal? (text-in view) before)
+  (define (applies? name)
+    (define ctx (make-context (current-workspace) #:view view))
+    ((commands-apply ctx) (entry-value (resolve 'command name (context-scope ctx)))))
+  (check-true (applies? 'insert-formula))
+  (only-to-read! (document-record-ref (view-record (current-workspace) view)) '("A test says so." #t))
+  (check-false (applies? 'insert-formula))
   (close-all!))
