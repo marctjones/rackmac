@@ -6,6 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
+         (only-in "../rackmac-docx/signature.rkt" office-file-signed? package-without-signature)
          (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "allowed.rkt" "file-filter.rkt" (only-in "values.rkt" place zone? zone-sheet zone-top zone-left zone-bottom zone-right) "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
@@ -17,6 +18,7 @@
   [workbook-ready? (-> workbook? boolean?)]              ; whether read-sheets is quick, as its state is there
   ;; The workbook after a change of the sheet with this name; exn:fail:user says in words for the person why it cannot be made.
   [workbook-changed (-> workbook? string? change/c workbook?)]
+  [workbook-signed? (-> workbook? boolean?)]             ; a changed one is written without its signature
   [workbook-bytes (-> workbook? bytes?)]))               ; its file; the bytes that were read when nothing is changed
 
 ;; tabs: the names of those that show. steps: (cons sheet's-name change). Two are equal when their files and changes are.
@@ -1146,7 +1148,8 @@
      (define book-path (book-file-path b))
      (define changed (for/fold ([p p]) ([(name bytes) (in-hash cleaned)]) (if bytes (package-set p name bytes) (package-without p name))))
      (define calculated (if (kept-values-count? b (state-contents st)) changed (package-set changed book-path (calculated-on-opening (package-ref changed book-path)))))
-     (package->bytes (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path))]))
+     (package->bytes (package-without-signature (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path)))]))
+(define (workbook-signed? w) (and (null? (workbook-steps w)) (office-file-signed? (book-file-file (open-book (workbook-file w))))))
 
 ;; The parts that are changed, those of the sheets too.
 (define (parts-with-sheets w st)

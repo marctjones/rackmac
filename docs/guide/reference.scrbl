@@ -138,6 +138,8 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
        (list @tt{text-start} "a symbol" @elem{a procedure of a document that gives where the caret is when it has just been opened, for a kind whose first lines are not for typing in})
+       (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
+             edited all the same, or @tt{#f}} "nothing")
        (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where})
        (list @tt{text-copies} "a symbol" @elem{a procedure of the view and the places from and to, which gives the further forms of what is copied there, such as rally's @tt{as-html}, for other programs})
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}; @tt{'promised}, files in a new folder that it is to empty and delete; @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that

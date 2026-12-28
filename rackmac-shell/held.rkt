@@ -2,25 +2,31 @@
 ;; Documents that open to be read, and why (#438): their author restricted them, they are signed, or another program has them open. A bar above the document says
 ;; it, with a button to edit it all the same where that can be. That is for as long as the document is open, and nothing is written in the file.
 ;;
-;; What is in the file its kind says, on all of the text: 'only-to-read, (list why anyway?).
+;; What is in the file its kind says: a text on all of itself, 'only-to-read, (list why anyway?), and any other kind with a reason-to-read.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" action call-soon column computed element? signal-ref) (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set-at rope-length [document? text?])
          "commands.rkt" "menus.rkt" "workspace.rkt")
 (provide (contract-out
-          ;; Why this value, read from this file, is only to be read; #f when it is not. path: #f for what is in no file.
-          [why-held (-> any/c (or/c #f path?) (or/c #f why-to-read/c))]
+          ;; Why this value of a kind, read from this file, is only to be read; #f when it is not. path: #f for what is in no file.
+          [why-held (-> symbol? any/c (or/c #f path?) (or/c #f why-to-read/c))]
           [held-bar (-> element?)]))
 
-(define (why-held value path)
+(define-registry-kind reason-to-read
+  #:key symbol? #:value (-> any/c any/c)
+  #:doc "Why a file of this kind, whose value is no text, opens to be read: a list of the reason and whether it can be edited all the same, or #f.")
+(define (why-held kind value path)
   (define n (if (text? value) (rope-length (document-text value)) 0))
-  (define said (and (positive? n) (hash-ref (property-set-at (document-properties value) (sub1 n)) 'only-to-read #f)))
-  (define open? (and (positive? n) path (open-elsewhere? path)))
-  (define all (append (if open? (list "Word or LibreOffice seems to have it open, and one of you would write over what the other did.") '())
+  (define reason (registry-lookup 'reason-to-read kind))
+  (define said (cond [(positive? n) (hash-ref (property-set-at (document-properties value) (sub1 n)) 'only-to-read #f)]
+                     [reason (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: whether a file is only to be read: ~a" (exn-message e)) #f)]) ((entry-value reason) value))]
+                     [else #f]))
+  (define open? (and path (or (positive? n) reason) (open-elsewhere? path)))
+  (define all (append (if open? (list "Word, Excel, PowerPoint or LibreOffice seems to have it open, and one of you would write over what the other did.") '())
                       (if (why-to-read/c said) (list (string->immutable-string (first said))) '())))
   (and (pair? all) (list (string-join all) (or (not (why-to-read/c said)) (second said)))))
 
-;; While Word and LibreOffice have a document open they keep a file beside it: ~$ and the name, and .~lock. and the name and #. Word leaves out the first
+;; While Office's programs and LibreOffice have a document open they keep a file beside it: ~$ and the name, and .~lock. and the name and #. Word leaves out the first
 ;; letter of a name of seven before the ending, and the first two of a longer one. One that was left behind after a crash looks the same.
 (define (open-elsewhere? path)
   (define-values (folder name _dir?) (split-path (path->complete-path path)))

@@ -1,13 +1,15 @@
 #lang racket/base
 ;; A .pptx file as a value: its bytes as they were read, and beside them the parts that were changed since. So a change makes a new value and
 ;; leaves the old one, taking it back is putting back the parts of before, and a file without changes is written as it was read (docs/SLIDES.md).
-(require racket/contract/base "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-set package-without read-package) "../rackmac-docx/xml.rkt")
+(require racket/contract/base "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-set package-without read-package) (only-in "../rackmac-docx/signature.rkt" office-file-signed? package-without-signature)
+         "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
   [presentation? (-> any/c boolean?)]
   [presentation-count (-> presentation? exact-nonnegative-integer?)]      ; of slides
   [open-presentation (-> bytes? presentation?)]                           ; or exn:fail:user
   [presentation-bytes (-> presentation? bytes?)]                          ; the file; it takes its time when there are changes
+  [presentation-signed? (-> presentation? boolean?)]                      ; a changed one is written without its signature
   [same-origin? (-> presentation? presentation? boolean?)]                ; whether both are one file, with changes or without
   [presentation-office (-> presentation? office-file?)]
   ;; -> the package, the root of the presentation's own part, what that refers to, and the names of the slides' parts in their order.
@@ -50,6 +52,7 @@
   (counted (struct-copy presentation p
                         [changes (for/fold ([all (presentation-changes p)]) ([(name b) (in-hash parts)]) (hash-set all (part-key name) (and b (cons name (bytes->immutable-bytes b)))))])))
 
+(define (presentation-signed? p) (and (hash-empty? (presentation-changes p)) (office-file-signed? (presentation-office p))))
 (define (same-origin? a b) (eq? (presentation-file a) (presentation-file b)))
 (define (presentation-difference from to)
   (define-values (old new) (values (presentation-changes from) (presentation-changes to)))
@@ -72,6 +75,7 @@
        (for/fold ([all (read-package (presentation-file p))]) ([key (in-list (sort (hash-keys changes) string<?))])
          (define c (hash-ref changes key))
          (if c (package-set all (car c) (cdr c)) (package-without all key))))
-     (package->bytes all #:stored (filter packed? (package-names all)))]))
+     (define unsigned (package-without-signature all))
+     (package->bytes unsigned #:stored (filter packed? (package-names unsigned)))]))
 ;; Pictures and films are packed already, and would only take time.
 (define (packed? name) (regexp-match? #rx"[.](png|jpe?g|gif|mp4|m4v|m4a|mp3|mov|wmv|docx|xlsx|pptx)$" (string-downcase name)))

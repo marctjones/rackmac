@@ -12,6 +12,7 @@
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file [layout its-layout] rect-form relations shape sheet solid words)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
+         (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) (only-in "../commands.rkt" why-to-read)
          "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show! use-slide-views!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables shown-slides-width shown-slides-height) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
@@ -926,6 +927,22 @@
   (check-true (pair? asked))
   (check-regexp-match #rx"not a [.]pptx file" (bytes->slide-file #"hello"))
   (check-equal? (faults) '())
+  (close-all!))
+
+(test-case "a signed file opens to be read, and is saved without its signature once the person changes it all the same"
+  (define view (open-file! (put! "signed.pptx" (signed-file talk))))
+  (define (held) (why-to-read (document-record-ref (view-record (current-workspace) view))))
+  (define (copy!) (run! view 'slide-duplicate (slide-selection (read-shown-slides (bytes->slide-file talk)) 0)))
+  (turns)
+  (check-regexp-match #rx"takes the signature out" (first (held)))
+  (check-exn #rx"cannot be changed here" copy!)
+  (check-equal? (run! view 'edit-anyway) 'done)
+  (until "it can be changed" (lambda () (not (held))))
+  (check-equal? (copy!) 'done)
+  (check-equal? (run! view 'save) 'done)
+  (define now (file->bytes (build-path folder "signed.pptx")))
+  (check-false (signed-file? now))
+  (check-equal? (slide-file-count (bytes->slide-file now)) 4)
   (close-all!))
 
 (test-case "what the library says of slides"

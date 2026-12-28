@@ -242,7 +242,7 @@
   (define-values (value its-origin) (read-document kind (or recoded bytes) path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value its-origin) (or recoded bytes)))
     (raise-user-error "Saving it from here would damage it. It is not text, or it has something in it that would be lost."))
-  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) (why-held value (and (absolute-path? path) path))))
+  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) (why-held (document-kind-name kind) value (and (absolute-path? path) path))))
 
 ;; ---- text that is not in UTF-8 (#434)
 

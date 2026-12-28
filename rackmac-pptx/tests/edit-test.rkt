@@ -2,7 +2,7 @@
 ;; Changing .pptx files: what is changed, what stays, and that the package of a changed file holds together as the standard asks. The files are made here.
 (require rackunit racket/list racket/string
          "../main.rkt" "../edit.rkt" "../file.rkt" "../../rackmac-docx/office-file.rkt" "../../rackmac-docx/xml.rkt" "../../rackmac-flow/main.rkt" "../../rackmac-slides/main.rkt"
-         "../../rackmac-docx/tests/other-prefixes.rkt" "build.rkt" "deck.rkt")
+         "../../rackmac-docx/tests/other-prefixes.rkt" "../../rackmac-docx/tests/signed.rkt" (only-in "../change.rkt" with-relationship) "build.rkt" "deck.rkt")
 
 (check-whole p "the file of these tests")
 
@@ -149,6 +149,43 @@
   (define changed (with-slide-notes q (slide-name 4) "Whisper" "Other"))
   (check-equal? (list (notes-of changed 1) (notes-of changed 2)) '("Whisper" "Other")))
 
+(define (of-type type) (string-append "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" type))
+(define (with-comments xml #:more [more (hash)])
+  (define-values (relations _id) (with-relationship (presentation-office p) (slide-name 2) (of-type "comments") "ppt/comments/comment1.xml"))
+  (presentation-with p (for/fold ([all more]) ([(name b) (in-hash (hash (relations-name (slide-name 2)) relations "ppt/comments/comment1.xml" (string->bytes/utf-8 xml)))]) (hash-set all name b))))
+(define (comments-of q n)
+  (define f (presentation-office q))
+  (tree q (relation-target (office-relations f (list-ref (presentation-slides q) n)) "comments")))
+(test-case "a copy has the comments too, each with a number of its own, and an answer goes with its question"
+  (define-values (relations _id) (with-relationship (presentation-office p) "ppt/presentation.xml" (of-type "commentAuthors") "ppt/commentAuthors.xml"))
+  (define ns "xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"")
+  (define q
+    (with-slide-copied
+     (with-comments (format "<p:cmLst ~a xmlns:p15=\"http://schemas.microsoft.com/office/powerpoint/2012/main\"><p:cm authorId=\"0\" idx=\"3\"><p:text>Why?</p:text></p:cm><p:cm authorId=\"1\" idx=\"3\"><p:text>So</p:text><p:extLst><p:ext uri=\"{C}\"><p15:threadingInfo><p15:parentCm authorId=\"0\" idx=\"3\"/></p15:threadingInfo></p:ext></p:extLst></p:cm></p:cmLst>" ns)
+                    #:more (hash (relations-name "ppt/presentation.xml") relations
+                                 "ppt/commentAuthors.xml" (string->bytes/utf-8 (format "<p:cmAuthorLst ~a><p:cmAuthor id=\"0\" name=\"Ann\" initials=\"A\" lastIdx=\"7\" clrIdx=\"0\"/><p:cmAuthor id=\"1\" name=\"Bo\" initials=\"B\" lastIdx=\"3\" clrIdx=\"1\"/></p:cmAuthorLst>" ns))))
+     (slide-name 2)))
+  (define (numbers e) (map (lambda (e) (list (x-attr e 'authorId) (x-attr e 'idx))) (append (all-in e "cm") (all-in e "parentCm"))))
+  (check-equal? (numbers (comments-of (saved q) 1)) '(("0" "3") ("1" "3") ("0" "3")))
+  (check-equal? (numbers (comments-of (saved q) 2)) '(("0" "8") ("1" "4") ("0" "8")))
+  (check-equal? (map (lambda (a) (x-attr a 'lastIdx)) (all-in (tree q "ppt/commentAuthors.xml") "cmAuthor")) '("8" "4"))
+  (check-whole (saved q) "copied with comments"))
+(test-case "comments as PowerPoint writes them today have ids of their own in the copy, and name the slide that they are on"
+  (define a "{11111111-1111-4111-8111-111111111111}")
+  (define b "{22222222-2222-4222-8222-222222222222}")
+  (define q
+    (with-slide-copied
+     (with-comments (format "<p188:cmLst xmlns:p188=\"http://schemas.microsoft.com/office/powerpoint/2018/8/main\" xmlns:pc=\"http://schemas.microsoft.com/office/powerpoint/2013/main/command\"><p188:cm id=\"~a\" authorId=\"{A}\"><pc:sldMkLst><pc:docMk/><pc:sldMk cId=\"5\" sldId=\"257\"/></pc:sldMkLst><p188:replyLst><p188:reply id=\"~a\" authorId=\"{A}\"/></p188:replyLst></p188:cm></p188:cmLst>" a b))
+     (slide-name 2)))
+  (define (ids n) (map (lambda (e) (x-attr e 'id)) (append (all-in (comments-of (saved q) n) "cm") (all-in (comments-of (saved q) n) "reply"))))
+  (define (on n) (x-attr (first (all-in (comments-of (saved q) n) "sldMk")) 'sldId))
+  (check-equal? (ids 1) (list a b))
+  (check-equal? (length (remove-duplicates (append (ids 1) (ids 2)))) 4)
+  (for ([id (ids 2)]) (check-regexp-match #px"^[{][0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-8[0-9A-F]{3}-[0-9A-F]{12}[}]$" id))
+  (check-equal? (x-attr (first (all-in (comments-of (saved q) 2) "cm")) 'authorId) "{A}")
+  (check-equal? (on 1) "257")
+  (check-equal? (on 2) (x-attr (third (all-in (first-named (tree q "ppt/presentation.xml") "sldIdLst") "sldId")) 'id)))
+
 (define opening "ppt/slideLayouts/slideLayout2.xml")
 (define (shapes-of q name) (named (first-named (first-named (tree q name) "cSld") "spTree") "sp"))
 (define (holder e) (first-named (first-named (first-named e "nvSpPr") "nvPr") "ph"))
@@ -279,3 +316,15 @@
   (define q (rewritten strict))
   (check-true (regexp-match? #rx#"purl.oclc.org/ooxml/presentationml/main" (office-part (file-of q) "ppt/presentation.xml" 10000000)))
   (check-equal? (format "~s" (deck-of q)) (format "~s" (deck-of p))))
+
+(test-case "a changed file has no signature any longer, and one without changes has the one it had"
+  (define signed (open-presentation (signed-file deck-bytes)))
+  (check-true (presentation-signed? signed))
+  (check-false (presentation-signed? p))
+  (check-regexp-match #rx"_xmlsignatures" (string-join (names signed)))
+  (define q (with-slide-words signed (slide-name 1) '(2) "First" "Other"))
+  (define again (open-presentation (presentation-bytes q)))
+  (check-false (presentation-signed? again))
+  (check-equal? (filter (lambda (n) (regexp-match? #rx"_xmlsignatures" n)) (names again)) '())
+  (check-false (regexp-match? #rx#"signature" (bytes-append (bytes-of again "_rels/.rels") (bytes-of again "[Content_Types].xml"))))
+  (check-equal? (titles again) '("Other" "Secret plan" "Third")))

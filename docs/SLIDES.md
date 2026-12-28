@@ -43,7 +43,8 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 10. **Typing changes one stretch of letters.** The pieces and paragraphs outside it stay as the file has them, and new letters look like those they replace or follow. What PowerPoint fills in itself, such as a date, can only be taken out whole.
 11. **A deleted slide leaves nothing of itself**: its notes, its charts and their workbooks go too, where no other slide has them, and so do the links to it, and the titles that PowerPoint keeps in the file's summary.
     The same goes for a picture that is replaced, with what was said of it, and for the address of a link whose words are taken out. The small picture of the first slide goes with every change, since it shows what was there before. The names of people who commented stay in the file's list of them.
-12. **A copy has notes and charts of its own**, and shares pictures and the layout. Comments stay with the slide they were made on.
+12. **A copy has notes, comments and charts of its own**, and shares pictures and the layout. The copied comments and their answers get numbers or ids of their own, as PowerPoint needs.
+    A file with a digital signature opens to be read, and the bar above it says that saving a change takes the signature out. After Edit Anyway a changed file is written without it (`rackmac-docx/signature.rkt`); without changes the file keeps it. Workbooks do the same.
 13. **The pane stays while the file is read again** after a change, so that the keyboard stays where the person types.
 14. **What a person makes bold or larger is written on those letters**, and the layout and the master stay as they are. The box that words are typed in shows bold, italic, underlined and sizes; a color is seen on the slide.
 15. **A line that joins two shapes stays where it is** when one of them moves. PowerPoint would move it along.

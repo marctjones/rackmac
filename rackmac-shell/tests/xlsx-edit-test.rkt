@@ -9,7 +9,7 @@
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-comments sheet-frozen-rows sheet-hidden-rows sheet-merges sheet-name sheet-rows sheet-widths merges-in)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../sheets.rkt" selection-in selection-sheet) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt" why-to-read) "../files.rkt" (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) (only-in "../sheets.rkt" selection-in selection-sheet) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 (define seen #f)
@@ -366,6 +366,33 @@
   (check-false (memv view (open-views)))
   (check-equal? (columns) (sub1 before)))
 
+(test-case "a signed workbook opens to be read, says what a change does to the signature, and is saved without it"
+  (define-values (view grid) (opened-book "signed.xlsx" (signed-file book)))
+  (define (held) (why-to-read (document-record-ref (view-record (current-workspace) view))))
+  (define (bytes-now) (file->bytes (document-path view)))
+  (check-regexp-match #rx"digitally signed.*takes the signature out" (first (held)))
+  (check-true (second (held)))
+  (check-equal? (length (find-all shell #:name #rx"^This document is open to be read[.] It is digitally signed")) 1)
+  (go! grid 1 1)
+  (check-eq? (run-in-focus! view 'sheet-hide-columns #:subject (signal-peek subject-signal)) 'failed "not before the person says so")
+  (check-equal? (run! view 'save) 'done)
+  (check-true (signed-file? (bytes-now)))
+  (check-equal? (run! view 'edit-anyway) 'done)
+  (until "it can be changed" (lambda () (not (held))))
+  (go! grid 1 1)
+  (menu! view 'sheet-hide-columns)
+  (check-true (unsaved? view))
+  (check-equal? (run! view 'save) 'done)
+  (check-false (signed-file? (bytes-now)))
+  (close-all!))
+
+(test-case "a workbook that Excel has open is read until the person wants to change it all the same"
+  (define beside (put! "~$shared.xlsx" "ann"))
+  (define-values (view _grid) (opened-book "shared.xlsx" book))
+  (check-regexp-match #rx"Excel.*seems to have it open" (first (why-to-read (document-record-ref (view-record (current-workspace) view)))))
+  (delete-file beside)
+  (close-all!))
+
 (test-case "a comment is written and answered, and a sheet is copied, from the menu"
   (define-values (view grid) (opened-book "said.xlsx" book))
   (go! grid 2 1)
@@ -488,4 +515,4 @@
   (check-equal? (second (second (first (saved view)))) "60")
   (close-all!))
 
-(test-case "nothing went wrong unseen" (check-equal? (filter (lambda (m) (not (regexp-match? #rx"cannot be read|protected|Small or large|use the sheet Goods|one already" m))) (remove* failures-before (failures))) '()))
+(test-case "nothing went wrong unseen" (check-equal? (filter (lambda (m) (not (regexp-match? #rx"cannot be read|protected|Small or large|use the sheet Goods|one already|cannot be changed here" m))) (remove* failures-before (failures))) '()))

@@ -4,7 +4,7 @@
 ;;
 ;; A slide goes by the name of its part in the file, which stays its own wherever it is moved, and a shape by its place in it (body.rkt). Whoever asks
 ;; says which words were there, since the slide may have changed since they were read.
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/string (only-in file/sha1 bytes->hex-string)
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "body.rkt" "change.rkt" "file.rkt" "new-parts.rkt")
 (define place/c (listof exact-nonnegative-integer?))
 (provide
@@ -160,9 +160,8 @@
   (define r (relationship-to f main slide))
   (or (findf (lambda (e) (equal? (x-attr e 'r:id) (and r (x-attr r 'Id)))) entries) (raise-user-error moved-on)))
 
-;; What a copy has in common with the slide it was made from; anything else that only one may have, such as notes and a chart, is copied too. Comments
-;; are left out: they were said of the other slide.
-(define shared '("slideLayout" "slideMaster" "notesMaster" "theme" "image" "media" "video" "audio" "font" "slide" "hyperlink" "hdphoto" "vmlDrawing"))
+;; What a copy has in common with the slide it was made from; anything else that only one may have, such as notes, comments and a chart, is copied too.
+(define shared '("slideLayout" "slideMaster" "notesMaster" "theme" "image" "media" "video" "audio" "font" "slide" "hyperlink" "hdphoto" "vmlDrawing" "commentAuthors"))
 (define (with-slide-copied p slide)
   (define from (place-of p slide))
   (in-turn p
@@ -170,7 +169,44 @@
              (define main (presentation-name f))
              (define-values (parts copy) (copied f slide))
              (for/fold ([all parts]) ([(name b) (in-hash (listed f copy slide (x-attr (relationship-to f main slide) 'Type)))]) (hash-set all name b)))
+           (comments-made-own (add1 from))
            without-summary))
+;; A slide's comments that were copied with it get names of their own, which other programs tell them apart by, and so do the answers in them. PowerPoint writes
+;; them in one of two forms: numbered for each author, with the last number in the list of authors, or with an id each and the number of the slide.
+(define ((comments-made-own at) f)
+  (define main (presentation-name f))
+  (define entry (list-ref (slide-entries (root-of f main)) at))
+  (define slide (named-by main (findf (lambda (r) (equal? (x-attr r 'Id) (x-attr entry 'r:id))) (relationships f main))))
+  (define its (for/list ([r (in-list (relationships f slide))] #:when (and (string=? (type-of r) "comments") (not (outside? r)))) (named-by slide r)))
+  (define authors (let ([r (relationship-of-type f main "commentAuthors")]) (and r (named-by main r))))
+  (define-values (parts lasts)
+    (for/fold ([parts (hash)] [lasts (if authors (last-numbers (root-of f authors)) (hash))]) ([name (in-list its)])
+      (define said (comments-in (root-of f name)))
+      (define numbered (remove-duplicates (for/list ([c (in-list said)] #:when (x-attr c 'idx)) (cons (x-attr c 'authorId "") (x-attr c 'idx)))))
+      (define-values (numbers after)
+        (for/fold ([numbers (hash)] [lasts lasts]) ([n (in-list numbered)])
+          (define next (add1 (hash-ref lasts (car n) (lambda () (apply max 0 (for/list ([o (in-list numbered)] #:when (equal? (car o) (car n))) (or (string->number (cdr o)) 0)))))))
+          (values (hash-set numbers n (number->string next)) (hash-set lasts (car n) next))))
+      (define ids (for*/hash ([c (in-list said)] [id (in-value (x-attr c 'id))] #:when id) (values id (id-like id (id-of entry)))))
+      (define (own e)
+        (define number (hash-ref numbers (cons (x-attr e 'authorId "") (x-attr e 'idx)) #f))
+        (struct-copy x e
+                     [attrs (for/list ([a (in-list (x-attrs e))])
+                              (cons (car a) (cond [(and number (eq? (car a) 'idx)) number]
+                                                  [(and (eq? (car a) 'sldId) (string=? (local-name e) "sldMk")) (id-of entry)]
+                                                  [else (hash-ref ids (cdr a) (cdr a))])))]
+                     [kids (map (lambda (k) (if (x? k) (own k) k)) (x-kids e))]))
+      (values (hash-set parts name (changed f name own)) after)))
+  (if (and authors (pair? its))
+      (hash-set parts authors
+                (changed f authors (lambda (root) (with-elements root (lambda (a) (list (let ([n (hash-ref lasts (x-attr a 'id "") #f)]) (if (and n (x-attr a 'lastIdx)) (x-set-attr a 'lastIdx (number->string n)) a))))))))
+      parts))
+(define (comments-in e) (append (if (member (local-name e) '("cm" "reply")) (list e) '()) (append-map comments-in (x-elements e))))
+(define (last-numbers root) (for*/hash ([a (in-list (named root "cmAuthor"))] [n (in-value (string->number (x-attr a 'lastIdx "")))] #:when n) (values (x-attr a 'id "") n)))
+;; Another id in the form of {00000000-0000-4000-8000-000000000000}: the same change always gives the same file.
+(define (id-like id slide)
+  (define digits (string-upcase (bytes->hex-string (sha1-bytes (string->bytes/utf-8 (string-append id " " slide))))))
+  (format "{~a-~a-4~a-8~a-~a}" (substring digits 0 8) (substring digits 8 12) (substring digits 12 15) (substring digits 15 18) (substring digits 18 30)))
 ;; The presentation's own part and its relations with one more slide in them, after that one or at the end.
 (define (listed f new after type)
   (define main (presentation-name f))
@@ -212,7 +248,6 @@
     (define type (type-of r))
     (cond
       [(or (outside? r) (not (x-attr r 'Target))) (list r)]
-      [(member type '("comments" "commentAuthors")) '()]
       [else
        (define target (named-by name r))
        (define its (if (and (member type shared) (not (hash-has-key? names (part-key target)))) target (copy! target)))
