@@ -5,6 +5,7 @@
 ;;   (start-shell!)
 ;;   (part-names 'slides "steps.rkt" show-step clock-text)
 (require (for-syntax racket/base) racket/list
+         (only-in "support.rkt")      ; so that Rackmac loads in its usual order
          (only-in "../../rackmac-kernel/owner.rkt" loaded-owners owner-id) (only-in "../../rackmac-kernel/private/ambient.rkt" owner-enter)
          (only-in "../../rackmac-kernel/window.rkt" call-view hand-over))
 (provide part-names)
@@ -22,5 +23,7 @@
       ;; on this thread, which is the window's, as Rally calls what a part gave it
       (make-keyword-procedure
        (lambda (keywords their . arguments)
-         (call-view (as-part part (lambda () (hand-over (lambda () (keyword-apply v keywords their arguments)) (lambda (_) #f)))))))
+         (define call (box #f))   ; what as-part gives is made fit to cross, and is then no longer the procedure that was handed over
+         (as-part part (lambda () (set-box! call (hand-over (lambda () (keyword-apply v keywords their arguments)) (lambda (_) #f)))))
+         (call-view (unbox call))))
       v))
