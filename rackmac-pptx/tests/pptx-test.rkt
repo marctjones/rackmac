@@ -123,6 +123,17 @@
   (check-equal? (how '("" . "<a:stretch><a:fillRect t=\"25000\" b=\"-10000\"/></a:stretch>")) (hasheq 'into '(0.0 0.25 0.0 -0.1)))
   (check-true (near-all? (hash-ref (how '("" . "<a:srcRect l=\"-50000\" r=\"-50000\"/><a:stretch><a:fillRect/></a:stretch>")) 'into) '(0.25 0.0 0.25 0.0)) "less than nothing is cut off"))
 
+(test-case "a gradient is mirrored and turned with its shape, unless the file says otherwise"
+  (define (way turn [attributes ""])
+    (second (its (first (frames (read-shapes (shape #:look (string-append (box 0 0 10 10 turn) (rect-form "rect") "<a:gradFill" attributes "><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"000000\"/></a:gs>"
+                                                                          "<a:gs pos=\"100000\"><a:srgbClr val=\"FFFFFF\"/></a:gs></a:gsLst><a:lin ang=\"2700000\"/></a:gradFill>"))))) 'fill)))
+  (check-equal? (map way '("" " flipH=\"1\"" " flipV=\"1\"" " rot=\"5400000\"" " rot=\"5400000\" flipH=\"1\"")) '(45.0 135.0 315.0 135.0 225.0))
+  (check-equal? (way " flipV=\"1\"" " rotWithShape=\"0\"") 45.0))
+
+(test-case "a shape filled with what the slide has there, whatever its style says"
+  (define e (string-replace (shape #:look (string-append (box 0 0 9 9) (rect-form "rect") (solid "FF0000"))) "<p:sp>" "<p:sp useBgFill=\"1\">"))
+  (check-equal? (its (first (frames (read-shapes e))) 'fill) '(ground)))
+
 (test-case "a shape's own style goes before what its layout says"
   (define style "<p:style><a:lnRef idx=\"0\"/><a:fillRef idx=\"1\"><a:srgbClr val=\"00FF00\"/></a:fillRef></p:style>")
   (check-equal? (its (first (frames (read-shapes (shape #:look (string-append (box 0 0 9 9) (rect-form "rect")) #:style style)))) 'fill) "#00ff00")
@@ -306,7 +317,10 @@
       "star6" "star8" "star32" "irregularSeal1" "homePlate" "flowChartOffpageConnector" "chevron" "rightArrow" "leftArrow" "leftRightArrow" "downArrow" "upArrow" "upDownArrow" "plus" "mathPlus"
       "mathMinus" "corner" "halfFrame" "frame" "bevel" "donut" "pie" "pieWedge" "chord" "arc" "blockArc" "teardrop" "can" "flowChartDelay" "flowChartDocument" "heart" "cloud" "wedgeRectCallout"
       "wedgeRoundRectCallout" "wedgeEllipseCallout" "leftBracket" "rightBracket" "leftBrace" "rightBrace" "bracketPair" "bracePair" "line" "lineInv" "bentConnector2" "bentConnector3"
-      "bentConnector4" "bentConnector5" "curvedConnector2" "curvedConnector3"))
+      "bentConnector4" "bentConnector5" "curvedConnector2" "curvedConnector3" "cube" "rightArrowCallout" "leftArrowCallout" "downArrowCallout" "upArrowCallout" "leftUpArrow" "bentUpArrow"
+      "bentArrow" "curvedDownArrow" "curvedUpArrow" "curvedRightArrow" "curvedLeftArrow" "sun" "moon" "smileyFace" "lightningBolt" "mathEqual" "snipRoundRect" "flowChartPunchedCard"
+      "flowChartPunchedTape" "flowChartMagneticTape" "flowChartOr" "flowChartSummingJunction" "flowChartMultidocument" "verticalScroll" "horizontalScroll" "borderCallout1" "borderCallout2"
+      "borderCallout3"))
   (define v (apply read-shapes (for/list ([n (in-list names)]) (shape #:look (string-append (box 0 0 120 60) (rect-form n) (solid "FF0000") "<a:ln w=\"12700\">" (solid "0000FF") "</a:ln>")))))
   (check-equal? (losses v) '())
   (for ([f (in-list (frames v))] [n (in-list names)])

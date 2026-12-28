@@ -10,7 +10,7 @@
 (define here (in-kind 'picture))
 (define (start _grants)
   (register! 'document-kind 'picture
-             (make-document-kind 'picture #:files '("*.svg" "*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp" "*.emf" "*.wmf") #:doc "A picture: PNG, JPEG, GIF, BMP, SVG, or Windows' EMF and WMF."
+             (make-document-kind 'picture #:files '("*.svg" "*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp" "*.emf" "*.wmf" "*.tif" "*.tiff") #:doc "A picture: PNG, JPEG, GIF, BMP, TIFF, SVG, or Windows' EMF and WMF."
                                  #:keeps-file? #t
                                  #:empty (list empty-drawing no-change)
                                  #:present (lambda (_data) "Picture")

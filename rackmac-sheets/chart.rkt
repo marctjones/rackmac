@@ -226,7 +226,7 @@
                (let ([title (place-in (first-named its "title"))] [plot (place-in area)] [its-legend (place-in legend)])
                  (define (whole l) (and l (third l) (fourth l) (> (third l) 0) (> (fourth l) 0) l))
                  (places (and title (take title 2)) (whole its-legend) (whole plot) (equal? (val (the area "layout" "manualLayout") "layoutTarget") "inner")))
-               (let ([l (line-of (the root "spPr" "ln") p)]) (and l (string? (vector-ref l 1)) l))
+               (let ([l (line-of (the root "spPr" "ln") p)]) (and l (string? (vector-ref l 1)) (vector (or (vector-ref l 0) usual-width) (vector-ref l 1) (vector-ref l 2) (vector-ref l 3) (vector-ref l 4))))
                (fill-in (first-named area "spPr") p))])]))
 ;; (list left top width height), the last two #f when they are not there; #f for a place that the program chooses, or that is said as a move from there.
 (define (place-in e)
@@ -268,6 +268,7 @@
 
 ;; What Office gives to lines that have no colour of their own.
 (define usual-line "#868686")
+(define usual-width 0.75)                 ; of a line that says no width
 (define (line-ink e p) (let ([l (line-of (the e "spPr" "ln") p)]) (match (and l (vector-ref l 1)) ['none #f] [(? string? ink) ink] [_ usual-line])))
 
 ;; id -> (cons element axis)
@@ -331,7 +332,7 @@
   (define own-line (line-of (first-named look "ln") p))
   (define line (let ([l own-line])
                  (and (not (and l (eq? (vector-ref l 1) 'none)))
-                      (vector (or (and l (vector-ref l 0)) 2.25) (or (and l (vector-ref l 1)) color) (and l (vector-ref l 2)) #f #f))))
+                      (vector (or (and l (vector-ref l 0)) (if (memq kind '(line scatter)) 2.25 usual-width)) (or (and l (vector-ref l 1)) color) (and l (vector-ref l 2)) #f #f))))
   ;; a pie's slices differ unless it says otherwise, and bars do when it says so
   (define varied? (on? parent "varyColors" (eq? kind 'pie)))
   (define own-parts
@@ -355,7 +356,7 @@
       [(line) (if (val its-marker "symbol") (not (string=? symbol "none")) (on? parent "marker"))]
       [(scatter) (not (string=? symbol "none"))]
       [else #f]))
-  (define mark-edge (let ([l (line-of (first-named (first-named its-marker "spPr") "ln") p)]) (and l (string? (vector-ref l 1)) (vector (or (vector-ref l 0) 0.75) (vector-ref l 1)))))
+  (define mark-edge (let ([l (line-of (first-named (first-named its-marker "spPr") "ln") p)]) (and l (string? (vector-ref l 1)) (vector (or (vector-ref l 0) usual-width) (vector-ref l 1)))))
   ;; the programs before Excel 2013 left the shape to the place among the series, and made those a little larger
   (define mark-shape
     (match symbol

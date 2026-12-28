@@ -85,13 +85,19 @@ published descriptions, [MS-WMF] and [MS-EMF]. Such a file is a list of the call
 - **Checked** on 87 such files from public documents (2026-12-25), beside LibreOffice's pictures of them, by eye: 82 are read, each in less than 0.2 seconds, and the other five have no proper head and say so.
   Then on the slides that hold them in 14 .pptx and .odp and 23 .ppt files. Nothing was compared with Office itself.
 
+### TIFF
+
+Skia does not decode TIFF, which presentations made on a Mac are full of. `tiff.rkt` reads the first picture of such a file, by Adobe's description of TIFF 6.0, as a drawing that holds one bitmap: strips and tiles; no packing, LZW, Deflate and PackBits;
+1, 8 and 16 bits; grey, a table of colours, red, green and blue, and ink; and opacity. What it does not read, it refuses in words: fax and JPEG packing above all. A stranger's file: 25 million pixels.
+**Checked** on the 83 TIFF pictures of the sample decks and documents (2026-12-28): 80 are read, the same to the pixel as in Pillow wherever Pillow opens them, and three are packed as fax.
+
 ## 7. Left for later
 
 Of #749: moving several when a style sheet has put one of them in its place (nothing moves then, and nobody is told why), dashes, the font of words, turning a thing, and points of a path. And a drawing put into a .docx document or a slide; `.svgz`; the test files of the W3C.
 
 ## 8. Where the work stands
 
-Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, `metafile-test.rkt` for EMF and WMF, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
+Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, `metafile-test.rkt` for EMF and WMF, `tiff-test.rkt` for TIFF, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
 `rackmac-svg/tests/edit-test.rkt` and `arrange-test.rkt` are for the changes to a file, and `rackmac-shell/tests/drawing-edit-test.rkt` for the mouse, the keys, the commands, Undo and Save.
 All on files made for them. **Nobody has looked at one in the window**, and no .docx or .pptx file that holds a drawing alone was tried.
 

@@ -240,8 +240,8 @@
   (for ([p '((1 100) (198 100) (100 1) (100 198))]) (check-colour line (first p) (second p) '(255 0 0))))
 
 (test-case "a font that is not there has one of its kind in its place"
-  (for ([name '("Lucida Sans Unicode" "Courier New" "Source Code Pro" "Fira Code" "Georgia" "Encode Sans" "Wingdings")]
-        [kind '(sans-serif monospace monospace monospace serif sans-serif sans-serif)])
+  (for ([name '("Lucida Sans Unicode" "Courier New" "Source Code Pro" "Fira Code" "Georgia" "Encode Sans" "Wingdings" "Century Gothic" "Century Schoolbook")]
+        [kind '(sans-serif monospace monospace monospace serif sans-serif sans-serif sans-serif serif)])
     (check-equal? (last (families name)) kind name)))
 
 ;; Everything round and in a chart at once.

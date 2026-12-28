@@ -9,13 +9,14 @@
 ;; that come from its layout and master and are drawn first; 'number; 'hidden?. A frame's:
 ;;
 ;;   'outline      its steps, from the top left of the box, turned as the shape is, or '()
-;;   'fill         a colour, (list 'linear degrees stops), (list 'radial stops middle), (list 'picture name crop how), or #f. crop: parts left out at the
+;;   'fill         a colour, (list 'linear degrees stops), (list 'radial stops middle), (list 'picture name crop how), '(ground) for what the slide itself has there, or #f. crop: parts left out at the
 ;;                 left, top, right and bottom, or #f. how: as drawing-colors.rkt has it, but 'tile is (list x y width height align) in points; and it may be left out
 ;;   'turn         (list degrees flip-h? flip-v?) of a picture, or of one that fills a shape. The outline has it already
 ;;   'line         (vector width colour dash head? tail?) or #f
 ;;   'text-box     where its words go, (list x y w h) from the top left of the box
 ;;   'text-turn    how far they are then turned round the middle of that, clockwise in degrees; not there for words that stand level
 ;;   'anchor       'top 'middle 'bottom      'wrap?   whether a line that is too long goes on below
+;;   'columns      (cons count gap), of the words, where they are in more than one
 ;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits, 'grows where the box does for it
 ;;   'crop         of a picture              'how     as of a fill      'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
@@ -159,6 +160,18 @@
            [else (lose! 'picture "A picture that fills a shape or the background is not shown.") #f])]
     [else fill]))
 
+;; A run of colours goes as its shape is mirrored and turned, unless the file says otherwise.
+(define (turned-fill fill where)
+  (cond
+    [(and (pair? fill) (eq? (car fill) 'linear) (fourth fill))
+     (define mirrored (let* ([a (second fill)] [a (if (place-flip-h? where) (- 180 a) a)]) (if (place-flip-v? where) (- a) a)))
+     (define a (+ mirrored (place-degrees where)))
+     (list 'linear (exact->inexact (- a (* 360 (floor (/ a 360))))) (third fill))]
+    [(and (pair? fill) (eq? (car fill) 'linear)) (take fill 3)]
+    [(and (pair? fill) (eq? (car fill) 'radial))
+     (define middle (third fill))
+     (list 'radial (second fill) (cons (if (place-flip-h? where) (- 1 (car middle)) (car middle)) (if (place-flip-v? where) (- 1 (cdr middle)) (cdr middle))))]
+    [else fill]))
 ;; A tile with its size in points, for one that the file gives as a part of the picture's own size.
 (define (sized-tile how bytes)
   (define tile (hash-ref how 'tile #f))
@@ -348,7 +361,7 @@
     ;; what a shape says itself goes before its style, and that before what it takes after
     (define of-style (themed-fill (first-named style "fillRef") p))
     (define said (or (fill-in (first-named e "spPr") p) (and (not (eq? of-style 'none)) of-style) (first-of (lambda (k) (fill-in k p)))))
-    (define fill (if (eq? said 'group) group (settled r s (master-ground m) said lose!)))
+    (define fill (cond [(true? (x-attr e 'useBgFill)) '(ground)] [(eq? said 'group) group] [else (turned-fill (settled r s (master-ground m) said lose!) where)]))
     (define (line-in k) (line-of (first-named (first-named k "spPr") "ln") p))
     (define lines (filter values (list* (line-in e) (themed-line (first-named style "lnRef") p) (map line-in shapes))))
     (define (line-part i) (for/or ([l (in-list lines)]) (vector-ref l i)))
@@ -378,6 +391,7 @@
        (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
        (define properties (filter values (for/list ([k (in-list (cons e shapes))]) (first-named (first-named k "txBody") "bodyPr"))))
        (define (said key) (for/or ([k (in-list properties)]) (x-attr k key)))
+       (define columns (let ([n (for/or ([k (in-list properties)]) (number-in k 'numCol))]) (and n (<= 2 n 16) (exact-round n))))
        (define (inset key usual) (or (for/or ([k (in-list properties)]) (emu k key)) usual))
        (define fit (for*/or ([k (in-list properties)] [name (in-list '("normAutofit" "spAutoFit" "noAutofit"))]) (first-named k name)))
        (define (reduced key usual) (let ([v (and fit (string=? (local-name fit) "normAutofit") (number-in fit key))]) (if v (max 0.0 (min 1.0 (/ v 100000.0))) usual)))
@@ -407,7 +421,7 @@
          [else
           (list (frame-at e (cond [(not ph) 'shape] [(string=? (car ph) "subTitle") 'subtitle] [else (case (family (car ph)) [(title) 'title] [(body) 'body] [else 'shape])])
                           where (if words? (make-flow-doc blocks) empty-flow-doc)
-                          (hash-set* (for/fold ([all (if turn (hash-set look 'text-turn turn) look)]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
+                          (hash-set* (for/fold ([all (let ([all (if turn (hash-set look 'text-turn turn) look)]) (if columns (hash-set all 'columns (cons columns (max 0.0 (inset 'spcCol 0.0)))) all))]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
                                                'anchor (case (said 'anchor) [("ctr" "just" "dist") 'middle] [("b") 'bottom] [else 'top])
                                                'fit (vector (max 0.1 (reduced 'fontScale 1.0)) (reduced 'lnSpcReduction 0.0)
                                                             (and fit (case (local-name fit) [("noAutofit") #f] [("spAutoFit") 'grows] [else #t]))))))])]))
@@ -425,7 +439,7 @@
        (define where (to-slide its))
        (define name (and (pair? fill) (eq? (car fill) 'picture) (picture-named r s (second fill))))
        (define bytes (if name (hash-ref (reading-pictures r) name) "A picture that is not in the file is left out."))
-       (define-values (_o look) (box-look e '() where #f "rect"))
+       (define-values (_o look) (box-look e shapes where #f "rect"))
        (cond
          [(string? bytes) (lose! 'picture bytes) (list (instead e where (if (string=? (alt-of e) "") "Picture" (alt-of e)) marks))]
          [else

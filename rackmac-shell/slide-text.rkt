@@ -12,6 +12,8 @@
   [struct set-text ([lines list?] [height real?]) #:omit-constructor]
   ;; room: the width that lines have, or #f where they go on and on; size: how many times as large as it says; less: part of the line spacing left out.
   [set-blocks (->* (list? #:room (or/c #f real?)) (#:size real? #:less real?) set-text?)]
+  ;; Its lines in this many columns, each this high and the next beginning this far to the right of the last one. The last column has all that is left.
+  [in-columns (-> set-text? exact-positive-integer? #:high real? #:step real? set-text?)]
   [set-text-width (-> set-text? real?)]             ; of its longest line, with what it is moved in by
   ;; x, y: the top left of its room; wide: the room's width. find: #f, or what gives the places in a text to mark, each (cons from to).
   ;; For Rally's font: the one of this name, or what stands in for it (rackmac-elements/office-fonts.rkt), and its kind.
@@ -28,7 +30,7 @@
      (define low (string-downcase plain))
      (list (office-font plain)
            (cond [(regexp-match? #px"mono|courier|consolas|menlo|\\bcode|(source|fira)code" low) 'monospace]
-                 [(regexp-match? #rx"sans" low) 'sans-serif]
+                 [(regexp-match? #rx"sans|gothic" low) 'sans-serif]
                  [(regexp-match? #rx"serif|times|georgia|garamond|cambria|palatino|book|roman|baskerville|century|didot|bodoni" low) 'serif]
                  [else 'sans-serif]))]))
 (define (font-of marks times)
@@ -39,8 +41,8 @@
 ;; ---- laying out -------------------------------------------------------------------------------------
 
 ;; A line in its place. layout, i: of Rally's; x: where the layout is, or how the line stands in the room; top: of the line; marks: a list of
-;; (vector from to marks), the pieces of the layout's text.
-(struct set-line (layout i align left right top marks size))
+;; (vector from to marks), the pieces of the layout's text; over: how far to the right its column begins.
+(struct set-line (layout i align left right top marks size over))
 (struct set-text (lines height))
 
 (define (part-of-height v usual) (if (eq? (car v) 'points) (cdr v) (* (cdr v) usual)))
@@ -58,10 +60,23 @@
       (values (append its-lines lines) end (gap 'after))))
   (set-text (reverse lines) height))
 
+(define (line-within l) (list-ref (text-layout-lines (set-line-layout l)) (set-line-i l)))
+
+(define (in-columns t count #:high high #:step step)
+  (define first-top (let ([all (set-text-lines t)]) (if (null? all) 0 (set-line-top (first all)))))     ; not 0 where lines are closer or farther than usual
+  (define-values (lines height _column _start)
+    (for/fold ([lines '()] [height 0] [column 0] [start 0]) ([l (in-list (set-text-lines t))])
+      (define-values (top end) (values (set-line-top l) (+ (set-line-top l) (layout-line-height (line-within l)))))
+      ;; a bullet comes after the first line of its paragraph, and goes where that went
+      (define next? (and (not (memq (set-line-align l) '(sign sign-right))) (< column (sub1 count)) (> top (+ start first-top)) (> (- end start) (* 1.01 high))))
+      (define-values (its-column its-start) (if next? (values (add1 column) (- top first-top)) (values column start)))
+      (values (cons (struct-copy set-line l [top (- top its-start)] [over (* its-column step)]) lines) (max height (- end its-start)) its-column its-start)))
+  (set-text (reverse lines) height))
+
 (define (set-text-width t)
   (for/fold ([most 0]) ([l (in-list (set-text-lines t))])
-    (define line (list-ref (text-layout-lines (set-line-layout l)) (set-line-i l)))
-    (max most (+ (set-line-left l) (set-line-right l) (layout-line-x line) (layout-line-width line)))))
+    (define line (line-within l))
+    (max most (+ (set-line-over l) (set-line-left l) (set-line-right l) (layout-line-x line) (layout-line-width line)))))
 
 ;; Its lines, the last first, and where it ends.
 (define (set-paragraph b attrs start room times less size)
@@ -104,11 +119,11 @@
       (define natural (layout-line-height line))
       (define high (height-of natural))
       (define top (+ y (- high natural)))
-      (define own (set-line layout i align left right top marks size))
+      (define own (set-line layout i align left right top marks size 0))
       (define with-sign
         (if (and sign (zero? n) (zero? i))
             (let ([its (car (text-layout-lines sign))])
-              (list (set-line sign 0 (if rtl? 'sign-right 'sign) sign-at sign-at (+ top (- (layout-line-baseline line) (layout-line-top line)) (- (- (layout-line-baseline its) (layout-line-top its)))) '() size)))
+              (list (set-line sign 0 (if rtl? 'sign-right 'sign) sign-at sign-at (+ top (- (layout-line-baseline line) (layout-line-top line)) (- (- (layout-line-baseline its) (layout-line-top its)))) '() size 0)))
             '()))
       (values (append with-sign (list own) lines) (+ y high)))))
 
@@ -128,13 +143,13 @@
   (define found (make-hasheq))     ; layout -> the places in it
   (for ([l (in-list (set-text-lines t))])
     (define layout (set-line-layout l))
-    (define line (list-ref (text-layout-lines layout) (set-line-i l)))
+    (define line (line-within l))
     (define-values (left right) (values (set-line-left l) (set-line-right l)))
     ;; what the line itself is moved in by, where it is read from the left
     (define in (if (text-layout-rtl? layout) 0 (layout-line-x line)))
     (define free (- wide left right in (layout-line-width line)))
     (define at-x                    ; of the line's left end
-      (+ x (case (set-line-align l)
+      (+ x (set-line-over l) (case (set-line-align l)
              [(center) (+ left in (/ free 2))]
              [(right) (+ left in free)]
              [(sign) left]
