@@ -183,8 +183,9 @@
   (close-output-port (worker-stdin w))
   (define-values (too-much news kept) (values (make-semaphore 0) (make-semaphore 0) (open-output-bytes)))
   (define reading (thread (lambda () (keep-printed (worker-stdout w) (worker-stderr w) kept news) (when (> (file-position kept) most-bytes) (semaphore-post too-much)))))
-  ;; Its folder is not named. Racket writes it without the slash at the front too, since the program starts in the disk's outermost folder.
-  (define folders (let ([all (for/list ([f (in-list (list (followed folder) folder))]) (path->string (path->directory-path f)))]) (append all (map (lambda (f) (string-trim f "/" #:right? #f)) all))))
+  ;; Its folder is not named. Racket writes it without the disk at the front too, the slash or C:\, since the program starts in the disk's outermost folder.
+  (define folders (let ([all (map path->directory-path (list (followed folder) folder))])
+                    (map path->string (append all (map (lambda (f) (path->directory-path (apply build-path (rest (explode-path f))))) all)))))
   (define (words)
     (for/fold ([s (bytes->string/utf-8 (get-output-bytes kept #f 0 (min most-bytes (file-position kept))) #\?)]) ([f (in-list folders)]) (string-replace s f "")))
   (define end

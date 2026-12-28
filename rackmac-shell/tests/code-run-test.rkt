@@ -201,7 +201,9 @@
     (define deeper (first (all-of "racket" "(define (f x)\n  (+ 1\n     (car x)))\n(define (g)\n  (+ 1 (f '())))\n(g)")))
     (check-regexp-match #rx"\n  at line 3\n  from line 2\n  from line 5\n  from line 6\n$" deeper)
     (check-equal? (line-in-output deeper) 3)
-    (check-equal? (line-in-output (first (all-of "racket" "(displayln 1)\n(no-such-name)"))) 2)
+    (define unbound (first (all-of "racket" "(displayln 1)\n(no-such-name)")))
+    (check-regexp-match #rx"^block.rkt:2:" unbound)
+    (check-equal? (line-in-output unbound) 2)
     (check-regexp-match #rx"^block.rkt:2:0: read-syntax: expected a" (first (all-of "racket" "\n(car"))))
   (let-values ([(python _arguments) (program-in-terminal "python")])
     (when python
