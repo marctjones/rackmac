@@ -17,4 +17,5 @@
   (add-markdown-code!)
   (add-markdown-arrivals!)
   (add-markdown-results!)
-  (add-markdown-word!))
+  (add-markdown-word!)
+  (add-note-from-word!))

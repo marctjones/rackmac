@@ -81,7 +81,7 @@ ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would 
 
 **Sharing with a Word user.** File > Export as Word… writes a `.docx` (with the organization's template if one is set, once there are templates: #902); File > Export as PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
 system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
-saved as Word (from the simple word processor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
+saved as Word (from the simple word processor on); File > Import Word Document as a Note… makes a Markdown note of it, with its pictures in a folder beside the note, and says what is not in there, such as comments. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
@@ -303,7 +303,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#964).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
-- **More of the usual menus:** Import, Word Count, About.
+- **More of the usual menus:** Word Count, About.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs. The kind left the shell on 2026-12-26 (#1056): it is the part `code`, which a person can copy.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.

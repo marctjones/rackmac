@@ -42,6 +42,8 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 **File > Export as Word** saves a note as a Word document. Headings, lists and tables are Word's own there, a list of other notes is a table with what it shows now, and charts are pictures. Links to your other notes are only their words, and hidden comments are left out.
 
+**File > Import Word Document as a Note** goes the other way: it makes a note of a `.docx`, `.odt`, `.rtf` or `.doc` file, and keeps its pictures in a folder beside the note. Tracked changes are accepted. Comments, page headers and other things a note has no place for are left out, and the message afterwards names them. The document stays as it is.
+
 ## Get something back
 
 - **Undo** is Cmd+Z, one step at a time.

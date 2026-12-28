@@ -18,6 +18,7 @@
          (contract-out
           ;; What stands for a file in a note that is in the folder. picture?: whether it shows.
           [markdown-for-file (-> path? path? boolean? string?)]
+          [assets-folder (-> path? path?)]                 ; where the pictures of a note are, by its own path
           [path->target (-> path? path? string?)]          ; what a link to the first says in a note that is in the second, a folder
           [in-parentheses (-> string? string?)]))          ; an address as it stands in a link
 
@@ -64,11 +65,11 @@
                   (lambda (answer) (when (eqv? answer 0) (document-save! d go-if-saved)))
                   #:detail "Pictures are kept in a folder beside the note, and links start from it." #:default 0)))
 
+(define (assets-folder note) (build-path (path-only note) (string-append (path->string (path-replace-extension (file-name-from-path note) #"")) " assets")))
 ;; On a thread of its own. A failure is told in the words it gives.
 (define (markdown-for thing note)
   (define folder (path-only note))
-  (define-values (_base name _dir?) (split-path note))
-  (define assets (build-path folder (string-append (path->string (path-replace-extension name #"")) " assets")))
+  (define assets (assets-folder note))
   (define (kept write!)
     (with-handlers ([exn:fail:filesystem? (lambda (e) (log-warning "rackmac: ~a" (exn-message e)) (raise-user-error "The picture could not be kept beside the note."))])
       (make-directory* assets)
