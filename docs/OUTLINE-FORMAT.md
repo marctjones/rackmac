@@ -52,6 +52,7 @@ Keys with a meaning to Rackmac:
 | `created` | the day the note was made |
 | `template` | `true` marks the note as a template: its tasks and days do not count, and no view lists it |
 | `template.*`, `field.*` | in a template: where its notes go, and what is asked for each (section 16) |
+| `short` | In a passage, a text that is used again: what is typed to have it offered, such as `;sig` |
 | `export.*` | export options |
 
 ## 3. Items: headings and list items

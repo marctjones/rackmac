@@ -110,7 +110,7 @@
   (check-false (offers 'markdown "a;se"))
   (check-equal? (offers 'markdown "a ;S") (list 2 (cons ";sec  \u2013 Secrecy" (format "Keep **{{Client}}** secret.\n- [ ] Ask {{client}} by ~a" (today)))))
   (type-in! shell ";sec")
-  (void (the 'option #rx"Secrecy"))
+  (void (the #f #rx"Secrecy"))
   (check-equal? (text-in view) ";sec" "nothing goes in by itself")
   (press! shell 'enter)
   (void (until "it" (lambda () (regexp-match? #rx"^Keep [*][*]{{Client}}" (text-in view)))))
