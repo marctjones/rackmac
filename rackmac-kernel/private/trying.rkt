@@ -2,7 +2,7 @@
 ;; What a person types to try something inside a part (docs/KERNEL.md §9.8, rackmac #684). It is compiled and run as the part's own code is, in the
 ;; part's main module, so it has the names of that module, the part language with its list of libraries, and the part's grants, and no more. The
 ;; person who types it has approved it by that. No part gets here.
-(require racket/path "ambient.rkt" "errors.rkt" "part.rkt")
+(require racket/path "ambient.rkt" "errors.rkt" "part.rkt" "part-forms.rkt")
 (provide try-in-part)
 
 ;; Runs the text's expressions and definitions one after the other. What they print goes to `out`, and so does each result, as `print` has it. Gives

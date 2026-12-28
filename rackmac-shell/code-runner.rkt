@@ -166,7 +166,7 @@
              (define plain-compile (current-compile))
              (current-compile
               (lambda (form for-disk?)
-                (plain-compile (if (and (syntax? form) (equal? (syntax-source form) its-file)) (mark-lines (expand form) its-file "") form) for-disk?)))
+                (plain-compile (if (and (syntax? form) (equal? (syntax-source form) its-file)) (mark-lines (expand form) (lambda (source) (and (equal? source its-file) ""))) form) for-disk?)))
              (define show-error (error-display-handler))
              (error-display-handler
               (lambda (words e)

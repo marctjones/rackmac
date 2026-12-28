@@ -25,6 +25,7 @@ What is built so far:
 - `projection.rkt`: what the read view shows, as data: each paragraph's text with deleted text,
   spans of formatting and revision status, numbering labels, comment anchors as
   `(block-id . offset)` pairs, and tracked changes grouped into the panel's suggestions.
+- `table-looks.rkt`: the lines, margins and fills of a table's cells, from the cell, the table and its style.
 - `text.rkt`: the document as one text with properties, for the word processor (docs/WORD-PROCESSOR.md §3).
 
 - `objects.rkt`, `content.rkt`: nothing is hidden silently. Every kind of content Rackmac does not

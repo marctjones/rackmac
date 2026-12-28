@@ -14,12 +14,12 @@
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
   ;; failed too often; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
   ;; place: the file and the line where that was, or #f.
-  ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f, or the names of the definitions that are the
-  ;; person's, for one that is Rackmac's own but for these.
-  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [place (or/c #f (cons/c path? exact-positive-integer?))] [copy (or/c #f 'current 'older (listof symbol?))])]
+  ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f.
+  ;; patches: when it is Rackmac's own with definitions that the person changed (own-definitions.rkt), each with what Rackmac's own says now, or #f when that is gone.
+  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [place (or/c #f (cons/c path? exact-positive-integer?))] [copy (or/c #f 'current 'older)]
+                    [patches (listof (cons/c patch? (or/c #f part-definition?)))])]
   [own-parts (-> (listof own-part?))]
   [shipped-parts (-> (listof symbol?))]                            ; Rackmac's own, also those that a copy is used for
-  [free-folder (-> string? path?)]                                 ; one in the parts folder that is not there yet, with that name or a number after it
   [part-of-file (-> path-string? (or/c #f path?))]                 ; the folder of the person's part that the file is in
   [approval-for (-> path-string? (or/c #f approval?))]             ; of what the part's files say now
   [stray-approvals (-> (listof approval?))]                        ; of parts that are in the folder no more
@@ -34,7 +34,7 @@
   [go-back! (-> symbol? (listof refused-call?))]))                 ; to Rackmac's own; gives the changes that no longer fit
 
 (define known/c request?)
-(struct own-part (id path state requests problem place copy) #:transparent)
+(struct own-part (id path state requests problem place copy patches) #:transparent)
 (struct replaceable (service doc offers chosen trial?) #:transparent)
 
 (define every-part
@@ -42,11 +42,6 @@
 
 (define (folders) (app-paths application-name))
 (define (parts-folder) (simple-form-path (build-path (app-dirs-config (folders)) "parts")))
-
-(define (free-folder name)
-  (let try ([n 1])
-    (define folder (build-path (parts-folder) (if (= n 1) name (format "~a-~a" name n))))
-    (if (or (directory-exists? folder) (file-exists? folder)) (try (add1 n)) folder)))
 
 ;; ---- the parts --------------------------------------------------------------------------------------
 
@@ -63,10 +58,12 @@
   (define owner (loaded-from path))
   (define-values (manifest hash)
     (with-handlers ([exn:fail? (lambda (e) (values (exn-message e) #f))]) (read-part-manifest path)))
+  (define patched (with-handlers ([exn:fail? (lambda (_) #f)]) (patches-of path)))
+  (define patches (if patched (cdr patched) '()))
   (cond
     [(string? manifest)
-     (define id (if owner (owner-id owner) (string->symbol (path->string (file-name-from-path path)))))
-     (own-part id path (if owner 'changed 'failed) (if owner (owner-requests owner) '()) manifest #f #f)]
+     (define id (cond [owner (owner-id owner)] [patched (car patched)] [else (string->symbol (path->string (file-name-from-path path)))]))
+     (own-part id path (cond [owner 'changed] [(and patched (part-off? id)) 'off] [else 'failed]) (if owner (owner-requests owner) '()) manifest #f #f patches)]
     [else
      (define id (part-manifest-id manifest))
      (define approval (findf (lambda (a) (equal? (approval-hash a) hash)) approvals))
@@ -84,18 +81,15 @@
                      [else (asked-by manifest)])
                (and problem (report-message problem))
                (and problem (report-place problem))
-               (copy-standing manifest))]))
+               (copy-standing manifest)
+               patches)]))
 
 (define (copy-standing manifest)
   (define copied (part-manifest-copy-of manifest))
   (define original (build-path shipped-folder (symbol->string (part-manifest-id manifest))))
-  (define changes (part-manifest-changes manifest))
-  (cond
-    [changes (map second changes)]
-    [copied
-     (define-values (_manifest now) (if (directory-exists? original) (read-part-manifest original) (values #f #f)))
-     (if (equal? copied now) 'current 'older)]
-    [else #f]))
+  (and copied
+       (let-values ([(_manifest now) (if (directory-exists? original) (read-part-manifest original) (values #f #f))])
+         (if (equal? copied now) 'current 'older))))
 
 (define (asked-by manifest)
   (append (for/list ([p (in-list (part-manifest-provides manifest))]) (list 'provide (second p))) (part-manifest-needs manifest)))
