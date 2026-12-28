@@ -3,7 +3,7 @@
 (require racket/file racket/port racket/runtime-path racket/string rackunit "parser.rkt" "compare.rkt")
 (define-runtime-path files "files")
 (define-runtime-path trees "trees")
-;; The named characters that our files use. The whole list is Org's, and waits for a word from Marc.
+;; The named characters that our files use. The extension takes the names of the HTML standard, which has no "to".
 (define (entity? name) (and (member name '("alpha" "beta" "there4" "frac12" "to" "nbsp" "Alpha")) #t))
 
 (for ([f (in-list (directory-list files))] #:when (regexp-match? #rx"[.]org$" (path->string f)))

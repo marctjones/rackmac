@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; How an Org file shows. The marks of a word that is bold, of a link and of a heading are hidden; those that the caret is at show, so
 ;; that they can be changed. Names of styles are the theme's, so that an Org file looks as a note does.
-(require racket/list rackmac/editor rackmac/elements "parser.rkt")
+(require racket/list rackmac/characters rackmac/editor rackmac/elements "parser.rkt")
 (provide look without-hiding-at)
 
 (define heading-styles (for/vector ([size (in-list '(1.6 1.4 1.2 1.1 1 1))]) (text-style #:weight 'bold #:size size)))
@@ -42,13 +42,22 @@
 
   (define (children! x) (for-each show! (node-children x)))
   (define in-table? (make-parameter #f))         ; the marks of words show there, since the columns were lined up with them
+  (define around (make-parameter #f))            ; the style of the innermost words: a sign that is shown for its name has none by itself
   ;; An object without the spaces after it.
   (define (stop x) (- (node-end x) (node-blank x)))
   ;; A word between marks. The style covers the marks too: without-hiding-at finds them by that.
   (define (marked! x style #:hide? [hide? #t] [inside (node-inside x)] [inside-end (node-inside-end x)])
     (style! (node-begin x) (stop x) style)
     (when (and hide? (< inside inside-end)) (hide! (node-begin x) inside) (hide! inside-end (stop x)))
-    (children! x))
+    (parameterize ([around style]) (children! x)))
+  ;; A sign written by name, as \alpha or \alpha{}. One that nobody would see, such as a soft hyphen, shows as it is written.
+  (define (sign! x)
+    (define from (node-begin x))
+    (define name (regexp-match #px"^\\\\([A-Za-z]+[0-9]*)" s from (stop x)))
+    (define sign (and name (named-character (second name))))
+    (when (and sign (not (in-table?)) (for/and ([c (in-string sign)]) (or (char-graphic? c) (char-blank? c))))
+      (style! from (stop x) 'dim)
+      (add! (replace-range from (stop x) sign #:style (around)))))
   ;; A block's first and last line are dimmed, and what is in it goes on.
   (define (frame! x)
     (define to (text-end (node-end x) (node-begin x)))
@@ -74,7 +83,7 @@
     (when (pair? (cadddr facts))
       (define tags (regexp-match-positions #px":[^ \t]+:[ \t]*\r?$" s from to))
       (when tags (style! (caar tags) (cdar tags) 'dim)))
-    (children! x))
+    (parameterize ([around (vector-ref heading-styles (min 5 (sub1 level)))]) (children! x)))
 
   (define (item! x)
     (define state (cadr (node-facts x)))
@@ -108,6 +117,7 @@
        (cond [(and inside (< inside (node-inside-end x))) (marked! x 'link)]
              [(memq 'bracket (node-facts x)) (marked! x 'link (+ from 2) (- (stop x) 2))]
              [else (style! from (stop x) 'link)])]
+      [(entity) (sign! x)]
       [(timestamp footnote-reference citation) (style! from (stop x) reference) (children! x)]
       [(statistics-cookie target radio-target macro export-snippet line-break) (style! from (stop x) 'dim) (children! x)]
       [(latex-fragment inline-src-block inline-babel-call) (style! from (stop x) 'code)]
@@ -133,7 +143,7 @@
   (decoration-set made))
 
 ;; The same without the hiding of the marks around a place: those at an end of a style that the place is in or at an end of. A heading's
-;; stars stay hidden, as a note's marks do, and the commands change its level.
+;; stars stay hidden, as a note's marks do, and the commands change its level. A sign that is written by name shows its name there.
 (define (without-hiding-at all from to s-length)
   (define near (decorations-in all (max 0 (sub1 from)) (min s-length (add1 to))))
   (define around
@@ -144,7 +154,8 @@
   (define shown
     (for*/list ([a (in-list around)]
                 [d (in-list (decorations-in all (decoration-from a) (decoration-to a)))]
-                #:when (and (hiding? d) (or (= (decoration-from d) (decoration-from a)) (= (decoration-to d) (decoration-to a)))))
+                #:when (or (and (hiding? d) (or (= (decoration-from d) (decoration-from a)) (= (decoration-to d) (decoration-to a))))
+                           (and (eq? (decoration-kind d) 'replace) (= (decoration-from d) (decoration-from a)) (= (decoration-to d) (decoration-to a)))))      ; a sign, written by name
       d))
   (if (null? shown) all (decoration-set-filter all (lambda (d) (not (member d shown))))))
 (define heading-list (for/list ([s (in-vector heading-styles)]) s))
