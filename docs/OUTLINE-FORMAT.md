@@ -50,7 +50,9 @@ Keys with a meaning to Rackmac:
 | `aliases` | former titles; links to them still resolve (decision 5) |
 | `workflow` | the note's workflow (section 4) |
 | `created` | the day the note was made |
-| `template` | `true` marks the note as a template: its tasks and days do not count |
+| `template` | `true` marks the note as a template: its tasks and days do not count, and no view lists it |
+| `template.*`, `field.*` | in a template: where its notes go, and what is asked for each (section 16) |
+| `short` | In a passage, a text that is used again: what is typed to have it offered, such as `;sig` |
 | `export.*` | export options |
 
 ## 3. Items: headings and list items
@@ -661,7 +663,8 @@ Conditions are written as the expressions of section 13, with the same words for
   do, not blocked, and its start has come).
 - `#home` and `@Jane` ask for a tag and a person; `me` is the name that the person gave in Settings, and `this` the
   title of the note that the view is in.
-- After `is`, `is not` and `contains`, a single word needs no quotes: `note is Lease`. More words do: `note is "New House"`.
+- After `is`, `is not` and `contains`, a single word needs no quotes: `note is Lease`. More words do: `note is "New House"`. Such a word is never
+  a field, whatever fields other notes have. After `=` it is, when there is one: `due = start`.
 - Priorities go by what they mean: `priority >= high` is high and highest.
 - What has no due date is neither before nor after a day.
 - A function that an extension registered by name can be called. Nothing else can be run from a view.
@@ -748,3 +751,41 @@ print(6 * 7)
 42
 ```
 ````
+
+## 16. Templates and types of note
+
+Not part of the approved version 1: these rules are built and wait for Marc's word. They change how no existing file reads.
+
+A note in the folder `Templates` of a folder of notes is a template. New from Template makes a note that begins as it does. With `type`
+in its front matter it makes a type of note, such as Project. It is data: nothing in a template is ever run.
+
+```markdown
+---
+template: true
+type: Project
+template.folder: Projects
+template.name: "{{day}} {{title}}"
+field.status: [planned, active, on hold, done]
+field.owner: text
+field.due: day
+---
+# {{title}}
+
+## Goal
+```
+
+| Key | Meaning |
+| --- | --- |
+| `template.folder` | the folder for its notes, inside the folder of notes, such as `Matters/{{title}}`; without it, the folder of notes itself |
+| `template.name` | the name of each file, without `.md`; without it, the title |
+| `field.NAME` | asks for NAME, and says what answers it |
+
+What answers a field is `text`, `day`, `today` (a day, which is today until it is changed), `number`, `yes or no`, or a list of choices, of which
+the first is chosen until another is. Any other word is read as `text`. `title`, `type`, `template`, `aliases`, `workflow`, `folder`, `modified` and `tag` cannot be fields.
+
+- `{{NAME}}` is a blank, and is filled in wherever it stands but in a block of code. `{{title}}` is the title, `{{date}}` today in words and
+  `{{day}}` today as `2027-01-08`, unless a field has that name. A blank that is no field is asked for as text. One that is left empty stays.
+- The new note has `NAME: answer` where the template has `field.NAME`, or `NAME:` without an answer, and none of the lines `template` and `template.*`. All else is copied as it is written.
+- An answer is put in so that it reads back as the same words, in quotes where YAML would read something else.
+- In the name of a file or a folder, characters that a system does not allow become `-`, and today is `2027-01-08`. A template whose folder leads out of the folder of notes makes nothing.
+- A note does not follow its template: a type that is changed changes no note that is there. Note Fields shows the fields of a note, by the template whose `type` is the note's.
