@@ -161,7 +161,7 @@ Here it holds for every part.
 |---|---|---|
 | `file`, `folder`, `network`, `program`, `environment`, `clipboard-read`, `open-with-system` | As in TRUST.md §9.3 | As there |
 | `documents` (`titles`, `read`, `change`) | See or change open documents beyond those a command was handed. The kernel holds the documents and checks the grant | "Read every open document" |
-| `notes tasks` | Say which tasks are in the files of its own kinds in the person's folders of notes, and how one is changed. The window reads and writes them | "Read the files of its own kinds in your folders of notes, and change them when you change a task in Today" |
+| `notes tasks` | Say which tasks are in the files of its own kinds in the person's folders of notes, how one is changed, what has a time, and how a heading is moved. The window reads and writes them | "Read the files of its own kinds in your folders of notes, and change them when you change a task in Today, capture one or move a heading" |
 | `provide` `history` | Hold all undo | "Keep undo. The copy from before stays until you accept it" |
 | `provide` a service, `wrap` or replace a name | Stand in for, or go round, a named thing | "Replace the picker. It sees all you search for" |
 | `call` a name | Have another part's command or function run | "Run Export to PDF" |

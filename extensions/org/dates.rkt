@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Dates: when a task is planned or due, what its repeats do when it is done, and a date in the text. As in edits.rkt. A day is "2027-01-08".
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide set-planning planned-at planned stamp-of change-state set-date date-at)
+(provide set-planning planned-at planned stamp-of change-state set-date date-at stamps-of property)
 
 ;; ------------------------------------------------------------------------------------------------ days as numbers
 
@@ -32,6 +32,13 @@
 (define stamp-rx #px"^([<[])(\\d{4}-\\d\\d-\\d\\d)(?:[ ]+[^]+0-9>\r\n -]+)?(?:[ ]+(\\d{1,2}:\\d\\d(?:-\\d{1,2}:\\d\\d)?))?((?:[ ]+(?:[.+]?[+]|--?)\\d+[hdwmy](?:/\\d+[hdwmy])?)*)[ ]*[]>]")
 (define (stamp day time more [open "<"]) (string-append open (named day) (if time (string-append " " time) "") more (if (string=? open "<") ">" "]")))
 (define (stamp-of day) (stamp day #f ""))
+
+;; The dates of a heading in the text s that mean a day of the agenda, as (list word day time more) with word "DEADLINE", "SCHEDULED" or #f for one in its title or its text. Of a
+;; range of days, the first. h is without the headings under it.
+(define (stamps-of s h)
+  (define (read-at word from) (let ([t (regexp-match stamp-rx s from)]) (and t (string=? (second t) "<") (list word (third t) (fourth t) (fifth t)))))
+  (append (for*/list ([word (in-list '("DEADLINE" "SCHEDULED"))] [m (in-value (its-stamp s h word))] #:when m [r (in-value (read-at word (car (second m))))] #:when r) r)
+          (for*/list ([n (in-list (nodes-of h 'timestamp))] #:when (memq (first (node-facts n)) '(active active-range)) [r (in-value (read-at #f (node-begin n)))] #:when r) r)))
 
 ;; ------------------------------------------------------------------------------------------------ planning
 

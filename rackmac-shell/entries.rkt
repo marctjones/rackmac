@@ -22,6 +22,7 @@
 (define side/c (or/c 'sidebar 'right 'bottom))
 (define zone/c (listof (cons/c (or/c string? 'page 'pages) boolean?)))      ; words, the page's number or that of all pages, and whether they are bold
 (define day/c #px"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+(define minutes/c (or/c #f (integer-in 0 1439)))
 (define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
 
 (provide
@@ -83,7 +84,8 @@
   ;; What an entry of the kind `text-tasks` gives (text-tasks.rkt). place: where its line starts, or a place in that line. days are "2027-01-08". warn: days before it is due that it wants
   ;; to be seen. find gives the open ones. change is given the text, the place of one, and what is to become of it: done, in progress, cancelled, or due on a day or none. It
   ;; gives the edits, in order, or words that say why it cannot be. add is given the text, which can be empty, and a task that is not in it, whose place is 0, and gives the edits that
-  ;; put it there; #f when tasks cannot be captured into such a file.
+  ;; put it there; #f when tasks cannot be captured into such a file. dates is given the text, and gives what has a day in it and is not done, for reminders and for a calendar file;
+  ;; #f for a kind that has no such thing.
   [struct text-task
     ([place exact-nonnegative-integer?] [title string?] [due (or/c #f day/c)] [start (or/c #f day/c)] [warn (or/c #f exact-nonnegative-integer?)]
      [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]
@@ -91,7 +93,20 @@
     ([find (-> string? (listof text-task?))]
      [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f day/c)))
                  (or/c string? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))]
-     [add (or/c #f (-> string? text-task? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))])]
+     [add (or/c #f (-> string? text-task? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))]
+     [dates (or/c #f (-> string? (listof text-date?)))])]
+  ;; what: 'on for the day that something happens, 'due for a deadline. task?: whether it is one that is left to do; else it is an event, and comes back by itself when it repeats.
+  ;; time, end-time: minutes after midnight. repeats: every so many of these. lead: how many minutes before its time the text itself asks for the reminder.
+  [struct text-date
+    ([place exact-nonnegative-integer?] [title string?] [what (or/c 'on 'due)] [task? boolean?] [day day/c] [time minutes/c] [end-time minutes/c]
+     [repeats (or/c #f (list/c exact-positive-integer? (or/c 'day 'week 'month 'year)))] [lead (or/c #f exact-nonnegative-integer?)])]
+  ;; What an entry of the kind `text-sections` gives (section-moves.rkt). find: the section that a place is in, with its heading and all under it, as (list from to title). headings: those
+  ;; of the text, in order. move is given a text, the place of a section in it, and the text and the place of the heading that it goes under, or #f for the top level. It gives
+  ;; where in that text it goes and what is put there, or words that say why it cannot be.
+  [struct section-format
+    ([find (-> string? exact-nonnegative-integer? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+     [headings (-> string? (listof outline-entry?))]
+     [move (-> string? exact-nonnegative-integer? string? (or/c #f exact-nonnegative-integer?) (or/c string? (list/c exact-nonnegative-integer? string?)))])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?] [box? boolean?])]
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
@@ -307,7 +322,9 @@
 ;; waits: the names of the tasks that have to be done before.
 (struct open-task (text note due days warn starts priority state waits) #:transparent)
 (struct text-task (place title due start warn priority state) #:transparent)
-(struct task-format (find change add) #:transparent)
+(struct task-format (find change add dates) #:transparent)
+(struct text-date (place title what task? day time end-time repeats lead) #:transparent)
+(struct section-format (find headings move) #:transparent)
 
 ;; What the service `panels` is asked to draw. It is given the words of the rows, and not what they stand for.
 ;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.

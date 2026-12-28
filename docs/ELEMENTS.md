@@ -197,6 +197,10 @@ target as it is written and opens nothing. `link-layer.rkt` lies round the pane,
 `text-tasks` (`rackmac-shell/text-tasks.rkt`) is how a kind of text says which tasks its files have: a `task-format`, with one procedure that finds the open ones in a text and one that says what changes when one is done,
 started, cancelled or given another day. It is registered under the name of a kind that the same part brought, with the grant `(notes tasks)`. Rackmac lists such files among the notes, reads them with what is open and not saved,
 looks again when one changes, and writes. So a part shows tasks in Today without a grant for any file, and gets no text of a kind that is not its own.
+The same `task-format` says what has a day and a time in such a file. Rackmac's reminders (`note-reminders.rkt`) and Export Dates have these with those of the notes, so a part has no timer and no notification of its own.
+
+`text-sections` (`rackmac-shell/section-moves.rkt`) is how such a kind says what a heading has under it and how it reads under another heading: a `section-format`. The command Move Heading To offers the headings of
+all listed files of the kind, and writes both files, the one that it goes to first, so that a section is never in neither. Undo Rename, Move or Replace takes it back, and only when neither file was changed since.
 
 ### The editor
 
