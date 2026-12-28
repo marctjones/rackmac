@@ -556,6 +556,22 @@ Connects, and gives a port to read from and one to write to. With @tt{tls?} the 
            [#:within-ms ms (and/c real? positive?) 60000]) (values exact-integer? bytes? bytes?)]{
 Runs the program, and gives its exit code, what it wrote, and what it wrote as errors. No shell reads the arguments. @tt{folder} is a grant for the folder it starts in.
 It is ended when its time is over, and fails when it writes more than 16 MB.}
+A program that keeps running is started with @racket[program-start], which can be used in a command too. It goes on when the command has ended. It ends by
+itself, with @racket[program-stop!], when the person stops the command that started it or chooses Stop at any time, and with the part. A part has eight at a time. In a
+manifest @tt{(program "git")} asks for a program by its name: the person says where it is, and the part finds its grant under @tt{'(program "git")}.
+
+@defproc[(program-start [g grant?] [arguments (listof string?)] [#:in folder (or/c #f grant?) #f]
+           [#:memory-mb megabytes (or/c #f exact-positive-integer?) #f]) program?]{
+Starts the program and returns at once. With @tt{megabytes} the system ends it when it takes more memory.}
+@defproc[(program? [v any/c]) boolean?]{Whether @tt{v} is a program that was started so.}
+@defproc[(program-next-evt [p program?]) evt?]{
+An event for @racket[sync]: what the program writes next, as @tt{(list 'output bytes)}, or @tt{(list 'errors bytes)} for what it writes as errors, and
+@tt{(list 'ended code)} when there is no more. A piece can end in the middle of a line. A program that writes faster than the part takes it waits. The code is
+@tt{'memory} when it took more than it may, and @tt{#f} when it was stopped.}
+@defproc[(program-write! [p program?] [content bytes?]) void?]{
+Gives the program input, and returns when it is taken. It is refused in a command itself, and when the program takes no more.}
+@defproc[(program-close-input! [p program?]) any]{Tells the program that no more input is coming.}
+@defproc[(program-stop! [p program?]) any]{Ends the program, and what it started. Does nothing when it has ended.}
 @defproc[(clipboard-text [g grant?]) (or/c #f string?)]{The clipboard's text, or @tt{#f} when it has none. It fails after 5 seconds without an answer.}
 
 @program["docs/guide/parts/quotation/main.rkt"]
@@ -570,6 +586,18 @@ It is ended when its time is over, and fails when it writes more than 16 MB.}
      (set-box! said (list code out errors)))))
 (void (sync work))
 (unbox said)
+
+;; one that keeps running
+(define cat (program-start (hash-ref grants '(program "/bin/cat")) '()))
+(define (talk)
+  (program-write! cat #"one")
+  (define answer (sync (program-next-evt cat)))
+  (program-close-input! cat)
+  (list answer (sync (program-next-evt cat))))
+(void (sync (start-work (lambda () (set-box! said (talk))))))
+(unbox said)
+(program? cat)
+(program-stop! cat)
 
 ;; nothing answers there
 (define (page)

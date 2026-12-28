@@ -2,8 +2,8 @@
 ;; Asking the person about a part (docs/REDESIGN.md §3.4, docs/TRUST.md §10): what a prompt has to say, as data, and the one
 ;; way for the answer into the kernel's file. The prompt itself is the window's. Nothing of the part runs for any of it.
 (require racket/list racket/match
-         "ambient.rkt" "cell.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
-(provide (struct-out question) part-question source-question request-words answer-question!
+         "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
+(provide (struct-out question) part-question source-question request-words answer-question! program-from-before
          approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! home-kernel-file)
 
 ;; part: its id. hash: of the content that is asked about. requests: what it asks for. before: which of these were approved for
@@ -19,18 +19,24 @@
   (define manifest (part-source-manifest source))
   (define id (part-manifest-id manifest))
   (define requests (remove-duplicates (requests-of manifest)))
-  (define given (append-map approval-grants (filter (lambda (a) (eq? (approval-part a) id)) (all-approvals f))))
+  (define given (map asked-for (approved-before f id)))
   (and (not (kernel-file-approval f hash))
        (question id path hash requests (filter (lambda (q) (member q given)) requests))))
 
+;; What was approved for any content of the part.
+(define (approved-before f id) (append-map approval-grants (filter (lambda (a) (eq? (approval-part a) id)) (all-approvals f))))
+;; The program that the person chose before for a request of this part's by name, as a string, or #f.
+(define (program-from-before id q) (chosen-program q (approved-before (home-kernel-file) id)))
+
 ;; The person's answer: which of the requests the part is given. It is loaded with those, and a part that is loaded already is
-;; not changed. A person who wants none of the part does not answer. The answer takes the place of those about earlier contents of the
+;; not changed. A person who wants none of the part does not answer. A program that is asked for by name
+;; is approved with its path. The answer takes the place of those about earlier contents of the
 ;; part, so that the list of approvals has each part once.
 (define (answer-question! q approved)
   (only-kernel 'answer-question!)
   (when (safe-mode?) (raise-refused "answer-question!: in safe mode no part but the shipped ones is loaded or approved"))
   (for ([r (in-list approved)])
-    (unless (member r (question-requests q)) (raise-arguments-error 'answer-question! "the part did not ask for it" "part" (question-part q) "request" r)))
+    (unless (and (approved-request? r) (member (asked-for r) (question-requests q))) (raise-arguments-error 'answer-question! "the part did not ask for it" "part" (question-part q) "request" r)))
   (define a (make-approval (question-hash q) (question-part q) approved))
   (define (earlier? old) (eq? (approval-part old) (question-part q)))
   (change-file! (lambda (f)
@@ -125,7 +131,8 @@
     [(list 'file path mode) (format "~a the file ~a" (reads mode) path)]
     [(list 'folder path mode) (format "~a everything in the folder ~a" (reads mode) path)]
     [(list 'network host port) (format "Connect to ~a (port ~a) and send it anything it can see" host port)]
-    [(list 'program path) (format "Run the program ~a, which can do all that you can" path)]
+    [(or (list 'program (? written-path path)) (list 'program _ path)) (format "Run the program ~a, which can do all that you can" path)]
+    [(list 'program name) (format "Run the program ~a that you point to, which can do all that you can" name)]
     [(list 'environment name) (format "Read the environment variable ~a" name)]
     ['(clipboard-read) "Read what you copied, in any program"]
     ['(open-with-system) "Open links and files in other programs"]
