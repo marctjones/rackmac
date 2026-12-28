@@ -22,7 +22,10 @@
   (define v (if (presented? chosen) (presented-value chosen) chosen))
   (define caret (sel-range-from (selection-main (or (view-state-selection (view-of (context-workspace ctx) (context-view ctx))) (selection-cursor 0)))))
   (define at (if (outline-entry? v) (outline-entry-position v) caret))
-  (for/last ([h (in-list (document-headings (parsed (context-value ctx))))] #:break (> (md:block-start h) at)) h))
+  (define doc (parsed (context-value ctx)))
+  ;; one in a quote or a list has nothing under it, as in the outline
+  (define outermost (filter md:heading? (md:document-children doc)))
+  (for/last ([h (in-list (document-headings doc))] #:break (> (md:block-start h) at) #:when (or (memq h outermost) (<= at (md:block-end h)))) h))
 ;; Where its words are, without the marks round them and a word such as TODO at their start.
 (define (words-place text h)
   (define pieces (md:heading-segments h))

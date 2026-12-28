@@ -34,7 +34,7 @@
   (define look (formatted-look (parse-document text)))
   (define marks (heading-marks look))
   (check-equal? (look-headings marks (string->rope text)) (look-headings look (string->rope text)))
-  (check-equal? (map second (look-headings marks (string->rope text))) '("One & two" "Title" "In a quote" "Last"))
+  (check-equal? (map second (look-headings marks (string->rope text))) '("One & two" "Title" "Last"))
   (check-true (< (length (decoration-set->list marks)) (length (decoration-set->list look))))
   (define edit (changes (string-length text) (list (list 0 0 "Before\n\n"))))
   (define after (string->rope (string-append "Before\n\n" text)))
@@ -69,3 +69,15 @@
   (check-equal? (seen "```\ndef f\n```\n\n```other\ndef f\n```\n\n    def f\n") '() "none is guessed")
   (check-equal? (seen "```python\n```\n") '())
   (check-equal? (seen "```python\ndef") '((keyword "def")) "one that is not ended yet"))
+
+(test-case "a heading in a quote or a list looks like one, and is not in the outline (#413)"
+  (check-equal? (names "# One\n\n> ## Quoted\n\n- ## Listed\n\n## Two\n") '((1 "One") (2 "Two")))
+  (define (bold text) (for*/list ([d (in-list (marks text))] [spec (in-value (decoration-spec d))] #:when (and (eq? (decoration-kind d) 'mark) (styled? spec) (not (symbol? (styled-style spec))))) (styled-style spec)))
+  (check-equal? (bold "> ## Quoted\n") (bold "## Quoted\n")))
+
+(test-case "a section says itself which words are the states of its headings (#812)"
+  (define text "# TODO All\n\n## Hiring {workflow=\"OPEN | | HIRED |\"}\n\n### OPEN Recruiter\n\n### TODO Not a state here\n\n## DONE Other\n")
+  (define words
+    (for*/list ([d (in-list (sort (marks text) < #:key decoration-from))] [spec (in-value (decoration-spec d))] #:when (and (eq? (decoration-kind d) 'mark) (styled? spec) (eq? (styled-style spec) 'keyword)))
+      (substring text (decoration-from d) (decoration-to d))))
+  (check-equal? words '("TODO" "OPEN" "DONE")))

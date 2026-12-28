@@ -12,7 +12,7 @@
          (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text])
-         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-code/main.rkt" "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/tables.rkt" blocks-in))
+         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-code/main.rkt" "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/outline.rkt" item-line-form item-line-keyword outline-item-item outline-item-pos outline-items) (only-in "../rackmac-markdown/tables.rkt" blocks-in))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
                        [look-at (-> document-record? exact-nonnegative-integer? list?)]
@@ -25,8 +25,10 @@
 ;; ---- styles -----------------------------------------------------------------------------------------
 
 ;; Names are the theme's. What a theme has no name for is said here, with its colours by name.
-(define heading-styles
-  (for/vector ([size (in-list '(1.6 1.4 1.2 1.1 1 1))]) (text-style #:weight 'bold #:size size)))
+(define (six-heading-styles) (for/vector ([size (in-list '(1.6 1.4 1.2 1.1 1 1))]) (text-style #:weight 'bold #:size size)))
+(define heading-styles (six-heading-styles))
+;; A heading in a quote or in an item of a list looks the same, and is not in the outline: what is under it cannot be moved or collapsed as a section (rackmac #413).
+(define inner-heading-styles (six-heading-styles))      ; known apart by eq?, as heading-level-of does
 (define struck (text-style #:strike 'line))
 (define reference (text-style #:color 'accent))
 (define source (text-style #:family 'code #:size 1))
@@ -83,6 +85,9 @@
   (define charts (filter chart-block? blocks))
   (define asked (filter view-block? blocks))
   (define stands '())         ; (cons from to) of what shows as something else, on lines of its own
+  (define outermost (for/hasheq ([b (in-list its-blocks)] #:when (md:heading? b)) (values b #t)))
+  (define states (section-states text its-blocks))
+  (define said-by-section? #f)      ; whether the heading that is being looked at is in there
   (define diagrams            ; (cons block flowchart), of those that are understood
     (for*/list ([b (in-list blocks)] [f (in-value (diagram-of text b))] #:when f) (cons b f)))
   (define shaded '())         ; the starts of the lines of blocks of code
@@ -143,7 +148,7 @@
        (define pipe (findf (lambda (t) (eq? (md:token-role t) 'wiki-pipe)) (md:inline-tokens x)))
        (when pipe (hide! from (md:token-end pipe)))     ; its alias stands for it
        (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
-      [(md:state-keyword? x) (style! from to 'keyword)]
+      [(md:state-keyword? x) (unless said-by-section? (style! from to 'keyword))]
       [(or (md:tag? x) (md:date-ref? x)) (style! from to reference)]
       [(md:footnote-ref? x)
        (define-values (number words-here?) (number-of x))
@@ -200,7 +205,7 @@
     (define (dim-tokens!) (for ([t (in-list tokens)]) (style! (md:token-start t) (md:token-end t) 'dim)))
     (cond
       [(md:heading? b)
-       (define style (vector-ref heading-styles (sub1 (md:heading-level b))))
+       (define style (vector-ref (if (hash-ref outermost b #f) heading-styles inner-heading-styles) (sub1 (md:heading-level b))))
        (define underline (and (md:heading-setext? b) (findf (lambda (t) (eq? (md:token-role t) 'setext-underline)) tokens)))
        (style! from (if underline (sub1 (line-start (md:token-start underline))) to) style)
        ;; A dash or two under a line may be the start of a list, so they show.
@@ -210,7 +215,15 @@
                (dim-tokens!))
            (for ([t (in-list (filter (lambda (t) (eq? (md:token-role t) 'heading-marker)) tokens))] [i (in-naturals)])
              (heading-mark! t (zero? i))))
-       (inlines! style (md:block-inlines b))]
+       (define state (hash-ref states (line-start from) 'as-parsed))
+       (set! said-by-section? (not (eq? state 'as-parsed)))
+       (inlines! style (md:block-inlines b))
+       (set! said-by-section? #f)
+       (define words (md:heading-segments b))
+       (when (and (string? state) (pair? words))
+         (define start (md:segment-source-start (first words)))
+         (define end (+ start (string-length state)))
+         (when (and (<= end n) (string=? (substring text start end) state)) (style! start end 'keyword)))]
       [(md:paragraph? b) (for-each inline! (md:block-inlines b))]
       [(md:list-block? b) (for ([item (in-list (md:list-block-children b))]) (item! item depth))]
       [(md:block-quote? b)
@@ -271,6 +284,13 @@
            (for/list ([r (in-list replaced)] #:unless (in-stand? (first r))) (replace-range (first r) (second r) (third r) #:style (fourth r)))
            (for/list ([f (in-list kept)]) (hide-range (car f) (cdr f)))
            (for/list ([start (in-list shaded)]) (line-decoration start #:style code)))))
+
+;; Where a section says itself which words are states, as in `## Hiring {workflow="OPEN | | HIRED |"}`: the start of each heading's line -> its state, or #f (rackmac #812).
+;; Nothing for any other note, whose headings the parser has read by the words of the note.
+(define (section-states text blocks)
+  (if (and (pair? blocks) (regexp-match? #rx"(?m:^[ >]*#.*{[^\n]*workflow)" text))
+      (for/hasheqv ([i (in-list (outline-items text))] #:when (eq? (item-line-form (outline-item-item i)) 'heading)) (values (outline-item-pos i) (item-line-keyword (outline-item-item i))))
+      (hasheqv)))
 
 ;; The words of a block of code whose first line names a language that Rackmac knows: (list from to style) each.
 (define (code-colours text b)

@@ -52,6 +52,7 @@
                  (list 'mark-done "## TODO One\n" (format "## DONE One done ~a\n" day)) (list 'mark-done "- One\n" "- [ ] One\n")
                  (list 'mark-done (format "- [ ] Rent every week due ~a\n" day) (format "- [ ] Rent every week due ~a\n" (days 7)))
                  (list 'start-task "- [ ] One\n" "- [/] One\n") (list 'cancel-task "1. [ ] One\n" (format "1. [-] One done ~a\n" day))
+                 (list 'mark-done "## Hiring {workflow=\"OPEN | | HIRED |\"}\n### OPEN One\n" (format "## Hiring {workflow=\"OPEN | | HIRED |\"}\n### HIRED One done ~a\n" day))
                  (list 'mark-done "---\nworkflow: TODO | DOING | FILED | GONE\n---\n## TODO One\n" (format "---\nworkflow: TODO | DOING | FILED | GONE\n---\n## FILED One done ~a\n" day)))])
     (define-values (command before after) (apply values e))
     (define view (open-file! (put! "task.md" before)))

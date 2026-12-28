@@ -309,6 +309,19 @@
   (define selection (and old (view-state-selection old)))
   (if (and selection (text? value) (selection-length-ok? selection (rope-length (document-text value)))) selection (selection-cursor 0)))
 
+;; Of a kind of text whose first lines are not for typing in, such as the front matter of a note: where the caret begins.
+;;
+;;   (register! 'text-start 'markdown (lambda (value) place) #:scope (in-kind 'markdown))
+(define-registry-kind text-start
+  #:key symbol? #:value (-> any/c exact-nonnegative-integer?)
+  #:doc "Where the caret is in a document that has just been opened, when that is not at its start.")
+(define (caret-to-start! view value)
+  (define w (current-workspace))
+  (define its (and (text? value) (equal? (view-state-selection (view-of w view)) (selection-cursor 0)) (resolve-every 'text-start (scope-chain w (current-registry) view))))
+  (when (pair? its)
+    (define place (with-handlers ([exn:fail? (lambda (_) 0)]) ((entry-value (first its)) value)))
+    (when (<= 1 place (rope-length (document-text value))) (update-view! view #:selection (selection-cursor place)))))
+
 ;; Puts the content in the view as a document of its own, with nothing to undo, in place of the one there.
 (define (show-content! view c)
   (define w (current-workspace))
@@ -320,6 +333,7 @@
          (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
                                             #:modes (let ([v (view-of w view)]) (if v (view-state-modes v) '()))))
          (if old (list (close-change (document-record-ref old))) '()))
+  (caret-to-start! view (content-value c))
   (when old (call-service 'documents 'close (document-record-ref old))))
 
 ;; ---- the tabs ---------------------------------------------------------------------------------------

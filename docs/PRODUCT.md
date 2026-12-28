@@ -182,7 +182,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: âŒ
 - **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
 - **F6** goes to the next document or panel that shows, and â‡§F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
-- **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
+- **The outline** shows the headings, set in by their level. In a note a heading in a quote or a list is not one of them. It follows the caret, and a click goes to the heading.
 - **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first. The new name is typed in the note's row, which F2 does too, and Escape leaves the old one.
 - **Show All Files**, in the menu of an added folder, lists every file in it but the hidden ones, and Show Only Notes goes back. A click opens a file in Rackmac when it can show it, and otherwise in the program that it is for; a file that could be a program is only shown in its folder. Files are renamed, moved and deleted as notes are, and keep their ending. Show in Finder (or the system's own name for it) and Copy Path are there for notes too. The search and the links go on looking at notes only. A folder lists 5,000 files at most, and says so when it has more.
 - **Rename Several Filesâ€¦**, in the menu when several files are chosen, shows each old name with the new one beside it. A name is typed, or made for all: Replace words, Add before, Add after, Number them, Put the date first (the one in the name, or else the day the file was last changed). A name that cannot be used says why, and nothing happens before Rename. Links in notes are asked about once, and Undo Rename takes all of it back.
@@ -269,7 +269,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: âŒ
 - **Copy and Cut in a note** give other programs its headings, lists, tables, links, bold and italic, so that they look right in an Outlook message or a Word document. A program that takes only text, and Rackmac itself, gets the Markdown. A link to another
   note is its words there, and a picture what it is called. Where the note shows its marks, in Source, the text is all that is copied.
 - **What stands at the start of a note between two lines of `---`**, its title, tags and other properties, shows as one line with the title and the tags. It opens while the caret is in
-  it: with a click, with View > Note Properties, or when Find goes there. Markdown Source always shows all of it.
+  it: with a click, with View > Note Properties, or when Find goes there. A note opens with the caret below it. Markdown Source always shows all of it.
 - **A block of code** whose first line names a language, such as ```` ```python ````, has the colours that a file in that language has. Without a name, or with one Rackmac does not know,
   it has none.
 - **A footnote** is written `[^1]` in the text and `[^1]: Its words` on a line of its own, as in other Markdown programs. Both show as a raised number, counted in the order of the text. Insert Footnote (Format) puts in the next one and goes to the end of the

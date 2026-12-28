@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The front matter of a note as one line, which opens where the caret is in it (rackmac #963), in the window without one on the screen.
-(require "isolated.rkt" "support.rkt" rackunit racket/list
+(require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content window-root)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-spec decoration-to rope->string sel-range-head selection-main selection-single shown-as-content text-view?
                   text-view-position-rect)
@@ -32,6 +32,7 @@
 
 (test-case "it is one line with the title and the tags, and the caret in it opens it"
   (define view (open! "a.md" note))
+  (check-equal? (caret view) (add1 end) "a note opens with the caret below it")
   (check-equal? (line view) (list 0 end "\u25B8 Plan for May \u00B7 #work #budget"))
   (at! view 10)
   (check-false (line view))
@@ -89,6 +90,16 @@
   (check-equal? (string-length (text-in view)) (sub1 (string-length note)) "a dash, which shows")
   (run! view 'undo)
   (at! view 0)
+  (check-false (line view) "what is typed above it is seen")
   (press! shell 'delete) (frame!)
   (check-true (>= (string-length (text-in view)) (sub1 (string-length note))) (format "~s" (text-in view)))
   (close-all!))
+
+(test-case "what is typed in a note that was just opened goes below it"
+  (for ([its (list (list "j.md" note "xWords\n") (list "k.md" "---\r\ntitle: a\r\n---\r\nWords\r\n" "\r\nxWords\r\n") (list "l.md" "---\ntags: a\n---\n" "---\nx") (list "m.md" "# Head\n" "x# Head\n"))])
+    (define view (open! (first its) (second its)))
+    (press! shell #\x) (frame!)
+    (define text (text-in view))
+    (check-true (string-suffix? text (third its)) (format "~s" text))
+    (check-equal? (string-length text) (add1 (string-length (second its))))
+    (close-all!)))
