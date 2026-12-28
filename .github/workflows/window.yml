@@ -92,7 +92,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     concurrency:
-      group: window-macos
+      group: mac-app
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
