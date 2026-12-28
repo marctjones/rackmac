@@ -68,12 +68,7 @@
     (values (x-attr e 'w:styleId)
             (list (val e 'w:basedOn) (and numpr (val numpr 'w:numId)) (and numpr (int (val numpr 'w:ilvl)))))))
 
-(define (part-root d type-suffix)
-  (define r (for/first ([r (in-list (part-rels (docx-pkg d) (docx-main d)))]
-                        #:when (regexp-match? (pregexp (string-append "/" type-suffix "$")) (or (rel-type r) "")))
-              r))
-  (define xd (and r (package-xdoc (docx-pkg d) (resolve-target (docx-main d) (rel-target r)))))
-  (and xd (xdoc-root xd)))
+(define (part-root d kind) (related-root (docx-pkg d) (docx-main d) kind))
 
 ;; ---- formats ---------------------------------------------------------------------------------
 
