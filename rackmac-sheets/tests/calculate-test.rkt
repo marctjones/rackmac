@@ -122,7 +122,7 @@
   (define names (hash (cons "prices" #f) "Data!$C$2:$C$5" (cons "twice" #f) "Data!$C$3*2"))
   (check-equal? (gives "SUM(Prices)" #:names names) 21.75)
   (check-equal? (gives "Twice" #:names names) 24)
-  (define tables (list (table "Goods" 1 0 0 4 3 '("Name" "City" "Price" "Count") #f)))
+  (define tables (list (table "Goods" 1 0 0 4 3 '("Name" "City" "Price" "Count") #f #t)))
   (check-equal? (gives "SUM(Goods[Price])" #:tables tables) 21.75)
   (check-equal? (gives "COUNTA(goods[#Headers])" #:tables tables) 4)
   (check-equal? (gives "SUM(Goods[[Price]:[Count]])" #:tables tables) 40.75))

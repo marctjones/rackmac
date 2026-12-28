@@ -657,7 +657,7 @@
 (define (headings-typed w st i cells)
   (define tables (tables-on st i))
   (define changes
-    (for*/list ([t (in-list tables)] [c (in-list cells)] #:when (and (= (first c) (table-top t)) (<= (table-left t) (second c) (table-right t))))
+    (for*/list ([t (in-list tables)] [c (in-list cells)] #:when (and (table-headings? t) (= (first c) (table-top t)) (<= (table-left t) (second c) (table-right t))))
       (list t (- (second c) (table-left t)) (cell-value (third c)))))
   (cond
     [(null? changes) st]
@@ -733,7 +733,7 @@
   (for ([t (in-list (tables-on st i))] #:when (across? (table-left t) (table-right t)))
     (define body-end (- (table-bottom t) (if (table-totals? t) 1 0)))
     (define-values (inside outside) (partition (lambda (r) (<= (table-top t) r (table-bottom t))) rows))
-    (when (memv (table-top t) inside) (refuse "The headings of an Excel table stay above its rows. Select only rows below them, or one cell in the table."))
+    (when (and (table-headings? t) (memv (table-top t) inside)) (refuse "The headings of an Excel table stay above its rows. Select only rows below them, or one cell in the table."))
     (when (for/or ([r (in-list inside)]) (> r body-end)) (refuse "The totals of an Excel table stay below its rows. Select only rows above them, or one cell in the table."))
     (when (and (pair? inside) (pair? outside)) (refuse "Rows of an Excel table cannot be sorted with rows outside it. Select only rows of the table, or one cell in it.")))
   (for ([f (in-list (sheet-filters (sheet-of (with-own-filter st i) i)))] #:when (across? (file-filter-left f) (file-filter-right f)))
@@ -936,7 +936,7 @@
        (when (and (eq? kind 'delete-rows)
                   (let ([gone? (lambda (r) (not (moved r r)))])
                     (and (moved (table-top t) (table-bottom t))
-                         (or (gone? (table-top t)) (and (table-totals? t) (gone? (table-bottom t))) (not (moved (add1 (table-top t)) (max body-end (add1 (table-top t)))))))))
+                         (or (and (table-headings? t) (gone? (table-top t))) (and (table-totals? t) (gone? (table-bottom t))) (not (moved (table-first-row t) (max body-end (table-first-row t))))))))
          (refuse "The headings and the last row of an Excel table can only be deleted in Excel."))
        (when (and (eq? kind 'delete-rows) (not (moved (table-top t) (table-bottom t)))) (refuse "An Excel table can only be deleted as a whole in Excel."))]
       [else
