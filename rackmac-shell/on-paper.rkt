@@ -11,14 +11,21 @@
           [for-paper-view (-> for-paper? view-id?)]
           [for-paper-workspace (-> for-paper? workspace?)]      ; as it was when somebody asked for the pages, whatever is typed since
           [for-paper-look (-> for-paper? any/c)]
-          [current-paper (parameter/c (or/c #f for-paper?))]
+          [current-paper (-> (or/c #f for-paper?))]
+          [call-on-paper (-> for-paper? (-> any) any)]          ; what it calls is laid out for that paper
           ;; ask: is given a procedure that takes the answer, on the window's thread; an answer is anything but #f. key: what is asked, for equal?.
           [paper-answer (-> for-paper? any/c (-> (-> any/c any) any) any/c)]
           ;; Finds out what was asked and has no answer yet: #f when there is nothing, or else done is called once all of it is there.
           [find-answers! (-> for-paper? (-> any) boolean?)]))
 (struct for-paper (view workspace look answers asked))    ; both by key, and mutable: only the window's thread has them
 (define (make-paper view w look) (for-paper view w look (make-hash) (make-hash)))
-(define current-paper (make-parameter #f))
+;; Not a parameter: an element of a part's is laid out as the part, and what it asks for here is then done by the kernel, on a thread and from parameters of its own. Elements are
+;; only laid out in one place at a time.
+(define at-hand #f)
+(define (current-paper) at-hand)
+(define (call-on-paper p thunk)
+  (define before at-hand)
+  (dynamic-wind (lambda () (set! at-hand p)) thunk (lambda () (set! at-hand before))))
 
 (define (paper-answer p key ask)
   (hash-ref (for-paper-answers p) key (lambda () (hash-set! (for-paper-asked p) key ask) #f)))

@@ -296,4 +296,6 @@
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 
-(provide date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
+(provide date-style? locale-tag?)
+;; They read how the system writes these, with a module that Rally loads at the first call. That is no file of the part's.
+(provide-through kernels-own first-day-of-week format-date format-number parse-number plural)
