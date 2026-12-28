@@ -1,6 +1,9 @@
 #lang racket/base
-;; Where a slide show goes, without a window (slide-steps.rkt).
-(require "isolated.rkt" rackunit "../slide-steps.rkt")
+;; Where a slide show goes, without a window (rackmac-parts/slides/steps.rkt).
+(require "isolated.rkt" "part-code.rkt" (only-in "support.rkt" start-shell!) rackunit)
+
+(start-shell!)
+(part-names 'slides "steps.rkt" show-step show-displays clock-text)
 
 (define (go at to hidden #:count [count 5]) (show-step at to #:count count #:hidden? (lambda (i) (memv i hidden))))
 

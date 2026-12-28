@@ -5,7 +5,7 @@
 ;; In the element's data. chosen: places, in the order they were chosen in. moved: (list places froms tos), where a drag or the arrows put them, each a box or two ends, until the
 ;; file was read again. hold: while the mouse is down, a held or a band. guides: lines that show what a drag has come to, and onto: the place that a line's end would be attached to.
 ;; later: what forgets that the arrows are to be told.
-(require racket/list racket/match rackmac/elements rackmac/pictures)
+(require racket/list racket/match rackmac/elements rackmac/pictures "snap.rkt")
 (provide things-chosen things-choose! things-choose-all! things-told! things-read! paint-chosen-things thing-event thing-cursor)
 
 (struct held (x y places grip froms moving? again?))      ; again?: with Shift, so that a click adds it or lets it go
@@ -43,12 +43,13 @@
 (define (box-of shape) (if (ends? shape) (match-let ([(list (cons a b) (cons c d)) shape]) (list (min a c) (min b d) (max a c) (max b d))) shape))
 (define (around boxes) (list (apply min (map first boxes)) (apply min (map second boxes)) (apply max (map third boxes)) (apply max (map fourth boxes))))
 (define (ends? shape) (pair? (car shape)))
-(define (box->rect box at)
+;; A box of the drawing as one of the window's pixels, by its left, top, width and height, and back.
+(define (box->pixels box at)
   (match-define (list (list left top k) (list l t r b)) (list at box))
-  (rect (+ left (* k l)) (+ top (* k t)) (* k (- r l)) (* k (- b t))))
-(define (rect->box r at)
-  (match-define (list left top k) at)
-  (list (/ (- (rect-x r) left) k) (/ (- (rect-y r) top) k) (/ (- (+ (rect-x r) (rect-w r)) left) k) (/ (- (+ (rect-y r) (rect-h r)) top) k)))
+  (list (+ left (* k l)) (+ top (* k t)) (* k (- r l)) (* k (- b t))))
+(define (pixels->box its at)
+  (match-define (list (list left top k) (list x y w h)) (list at its))
+  (list (/ (- x left) k) (/ (- y top) k) (/ (- (+ x w) left) k) (/ (- (+ y h) top) k)))
 (define (end->pixels p at) (match-let ([(list left top k) at]) (cons (+ left (* k (car p))) (+ top (* k (cdr p))))))
 
 
@@ -65,8 +66,7 @@
     (fill-rect! g "#ffffff" gx gy grip-size grip-size)
     (stroke-rect! g ink 1.5 gx gy grip-size grip-size))
   (define (frame box [width 1.5])
-    (define r (box->rect box at))
-    (define-values (x y w h) (values (rect-x r) (rect-y r) (rect-w r) (rect-h r)))
+    (match-define (list x y w h) (box->pixels box at))
     (stroke-rect! g "#ffffff" (* 2 width) x y w h)
     (stroke-rect! g ink width x y w h))
   (define onto (and v (its el 'onto) (thing-box v (its el 'onto))))
@@ -76,10 +76,10 @@
       [(ends? shape) (for ([p (in-list shape)]) (let ([p (end->pixels p at)]) (grip (car p) (cdr p))))]
       [else
        (frame shape)
-       (when (and alone (thing-movable? v alone)) (for ([its (in-list (frame-grips (box->rect shape at) (* 4 reach)))]) (grip (second its) (third its))))]))
+       (when (and alone (thing-movable? v alone)) (for ([its (in-list (frame-grips (box->pixels shape at) (* 4 reach)))]) (grip (second its) (third its))))]))
   (for ([l (in-list (its el 'guides '()))])
-    (define r (box->rect l at))
-    (fill-rect! g guide-ink (rect-x r) (rect-y r) (max 1 (rect-w r)) (max 1 (rect-h r))))
+    (match-define (list x y w h) (box->pixels l at))
+    (fill-rect! g guide-ink x y (max 1 w) (max 1 h)))
   (match (its el 'hold)
     [(band x y to-x to-y _) (stroke-rect! g ink 1 (min x to-x) (min y to-y) (abs (- to-x x)) (abs (- to-y y)))]
     [_ (void)]))
@@ -89,7 +89,7 @@
   (define shape (and shapes (car shapes)))
   (cond [(not shape) #f]
         [(ends? shape) (for/first ([p (in-list shape)] [i (in-naturals)] #:when (let ([p (end->pixels p at)]) (<= (max (abs (- x (car p))) (abs (- y (cdr p)))) (+ reach 1)))) i)]
-        [else (grip-under (box->rect shape at) x y reach)]))
+        [else (grip-under (box->pixels shape at) x y reach)]))
 (define (under el x y at #:within [within #f])
   (match-define (list left top k) at)
   (thing-at (things el) (/ (- x left) k) (/ (- y top) k) #:within within #:reach (/ reach k)))
@@ -99,7 +99,7 @@
   (define k (third at))
   (define (moved p) (cons (+ (car p) (/ dx k)) (+ (cdr p) (/ dy k))))
   (cond [(ends? shape) (for/list ([p (in-list shape)] [i (in-naturals)]) (if (or (null? grip) (eqv? grip i)) (moved p) p))]
-        [else (rect->box (box-dragged (box->rect shape at) grip dx dy #:ratio? (or ratio? (thing-form? (things el) place))) at)]))
+        [else (pixels->box (box-dragged (box->pixels shape at) grip dx dy #:ratio? (or ratio? (thing-form? (things el) place))) at)]))
 
 
 ;; Where a drag puts them, and what it has come to: the shapes, the guides, and what an end would be attached to. free?: as the pointer says and no other place.

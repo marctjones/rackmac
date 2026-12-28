@@ -58,7 +58,7 @@
   (define letters (if word? (text-style #:size (paper-text-size word-font)) (text-style #:family (and fixed? 'code))))
   (define paper (make-paper view w (text-look 1 letters #t spacing #f)))
   (define looks (decorations-for record w view #:pages? word?))
-  (define (next-on-paper work) (next (lambda () (parameterize ([current-paper paper]) (work)))))
+  (define (next-on-paper work) (next (lambda () (call-on-paper paper work))))
   (define (again)
     (define (made pages) (unless (find-answers! paper again) (done pages)))
     (next-on-paper

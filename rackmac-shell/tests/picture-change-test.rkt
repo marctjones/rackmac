@@ -1,8 +1,12 @@
 #lang racket/base
 ;; What a crop, a turn and a new size make of a picture: the arithmetic, the frame, and the pixels and files that come of it.
-(require "isolated.rkt" rackunit racket/list racket/match
+(require "isolated.rkt" "part-code.rkt" (only-in "support.rkt" start-shell!) rackunit racket/list racket/match
          (only-in "../../rally/rally/draw.rkt" picture-pixels picture-size pixels->picture read-picture write-picture)
-         "../picture-change.rkt" "../picture-colors.rkt" "../picture-frame.rkt" "../photo-facts.rkt" "../picture-made.rkt" "../shown-picture.rkt")
+         "../picture-change.rkt" "../picture-colors.rkt" "../photo-facts.rkt" "../picture-made.rkt" "../shown-picture.rkt")
+
+(start-shell!)
+(part-names 'pictures "change.rkt" changed-size turned cropped resized)
+(part-names 'pictures "crop.rkt" crop-grip-at frame-dragged)
 
 (define-syntax-rule (values->list e) (call-with-values (lambda () e) list))
 (define (size-of c) (values->list (changed-size c 100 40)))
@@ -34,10 +38,10 @@
 
 (test-case "the frame is held by a side, a corner or the middle"
   (define frame '(10 10 50 20))
-  (check-equal? (grip-at frame 10 20 2) '(left))
-  (check-equal? (grip-at frame 61 31 2) '(right bottom))
-  (check-equal? (grip-at frame 35 20 2) 'all)
-  (check-false (grip-at frame 80 20 2)))
+  (check-equal? (crop-grip-at frame 10 20 2) '(left))
+  (check-equal? (crop-grip-at frame 61 31 2) '(right bottom))
+  (check-equal? (crop-grip-at frame 35 20 2) 'all)
+  (check-false (crop-grip-at frame 80 20 2)))
 (test-case "a drag keeps it in the picture, and at least a pixel large"
   (define frame '(10 10 50 20))
   (define (dragged grip dx dy) (frame-dragged frame grip dx dy 100 40))

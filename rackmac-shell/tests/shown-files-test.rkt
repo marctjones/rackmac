@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and a .xlsx file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
-(require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
+(require "isolated.rkt" "part-code.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" cell-border-bottom cell-border-left cell-border-top cell-line-color cell-line-kind cell-line-width
                   cell-style-border cell-style-overflow? cell-style-text grid-source-cell grid-source-cell-style grid-view-cell-rect [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
@@ -17,6 +17,7 @@
 (define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
 (define-runtime-path old-pages-file "../../rackmac-old-office/tests/files/pages.doc")
 (start-shell!)
+(part-names 'pictures "place.rkt" fit-zoom start-of)
 
 ;; Asked before anything else, and nothing is opened to find out.
 (define seen #f)

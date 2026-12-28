@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Files of other programs in the window: shown in the views of .xlsx, .docx and .pptx files, to read only. The window is not on the screen.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
+(require "isolated.rkt" "part-code.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? text-area-text)
          (only-in "../../rally/rally/editor.rkt" text-view?)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
@@ -9,13 +9,14 @@
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
          (only-in "../../rackmac-iwork/tests/build.rkt" cell geometry keynote-file numbers-file pages-file placeholder ref runs table) (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
          (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path xls-file "../../rackmac-old-office/tests/files/formulas.xls")
 (define-runtime-path ppt-file "../../rackmac-old-office/tests/files/deck.ppt")
 (define-runtime-path with-notes-file "../../rackmac-old-office/tests/files/slides.ppt")
 (define-runtime-path secret-file "../../rackmac-old-office/tests/files/secret.xls")
 (start-shell!)
+(part-names 'slides "shown.rkt" shown-slide-title shown-slides-count)
 (define seen #f)
 (define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
 (void (run! (new-file!) 'which-system))

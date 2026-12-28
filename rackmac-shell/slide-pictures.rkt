@@ -3,7 +3,7 @@
 ;; what is here. A small one of each stays; of the large ones, only so many pixels, and those of the slide that shows go last.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-soon) (only-in "../rally/rally/draw.rkt" picture? picture-size)
-         "../rackmac-kernel/time.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) "shown-picture.rkt")
+         "../rackmac-kernel/time.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" hand) "shown-picture.rkt")
 (provide
  (contract-out
   [slide-pictures? (-> any/c boolean?)]
@@ -48,7 +48,8 @@
     (set-slide-pictures-full?! s #f)))
 (define (wanted? s name) (for/or ([names (in-hash-values (slide-pictures-wanted s))]) (and (member name names) #t)))
 
-(define (slide-pictures-listen! s who tell)
+(define (slide-pictures-listen! s who its-tell)
+  (define tell (hand its-tell))      ; a part's runs as that part
   (set-slide-pictures-listeners! s (cons tell (slide-pictures-listeners s)))
   (lambda ()
     (set-slide-pictures-listeners! s (remq tell (slide-pictures-listeners s)))

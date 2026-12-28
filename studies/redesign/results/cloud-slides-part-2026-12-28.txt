@@ -1,0 +1,14 @@
+Slides and pictures as parts (#1045), 2026-12-28, in the cloud, no window. Old: develop f3bb9788. New: the slides and pictures parts with their own
+kind, look and commands, whose elements run as the part. rackmac-shell/bench/slides.rkt: a made-up .pptx of 100 slides, each with a picture.
+Milliseconds, medians; old and new in turn. The new run of the first pair was ended before the letters.
+
+                          old   new  |  old   new  |  old   new
+opening the first        1353  1169  | 1315  1247  | 1190  1149
+opening another          1166  1216  | 1182  1184  | 1160  1190
+the next slide           39.2  40.1  | 37.6  39.3  | 37.2  38.9
+a letter in a title      8.0         |  7.1   7.8  |  8.1   7.5
+until the slide has it   2664        | 2624  2135  | 2788  2058
+Save                      178        |  112   111  |  120   115
+
+The next slide is 1 to 2 ms more in each pair, and that is within the spread: the new version alone, over 90 slides, gave 37.1 and 39.2. With what a part
+gives an element of its own running as the kernel again, as before, it gave 40.0 and 38.6, so that a part's hooks now run as the part does not show here.

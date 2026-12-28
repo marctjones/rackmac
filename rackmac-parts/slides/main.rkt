@@ -1,11 +1,10 @@
 #lang rackmac/part
 ;; .pptx files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
-(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "show.rkt" "to-read.rkt" "view.rkt")
+(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "show.rkt" "shown.rkt" "to-read.rkt")
 (provide start)
 
 (define here (in-kind 'pptx))
 (define (start _grants)
-  (use-slide-views! slide-view slide-view-prepare!)
   (register! 'kind-words 'pptx (kind-words ".pptx" #f #f 0))
   (register! 'document-kind 'pptx
              (make-document-kind 'pptx #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A .pptx presentation: slides."
@@ -16,7 +15,7 @@
                                  #:decode bytes->slide-file
                                  #:encode (lambda (p _file) (slide-file->bytes p))))
   (register! 'reason-to-read 'pptx (lambda (value) (slide-file-held (kind-value-data value))))
-  (register! 'derived 'pptx-slides (derived (lambda (value) (read-shown-slides (kind-value-data value))) 0) #:scope here #:doc "The slides of a .pptx file.")
+  (register! 'derived 'pptx-slides (derived (lambda (value) (read->shown (read-slides (kind-value-data value)))) 0) #:scope here #:doc "The slides of a .pptx file.")
   (register! 'document-view 'pptx (lambda (p) (slides-in-pane p 'pptx-slides)) #:scope here #:doc "Shows a .pptx file as slides.")
   (add-show-commands! here)
   (add-search! here 'pptx 'pptx-slides)
@@ -69,7 +68,7 @@
 
   ;; What is chosen on the slide.
   (define chosen (make-argument 'chosen value-type #:from-subject? #t))
-  (define (of-chosen ctx) (slide-selection-in (context-subject ctx)))
+  (define (of-chosen ctx) (slide-selection-in ctx))
   (define (picture? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-picture? c))))
   (register! 'command 'slide-replace-picture
              (make-command 'slide-replace-picture (lambda (ctx c file) (commit! ctx "Replace Picture" (lambda (p) (slide-file-with-picture p c (file-read file)))))

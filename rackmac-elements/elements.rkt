@@ -26,10 +26,10 @@
                   wheel-event? wheel-notch wheel-step
                   key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
                   theme-control-rules theme-style-names theme-value
-                  define-element properties element-data run-callback! zoom-behavior takes/c
+                  properties element-data zoom-behavior takes/c
                   intrinsic-size layout-child! place-child!)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
-         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
+         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" "passed.rkt")
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 
@@ -290,10 +290,12 @@
 
 ;; ---- an element of a part's own -------------------------------------------------------------------
 
-;; Layout and paint are called as a canvas's are (rally #412). The names that reach the whole window stay out.
-(provide define-element properties element-data takes/c intrinsic-size)
-(provide-handed run-callback! zoom-behavior layout-child! place-child!)
+;; Layout, paint and the rest run as the part, as a canvas's do (own-element.rkt). The names that reach the whole window stay out.
+(provide define-element run-callback! properties element-data takes/c intrinsic-size)
+(provide-handed zoom-behavior layout-child! place-child!)
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 
-(provide date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
+(provide date-style? locale-tag?)
+;; They read how the system writes these, with a module that Rally loads at the first call. That is no file of the part's.
+(provide-through kernels-own first-day-of-week format-date format-number parse-number plural)

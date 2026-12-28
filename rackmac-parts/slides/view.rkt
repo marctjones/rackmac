@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; A slide as large as fits, and a small one (docs/SLIDES.md). A canvas that hears the pointer takes the right click, so these are elements of the part's own.
 ;; Boxes are lists of the slide's points: left, top, width and height.
-(require racket/list rackmac/elements rackmac/slides)
+(require racket/list rackmac/elements rackmac/slides "shown.rkt")
 (provide slide-view slide-view-show! slide-view-find! slide-view-prepare! slide-view-index slide-view-fit slide-view-choose! slide-view-chosen slide-thumb)
 
 (define (its el key default) (hash-ref (element-data el) key default))
@@ -54,7 +54,7 @@
   (define m (its-movable el place))
   (define moved (its el 'moved #f))
   (if (and m moved (equal? (movable-place (car moved)) (movable-place m))) (car moved) m))
-(define (box-now el m) (let ([moved (its el 'moved #f)]) (if (and moved (equal? (movable-place (car moved)) (movable-place m))) (cdr moved) (movable-box-of m))))
+(define (box-now el m) (let ([moved (its el 'moved #f)]) (if (and moved (equal? (movable-place (car moved)) (movable-place m))) (cdr moved) (movable-box-list m))))
 (define (chosen-box el)      ; and whether it can be made another size
   (define place (slide-view-chosen el))
   (define m (movable-now el place))
@@ -68,7 +68,7 @@
     (stroke-rect! g "#ffffff" 3 x y w h)
     (stroke-rect! g line-ink 1.5 x y w h)
     (when resize?
-      (for ([at (in-list (slide-grips (list x y w h) (* 4 reach)))])
+      (for ([at (in-list (frame-grips (list x y w h) (* 4 reach)))])
         (define-values (gx gy) (values (- (second at) (/ grip-size 2)) (- (third at) (/ grip-size 2))))
         (fill-rect! g "#ffffff" gx gy grip-size grip-size)
         (stroke-rect! g line-ink 1.5 gx gy grip-size grip-size)))))
@@ -77,7 +77,7 @@
 (define (take-hold! el x y)
   (define-values (px py by) (point-at el x y))
   (define chosen (and px (property el 'on-box) (movable-now el (slide-view-chosen el))))
-  (define sides (and chosen (movable-resize? chosen) (slide-grip-under (box-now el chosen) px py (* reach by))))
+  (define sides (and chosen (movable-resize? chosen) (grip-under (box-now el chosen) px py (* reach by))))
   (define m (if sides chosen (and px (property el 'on-box) (movable-now el (slide-view-shape-at el x y)))))
   (put! el 'held (vector x y m (or sides '()) (and m (box-now el m)) #f)))
 (define drag-starts 4)        ; pixels: less is a click
@@ -91,7 +91,7 @@
       (unless (vector-ref h 5)
         (put! el 'held (vector (vector-ref h 0) (vector-ref h 1) m (vector-ref h 3) (vector-ref h 4) #t))
         (unless (equal? (let ([c (slide-view-chosen el)]) (and c (take c 1))) (movable-place m)) (slide-view-choose! el (movable-place m)) (run-callback! el 'on-choose (movable-place m))))
-      (put! el 'moved (cons m (slide-box-dragged (vector-ref h 4) (vector-ref h 3) (* by dx) (* by dy) #:ratio? (or (movable-ratio? m) (memq 'shift mods)))))
+      (put! el 'moved (cons m (box-dragged (vector-ref h 4) (vector-ref h 3) (* by dx) (* by dy) #:ratio? (or (movable-ratio? m) (memq 'shift mods)))))
       (invalidate! el '(paint)))))
 (define (let-go! el x y)
   (define h (its el 'held #f))
@@ -105,7 +105,7 @@
   (when (procedure? later) (later))
   (put! el 'later #f)
   (define moved (its el 'moved #f))
-  (when (and moved (not (equal? (cdr moved) (movable-box-of (car moved)))) (not (equal? (cdr moved) (its el 'told-box #f))))
+  (when (and moved (not (equal? (cdr moved) (movable-box-list (car moved)))) (not (equal? (cdr moved) (its el 'told-box #f))))
     ;; what comes next begins where this one ends, also before the file was read again
     (put! el 'told-box (cdr moved))
     (run-callback! el 'on-box (car moved) (cdr moved))))
@@ -116,7 +116,7 @@
   (define m (movable-now el (slide-view-chosen el)))
   (define-values (size? step) (values (memq 'shift mods) (if (memq 'alt mods) fine-step key-step)))
   (when (and m (property el 'on-box) (or (not size?) (movable-resize? m)))
-    (put! el 'moved (cons m (slide-box-dragged (box-now el m) (cond [(not size?) '()] [(zero? dy) '(right)] [else '(bottom)]) (* step dx) (* step dy))))
+    (put! el 'moved (cons m (box-dragged (box-now el m) (cond [(not size?) '()] [(zero? dy) '(right)] [else '(bottom)]) (* step dx) (* step dy))))
     (invalidate! el '(paint))
     (define later (its el 'later #f))
     (when (procedure? later) (later))
@@ -149,7 +149,7 @@
   (define-values (px py by) (if (and (property el 'shown) (property el 'on-box) (not (property el 'ground))) (point-at el x y) (values #f #f #f)))
   (define m (and px (its-movable el (slide-view-chosen el))))
   (define sides (cond [(its el 'held #f) => (lambda (h) (and (vector-ref h 5) (vector-ref h 3)))]
-                      [else (and m (movable-resize? m) (slide-grip-under (box-now el m) px py (* reach by)))]))
+                      [else (and m (movable-resize? m) (grip-under (box-now el m) px py (* reach by)))]))
   (cond [(not sides) (and (link-to-follow el x y '()) 'pointer)] [(null? sides) 'grabbing] [(pair? (cdr sides)) 'crosshair] [(memq (car sides) '(left right)) 'col-resize] [else 'row-resize]))
 
 (define (paint-fitted el g w h margin)
@@ -280,7 +280,7 @@
     (when stop (put! el 'stop (listen! el)) (stop)))
   (define moved (its el 'moved #f))
   ;; what the arrows do now goes on
-  (when (and moved (equal? (cdr moved) (movable-box-of (car moved)))) (put! el 'moved #f))
+  (when (and moved (equal? (cdr moved) (movable-box-list (car moved)))) (put! el 'moved #f))
   (unless (= i at) (put! el 'chosen #f) (put! el 'moved #f))
   (set-property! el 'index i))
 (define (slide-view-index el) (property el 'index))

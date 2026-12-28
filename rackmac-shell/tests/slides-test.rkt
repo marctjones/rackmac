@@ -1,7 +1,7 @@
 #lang racket/base
 ;; .pptx files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
-(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "support.rkt" rackunit racket/file racket/list racket/math racket/string
+(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "part-code.rkt" "support.rkt" rackunit racket/file racket/list racket/math racket/string
          (only-in "../../rally/rally/main.rkt" as-picture clip request-clipboard-text set-clipboard! set-clipboard-text! document-save! document-set-close! signal-peek window-closed? window-root)
          (only-in "../../rally/rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
@@ -13,7 +13,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) (only-in "../commands.rkt" why-to-read)
-         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show! use-slide-views!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables shown-slides-width shown-slides-height) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-align paragraph-look-stretches read-presentation)
+         "../files.rkt" "../photo.rkt" (except-in "../slides.rkt" paint-slide!) "../slide-paint.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-align paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-box frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
 
@@ -211,6 +211,13 @@
 ;; ---- in the window ----------------------------------------------------------------------------------
 
 (start-shell!)
+(part-names 'slides "shown.rkt" read->shown shown-slides? shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-name shown-slide-notes-words shown-slide-words shown-slide-movables shown-slides-search
+            shown-slides-width shown-slides-height slide-selection)
+(part-names 'slides "change.rkt" slide-file-without slide-file-with-added)
+(part-names 'slides "talk.rkt" end-slide-show! running-show show-at open-show!)
+(define (read-shown-slides p) (read->shown (read-slides p)))
+;; The windows of the slide show, or #f: the one for the slides and the one for the notes, if there is one.
+(define (show-windows) (full-screen-windows (first (full-screens))))
 
 ;; Asked before anything else, and nothing is opened to find out.
 (define seen #f)
@@ -309,8 +316,8 @@
   (check-equal? (run! view 'start-slide-show) 'done)
   (until "the show" running-show)
   (define its (running-show))
-  (define w (show-slides-window its))
-  (check-false (show-notes-window its) "there is one display")
+  (define w (first (show-windows)))
+  (check-equal? (length (show-windows)) 1 "there is one display")
   (check-true (fills-display? w))
   (turns)
   (window-run-frame! w)
@@ -346,7 +353,7 @@
   (define shown (read-shown-slides (bytes->slide-file talk)))
   (define went '())
   (define its (open-show! shown 0 (lambda (i) (set! went (cons i went))) 0 0))
-  (define-values (w notes) (values (show-slides-window its) (show-notes-window its)))
+  (define-values (w notes) (values (first (show-windows)) (second (show-windows))))
   (turns)
   (window-run-frame! notes)
   (check-equal? (map (lambda (el) (property el 'index)) (all-of 'slide-canvas notes)) '(0 1))

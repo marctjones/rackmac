@@ -1,6 +1,9 @@
 #lang racket/base
 ;; Where a picture is in its pane, and how large.
-(require "isolated.rkt" rackunit "../picture-place.rkt")
+(require "isolated.rkt" "part-code.rkt" (only-in "support.rkt" start-shell!) rackunit (only-in "../shown-picture.rkt" level-for))
+
+(start-shell!)
+(part-names 'pictures "place.rkt" fit-zoom held-zoom next-zoom start-of middle-about largest-zoom)
 
 (test-case "fit: all of it, and never larger than it is"
   (check-equal? (fit-zoom 1000 500 500 500) 1/2)

@@ -1,9 +1,12 @@
 #lang racket/base
 ;; A text box on a slide that grows with its words, and what a line made by Return at the start of another looks like. The files are made here.
-(require "isolated.rkt" rackunit racket/list racket/match racket/math racket/string
+(require "isolated.rkt" "part-code.rkt" (only-in "support.rkt" start-shell!) rackunit racket/list racket/match racket/math racket/string
          (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form shape sheet)
          (only-in "../../rackmac-pptx/main.rkt" open-presentation paragraph-look-align paragraph-look-end presentation-frame presentation-movable)
-         "../../rackmac-slides/main.rkt" "../slide-edit.rkt" (only-in "../slide-paint.rkt" shape-words-extent))
+         "../../rackmac-slides/main.rkt" (only-in "../slide-paint.rkt" shape-words-extent))
+
+(start-shell!)
+(part-names 'slides "change.rkt" slide-file-with-words slide-file-with-box slide-thing-moved)
 
 (define slide "ppt/slides/slide1.xml")
 (define place '(2))

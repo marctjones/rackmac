@@ -8,7 +8,7 @@
          (only-in "../rally/rally/main.rkt" focus! signal signal-map signal?) (only-in "../rally/rally/draw.rkt" rect-h rect-y)
          (only-in "../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-data element-root-of element? event-type fire! look-properties make-wheel-event pointer-event-button pointer-event? root-focused semantics wheel-step)
          (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
-         (only-in "../rackmac-kernel/window.rkt" call-window handed-over-ended? kernels-own)
+         (only-in "../rackmac-kernel/window.rkt" call-window handed-over-ended?)
          (only-in "../rackmac-elements/handed.rkt" hand) (only-in "../rackmac-kernel/main.rkt" view-state-modes view-state-selection)
          "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" (only-in "menus.rkt" context-menu-for) "note-drawings.rkt" "on-paper.rkt" "text-picture.rkt" "typing.rkt" "workspace.rkt")
 (provide look-properties                     ; what every element has, for the front of an element's own #:properties
@@ -41,18 +41,17 @@
           [menu-of-round (-> text-round? any/c)]))                     ; what a click with the other button shows in the text, for a text view's #:context-menu
 
 (define (picture-semantics name) (semantics #:role 'image #:name name))
-(define caret-after-click
-  (kernels-own
-   (lambda (el e)
-     (and (pointer-event? e) (eq? (event-type e) 'click) (eq? (pointer-event-button e) 'left)
-          (let ([text (findf text-view? (element-ancestors el))] [range (hash-ref (element-data el) 'text-range #f)])      ; text-range: Rally's, where the text has it
-            (when (and text range) (text-view-select! text (cdr range) (cdr range)))
-            #t)))))
+;; As the kernel, and on the thread that asks: only the window's has to do with elements and signals, and a kernels-own procedure runs on another one.
+(define-syntax-rule (define-as-kernels (name . arguments) body ...) (define (name . arguments) (call-window (lambda () body ...))))
+(define-as-kernels (caret-after-click el e)
+  (and (pointer-event? e) (eq? (event-type e) 'click) (eq? (pointer-event-button e) 'left)
+       (let ([text (findf text-view? (element-ancestors el))] [range (hash-ref (element-data el) 'text-range #f)])      ; text-range: Rally's, where the text has it
+         (when (and text range) (text-view-select! text (cdr range) (cdr range)))
+         #t)))
 
 ;; ---- the text round an element ----------------------------------------------------------------------
 
 (struct text-round (element view paper? record selection modes marks font line-spacing) #:authentic)
-(define-syntax-rule (define-as-kernels (name . arguments) body ...) (define name (kernels-own (let ([name (lambda arguments body ...)]) name))))
 (define-as-kernels (text-round-of el)
   (define view (view-round el))
   (define p (current-paper))

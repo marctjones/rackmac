@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Presentations of other programs, to read: the same pane as a .pptx file, and the slide show.
-(require rackmac/documents rackmac/shell rackmac/to-read "show.rkt")
+(require rackmac/documents rackmac/shell rackmac/to-read "show.rkt" "shown.rkt")
 (provide add-slides-to-read!)
 
 (define (add-slides-to-read!)
@@ -15,7 +15,7 @@
                                    #:apply (lambda (after before) (values after before))
                                    #:decode (lambda (bytes) (or ((format-to-read-why-not f) bytes) (bytes->immutable-bytes bytes)))
                                    #:encode (lambda (bytes _file) bytes)))
-    (register! 'derived name (derived (lambda (value) (read (kind-value-data value))) 0) #:scope here #:doc "The slides of the file.")
+    (register! 'derived name (derived (lambda (value) (read->shown (read (kind-value-data value)))) 0) #:scope here #:doc "The slides of the file.")
     (register! 'document-view name (lambda (p) (slides-in-pane p name #:to-read? #t)) #:scope here #:doc "Shows the file as slides.")
     (add-show-commands! here)
     (add-search! here name name))

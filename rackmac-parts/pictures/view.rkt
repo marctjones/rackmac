@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The picture a person looks at (docs/PICTURES.md): zoom, the pane, a frame for a crop, and what is chosen in a drawing (hold.rkt).
 ;; A canvas that hears the pointer takes the right click, and then the document's menu would not open, so this is an element of its own.
-(require racket/list racket/match rackmac/elements rackmac/pictures "hold.rkt")
+(require racket/list racket/match rackmac/elements rackmac/pictures "crop.rkt" "hold.rkt" "place.rkt")
 (provide picture-view picture-view? picture-view-show! picture-view-size picture-view-frame picture-view-frame! picture-view-zoom!)
 
 ;; What the person did to it is in its data: zoom, and x and y, the point of the picture in the middle. held: where a drag was last.
@@ -102,19 +102,19 @@
   (set-frame! el (and on? (list 0 0 wide high))))
 
 (define grip-reach 10)
-(define (grip-under el x y)
+(define (frame-grip-under el x y)
   (define-values (w h) (room el))
   (define-values (wide high) (extents el))
   (define-values (mx my) (middle el))
   (define zoom (zoom-in-room el w h))
-  (frame-grip-at (picture-view-frame el) (/ (- x (start-of mx wide zoom w)) zoom) (/ (- y (start-of my high zoom h)) zoom) (/ grip-reach zoom)))
+  (crop-grip-at (picture-view-frame el) (/ (- x (start-of mx wide zoom w)) zoom) (/ (- y (start-of my high zoom h)) zoom) (/ grip-reach zoom)))
 (define (drag-frame! el from grip dx dy)      ; dx, dy: pixels of the pane
   (define-values (w h) (room el))
   (define-values (wide high) (extents el))
   (define zoom (zoom-in-room el w h))
   (set-frame! el (frame-dragged from grip (/ dx zoom) (/ dy zoom) wide high)))
 (define (frame-cursor el x y)
-  (define grip (grip-under el x y))
+  (define grip (frame-grip-under el x y))
   (cond [(not grip) #f]
         [(eq? grip 'all) (if (has-state? el 'pressed) 'grabbing 'grab)]
         [(pair? (cdr grip)) 'crosshair]
@@ -185,7 +185,7 @@
         (and (eq? (pointer-event-button e) 'left)
              (let ([framed? (and (picture-view-frame el) #t)])
                (put! el 'held (cons (event-x e) (event-y e)))
-               (define grip (and framed? (grip-under el (event-x e) (event-y e))))
+               (define grip (and framed? (frame-grip-under el (event-x e) (event-y e))))
                (put! el 'held-frame (and grip (list (event-x e) (event-y e) grip (picture-view-frame el))))
                ;; twice: between all of it and its own size, there
                (when (and (= (pointer-event-clicks e) 2) (not framed?))

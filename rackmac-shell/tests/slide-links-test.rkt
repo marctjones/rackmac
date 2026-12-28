@@ -1,14 +1,20 @@
 #lang racket/base
 ;; Links on slides: found where their words are, and followed from the slide, by the command, and in a slide show. Nothing is opened: the stand-in for the
 ;; system says what it was asked.
-(require "isolated.rkt" "support.rkt" rackunit racket/list
-         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-root)
+(require "isolated.rkt" "part-code.rkt" "support.rkt" rackunit racket/list
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-closed? window-root)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-type element-type-name property root-element shortcut-mod)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/platform/files.rkt" test-files-calls)
          (only-in "../../rally/rally/test.rkt" headless-window-key! root-pointer! window-run-frame!)
          (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form shape sheet solid)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../slide-view.rkt" (only-in "../slide-show.rkt" end-slide-show! open-show! show-at show-slides-window) "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners owner-id) (only-in "../../rackmac-kernel/private/invoker.rkt" unload!)
+         "../files.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) (only-in "../slides.rkt" bytes->slide-file read-slides) "../window.rkt" "../workspace.rkt")
+
+(start-shell!)
+(part-names 'slides "shown.rkt" read->shown shown-slide-link-at shown-slide-link-place)
+(part-names 'slides "talk.rkt" end-slide-show! open-show! show-at)
+(define (read-shown-slides p) (read->shown (read-slides p)))
 
 (define (linked id text) (format "<a:r><a:rPr sz=\"2400\"><a:hlinkClick r:id=\"~a\"/></a:rPr><a:t>~a</a:t></a:r>" id text))
 (define (plain text) (format "<a:r><a:rPr sz=\"2400\"/><a:t>~a</a:t></a:r>" text))
@@ -21,8 +27,9 @@
                                                (shape #:look (box 700 100 60 300) #:body (body " vert=\"vert\"" (linked "a" "on its side")))
                                                button))
                    (sheet "sld" (string-append (shape #:look (box 100 100 400 60) #:body (body "" (plain "To ") (linked "c\" action=\"ppaction://hlinksldjump" "the first slide")))
-                                               (shape #:look (box 100 300 400 60) #:body (body "" (linked "\" action=\"ppaction://hlinkshowjump?jump=previousslide" "go back"))))))
-             #:rels '(("a" "hyperlink" "https://example.org/report" #t) ("b" "hyperlink" "https://example.org/button" #t) ("c" "slide" "slide1.xml"))))
+                                               (shape #:look (box 100 300 400 60) #:body (body "" (linked "\" action=\"ppaction://hlinkshowjump?jump=previousslide" "go back")))
+                                               (shape #:look (box 100 400 400 60) #:body (body "" (linked "d\" action=\"ppaction://hlinksldjump" "a slide that is gone"))))))
+             #:rels '(("a" "hyperlink" "https://example.org/report" #t) ("b" "hyperlink" "https://example.org/button" #t) ("c" "slide" "slide1.xml") ("d" "slide" "slide9.xml"))))
 
 (test-case "a link is where its words are, also on their side, or where its shape is"
   (define shown (read-shown-slides (bytes->slide-file file)))
@@ -41,7 +48,6 @@
   ;; in files of other programs a slide goes by its number
   (check-equal? (map (lambda (n) (shown-slide-link-place shown 0 (list 'slide n))) '(0 1 2 3)) '(#f 0 1 #f)))
 
-(start-shell!)
 (define shell (open-shell!))
 (define (asked-of-system act)
   (define before (length (test-files-calls system)))
@@ -75,13 +81,15 @@
   (headless-window-key! shell 'escape)
   (headless-window-key! shell 'right)
   (until "the second slide" (lambda () (window-run-frame! shell) (eqv? (slide) 1)))
+  (click-at! shell 200 415 12 #:mods (list (shortcut-mod)))
+  (until "to be told" (lambda () (for/or ([m (workspace-messages (current-workspace))]) (regexp-match? #rx"does not find" (message-text m)))))
   (click-at! shell 200 115 12 #:mods (list (shortcut-mod)))
   (until "the first slide" (lambda () (window-run-frame! shell) (eqv? (slide) 0))))
 
 (test-case "in a slide show a click on a link follows it, and one beside it goes on"
   (define followed '())
   (define its (open-show! (read-shown-slides (bytes->slide-file file)) 0 void 0 #f #:on-link (lambda (target words) (set! followed (cons (list target words) followed)))))
-  (define w (show-slides-window its))
+  (define w (first (full-screen-windows (first (full-screens)))))
   (turns)
   (click-at! w 200 115 0)
   (check-equal? followed '(("https://example.org/report" "the report")))
@@ -92,3 +100,17 @@
   (check-eqv? (signal-peek (show-at its)) 0)
   (check-equal? (length followed) 1)
   (end-slide-show!))
+
+;; Last, since the slides part is gone after it.
+(test-case "the windows of a slide show close when the part that shows it ends"
+  (void (open-show! (read-shown-slides (bytes->slide-file file)) 0 void 0 #f))
+  (define w (first (full-screen-windows (first (full-screens)))))
+  (check-false (window-closed? w))
+  (unload! (findf (lambda (o) (eq? (owner-id o) 'slides)) (loaded-owners)))   ; as when another part takes its place
+  ;; until they are, what the part drew in them can no longer be laid out, and that is told
+  (define end (+ (current-inexact-monotonic-milliseconds) 30000))
+  (let loop ()
+    (with-handlers ([exn:fail:kernel? void]) (turns 1))
+    (unless (or (window-closed? w) (> (current-inexact-monotonic-milliseconds) end)) (loop)))
+  (check-true (window-closed? w))
+  (check-equal? (full-screens) '()))
