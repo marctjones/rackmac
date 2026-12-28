@@ -77,6 +77,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 - **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set.
 - **Change Shortcut** gives a command other keys. Keyboard Shortcuts in the View menu lists them all.
+- When you run a command from Find a Command or the toolbar, its shortcut is said once at the bottom of the window. Remind me of shortcuts in Settings turns that off.
 - **Add to Toolbar** gives any command a button.
 - **Record Actions** in the Tools menu records what you type and do, and Play Recording does it again.
 - **New Command** in the Tools menu is for people who program: it writes a small program that you can change while Rackmac runs.
