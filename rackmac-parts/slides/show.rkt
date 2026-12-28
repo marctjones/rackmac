@@ -134,12 +134,16 @@
     (define outcome ((document-pane-run! p) name))
     (unless (memq outcome '(done running)) (set! to-type? #f))
     outcome)
+  ;; What was just taken off the slide, until the file was read again. An Undo before that brings it back unseen: the next reading has it still.
+  (define taken #f)
   (define ((on-thing name))
     (flush-all!)
     (close-shape!)
     (tell-chosen!)
     (define outcome ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large))))
-    (when (or (eq? name 'slide-remove-thing) (and (eq? name 'slide-cut) (memq outcome '(done running)))) (choose! #f))
+    (when (or (eq? name 'slide-remove-thing) (and (eq? name 'slide-cut) (memq outcome '(done running))))
+      (set! taken (slide-view-chosen large))
+      (choose! #f))
     outcome)
   ;; Copy and Cut are about what is chosen, with its words for other programs; with nothing chosen Copy takes the words on the slide.
   (define (copy!)
@@ -247,6 +251,7 @@
                                              (lambda () (writer-flush! notes-writer)) #:on-enter (lambda () (choose-frame! #f)) #:grow 1))))))
   (define (tell! i)
     (close-shape!)
+    (set! taken #f)
     (slide-view-show! large i)
     (list-view-scroll-to! small i)
     (open-notes!)
@@ -263,7 +268,9 @@
       (shown-slides-changed! old v)
       ;; what is chosen may stand elsewhere among the others now, and what has come, or came back, is chosen
       (define come (and same? (shown-slide-come old from v to)))
-      (define moved (and same? (shown-slide-place-now old from v to was)))
+      (define back (and same? (not was) (= (length (shown-slide-movables old from)) (length (shown-slide-movables v to))) taken))
+      (set! taken #f)
+      (define moved (and same? (shown-slide-place-now old from v to (or was back))))
       ;; without its row or column, the table
       (define chosen (or come (and moved (if (shown-slide-shape v to moved) moved (take moved 1)))))
       (define type? (and come to-type?))
