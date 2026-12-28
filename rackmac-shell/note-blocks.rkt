@@ -1,5 +1,8 @@
 #lang racket/base
-;; A chart in a note (rackmac #750): a block of code that is called chart shows as one, drawn from the table above it, so it changes as the table does.
+;; What the blocks of code in a note that show as something else ask for: a chart, a view or a diagram. From the text alone, without a window.
+;; The Markdown part shows them (rackmac-parts/markdown), and an export draws them (note-drawings.rkt).
+;;
+;; A chart (rackmac #750) is a block of code that is called chart, drawn from the table above it, so it changes as the table does.
 ;;
 ;;   ```chart
 ;;   kind: column
@@ -10,26 +13,17 @@
 ;; show, with commas; all when it does not say. The first column that is shown has the words along the axis, or the x values of a scatter chart, and each
 ;; other one that has numbers is a series. The chart is worked out from the text alone, with the note's look; what cannot be drawn says why in its place.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/draw.rkt" draw-label! fill-rect! fit-text font gfx? stroke-rounded-rect! size)
-         (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
-                  look-properties pointer-event-button pointer-event? properties property semantics)
-         (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
-         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
-         "../rackmac-sheets/chart.rkt" (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "../rackmac-sheets/number-format.rkt" general-format parse-number-format)
-         "chart-paint.rkt")
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/flowchart.rkt" "../rackmac-markdown/tables.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
+         "../rackmac-sheets/chart.rkt" (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "../rackmac-sheets/number-format.rkt" general-format parse-number-format))
 (provide (contract-out
-          [chart-block? (-> any/c boolean?)]                    ; a block of a note that shows as a chart. One without its last line does not yet
           [closed-block-of? (-> md:block? string? boolean?)]    ; a block of code that is called this, with its last line
+          [chart-block? (-> any/c boolean?)]                    ; a block of a note that shows as a chart. One without its last line does not yet
           [chart-of (-> string? (listof md:block?) md:block? (or/c chart? string?))]     ; the note's text and blocks, and the chart's; or why there is none, for the person
           [chart-settings (-> string? md:block? (listof (cons/c string? string?)))]
           [chart-kind-names (listof string?)]
-          ;; For what is not a window: how large one is there, drawing it, and what it shows in words.
-          [chart-extent (-> (values real? real?))]
-          [draw-chart! (-> gfx? chart? (>/c 0) (>/c 0) any)]
-          [chart-says (-> chart? string?)]
-          [chart-in-text-type element-type?]
-          [chart-in-text? (-> any/c boolean?)]
-          [chart-in-text-chart (-> chart-in-text? (or/c chart? string?))]))
+          [view-block? (-> any/c boolean?)]
+          [view-words (-> string? md:block? string?)]            ; the note's text and the block: what it asks, on one line
+          [diagram-of (-> string? md:block? (or/c #f flowchart?))]))     ; the note's text and one of its blocks. #f also for one that is not all understood
 
 (define chart-kind-names '("column" "bar" "line" "pie" "scatter"))
 (define (chart-block? b) (and (md:block? b) (closed-block-of? b "chart")))
@@ -38,7 +32,7 @@
        (equal? name (string-downcase (first (string-split (string-append (or (md:code-block-info b) "") " -")))))
        (= 2 (count (lambda (t) (eq? (md:token-role t) 'fence)) (md:block-tokens b)))))
 
-;; ---- what it says -----------------------------------------------------------------------------------
+;; ---- charts ------------------------------------------------------------------------------------------
 
 (define setting-line #px"^\\s*([A-Za-z]+)\\s*:\\s*(.*?)\\s*$")
 (define (line-text text l)       ; l: (list from to spaces-before)
@@ -105,41 +99,11 @@
             (if (and along (not scatter?)) (list->vector (column along)) (build-vector (length (rest grid)) (lambda (i) (number->string (add1 i)))))
             'gap (and (or pie? (pair? (rest its))) 'right) #f #f 9 #f #f #f #f #f '())]))
 
-;; ---- the element ------------------------------------------------------------------------------------
+;; ---- views and diagrams ------------------------------------------------------------------------------
 
-(define-values (natural-width natural-height) (values 560 320))
-(define pixels-a-point 4/3)
-(define (chart-extent) (values natural-width natural-height))
-(define (chart-says c) (chart-words c))
-(define (draw-chart! g c w h) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff"))
+(define (view-block? b) (and (md:block? b) (closed-block-of? b "view")))
+(define (view-words text b) (string-normalize-spaces (string-join (for/list ([l (in-list (md:code-block-lines b))]) (substring text (first l) (second l))) " ")))
 
-;; On white, in a dark window too, as the charts of the other kinds of document are.
-(define (paint el g w h)
-  (define c (property el 'chart))
-  (cond
-    [(chart? c)
-     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not drawn: ~a" (exn-message e)))])
-       (draw-chart! g c w h))
-     (stroke-rounded-rect! g "#d0d0d0" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)]
-    [else
-     (define words (font #:size 12))
-     (fill-rect! g "#ffffff" 0 0 w h)
-     (stroke-rounded-rect! g "#808080" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)
-     (draw-label! g (fit-text c (max 0 (- w 20)) words) 10 9 words "#404040")]))
-
-(define-element chart-in-text
-  #:properties (append look-properties (properties [chart "" measure paint accessibility #:contract (or/c chart? string?)]))
-  #:intrinsic (lambda (el) (size natural-width (if (chart? (property el 'chart)) natural-height 36)))
-  #:layout (lambda (el c)
-             (define wide (min natural-width (constraints-max-w c)))
-             (size wide (if (chart? (property el 'chart)) (max 160 (* natural-height (/ wide natural-width))) 36)))
-  #:paint paint
-  #:hit (lambda (_el _x _y) #t)
-  ;; a click puts the caret after it
-  #:on-event (lambda (el e)
-               (and (pointer-event? e) (eq? (event-type e) 'click) (eq? (pointer-event-button e) 'left)
-                    (let ([text (findf text-view? (element-ancestors el))] [range (hash-ref (element-data el) 'text-range #f)])
-                      (when (and text range) (text-view-select! text (cdr range) (cdr range)))
-                      #t)))
-  #:semantics (lambda (el) (semantics #:role 'image #:name (chart-words (property el 'chart)))))
-(define (chart-in-text-chart el) (property el 'chart))
+(define (diagram-of text b)
+  (and (closed-block-of? b "mermaid")
+       (read-flowchart (string-join (for/list ([l (in-list (md:code-block-lines b))]) (substring text (first l) (second l))) "\n"))))

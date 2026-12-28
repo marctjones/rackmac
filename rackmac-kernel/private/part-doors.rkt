@@ -17,7 +17,7 @@
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
          context? context-view context-document context-subject context-source context-extend? context-caller context-value context-derived context-selection context-focus
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type (rename-out [part-one-of-type one-of-type])
-         invocation-template make-setting-spec kind-value? kind-value-data kind-change)
+         invocation-template make-setting-spec (rename-out [part-mode-spec mode-spec]) kind-value? kind-value-data kind-change)
 
 ;; What an argument may be: one of these texts.
 (define (part-one-of-type noun texts)
@@ -25,6 +25,14 @@
   (unless (or (procedure? texts) (and (pair? texts) (list? texts) (andmap string? texts)))
     (raise-argument-error 'one-of-type "(or/c (non-empty-listof string?) (-> context? (listof string?)))" 1 noun texts))
   (one-of-type (string->immutable-string noun) texts))
+
+;; What the kind `mode` takes. kinds: the kinds of document that it is for, none for any.
+(define (part-mode-spec name title doc kinds)
+  (unless (symbol? name) (raise-argument-error 'mode-spec "symbol?" 0 name title doc kinds))
+  (unless (string? title) (raise-argument-error 'mode-spec "string?" 1 name title doc kinds))
+  (unless (string? doc) (raise-argument-error 'mode-spec "string?" 2 name title doc kinds))
+  (unless (and (list? kinds) (andmap symbol? kinds)) (raise-argument-error 'mode-spec "(listof symbol?)" 3 name title doc kinds))
+  (mode-spec name (string->immutable-string title) (string->immutable-string doc) kinds))
 
 ;; Where it is written goes with the entry; not when it is given to another procedure, as in (for-each register! ...).
 (define-syntax (part-register! stx)

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The forms in the text of a part's module, and the definitions among them (docs/REDESIGN.md §3.10). They are read as data: nothing of the part runs.
 (require racket/port racket/string)
-(provide read-forms (struct-out part-definition) definitions-in-module replace-definitions form-name)
+(provide read-forms read-form (struct-out part-definition) definitions-in-module replace-definitions form-name)
 
 ;; The forms after the first line, which must name the language. Every reader extension is off, so nothing of the file runs
 ;; while it is read (#851).
@@ -10,9 +10,11 @@
   (port-count-lines! in)
   (unless (equal? (read-line in 'any) "#lang rackmac/part")
     (error 'part "~a does not begin with the line #lang rackmac/part" name))
+  (for/list ([form (in-port (lambda (in) (read-form name in)) in)]) form))
+(define (read-form name in)
   (parameterize ([read-accept-reader #f] [read-accept-lang #f] [read-accept-compiled #f] [read-accept-graph #f]
                  [read-accept-infix-dot #f] [read-case-sensitive #t] [current-readtable #f])
-    (for/list ([form (in-port (lambda (in) (read-syntax name in)) in)]) form)))
+    (read-syntax name in)))
 
 ;; What a form defines: the name in (define name ...), (define (name ...) ...), (define-command (name ...) ...), (struct name ...) and the like, and
 ;; the first one of (define-values (name ...) ...); or #f for a form that is no definition.

@@ -2,7 +2,7 @@
 ;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/path racket/runtime-path
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" offer-library!) (only-in "views.rkt") (only-in "markdown.rkt")
+         "../rackmac-kernel/main.rkt" "offering.rkt" (only-in "views.rkt") (only-in "markdown.rkt") (only-in "in-text.rkt")
          (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
@@ -13,12 +13,11 @@
   [shipped-folder path?]
   [parts-in (-> path-string? (listof path?))]))
 
-;; After the views: the Markdown library draws with them, and a part that requires rackmac/markdown gets this copy.
-(offer-library! 'rackmac/markdown
-                (resolved-module-path-name
-                 (module-path-index-resolve (module-path-index-join "markdown.rkt" (variable-reference->module-path-index (#%variable-reference)))))
-                (variable-reference->empty-namespace (#%variable-reference))
-                #:needs '(documents read) #:identity (format "~a" (current-inexact-milliseconds)))
+;; After the views, which these draw with: a part gets the ones that they use.
+(define-offer offer!)
+(offer! 'rackmac/markdown "markdown.rkt" #:needs '(documents read))
+(offer! 'rackmac/in-text "in-text.rkt" #:needs '(view elements))
+
 (define-runtime-path shipped "../rackmac-parts")
 (define shipped-folder (simple-form-path shipped))
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.

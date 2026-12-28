@@ -149,7 +149,7 @@ _Replaced on 2026-12-24 (DECISIONS.md, entry 22). A part that needs everything a
 |---|---|---|
 | Run Selection | Trusted | Selecting code and running it is the approval (owner, 2026-12-21) |
 | Run Document | Trusted | The document's text is approved like a file in §6, pinned to its hash; a document that is an approved file at its current hash runs with no prompt |
-| A console or REPL where the person types | Trusted | Typing is the approval |
+| The Racket Console, where the person types (#684) | Racket: apart from Rackmac, without files, network or other programs. The part language: a part that was given nothing. A part of the person's: that part, with its grants | Typing is the approval |
 | `eval-string` and evaluation from code | The caller's layer | None: it is only reachable from trusted code |
 | A recorded action played back | The commands it names | None: a recording is data naming commands, never evaluated |
 | "Show as Racket" output | Code like any other | It follows Run Selection or Run Document when the person runs it |
