@@ -23,7 +23,8 @@
   [struct paragraph-look ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [align symbol?] [bullet (or/c #f 'bullet 'number)] [level (integer-in 0 8)]
                           [margin real?] [indent real?] [stretches (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? hash?))] [end hash?])]
   [body-looks (-> (or/c #f x?) looks? palette? hash? (listof paragraph-look?))]         ; hash: what the part refers to, for links
-  [link-target (-> (or/c #f x?) hash? (or/c #f string?))]         ; the address outside that these properties of a piece or of a shape have a link to
+  ;; Where the link leads that these properties of a piece or of a shape have: an address outside, (list 'slide part), or as a show goes: 'next, 'previous, 'first or 'last.
+  [link-target (-> (or/c #f x?) hash? (or/c #f string? symbol? (list/c 'slide string?)))]
   [font-named (-> (or/c #f string?) theme? (or/c #f string?))]
   ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod".
   [numbered (-> string? exact-integer? string?)]))
@@ -169,7 +170,8 @@
   (define (marked properties h)
     (define target (link-target properties links))
     (define marks (marks-of h p #f))
-    (if target (hash-set marks 'link target) marks))
+    ;; one that leads to another slide is not an address that a person can change
+    (cond [(string? target) (hash-set marks 'link target)] [target (hash-set marks 'slide-link target)] [else marks]))
   (for/fold ([all '()] [start 0] #:result (reverse all)) ([its (in-list (body-pieces body))])
     (define said (first-named (car its) "pPr"))
     (define level (level-of said))
@@ -190,7 +192,12 @@
 (define (link-target properties links)
   (define click (and properties (first-named properties "hlinkClick")))
   (define r (and click (hash-ref links (x-attr click 'r:id "") #f)))
-  (and r (string=? (car r) "hyperlink") (cdr r)))
+  (define shows (and click (regexp-match #rx"^ppaction://hlinkshowjump[?]jump=(.*)$" (x-attr click 'action ""))))
+  (cond [shows (case (cadr shows) [("nextslide") 'next] [("previousslide") 'previous] [("firstslide") 'first] [("lastslide") 'last] [else #f])]
+        [(not r) #f]
+        [(string=? (car r) "hyperlink") (cdr r)]
+        [(string=? (car r) "slide") (list 'slide (cdr r))]
+        [else #f]))
 (define (pieces e base p links slide-number)
   (define (own-text) (plain (string-append* (map x-text (named e "t")))))
   (define properties (first-named e "rPr"))

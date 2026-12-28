@@ -12,7 +12,7 @@
   ;; that nobody filled in says so.
   [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?)) #:hints? boolean?) void?)]
   [slide-picture-names (-> slide? list?)]
-  [slide-link-at (-> slide? real? real? (or/c #f (cons/c string? string?)))]      ; the link at a point of the slide: where it leads, and its words
+  [slide-link-at (-> slide? real? real? (or/c #f (cons/c (or/c string? symbol? list?) string?)))]      ; the link at a point of the slide: where it leads, and its words
   ;; Of a frame that is a table: each cell, and where it is drawn on the slide.
   [table-cell-boxes (-> frame? (listof (cons/c any/c rect?)))]
   ;; A line of the program's own words, in the middle of so much room.

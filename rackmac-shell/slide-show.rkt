@@ -8,12 +8,12 @@
          "look.rkt" "slide-steps.rkt" "slide-view.rkt" "stop.rkt")
 (provide
  (contract-out
-  ;; on-slide: is given the place of each slide the show goes to. on-link: where a link that was clicked leads, and its words.
-  [start-slide-show! (->* (shown-slides?) (#:index exact-nonnegative-integer? #:on-slide (-> exact-nonnegative-integer? any) #:on-link (or/c #f (-> string? string? any))) void?)]
+  ;; on-slide: is given the place of each slide the show goes to. on-link: where a link that was clicked leads out of the slides, and its words.
+  [start-slide-show! (->* (shown-slides?) (#:index exact-nonnegative-integer? #:on-slide (-> exact-nonnegative-integer? any) #:on-link (or/c #f (-> any/c string? any))) void?)]
   [end-slide-show! (-> void?)]
   ;; for tests, which have one display
   [open-show! (->* (shown-slides? exact-nonnegative-integer? (-> exact-nonnegative-integer? any) exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))
-                   (#:swap (or/c #f (-> any)) #:began real? #:on-link (or/c #f (-> string? string? any))) show?)]
+                   (#:swap (or/c #f (-> any)) #:began real? #:on-link (or/c #f (-> any/c string? any))) show?)]
   [running-show (-> (or/c #f show?))]
   [show? (-> any/c boolean?)]
   [show-at (-> show? any/c)]                       ; a signal of the slide's place, or 'end
@@ -60,6 +60,9 @@
   ;; the slide that is drawn: at the end, the last one that was
   (define drawn (signal index))
   (define (go to) (signal-set! at (show-step (signal-peek at) to #:count count #:hidden? hidden?)))
+  (define (follow! target words)
+    (define place (shown-slide-link-place shown (signal-peek drawn) target))
+    (cond [place (signal-set! at place)] [on-link (on-link target words)]))
   (define following (signal-map (lambda (i) (show-step i 'next #:count count #:hidden? hidden?)) at))
 
   (define ended? #f)
@@ -83,9 +86,9 @@
   (define (words i) (if (eq? i 'end) end-words (string-join (list (place i count) (shown-slide-text shown i)) ". ")))
 
   (define slides
-    (slide-view shown #:index drawn #:name (signal-map words at) #:on-go go #:on-link on-link #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
+    (slide-view shown #:index drawn #:name (signal-map words at) #:on-go go #:on-link follow! #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
   (define-values (notes-page its-slide)
-    (if for-notes (speakers-page shown at drawn following go on-link keys began leave! swap! (lambda () ended?)) (values #f #f)))
+    (if for-notes (speakers-page shown at drawn following go follow! keys began leave! swap! (lambda () ended?)) (values #f #f)))
   (define (opened page title screen)
     (define work (host-screen-work (list-ref (screens) screen)))
     (define w

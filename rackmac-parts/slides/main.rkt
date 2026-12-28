@@ -166,7 +166,7 @@
                                               (define to (slide-selection-target c))
                                               (unless to (error "There is no link here."))
                                               (define view (context-view ctx))
-                                              (call-soon (lambda () (slide-open-link! view (car to) (cdr to)))))
+                                              (call-soon (lambda () (follow-link-in! view (car to) (cdr to)))))
                            #:title "&Open Link" #:help "Opens what the link here leads to." #:repeatable? #f #:applies (lambda (ctx) (and (target-here ctx) #t)) #:arguments (list chosen))
              #:scope here)
   (register! 'menu-item 'slide-open-link (menu-item 'slide-open-link 'slide-format 50 15) #:scope here)

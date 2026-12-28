@@ -10,7 +10,7 @@
          (only-in "../rackmac-flow/main.rkt" cell-attrs cell-children make-flow-doc flow-loss-node flow-loss-what flow-loss-detail flow-text flow-doc-blocks node-attrs)
          "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt" (only-in "../rackmac-docx/signature.rkt" signature-lost)
          "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "elsewhere.rkt" "slide-frame.rkt" "slide-paint.rkt" "slide-pictures.rkt")
+         "elsewhere.rkt" "slide-frame.rkt" "slide-paint.rkt" "slide-pictures.rkt" (only-in "slide-steps.rkt" show-step))
 (define index/c exact-nonnegative-integer?)
 (define box/c (list/c real? real? real? real?))
 (provide
@@ -69,7 +69,9 @@
   [shown-slide-find (-> string? boolean? any/c)]
   ;; The place of what is at a point of the slide, or #f.
   [shown-slide-place-at (-> shown-slides? index/c real? real? real? (or/c #f list?))]
-  [shown-slide-link-at (-> shown-slides? index/c real? real? (or/c #f (cons/c string? string?)))]      ; the link at a point of the slide: where it leads, and its words
+  [shown-slide-link-at (-> shown-slides? index/c real? real? (or/c #f (cons/c (or/c string? symbol? list?) string?)))]      ; the link at a point of the slide: where it leads, and its words
+  ;; The slide that such a link leads to from the slide at a place, or #f when it leads out of the presentation or to a slide that is gone.
+  [shown-slide-link-place (-> shown-slides? index/c (or/c string? symbol? list?) (or/c #f index/c))]
   [shown-slide-shape-box (-> shown-slides? index/c list? (or/c #f box/c))]
   [shown-slide-looks (-> shown-slides? index/c list? list?)]
   [shown-slide-stretches (-> shown-slides? index/c list? list?)]
@@ -245,6 +247,11 @@
              (for/first ([c (in-list (table-cell-boxes f))] #:when (box-around? (cdr c) px py 0)) (hash-ref (cell-attrs (car c)) 'place #f)))
         (hash-ref (frame-attrs f) 'place))))
 (define (shown-slide-link-at v i px py) (slide-link-at (nth v i) px py))
+(define (shown-slide-link-place v i target)
+  (define count (shown-slides-count v))
+  (cond [(symbol? target) (let ([to (show-step i target #:count count #:hidden? (lambda (k) (shown-slide-hidden? v k)))]) (and (exact-integer? to) to))]
+        [(pair? target) (for/first ([k (in-range count)] #:when (string=? (shown-slide-name v k) (second target))) k)]
+        [else #f]))
 (define (slide-grips b near) (frame-grips (list->box b) near))
 (define (slide-grip-under b x y reach) (grip-under (list->box b) x y reach))
 (define (slide-box-dragged b sides dx dy #:ratio? [ratio? #f]) (box->list (box-dragged (list->box b) sides dx dy #:ratio? ratio?)))

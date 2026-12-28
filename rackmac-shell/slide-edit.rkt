@@ -16,7 +16,7 @@
           [slide-file-with-paint (-> presentation? any/c paint/c (or/c string? presentation?))]                  ; the fill or the line of what is chosen
           ;; The chosen words a link to an address, as a person types it, or with #f no longer one.
           [slide-file-with-link (-> presentation? any/c (or/c #f string?) (or/c string? presentation?))]
-          [slide-selection-target (-> any/c (or/c #f (cons/c string? string?)))]
+          [slide-selection-target (-> any/c (or/c #f (cons/c (or/c string? symbol? list?) string?)))]
           [slide-selection-link (-> any/c (or/c #f string?))]   ; the address of the link that something is chosen of
           ;; Something new on that slide, in the middle and on top: 'text-box, 'line, (cons 'shape form) or (list 'table columns rows); or a picture from a file's
           ;; bytes. What is chosen taken out, or put on top of the others: to is 'front, 'back, 'forward or 'backward.
@@ -68,17 +68,17 @@
 (define (slide-file-with-link p chosen typed)
   (define-values (slide place words) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-words chosen)))
   (if (and slide place words) (or-why (lambda () (with-slide-link p slide place words (slide-selection-range chosen) (and typed (typed-address typed))))) "Choose a shape with words first."))
-(define (link-stretch chosen)
+(define (link-stretch chosen [keys '(link)])
   (define shape (slide-selection-shape chosen))
   (define range (or (slide-selection-range chosen) '(0 . +inf.0)))
   (for*/first ([l (in-list (if shape (hash-ref (frame-attrs shape) 'looks '()) '()))] [s (in-list (paragraph-look-stretches l))]
-               #:when (and (hash-ref (third s) 'link #f) (<= (first s) (cdr range)) (>= (second s) (car range))))
+               #:when (and (ormap (lambda (k) (hash-ref (third s) k #f)) keys) (<= (first s) (cdr range)) (>= (second s) (car range))))
     s))
 (define (slide-selection-link chosen) (let ([s (link-stretch chosen)]) (and s (hash-ref (third s) 'link))))
 ;; The link that Open Link is about, that of the words or else of the shape: (cons where words), or #f.
 (define (slide-selection-target chosen)
-  (define-values (shape s words) (values (slide-selection-shape chosen) (link-stretch chosen) (or (slide-selection-words chosen) "")))
-  (cond [(and s (<= (second s) (string-length words))) (cons (hash-ref (third s) 'link) (substring words (first s) (second s)))]
+  (define-values (shape s words) (values (slide-selection-shape chosen) (link-stretch chosen '(link slide-link)) (or (slide-selection-words chosen) "")))
+  (cond [(and s (<= (second s) (string-length words))) (cons (or (hash-ref (third s) 'link #f) (hash-ref (third s) 'slide-link)) (substring words (first s) (second s)))]
         [(and shape (hash-ref (frame-attrs shape) 'link #f)) => (lambda (to) (cons to ""))]
         [else #f]))
 (define (slide-file-with-picture p chosen bytes)

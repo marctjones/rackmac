@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt" "view.rkt" "edit.rkt")
-(provide slides-in-pane add-show-commands! add-search! look-commands)
+(provide slides-in-pane follow-link-in! add-show-commands! add-search! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
 (define (slides-in-pane p name #:to-read? [to-read? #f])
@@ -30,8 +30,9 @@
                     #t))
              #:scope here #:doc "The words and the notes of the slides."))
 
-;; view -> what starts a slide show of what it shows, from the slide it is at or from the first. Only the window's thread uses it.
-(define starters (hash))
+;; view -> what starts a slide show of what it shows, from the slide it is at or from the first; and what follows a link there. Only the window's thread uses them.
+(define-values (starters followers) (values (hash) (hash)))
+(define (follow-link-in! view target words) (let ([follow! (hash-ref followers view #f)]) (when follow! (follow! target words))))
 (define (start-show! view from) (let ([start (hash-ref starters view #f)]) (when start (start from))))
 
 (define (slides p name to-read?)
@@ -188,7 +189,9 @@
   (define (put-in-box! m box)
     (flush-all!)
     (unless (memq ((document-pane-run! p) 'slide-put-in-box (name-now) (slide-thing-moved m box)) '(done running)) (slide-view-choose! large (slide-view-chosen large))))
-  (define (follow-link! target words) (slide-open-link! (document-pane-view p) target words))
+  (define (follow-link! target words)
+    (define to (shown-slide-link-place (now) (signal-peek at) target))
+    (if to (go! to) (slide-open-link! (document-pane-view p) target words)))
   (define editing? (signal #f))
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 
@@ -316,12 +319,13 @@
          (focus! large)))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
+      (set! followers (hash-set followers name follow-link!))
       (define stops (list (signal-observe! at (lambda (i) ((document-pane-keep-place! p) (list (name-now) i))))
                           (signal-observe! at (lambda (i) (unless (= i (slide-view-index large)) (tell! i)))) (signal-observe! read read-again!)))
       (lambda ()
         (flush-all!)
         (for ([stop (in-list stops)]) (stop))
-        (when (eq? (hash-ref starters name #f) start) (set! starters (hash-remove starters name))))))
+        (when (eq? (hash-ref starters name #f) start) (set! starters (hash-remove starters name)) (set! followers (hash-remove followers name))))))
   pane)
 (define (index-of-name v name) (for/first ([i (in-range (shown-slides-count v))] #:when (equal? (shown-slide-name v i) name)) i))
 ;; The first slide that is not hidden; with none, the first.

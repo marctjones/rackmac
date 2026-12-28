@@ -18,8 +18,8 @@
   ;; x, y: the top left of its room; wide: the room's width. find: #f, or what gives the places in a text to mark, each (cons from to).
   ;; For Rally's font: the one of this name, or what stands in for it (rackmac-elements/office-fonts.rkt), and its kind.
   [families (-> (or/c #f string?) list?)]
-  ;; The link of the words at px, py, for a text that is drawn at x, y: (cons where words), or #f.
-  [link-in-text (-> set-text? real? real? real? real? real? (or/c #f (cons/c string? string?)))]
+  ;; The link of the words at px, py (link-target of rackmac-pptx/text.rkt), for a text that is drawn at x, y: (cons where words), or #f.
+  [link-in-text (-> set-text? real? real? real? real? real? (or/c #f (cons/c (or/c string? symbol? list?) string?)))]
   [draw-set-text! (->* (gfx? set-text? real? real? real?) (#:find (or/c #f (-> string? list?))) void?)]))
 
 ;; ---- fonts ------------------------------------------------------------------------------------------
