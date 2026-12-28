@@ -14,7 +14,7 @@
          (only-in "../rally/rally/editor.rkt" make-selection sel-range-anchor sel-range-head selection-length-ok? selection-main-index
                   selection-ranges selection-single selection?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         "entries.rkt" "files.rkt" "panel.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "folding.rkt" "panel.rkt" "workspace.rkt")
 (provide
  (contract-out
   [restore-session! (-> void?)]                      ; opens what the last run had open
@@ -27,6 +27,8 @@
 (struct session (layout focus places) #:prefab)
 
 (define saved (setting 'session #f #:contract (or/c #f session?)))
+;; What each view folds (folding.rkt), as (list view path folds) for each that folds something. Beside the session, whose provider does not deal with it.
+(define saved-folds (setting 'folds '() #:contract list?))
 (define saved-window (setting 'window #f #:contract (or/c #f list?)))
 (define (saved-placement) (datum->placement (signal-peek saved-window)))
 
@@ -100,7 +102,15 @@
   (session (layout->datum (without (shown-layout w) gone))
            (and (memv (workspace-focus w) kept) (workspace-focus w))
            chosen))
-(define (save!) (void (signal-set! saved (session-of (signal-peek workspace-signal)))))
+(define (folds-of w places)
+  (for*/list ([p (in-list places)] [folds (in-value (kept-folds (view-of w (place-view p)) (document-record-value (view-record w (place-view p)))))] #:when (pair? folds))
+    (list (place-view p) (place-path p) folds)))
+(define (save!)
+  (define w (signal-peek workspace-signal))
+  (define s (session-of w))
+  (signal-set! saved s)
+  (signal-set! saved-folds (folds-of w (session-places s)))
+  (void))
 
 (define pause 1000)      ; ms: the session is written at most this often
 (define keeping? #f)
@@ -119,6 +129,7 @@
 
 ;; ---- bringing it back -------------------------------------------------------------------------------
 
+(define last-folds '())  ; what they folded, as saved-folds has it
 (define last-run '())    ; the places of the session this run began with
 
 (define (restore-session!)
@@ -132,6 +143,7 @@
   ;; Another version may have written them otherwise. What is not a place is left out here, since restore-place! reads last-run too.
   (define written (session-places s))
   (set! last-run (asked 'bring-back (if (list? written) (filter place? written) '())))
+  (set! last-folds (signal-peek saved-folds))
   (define views   ; of the last run -> of this one
     (for*/hasheqv ([p (in-list last-run)] #:when (file-exists? (place-path p)) [view (in-value (open-file! (place-path p)))] #:when view)
       (put! view p)
@@ -157,4 +169,6 @@
   (define ranges (for/list ([r (in-list (place-ranges p))]) (car (selection-ranges (selection-single (car r) (cdr r))))))
   (define selection (make-selection ranges (place-main p)))
   (when (and (text? value) (selection-length-ok? selection (rope-length (document-text value))))
-    (update-view! view #:selection selection #:scroll (place-scroll p))))
+    (update-view! view #:selection selection #:scroll (place-scroll p)))
+  (define folds (findf (lambda (f) (and (list? f) (= (length f) 3) (equal? (first f) (place-view p)) (equal? (second f) (place-path p)) (list? (third f)))) last-folds))
+  (when folds (fold-again! view (third folds))))

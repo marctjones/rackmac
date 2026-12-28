@@ -47,6 +47,17 @@
   (check-true (and (<= (inline-image-width large) 640) (<= (inline-image-height large) 800)))
   (close-all!))
 
+(test-case "a line that goes straight down has no width, and shows with the others"
+  (define line "<v:line from=\"0,0\" to=\"0,90pt\" strokecolor=\"blue\" strokeweight=\"4pt\"/>")
+  (define arrow (string-append "<w:p><w:r><w:drawing><wp:inline xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"><wp:extent cx=\"0\" cy=\"1143000\"/>"
+                               "<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\">"
+                               "<wps:wsp xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:cNvCnPr/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"1143000\"/></a:xfrm>"
+                               "<a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom><a:ln w=\"38100\"><a:solidFill><a:srgbClr val=\"0000FF\"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>"
+                               "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"))
+  (define all (shown (open-file! (put! "down.docx" (docx-bytes (string-append (pict line) arrow (text-box "width:75pt;height:60pt" (words "Beside"))))))))
+  (check-equal? (length (filter inline-image? all)) 3)
+  (close-all!))
+
 (test-case "a Save after a change elsewhere keeps them to the letter"
   (define view (open-file! (put! "kept.docx" file-bytes)))
   (shown view)

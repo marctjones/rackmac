@@ -72,7 +72,8 @@
         (equal? (box 'fo:wrap-option) "wrap")
         (for*/list ([side (in-list '(left right top bottom))]
                     [b (in-value (border-of (or (box (string->symbol (format "fo:border-~a" side))) (box 'fo:border))))] #:when b)
-          (cons side (third b)))))
+          (cons side (third b)))
+        (let ([name (font-of st l)] [size (or size usual-size)]) (and name (<= 1 size 409) (cons name size)))))
 (define (seen? l) (or (look-fill l) (pair? (look-borders l))))
 
 ;; ---- the rows and columns that stay in view ---------------------------------------------------------

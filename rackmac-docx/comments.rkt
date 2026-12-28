@@ -13,12 +13,7 @@
 ;; markup: insertions and deletions both), "" when the comment has only a reference.
 (struct comment (id author initials date text para-id parent done? anchor) #:transparent)
 
-(define (rel-root d suffix)
-  (define r (for/first ([r (in-list (part-rels (docx-pkg d) (docx-main d)))]
-                        #:when (regexp-match? (pregexp (string-append "/" suffix "$")) (or (rel-type r) "")))
-              r))
-  (define xd (and r (package-xdoc (docx-pkg d) (resolve-target (docx-main d) (rel-target r)))))
-  (and xd (xdoc-root xd)))
+(define (rel-root d kind) (related-root (docx-pkg d) (docx-main d) kind))
 
 ;; w:id -> anchored text, walking the body in order with the set of ranges open.
 (define (anchors blocks)

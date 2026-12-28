@@ -14,16 +14,20 @@
  (contract-out
   ;; The name to ask Rally for: the font's own, however it was written. Any string will do, as names come from files.
   [office-font (-> string? string?)]
+  ;; whether a text in it is as wide as its program made it, or nearly: the font or its stand-in is there
+  [font-there? (-> string? boolean?)]
   ;; (list name stand-in) for each font that has one
   [office-fonts (listof (list/c string? string?))]))
 
 (define-runtime-path fonts "fonts")
 
-;; Aptos has no free font of its widths, as far as is known. Carlito is narrower.
+;; Aptos has no free font of its widths, as far as is known. Carlito is narrower. DengXian and SimSun, Excel's own in Chinese, are for their letters and digits:
+;; Chinese characters come from a font that has them.
 (define office-fonts
   '(("Calibri" "Carlito") ("Calibri Light" "Carlito") ("Aptos" "Carlito") ("Aptos Display" "Carlito") ("Cambria" "Caladea")
     ("Arial" "LiberationSans") ("Helvetica" "LiberationSans") ("Times New Roman" "LiberationSerif") ("Times" "LiberationSerif")
-    ("Courier New" "LiberationMono") ("Courier" "LiberationMono")))
+    ("Courier New" "LiberationMono") ("Courier" "LiberationMono")
+    ("DengXian" "Carlito") ("等线" "Carlito") ("SimSun" "LiberationSerif") ("宋体" "LiberationSerif") ("Arial Narrow" "Carlito") ("Tahoma" "LiberationSans")))
 (define (key-of name) (string-foldcase (string-replace name " " "")))
 (define by-name (for/hash ([f (in-list office-fonts)]) (values (key-of (car f)) f)))
 ;; Programs that make PDF files leave names such as "TimesNewRoman,Bold" and "ArialMT" behind. Rally takes no name with a comma.
@@ -57,6 +61,10 @@
                       (hash-set! ready its-name #t))))
      its-name]
     [else name]))
+
+(define (font-there? said)
+  (define name (plain-name said))
+  (or (hash-has-key? by-name (key-of name)) (if installed (installed? name) (call-window (lambda () (installed? name))))))
 
 ;; For a name of Rally's that a part gets (passed.rkt): the font that its #:family names is there.
 (define (with-office-font f)

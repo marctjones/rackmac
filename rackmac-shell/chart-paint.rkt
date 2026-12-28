@@ -16,7 +16,7 @@
 ;; One colour for a fill: a gradient's in its middle.
 (define (plain fill [usual "#808080"])
   (cond [(string? fill) fill]
-        [(and (pair? fill) (memq (car fill) '(linear radial))) (let ([stops (last fill)]) (cdr (list-ref stops (quotient (length stops) 2))))]
+        [(and (pair? fill) (memq (car fill) '(linear radial))) (let ([stops (if (eq? (car fill) 'linear) (third fill) (second fill))]) (cdr (list-ref stops (quotient (length stops) 2))))]
         [else usual]))
 (define (dark? color)
   (define digits (if (= (string-length color) 9) (substring color 3) (substring color 1)))

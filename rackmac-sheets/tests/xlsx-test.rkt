@@ -49,7 +49,7 @@
   (check-equal? (formula->string (moved "SUM(A1:B2)&\"A1\"&LOG10(C3)" 1 1)) "SUM(B2:C3)&\"A1\"&LOG10(D4)"))
 
 (test-case "looks"
-  (define s (sheet-with #:styles (string-append "<fonts><font><sz val=\"11\"/></font><font><b/><sz val=\"22\"/><color rgb=\"FFFF0000\"/></font></fonts>"
+  (define s (sheet-with #:styles (string-append "<fonts><font><sz val=\"11\"/></font><font><b/><sz val=\"22\"/><color rgb=\"FFFF0000\"/><name val=\"Cambria\"/></font></fonts>"
                                                 "<fills><fill/><fill/><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF00FF00\"/></patternFill></fill></fills>"
                                                 "<borders><border/></borders>"
                                                 "<cellXfs><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\"/><xf numFmtId=\"4\" fontId=\"1\" fillId=\"2\" applyAlignment=\"1\">"
@@ -60,7 +60,9 @@
   (check-true (look-bold? l))
   (check-true (look-wrap? l))
   (check-equal? (list (string-downcase (look-color l)) (string-downcase (look-fill l)) (look-align l)) '("#ff0000" "#00ff00" center))
-  (check-equal? (look-size l) 2))
+  (check-equal? (look-size l) 2)
+  (check-equal? (look-font l) '("Cambria" . 22))
+  (check-false (look-font (look-at s 3 3 #f)) "the file does not name it"))
 
 (test-case "a theme's colour made lighter or darker keeps its hue"
   (define (fill-with color)

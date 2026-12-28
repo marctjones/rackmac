@@ -59,9 +59,13 @@
                    [("left" "justify" "fill" "distributed") 'start] [("center" "centerContinuous") 'center] [("right") 'end] [else #f]))
             (case (if alignment (x-attr alignment 'vertical "bottom") "bottom") [("top") 'top] [("center" "justify" "distributed") 'center] [else 'bottom])
             (and alignment (member (x-attr alignment 'wrapText "0") '("1" "true")) #t)
-            (or (vector-ref-or borders (index-in e 'borderId)) '()))))
+            (or (vector-ref-or borders (index-in e 'borderId)) '())
+            (font-in (let ([n (kid font 'name)]) (and n (x-attr n 'val))) (or size usual-size)))))
   (if (zero? (vector-length made)) (vector plain-look) made))
 (define (vector-ref-or v i) (and (< -1 i (vector-length v)) (vector-ref v i)))
+
+;; What a look has of a font, when that can be shown.
+(define (font-in name points) (and name (not (string=? (string-trim name) "")) (<= 1 points 409) (cons (string->immutable-string name) points)))
 
 ;; A pattern of dots or lines is shown as its first colour, thinned over the second, as it looks from afar.
 (define (fill-of e color-of)

@@ -188,7 +188,8 @@
                  (define (on name yes?) (if yes? (format "<~a/>" name) ""))
                  (define its-font
                    (font (string-append "<font>" (on "b" (look-bold? l)) (on "i" (look-italic? l)) (on "strike" (look-strike? l)) (on "u" (look-underline? l))
-                                        (format "<sz val=\"~a\"/>" (if (look-size l) (rounded (/ (round (* 22 (inexact->exact (look-size l)))) 2)) 11)) (color (look-color l)) "<name val=\"Calibri\"/><family val=\"2\"/></font>")))
+                                        (format "<sz val=\"~a\"/>" (if (look-size l) (rounded (/ (round (* 22 (inexact->exact (look-size l)))) 2)) 11)) (color (look-color l))
+                                        (if (look-font l) (format "<name val=\"~a\"/></font>" (escaped (car (look-font l)))) "<name val=\"Calibri\"/><family val=\"2\"/></font>"))))
                  (define its-fill (if (look-fill l) (fill (format "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF~a\"/><bgColor indexed=\"64\"/></patternFill></fill>" (string-upcase (substring (look-fill l) 1)))) 0))
                  (define its-border
                    (border (string-append "<border>"
