@@ -79,6 +79,20 @@
   (check-regexp-match #rx"changed single definitions" (string-join (messages)))
   (check-equal? (length (own-parts)) 1))
 
+(test-case "a mistake in it leads to its line in the person's file, and one is put right there"
+  (define its (part 'text))
+  (define file (build-path (own-part-path its) (patch-file (patch-there))))
+  (define (load-it!) (load-with-approval! (own-part-path its) #:owner shell) (allow!) (until "it to be used" (lambda () (eq? (own-part-state (part 'text)) 'on))))
+  (change! file "(string-upcase new)" "(car new)")
+  (load-it!)
+  (define-values (_done? place) (values (with-handlers ([exn:fail? void]) (run! view 'paste-text (call-service 'documents 'hand (document-record-ref (view-record (current-workspace) view)) '(read commit-one)) 0 0 "x"))
+                                        (own-part-place (part 'text))))
+  (define before (substring (file->string file) 0 (caar (regexp-match-positions #rx"[(]car new[)]" (file->string file)))))
+  (check-equal? place (cons file (add1 (length (regexp-match* #rx"\n" before)))))
+  (change! file "(car new)" "(string-upcase new)")
+  (load-it!)
+  (check-equal? (pasted) "Xone two"))
+
 (test-case "another definition of the part goes beside it, and is taken back without a question"
   (define other (findf (lambda (d) (not (eq? (part-definition-name d) (patch-name (patch-there))))) (module-definitions its-main)))
   (define name (part-definition-name other))

@@ -8,7 +8,7 @@
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/links.rkt" link-at)
          (only-in "../rackmac-markdown/headings.rkt" doc-heading-text document-headings inlines->text)
          (only-in "commands.rkt" edit-document! read-only-document?) (only-in "completing.rkt") "files.rkt" (only-in "folders.rkt" listed-notes) "links.rkt" "menus.rkt" "typed-address.rkt" "workspace.rkt"
-         (only-in "markdown-arrivals.rkt" in-parentheses path->target) (only-in "markdown-look.rkt" link-in-brackets-at?) "markdown-parse.rkt")
+         (only-in "markdown-arrivals.rkt" in-parentheses path->target) (only-in "markdown-look-at.rkt" link-in-brackets-at?) "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (path-of view) (let ([p (signal-peek (document-path (document-set-ref files view)))]) (and p (if (path? p) p (string->path p)))))

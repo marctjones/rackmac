@@ -6,7 +6,7 @@
          (only-in "../rally/rally/main.rkt" signal signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
-(provide edit-text replace-text text-edits-type
+(provide edit-text replace-text text-edits-type switch-mode
          (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
                        ;; before it is shown: nothing changes this document. why: what the person is told of it, and whether they may change it all the same.
                        [only-to-read! (->* (document-number?) ((or/c #f why-to-read/c)) void?)]
@@ -115,3 +115,15 @@
   #:title "Replace" #:help "Puts other text in the places that were found."
   #:applies (lambda (ctx) (text? (context-value ctx)))
   (edit-document! ctx edits #:base (or version (document-record-version (context-record ctx))) #:label "Replace"))
+
+;; Nor is a mode a value that a person picks: whoever has one, a part or the shell, has a command of its own for it, which calls this.
+(define-presentation-type mode-name
+  #:contract symbol? #:noun "way to show a document" #:parent #f #:examples '(as-text)
+  #:doc "The name of a mode, which is an entry of the kind `mode`.")
+(define-command (switch-mode [mode mode-name-type])
+  #:title "Show in Another Way" #:help "Turns a way of showing the document on in this view, or off again."
+  #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) #t))
+  (let ([spec (registry-lookup 'mode mode)] [kind (document-record-kind (context-record ctx))] [view (context-view ctx)])
+    (unless (and spec (let ([kinds (mode-spec-applies-to (entry-value spec))]) (or (null? kinds) (memq kind kinds))))
+      (raise-user-error "This document cannot be shown in this way."))
+    (arrange! (mode-change view mode (not (memq mode (view-state-modes (view-of (context-workspace ctx) view))))))))

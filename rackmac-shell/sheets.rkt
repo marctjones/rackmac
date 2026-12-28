@@ -1,20 +1,15 @@
 #lang racket/base
-;; `(require rackmac/sheets)` in a part with (view elements): CSV and .xlsx files as sheets, and what Copy and Find take of one. Nothing here reads or
-;; writes a file. The sheets part draws the grid, the charts and the pictures.
+;; `(require rackmac/sheets)` in a part, which takes no grant: CSV and .xlsx files as sheets, what changes one, and the words of its cells. It is given data
+;; and gives data. It has no window, and reads and writes no file. How sheets look and what a person does with them is in the sheets part
+;; (rackmac-parts/sheets), and what draws their charts and pictures in drawings.rkt.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
-         (only-in "../rally/rally/main.rkt" call-soon grid-range-bottom grid-range-left grid-range-right grid-range-top
-                  grid-view-active-cell grid-view-selected-range grid-view?)
          (except-in "../rackmac-sheets/main.rkt" sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters) (only-in "../rackmac-docx/signature.rkt" signature-lost)
-         (only-in "chart-paint.rkt" paint-chart!) "slide-pictures.rkt"
-         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
-         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
-         (only-in "../rackmac-kernel/value.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt")
 (define index/c exact-nonnegative-integer?)
 (define converted/c (or/c string? (list/c bytes? string?)))
 (provide
  bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-crop placed-picture-words workbook? workbook-names
- chart? chart-words paint-chart!
- slide-pictures? make-slide-pictures slide-picture! slide-pictures-wanted! slide-pictures-listen!
+ chart? chart-words
  (contract-out
   ;; Both take their time, on another processor: for a derived or start-work. A string says why it cannot be shown.
   [read-csv-sheet (-> rope? (or/c string? sheet?))]
@@ -42,25 +37,19 @@
   [sheet-cell-list? (-> sheet? index/c index/c boolean?)]
   [sheet-cell-prompt (-> sheet? index/c index/c (or/c #f string?))]
   [sheet-change-answer (-> sheet? change/c (or/c #f string?))]
-  [allowed-value-type any/c]                                  ; of the list of the chosen cell, for a command's argument
-  [allowed-value-typed (-> allowed-value? string?)]           ; what is typed for it
+  [sheet-cell-choices (-> sheet? index/c index/c (listof (cons/c string? string?)))]      ; the values of that list, each as it shows and as it is typed
   [sheet-comment-after (-> sheet? (or/c #f (cons/c index/c index/c)) (or/c #f (cons/c index/c index/c)))]      ; the next cell with a comment, and from the last one the first
   [sheet-comment-count (-> sheet? index/c)]                   ; of cells that have some
   [sheet-cell-bold? (-> sheet? index/c index/c boolean?)]
   [sheet-cell-content (-> sheet? index/c index/c string?)]    ; the formula, or the whole value
-  [sheet-selection (-> sheet? grid-view? any/c)]              ; what is selected, as a value whose text is the cells'; #f for nothing
-  [selection-text (-> selected-cells? string?)]
-  [selection-html (-> selected-cells? string?)]
-  [selection-in (-> any/c any/c)]                             ; the one of these that a command's context-subject has, or #f
+  [area-name (-> sheet? area? string?)]                       ; "B3:C5"
+  [area-text (-> sheet? area? string?)]                       ; the cells that show, for the clipboard
+  [area-html (-> sheet? area? string?)]
   [sheet->csv-bytes (-> sheet? bytes?)]                       ; the cells that show, for a new file
   ;; To another kind of file: (list its-bytes what-to-say), the second in words for the person or ""; or a string that says why not. They take their time.
   [csv->xlsx (-> rope? (or/c #f sheet?) string? converted/c)]        ; given a sheet with the kinds of its columns, and a name for the new one
   [sheets->xlsx (-> bytes? (listof sheet?) converted/c)]             ; given the file that they are from
   [sheet->csv (-> (listof sheet?) string? converted/c)]               ; the one with this name, with what is hidden or filtered out
-  [say-what-is-left! (-> string? any)]                                ; in the line of messages, unless there is nothing to say
-  [selection-sheet (-> selected-cells? sheet?)]
-  [selection-area (-> selected-cells? area?)]
-  [selection-active (-> selected-cells? (cons/c index/c index/c))]     ; the cell that has the ring
   ;; A text's table: as it was read, or read at once when it is short; #f for a long one that is still to be read.
   [csv-sheet-now (-> rope? (or/c #f sheet?))]
   [csv-change (->* (rope? change/c) (#:tabs? boolean?) list?)]  ; the edits of the text that make the change; tabs?: whether the file's name says tab
@@ -68,6 +57,9 @@
   ;; See search in rackmac-sheets/sheet.rkt.
   [sheet-search (->* (sheet? string? #:from (cons/c index/c exact-integer?)) (#:case? boolean? #:whole? boolean? #:column (or/c #f index/c) #:back? boolean?)
                      (or/c #f (cons/c index/c index/c) (vector/c index/c index/c)))]))
+
+;; What goes over a whole file or a whole sheet takes as long as that is large, and not as long as a part may: it is kernels-own, so its time and its memory
+;; are not the part's. All of it is work on values.
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
@@ -120,9 +112,8 @@
   (sort (append (sheet-charts s) (sheet-pictures s)) (lambda (a b) (or (< (row-of a) (row-of b)) (and (= (row-of a) (row-of b)) (< (column-of a) (column-of b)))))))
 (define (drawing-missing p) (let ([its (if (placed-chart? p) (placed-chart-chart p) (placed-picture-picture p))]) (and (string? its) its)))
 (define (drawing-place s p) (sheet-place-name s (row-of p) (column-of p)))
-(define pixels-a-point 4/3)
 
-;; ---- a cell, and what is selected -------------------------------------------------------------------
+;; ---- a cell, and an area of them --------------------------------------------------------------------
 
 (define (sheet-place-name s r c) (string-append (column->letters (column-number s c)) (number->string (add1 (row-number s r)))))
 (define sheets-look-through
@@ -145,7 +136,6 @@
   (if m (string-length (cadr m)) 0))
 (define (sheet-cell-comments s r c)
   (for/list ([its (in-list (comments-at s r c))]) (string-append "Comment" (if (string=? (comment-author its) "") "" (string-append " by " (comment-author its))) ": " (comment-text its))))
-;; Kernel's own, since a list may be worked out from many cells.
 (define (of-rulebook s get r c [none #f]) (if (sheet-rulebook s) ((get (sheet-rulebook s)) (row-number s r) (column-number s c)) none))
 (define (sheet-cell-list? s r c) (of-rulebook s rulebook-lists? r c))
 (define (sheet-cell-prompt s r c) (of-rulebook s rulebook-prompt r c))
@@ -153,20 +143,8 @@
   (kernels-own (lambda (s change)
                  (and (sheet-rulebook s) (eq? (car change) 'cells) (= (length (cadr change)) 1)
                       ((rulebook-broken (sheet-rulebook s)) (first (first (cadr change))) (second (first (cadr change))))))))
-(struct allowed-value (shown typed)
-  #:transparent
-  #:methods gen:presentable
-  [(define (present-title a) (allowed-value-shown a))
-   (define (present-text a) (allowed-value-shown a))])
-(define allowed-values
-  (kernels-own (lambda (ctx)
-                 (define chosen (selection-in (context-subject ctx)))
-                 (define at (and chosen (selected-cells-active chosen)))
-                 (if at (for/list ([v (in-list (of-rulebook (selected-cells-sheet chosen) rulebook-choices (car at) (cdr at) '()))]) (apply allowed-value v)) '()))))
-(define-presentation-type allowed-value
-  #:contract allowed-value? #:noun "value" #:examples (list (allowed-value "Tea" "Tea"))
-  #:candidates (lambda (ctx) (allowed-values ctx))
-  #:doc "One of the values that a .xlsx file allows in the chosen cell.")
+(define sheet-cell-choices
+  (kernels-own (lambda (s r c) (for/list ([v (in-list (of-rulebook s rulebook-choices r c '()))]) (cons (first v) (second v))))))
 (define (comment-said s r c author words)
   (define d (seconds->date (current-seconds) #f))
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
@@ -179,25 +157,11 @@
   (and (pair? all) (or (and place (findf after? all)) (first all))))
 (define (sheet-cell-bold? s r c) (look-bold? (look-at s r c (cell-at s r c))))
 
-;; Its text is made only when somebody wants it, such as Copy.
-(struct selected-cells (sheet area active)
-  #:methods gen:presentable
-  [(define (present-title x)
-     (define (name r c) (sheet-place-name (selected-cells-sheet x) r c))
-     (define a (selected-cells-area x))
-     (define-values (first last) (values (name (area-top a) (area-left a)) (name (area-bottom a) (area-right a))))
-     (if (string=? first last) first (string-append first ":" last)))
-   (define (present-text x)
-     (define a (selected-cells-area x))
-     (range-text (selected-cells-sheet x) (area-top a) (area-left a) (area-bottom a) (area-right a)))])
-(define (sheet-selection s grid)
-  (define range (grid-view-selected-range grid))
-  (and range (selected-cells s (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)) (grid-view-active-cell grid))))
-(define (selection-text x) (present-text x))
-(define selection-html
-  (kernels-own (lambda (x)
-                 (define a (selected-cells-area x))
-                 (range-html (selected-cells-sheet x) (area-top a) (area-left a) (area-bottom a) (area-right a)))))
+(define (area-name s a)
+  (define-values (first last) (values (sheet-place-name s (area-top a) (area-left a)) (sheet-place-name s (area-bottom a) (area-right a))))
+  (if (string=? first last) first (string-append first ":" last)))
+(define area-text (kernels-own (lambda (s a) (range-text s (area-top a) (area-left a) (area-bottom a) (area-right a)))))
+(define area-html (kernels-own (lambda (s a) (range-html s (area-top a) (area-left a) (area-bottom a) (area-right a)))))
 ;; With the mark that tells Excel that it is UTF-8.
 (define (csv-bytes s) (string->bytes/utf-8 (string-append "\uFEFF" (csv:sheet->csv s))))
 (define sheet->csv-bytes (kernels-own csv-bytes))
@@ -233,22 +197,13 @@
   (string-append "The CSV file has the values of this sheet, as they are shown. It does not have " (string-join left-out ", " #:before-last " or ") "."
                  (if (positive? unknown) (format " ~a ? for a formula that Rackmac cannot work out." (if (= unknown 1) "1 cell has" (format "~a cells have" unknown))) "")
                  (if (sheet-whole s) (if (= (sheet-rows all) (sheet-rows s)) (if (= (sheet-columns all) (sheet-columns s)) "" " Its hidden columns are in it.") " Its hidden rows are in it.") "")))
-;; After the message of what it is about, such as a file that opens.
-(define (say-what-is-left! words)
-  (unless (string=? words "") (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning)))))))
-(define selection-sheet selected-cells-sheet)
-(define selection-area selected-cells-area)
-(define selection-active selected-cells-active)
-(define (selection-in s)
-  (and (subject? s)
-       (for/first ([p (in-list (subject-selection s))] #:when (and (presented? p) (selected-cells? (presented-value p)))) (presented-value p))))
 
 (define (sheet-search s words #:from from #:case? [case? #f] #:whole? [whole? #f] #:column [column #f] #:back? [back? #f])
   (search s words #:from from #:case? case? #:whole? whole? #:column column #:back? back? #:cells 5000))
 
 ;; ---- actions ----------------------------------------------------------------------------------------
 
-;; Those of rackmac-sheets/actions.rkt, which may take longer than a part's own work.
+;; Those of rackmac-sheets/actions.rkt.
 (define-syntax-rule (provide-as-kernels (its name) ...)
   (begin (define its (kernels-own name)) ... (provide (rename-out [its name] ...))))
 (provide area area? area-top area-left area-bottom area-right condition condition? condition-column condition-test condition-words change/c)

@@ -7,7 +7,7 @@ _Written by Claude on 2026-12-24 (#991). Showing the charts that .xlsx files, sl
 A chart is a part of its own in the file, in the same format in Excel, PowerPoint and Word. So there is one reader and one painter:
 
 - `rackmac-sheets/chart.rkt` makes a `chart` of the part, or a sentence that says why it is not shown. `chart-in-frame` takes the `graphicData` of a frame, on a sheet or on a slide.
-- `rackmac-shell/chart-paint.rkt` has `paint-chart!`, which draws one in a box, on a window or in a picture. It needs no element and no theme.
+- `rackmac-shell/chart-paint.rkt` has `paint-chart!`, which draws one in a box, on a window or in a picture. It needs no element and no theme. Parts have it in `rackmac/drawings`.
 - `rackmac-sheets/chart-scale.rkt` is the arithmetic of axes and of values on top of each other.
 - The colours are those of `rackmac-docx/drawing-colors.rkt`, which was `rackmac-pptx/colors.rkt` before.
 
@@ -58,5 +58,5 @@ of the same slides: marks, numbers, colours and places agree. So do the steps of
 
 ## In a note
 
-A block of code named `chart` in a Markdown note is drawn from the pipe table above it (`rackmac-shell/markdown-chart.rkt`), with the same painter. Its lines are `kind:`, `title:`, `stacked:` and `columns:`. It is worked out with the
+A block of code named `chart` in a Markdown note is drawn from the pipe table above it (`rackmac-shell/note-blocks.rkt` reads it, `rackmac-parts/markdown/chart.rkt` shows it), with the same painter. Its lines are `kind:`, `title:`, `stacked:` and `columns:`. It is worked out with the
 note's look, so it follows every edit of the table. A CSV file or a sheet as its source, and charts in what a note is exported to, are not made yet (#750).

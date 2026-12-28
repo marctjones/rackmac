@@ -1387,9 +1387,14 @@ the one that an owner was given, and says whether it had it. No part may call th
 @defproc[(exn:fail:kernel:owner? [v any/c]) boolean?]
 @defproc[(exn:fail:kernel:owner-owner [e exn:fail:kernel:owner?]) owner?]
 @defproc[(exn:fail:kernel:owner-cause [e exn:fail:kernel:owner?]) any/c]
+@defproc[(error-line [v any/c]) (or/c #f (cons/c string? exact-positive-integer?))]
 )]{
 The kernel's exceptions, all kinds of the first: no such entry; not
 allowed; and a part's code that failed, with whose it was and what it raised.
+
+@racket[error-line] says where in the part that was: the name of its file and the line, for what cannot be read or compiled and for
+what fails while it runs. It is @racket[#f] when that is not known, as for what fails in one of Rackmac's own parts, whose lines are not
+kept track of while they run.
 
 @examples[#:eval ev
 (define (caught thunk) (with-handlers ([exn:fail? values]) (thunk)))
@@ -1400,6 +1405,7 @@ allowed; and a part's code that failed, with whose it was and what it raised.
 (exn:fail:kernel:owner? plain)
 (exn:fail:contract? (caught (lambda () (exn:fail:kernel:owner-owner plain))))
 (exn:fail:contract? (caught (lambda () (exn:fail:kernel:owner-cause plain))))
+(error-line plain)
 ]}
 
 @; ===================================================================================================
@@ -1794,6 +1800,24 @@ on trial that no longer fit.
 (for-each withdraw-approval! (approvals-now))
 (question? (part-question asking))
 (delete-directory/files asking)
+]}
+
+@defproc[(try-in-part [part owner?] [text string?] [out output-port?]) (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?))))]{
+Runs the expressions and definitions that a person typed, inside a part that is loaded: with the names of its main module, the part
+language and the part's grants, and no more. What they print goes to @racket[out], and so does each result. It gives @racket[#f], or the
+message of what was raised, which ends it, with the file and the line of the part where that was, if it was in the part. There is no deadline: ending the
+thread that called it ends it. No part may call it.
+
+@examples[#:eval ev
+(define trying (make-temporary-directory))
+(with-output-to-file (build-path trying "part.rktd") (lambda () (write '(part 1 (id trying)))))
+(with-output-to-file (build-path trying "main.rkt")
+  (lambda () (displayln "#lang rackmac/part\n(provide start)\n(define (half n)\n  (/ n 2))\n(define (start granted) (void))")))
+(define tried (load-part! trying))
+(try-in-part (part-owner tried) "(define n 5) (half n)" (current-output-port))
+(try-in-part (part-owner tried) "(half 'a)" (current-output-port))
+(end-part! tried)
+(delete-directory/files trying)
 ]}
 
 @deftogether[(

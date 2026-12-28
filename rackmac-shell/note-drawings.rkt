@@ -1,24 +1,21 @@
 #lang racket/base
-;; A diagram in a note (rackmac #749): a block of code that is called mermaid and is a simple flowchart shows as a drawing of boxes and arrows. One that
-;; has anything that rackmac-markdown/flowchart.rkt does not read stays the code it is, so nobody takes half a diagram for all of it.
+;; Draws the charts and the diagrams of a note (note-blocks.rkt), in its window and in what it is exported to.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font gfx? path size stroke-line! stroke-rounded-rect! text-size)
-         (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
-                  look-properties pointer-event-button pointer-event? properties property semantics)
-         (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
-         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/flowchart.rkt" (only-in "markdown-chart.rkt" closed-block-of?))
+         (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font gfx? path stroke-line! stroke-rounded-rect! text-size)
+         "../rackmac-markdown/flowchart.rkt" "../rackmac-sheets/chart.rkt" "chart-paint.rkt")
 (provide (contract-out
-          [diagram-of (-> string? md:block? (or/c #f flowchart?))]     ; the note's text and one of its blocks
-          ;; For what is not a window: how large one is there, drawing it so wide, and what it shows in words.
-          [diagram-extent (-> flowchart? (values real? real?))]
-          [draw-diagram! (-> gfx? flowchart? (>/c 0) any)]
-          [diagram-says (-> flowchart? string?)]
-          [diagram-in-text-type element-type?]
-          [diagram-in-text? (-> any/c boolean?)]))
+          [chart-extent (-> (values real? real?))]                       ; how large one is where there is room
+          [draw-chart! (-> gfx? chart? (>/c 0) (>/c 0) any)]
+          [diagram-drawing (-> flowchart? drawing?)]                     ; laid out, with its words measured
+          [diagram-scale (-> drawing? real? (real-in 0 1))]              ; for one that has so much room: a wide one is made smaller, and none larger
+          [draw-diagram! (-> gfx? drawing? (>/c 0) any)]))               ; so wide
 
-(define (diagram-of text b)
-  (and (closed-block-of? b "mermaid")
-       (read-flowchart (string-join (for/list ([l (in-list (md:code-block-lines b))]) (substring text (first l) (second l))) "\n"))))
+(define-values (natural-width natural-height) (values 560 320))
+(define pixels-a-point 4/3)
+(define (chart-extent) (values natural-width natural-height))
+(define (draw-chart! g c w h) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff"))
+
+;; ---- diagrams ---------------------------------------------------------------------------------------
 
 (define words-size 13)
 (define (words-font scale) (font #:size (* scale words-size)))
@@ -29,19 +26,8 @@
     (define-values (its high) (text-size (if (string=? l "") " " l) f))
     (values (max w its) (+ h high))))
 
-(define (laid-out f) (lay-out-flowchart f (size-in (words-font 1))))
-(define (diagram-extent f) (let ([d (laid-out f)]) (values (drawing-w d) (drawing-h d))))
-(define (diagram-says f) (flowchart-words f))
-(define (draw-diagram! g f w) (draw-whole! g (laid-out f) w))
-;; The drawing of what is shown now: measured once for each flowchart.
-(define (its-drawing el)
-  (define f (property el 'flowchart))
-  (define kept (hash-ref (element-data el) 'drawing #f))
-  (cond [(and kept (eq? (car kept) f)) (cdr kept)]
-        [else (define d (laid-out f))
-              (hash-set! (element-data el) 'drawing (cons f d))
-              d]))
-(define (scale-for d most) (min 1 (/ (max 1 most) (drawing-w d))))      ; a wide one is made smaller, and none larger
+(define (diagram-drawing f) (lay-out-flowchart f (size-in (words-font 1))))
+(define (diagram-scale d most) (min 1 (/ (max 1 most) (drawing-w d))))      ; a wide one is made smaller, and none larger
 
 (define (centred! g s x y f)
   (define-values (_w h) ((size-in f) s))
@@ -105,31 +91,10 @@
                [nodes (for/list ([p (in-list (drawing-nodes d))]) (placed (placed-node p) (* k (placed-x p)) (* k (placed-y p)) (* k (placed-w p)) (* k (placed-h p))))]
                [routes (for/list ([r (in-list (drawing-routes d))])
                          (route (route-edge r) (for/list ([p (in-list (route-points r))]) (cons (* k (car p)) (* k (cdr p))))))]))
-(define (paint el g w h)
-  (fill-rect! g paper 0 0 w h)
-  (stroke-rounded-rect! g "#d0d0d0" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)
-  (draw-whole! g (its-drawing el) w))
-(define (draw-whole! g whole w)
-  (define k (scale-for whole w))
+(define (draw-diagram! g whole w)
+  (define k (diagram-scale whole w))
   (define d (if (= k 1) whole (scaled whole k)))
   (define f (words-font k))
   (for ([r (in-list (drawing-routes d))]) (draw-route! g r))
   (for ([p (in-list (drawing-nodes d))]) (draw-node! g p f))
   (for ([r (in-list (drawing-routes d))]) (draw-words! g r f)))
-
-(define-element diagram-in-text
-  #:properties (append look-properties (properties [flowchart #f measure paint accessibility #:contract (or/c #f flowchart?)]))
-  #:intrinsic (lambda (el) (let ([d (its-drawing el)]) (size (drawing-w d) (drawing-h d))))
-  #:layout (lambda (el c)
-             (define d (its-drawing el))
-             (define scale (scale-for d (constraints-max-w c)))
-             (size (* scale (drawing-w d)) (* scale (drawing-h d))))
-  #:paint paint
-  #:hit (lambda (_el _x _y) #t)
-  ;; a click puts the caret after it
-  #:on-event (lambda (el e)
-               (and (pointer-event? e) (eq? (event-type e) 'click) (eq? (pointer-event-button e) 'left)
-                    (let ([text (findf text-view? (element-ancestors el))] [range (hash-ref (element-data el) 'text-range #f)])
-                      (when (and text range) (text-view-select! text (cdr range) (cdr range)))
-                      #t)))
-  #:semantics (lambda (el) (semantics #:role 'image #:name (flowchart-words (property el 'flowchart)))))

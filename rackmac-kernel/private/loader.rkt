@@ -60,16 +60,17 @@
   (define c (make-compartment id path ((if ordinary? ordinary-namespace part-namespace) libraries) limits #:from from #:asked asked #:approved approved))
   (define o (compartment-owner c))
   (define load-ms (limits-load-ms limits))
+  (define lines? (not (eq? from 'shipped)))   ; an error of a part that somebody writes here names its line
   (add-owner! o)
   (with-handlers ([(lambda (_) #t) (lambda (e) (unload! o) (raise e))])   ; stopped or failed half-way: nothing of it stays
-    (define kept (and folder (not ordinary?) (kept-part folder written libraries)))
+    (define kept (and folder (not ordinary?) (kept-part folder written libraries #:lines? lines?)))
     (cond
       [ordinary? (void)]
       [kept (declare-part! kept (compartment-namespace c))]
       [else
-       (define forms (call-on-account c (lambda () (compile-part written (compartment-namespace c))) #:deadline-ms load-ms #:subject 'compile))
-       (when folder (keep-or-say! folder written libraries forms))])
-    (define (start) ((if ordinary? (start-of-ordinary written path) (start-of written)) (owner-grants o)))
+       (define forms (call-on-account c (lambda () (compile-part written (compartment-namespace c) #:lines? lines?)) #:deadline-ms load-ms #:subject 'compile))
+       (when folder (keep-or-say! folder written libraries forms lines?))])
+    (define (start) ((if ordinary? (start-of-ordinary written path #:lines? lines?) (start-of written)) (owner-grants o)))
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
 
 ;; What an owner may do goes by its id, so nobody else's part takes the name of a shipped one, or of one from another place that is loaded.
@@ -89,9 +90,9 @@
     (raise-refused "a part named ~a is loaded already, from ~a" id (owner-source o))))
 
 ;; A part that cannot be kept is only slower to load next time.
-(define (keep-or-say! folder written libraries forms)
+(define (keep-or-say! folder written libraries forms lines?)
   (with-handlers ([exn:fail:filesystem? (lambda (e) (log-kernel-problem "a compiled part was not kept: ~a" (exn-message e)))])
-    (keep-part! folder written libraries forms)))
+    (keep-part! folder written libraries forms #:lines? lines?)))
 
 ;; Calls a procedure of the part's, as the part, under a deadline.
 (define (call-part p proc #:deadline-ms [ms #f] . args)

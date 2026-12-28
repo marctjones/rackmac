@@ -394,3 +394,22 @@
   (define conditions (list shared shared (asks 'no (lambda () #f)) (asks 'fails (lambda () (error "no")))))
   (check-equal? (map (commands-apply ctx) (map one conditions)) '(#t #t #f #f))
   (check-equal? (reverse asked) '(shared no fails)))
+
+(test-case "New and Settings have the kinds of the parts that are on, and the view menu has both ways to show a paper document"
+  (define (new-ones) (filter (lambda (t) (regexp-match? #rx"^New " t)) (takef (map (lambda (c) (menu-label-text (menu-command*-label c))) (menu-commands "File")) (lambda (t) (not (regexp-match? #rx"^Open" t))))))
+  (check-equal? (new-ones) '("New Markdown Note" "New .docx Document" "New .xlsx File" "New Drawing"))
+  (check-equal? (map cdr (kinds-in-settings)) '("Markdown notes" ".docx documents" "Code"))
+  (ended 'wordprocessor
+    (lambda ()
+      (until "the menu without it" (lambda () (equal? (new-ones) '("New Markdown Note" "New .xlsx File" "New Drawing"))))
+      (check-equal? (map cdr (kinds-in-settings)) '("Markdown notes" "Code"))))
+  (until "the menu with it" (lambda () (equal? (new-ones) '("New Markdown Note" "New .docx Document" "New .xlsx File" "New Drawing"))))
+  ((menu-command*-action (command-titled "New .docx Document")))
+  (turns)
+  (define view (last (open-views)))
+  (check-equal? (document-record-kind (view-record (current-workspace) view)) 'docx)
+  (check-equal? (map on? (map command-titled '("Show Pages" "Show as One Long Page"))) '(#f #t))
+  (run! view 'show-continuous)
+  (until "the menu to follow the setting" (lambda () (equal? (map on? (map command-titled '("Show Pages" "Show as One Long Page"))) '(#t #f))))
+  (run! view 'show-pages)
+  (close-all!))

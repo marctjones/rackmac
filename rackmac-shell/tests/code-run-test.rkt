@@ -75,6 +75,19 @@
   (end! (numbered 601) #f)
   (until "the end" (lambda () (says? (output-window) "Ended.")))
   (check-equal? (printed) (string-trim (numbered 601) #:left? #f)))
+(test-case "an error leads to its line in the program"
+  (define program (open-file! (put! "wrong.rkt" "#lang racket\n(define (f x)\n  (car x))\n(f '())\n")))
+  (answering "Run" (run! program 'run-program) (turns))
+  (define (button-there?) (says? (output-window) "Go to Line 3"))
+  (say-and-wait! "car: no\n  at line 3\n")
+  (check-false (button-there?) "it still runs")
+  (end! "car: no\n  at line 3\n  from line 4\n" "")
+  (until "the button" button-there?)
+  (click! (find (output-window) #:role 'button #:name "Go to Line 3")) (turns)
+  (until "the line" (lambda () (= 3 (line-in program))))
+  (run! program 'run-program) (turns)
+  (window-close! (open-shell!)) (turns)      ; the program is closed
+  (void (open-shell!)))
 (test-case "the key of Stop ends the program, in either window, and Escape does not"
   (run! view 'run-program) (turns)
   (define before stopped)
@@ -183,8 +196,18 @@
       (check-equal? (all-of "python" "import time\nprint('so far', end='')\ntime.sleep(1000)" #:on-output (lambda (s stop) (when (string=? s "so far") (stop)))) '("so far" "Stopped."))))
   (test-case "an error comes after what was printed before it, and names the line without the folder"
     (define said (first (all-of "racket" "(display \"before\")\n(car '())")))
-    (check-regexp-match #rx"^before\ncar: contract violation" said)
+    (check-regexp-match #rx"^before\ncar: contract violation.*\n  at line 2\n$" said)
+    (check-equal? (line-in-output said) 2)
+    (define deeper (first (all-of "racket" "(define (f x)\n  (+ 1\n     (car x)))\n(define (g)\n  (+ 1 (f '())))\n(g)")))
+    (check-regexp-match #rx"\n  at line 3\n  from line 2\n  from line 5\n  from line 6\n$" deeper)
+    (check-equal? (line-in-output deeper) 3)
+    (check-equal? (line-in-output (first (all-of "racket" "(displayln 1)\n(no-such-name)"))) 2)
     (check-regexp-match #rx"^block.rkt:2:0: read-syntax: expected a" (first (all-of "racket" "\n(car"))))
+  (let-values ([(python _arguments) (program-in-terminal "python")])
+    (when python
+      (test-case "Python's errors lead to the innermost line"
+        (check-equal? (line-in-output (first (all-of "python" "def f(x):\n  return x[1]\n\nf([])\n"))) 2)
+        (check-equal? (line-in-output (first (all-of "python" "\na = (1\n"))) 2))))
   (test-case "a language's own way to print holds"
     (check-equal? (all-of "racket" "#lang racket/base\n(module configure-runtime racket/base (print-as-expression #f))\n'(a \"b\")") '("(a \"b\")\n" #f)))
   (test-case "one that prints without end is stopped"

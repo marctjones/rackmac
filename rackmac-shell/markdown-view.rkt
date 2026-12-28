@@ -8,19 +8,14 @@
                   set-children! while-attached!)
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/tables.rkt" blocks-in) (except-in "../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak) (only-in "../rackmac-markdown/outline.rkt" date-add-months parse-date)
-         (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
+         (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "note-blocks.rkt" view-block?) (only-in "markdown-parse.rkt" parsed)
          "date-words.rkt" (only-in "workspace.rkt" chosen-subject) (only-in "files.rkt" open-file!) "link-layer.rkt" "note-tasks.rkt" "note-views.rkt" "on-paper.rkt" "workspace.rkt")
 (provide (contract-out
-          [view-block? (-> any/c boolean?)]
-          [view-words (-> string? md:block? string?)]            ; the note's text and the block: what it asks, on one line
           [view-in-text-type element-type?]
           [view-in-text? (-> any/c boolean?)]
           [view-in-text-answer (-> view-in-text? (or/c #f string? answer?))]
           [view-shown (-> (or/c #f string? answer?) any/c)]      ; the element that shows it
           [cell-words (-> any/c string?)]))
-
-(define (view-block? b) (and (md:block? b) (closed-block-of? b "view")))
-(define (view-words text b) (string-normalize-spaces (string-join (for/list ([l (in-list (md:code-block-lines b))]) (substring text (first l) (second l))) " ")))
 
 (define (cell-words v) (if (day? v) (day-in-words (value-words v) (today)) (value-words v)))
 

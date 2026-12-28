@@ -3,7 +3,7 @@
 ;; the parts and providers there are to choose from. No window; everything here is asked and done on the interface thread.
 (require racket/contract/base racket/file racket/list racket/path
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-dirs? app-paths)
-         "../rackmac-kernel/main.rkt" "files.rkt" "recovery.rkt" "settings.rkt" "start.rkt")
+         "../rackmac-kernel/main.rkt" "error-place.rkt" "files.rkt" "recovery.rkt" "settings.rkt" "start.rkt")
 
 (define state/c (or/c 'on 'changed 'off 'stopped 'not-allowed 'failed 'safe-mode))
 (provide
@@ -13,9 +13,10 @@
   [parts-folder (-> path?)]
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
   ;; failed too often; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
+  ;; place: the file and the line where that was, or #f.
   ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f.
   ;; patches: when it is Rackmac's own with definitions that the person changed (own-definitions.rkt), each with what Rackmac's own says now, or #f when that is gone.
-  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [copy (or/c #f 'current 'older)]
+  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [place (or/c #f (cons/c path? exact-positive-integer?))] [copy (or/c #f 'current 'older)]
                     [patches (listof (cons/c patch? (or/c #f part-definition?)))])]
   [own-parts (-> (listof own-part?))]
   [shipped-parts (-> (listof symbol?))]                            ; Rackmac's own, also those that a copy is used for
@@ -33,7 +34,7 @@
   [go-back! (-> symbol? (listof refused-call?))]))                 ; to Rackmac's own; gives the changes that no longer fit
 
 (define known/c request?)
-(struct own-part (id path state requests problem copy patches) #:transparent)
+(struct own-part (id path state requests problem place copy patches) #:transparent)
 (struct replaceable (service doc offers chosen trial?) #:transparent)
 
 (define every-part
@@ -62,7 +63,7 @@
   (cond
     [(string? manifest)
      (define id (cond [owner (owner-id owner)] [patched (car patched)] [else (string->symbol (path->string (file-name-from-path path)))]))
-     (own-part id path (cond [owner 'changed] [(and patched (part-off? id)) 'off] [else 'failed]) (if owner (owner-requests owner) '()) manifest #f patches)]
+     (own-part id path (cond [owner 'changed] [(and patched (part-off? id)) 'off] [else 'failed]) (if owner (owner-requests owner) '()) manifest #f #f patches)]
     [else
      (define id (part-manifest-id manifest))
      (define approval (findf (lambda (a) (equal? (approval-hash a) hash)) approvals))
@@ -73,11 +74,13 @@
              [(or (turned-off? id) (let ([r (last-problem owner id path)]) (and r (eq? (report-detail r) 'turned-off)))) 'stopped]
              [approval 'failed]
              [else 'not-allowed]))
+     (define problem (last-problem owner id path))
      (own-part id path state
                (cond [owner (filter (lambda (q) (not (equal? q '(view data)))) (owner-requests owner))]
                      [approval (approval-grants approval)]
                      [else (asked-by manifest)])
-               (let ([r (last-problem owner id path)]) (and r (report-message r)))
+               (and problem (report-message problem))
+               (and problem (report-place problem))
                (copy-standing manifest)
                patches)]))
 
