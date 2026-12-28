@@ -62,4 +62,6 @@
  view-context-extend? view-context-flow view-context-page view-context-state view-context-styled? view-context-styles
  view-context-time view-context? view-drop view-map view-move view-paste view-ranges view-replace view-reveal view-rows
  view-scroll view-scroll-fraction view-scroll-to-fraction view-selection-from view-selection-to virtual-text word-completions
- word-range)
+ word-range
+ ;; a text with tables in it, and what is said of its paragraphs
+ insert-table property-step rich-text rich-text-change rich-text-extension rich-text-properties rich-text-rope rich-text-transaction state-rich-text table-text)

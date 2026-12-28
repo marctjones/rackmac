@@ -2,7 +2,7 @@
 ;; Markdown as a kind of document (docs/KERNEL.md §3.3): text, with a look computed from its grammar.
 ;;
 ;; The look is a decoration set that is computed in the background, and the one there is moves with each edit until the next arrives.
-(require racket/list rackmac/documents rackmac/editor rackmac/markdown rackmac/shell rackmac/text "look.rkt")
+(require racket/list rackmac/documents rackmac/editor rackmac/markdown rackmac/shell rackmac/text "look.rkt" "stands.rkt")
 (provide add-kind!)
 
 (define here (in-kind 'markdown))
@@ -25,7 +25,7 @@
              (make-text-kind 'markdown #:parent 'text #:files '("*.md" "*.markdown")
                              #:examples '("" "# A heading\n\n- **bold** and *italic*\n- [a link](notes.md)\n")
                              #:doc "Notes in Markdown: plain text whose marks say what is a heading, a list or a link."))
-  (register! 'derived 'markdown-look (derived (lambda (value) (formatted-look (parsed value))) 40) #:scope here
+  (register! 'derived 'markdown-look (derived (lambda (value) (let ([doc (parsed value)]) (formatted-look doc (stands-of doc)))) 40) #:scope here
              #:doc "How the note looks when formatted: styles, and what is shown in place of the marks.")
   (register! 'derived 'markdown-headings (derived (lambda (value) (headings-look (parsed value))) 40) #:scope here
              #:doc "What of the note's look its headings have.")

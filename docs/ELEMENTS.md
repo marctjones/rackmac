@@ -176,7 +176,14 @@ made once for each text. `link-at`, `document-footnotes` and `outline-items` fin
 
 `rackmac/in-text` (`rackmac-shell/in-text.rkt`) needs `(view elements)`. It is for an element of a part's own that stands in a text, in an `inline-view` of its decorations, and gives what a part has no name of Rally's for (section 5), as narrow as it can be:
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
-for what `rackmac/markdown` read.
+for what `rackmac/markdown` read. `(text-round-of element)` is the text that the element stands in, for one that is laid out: `text-round-record`, `text-round-selection`, `text-round-modes`, `text-round-marks`, `text-round-font` and
+`text-round-line-spacing` are signals of what shows there, and `text-round-paper?` says whether it is laid out for paper. `edit-round!` types in it, `select-round!` says where in it the commands act while the element has the keyboard, `focus-round!` gives the keyboard
+back to it, `round-focused?` and `hear-round!` say that it has it, `show-in-round!` scrolls it, and `complete-as-round!` and `menu-of-round` give a text view inside the element the text's completions and its menu. A table of a note is made with these
+(`rackmac-parts/markdown/table.rkt`).
+
+`rackmac/notes` (`rackmac-shell/notes.rkt`) needs `(notes tasks)`: what a question finds in all notes of the person's folders ([OUTLINE-FORMAT.md](OUTLINE-FORMAT.md), section 14). `(answer-element! element question take!)` gives `take!` the answer, and
+the next one when the notes change, while the element is in the window. An `answer` has `group`s of rows, each with its `found-kind`, `found-fields`, `found-cells` and `found-days`; `cell-words` says a value as a person reads it. `go-to-found!` shows
+one in its note, `finish-found!` ticks a task there, and `change-question!` asks the person for another question. The part opens no file and is given no path.
 
 A part turns a mode of its own on and off with the command `switch-mode`, with the grant `(call (command switch-mode))`: `(run-named-command 'switch-mode ctx 'markdown-source)`.
 
