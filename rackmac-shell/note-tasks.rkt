@@ -92,17 +92,57 @@
 
 ;; ---- Capture --------------------------------------------------------------------------------------------
 
+;; Which file of the first folder: a note, or one of a kind that a part can add a task to.
+(define (inboxes)
+  (cons '("Inbox.md" . "Inbox, a note")
+        (for*/list ([ending (in-list (task-endings))] [name (in-value (string-append "Inbox." ending))] [format (in-value (task-format-of (string->path name)))]
+                    #:when (and format (task-format-add format)))
+          (cons name name))))
+(void
+ (register! 'setting 'tasks.inbox (make-setting-spec 'tasks.inbox (lambda (v) (and (string? v) (regexp-match? #px"^Inbox[.][^./\\\\:*?\"<>|]+$" v))) "Inbox.md" #:doc "The file that Capture adds to."))
+ (register! 'settings-item 'tasks.inbox
+            (settings-item "Capture adds to" "The file in your first folder of notes. A part that shows the tasks of another kind of file can offer one." "Notes" 9 (list 'choice-of inboxes))))
+
 (define-command (capture [words string-type #:prompt "Add to your Inbox"])
   #:title "&Capture\u2026" #:repeatable? #f
-  #:help "Adds a line to the note Inbox in your first folder of notes, as a task, wherever you are. \"due Friday\" at its end says when."
+  #:help "Adds a task to your Inbox, in your first folder of notes, wherever you are. \"due Friday\" at its end says when."
   (let ([typed (string-normalize-spaces words)])
     (unless (any-notes-folder?) (raise-user-error "There is no folder of notes yet. Choose File > Add Notes Folder."))
     (when (string=? typed "") (raise-user-error "Type what to remember."))
-    (define line (string-append "- [ ] " typed))
-    (try! "It was not added to your Inbox"
-          (lambda ()
-            (add-line! "Inbox.md" "# Inbox\n\n" (or (due-in-numbers line (today)) line))
-            (say! (format "Added to Inbox: ~a" typed))))))
+    (define inbox (setting-ref 'tasks.inbox (context-scope ctx)))
+    (define line (let ([line (string-append "- [ ] " typed)]) (or (due-in-numbers line (today)) line)))
+    (define (added!) (say! (format "Added to ~a: ~a" (if (string=? inbox "Inbox.md") "Inbox" inbox) typed)))
+    (if (string=? inbox "Inbox.md")
+        (try! not-added (lambda () (add-line! inbox "# Inbox\n\n" line) (added!)))
+        (add-by-part! inbox (parse-item-line line) added!))))
+(define not-added "It was not added to your Inbox")
+;; To a file that a part knows the tasks of: the part says where it goes and how it is written.
+(define (add-by-part! name l done)
+  (define path (build-path (first-notes-folder) name))
+  (define format-of-it (task-format-of path))
+  (define add (and format-of-it (task-format-add format-of-it)))
+  (unless add (raise-user-error (format "No part that is on can add to ~a. Choose another file in Settings, at \u201CCapture adds to\u201D." name)))
+  (define new (item-line->string (remove-item-field l 'due)))
+  (define task (text-task 0 (string-trim (substring new (string-length (item-line-prefix l)))) (item-line-field-value l 'due) #f #f #f 'open))
+  (try! not-added
+        (lambda ()
+          (define there? (and (or (open-text path) (file-exists? path)) #t))
+          (define text (if there? (text-now path) ""))
+          (beside-the-window! not-added
+            (lambda ()
+              (define edits (add text task))
+              (lambda ()
+                (cond [there? (change-note! (note-change path text edits))]
+                      [else (check-free path)
+                            (define content (string->bytes/utf-8 (apply-edits "" (map (lambda (e) (apply edit e)) edits))))
+                            (call-with-writing path (lambda (g way) (file-write! (folder-file g way) content)))])
+                (done)))))))
+;; work: for a thread of its own; it gives what is then to do on the window's.
+(define (beside-the-window! not-done work)
+  (void (spawn-task #:name 'change-task
+          (lambda (_w)
+            (define done (with-handlers ([exn:fail? (lambda (e) (lambda () (raise e)))]) (work)))
+            (try! not-done done)))))
 
 ;; ---- the tasks of all notes -----------------------------------------------------------------------------
 
@@ -271,20 +311,16 @@
             ;; one that repeats is open again
             (define after (and (eq? what 'done) (apply-edits text (map (lambda (e) (apply edit e)) edits))))
             (values edits (and after (findf (lambda (n) (and (= (text-task-place n) (text-task-place now)) (string=? (text-task-title n) title))) (find after)))))
-          (void
-           (spawn-task #:name 'change-task
-             (lambda (_w)
-               (define done
-                 (with-handlers ([exn:fail? (lambda (e) (lambda () (raise e)))])
-                   (define-values (edits again) (work))
-                   (lambda ()
-                     (unless (null? edits)
-                       (change-note! (note-change path text edits))
-                       (when words
-                         (say! (format words title))
-                         (log-task! path (usual-word what) (format "~a: ~a" (name-of path) title)))
-                       (when again (say-again! title (text-task-due again)))))))
-               (try! not-changed done)))))))
+          (beside-the-window! not-changed
+            (lambda ()
+              (define-values (edits again) (work))
+              (lambda ()
+                (unless (null? edits)
+                  (change-note! (note-change path text edits))
+                  (when words
+                    (say! (format words title))
+                    (log-task! path (usual-word what) (format "~a: ~a" (name-of path) title)))
+                  (when again (say-again! title (text-task-due again))))))))))
 ;; Where the line of the task ends in the file as it is now. The part is not asked, for the window waits.
 (define (end-of-line t text)
   (define-values (ends _at _number)          ; (cons number end) of each line that is the same

@@ -46,10 +46,10 @@
                   #:follows 'documents)
 
 (define-registry-kind change-filter
-  #:key symbol? #:combine 'all #:access '(documents change) #:value (and/c procedure? (lambda (f) (procedure-arity-includes? f 2)))
+  #:key symbol? #:combine 'all #:role 'commit #:access '(documents change) #:value (and/c procedure? (lambda (f) (procedure-arity-includes? f 2)))
   #:doc "Sees each edit before it is made, with the document's value: gives a change, the same or another, or #f to refuse it.")
 (define-registry-kind change-listener
-  #:key symbol? #:combine 'all #:access '(documents read) #:value (and/c procedure? (lambda (f) (procedure-arity-includes? f 1)))
+  #:key symbol? #:combine 'all #:role 'commit #:access '(documents read) #:value (and/c procedure? (lambda (f) (procedure-arity-includes? f 1)))
   #:doc "Told of each change to a document, after it.")
 
 (define-presentation-type document-handle

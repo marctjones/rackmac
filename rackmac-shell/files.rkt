@@ -46,6 +46,7 @@
   [refusal? (-> string? boolean?)]                            ; whether this is why some content could not be written, and not why the disk took none
   ;; The part, by its id, that is off and without which the view's document cannot be saved, or #f. A computed signal that asks follows it.
   [part-missing (-> view-id? (or/c #f symbol?))]
+  [part-of-kind (-> symbol? (or/c #f symbol?))]               ; the part that had this kind of document, when it is off
   ;; The words alone of what the view shows, or #f when it is no text; and writes them to a file, as plain text. The document stays as it is, unsaved.
   [words-in (-> view-id? (or/c #f string?))]
   [save-words! (-> view-id? path? void?)]
@@ -158,9 +159,10 @@
                    (raise-user-error (format "No part that is on knows the kind of document \u201C~a\u201D." name)))))
 ;; The part, by its id, that is off and without which the record cannot be written, or #f. Of a kind that is all data the kernel writes the files
 ;; (make-text-kind), so those are saved as before.
+(define (gone-kind name) (and (not (registry-lookup 'document-kind name)) (hash-ref kinds-there-were name #f)))
+(define (part-of-kind name) (let ([e (gone-kind name)]) (and e (owner-id (entry-owner e)))))
 (define (part-missing-for record)
-  (define name (document-record-kind record))
-  (define e (and (not (registry-lookup 'document-kind name)) (hash-ref kinds-there-were name #f)))
+  (define e (gone-kind (document-record-kind record)))
   (and e
        (or (document-kind-keeps-file? (entry-value e)) (document-kind-methods (entry-value e)))
        (owner-id (entry-owner e))))

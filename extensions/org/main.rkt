@@ -227,7 +227,8 @@
   (register! 'text-links 'org link-at #:scope here)
   ;; Of files that need not be open, so none of them takes a place among the readings that are kept.
   (register! 'text-tasks 'org (task-format (lambda (s) (tasks-in (read-document s with-characters)))
-                                           (lambda (s place what) (task-change (read-document s with-characters) place what (today) (clock-time)))))
+                                           (lambda (s place what) (task-change (read-document s with-characters) place what (today) (clock-time)))
+                                           (lambda (s task) (task-added (read-document s with-characters) task))))
   (add-text-commands!)
   (add-heading-commands!)
   (add-task-commands!)

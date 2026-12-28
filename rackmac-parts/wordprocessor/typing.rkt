@@ -23,13 +23,23 @@
     [(or (null? asked) (hash-ref (edit-note e) 'wordprocessor-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
     [(row-by-tab document asked (and (tracking? document) (list (author-of e) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (other-format document))) row))]
     [else
-     (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
+     (define each (if (hash-ref (edit-note e) 'each-letter #f) (append-map (lambda (one) (by-look document one)) asked) asked))
+     (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort each < #:key first))))
      (define-values (its-next others) (after-heading document allowed (and (tracking? document) (not (other-format document)) (author-of e))))
      (cond [(null? allowed) #f]
            [(tracking? document)
             (define-values (made sets) (tracked-edits document allowed (author-of e) (time-stamp)))
             (and (or (pair? made) (pair? sets)) (dressed document made (append its-next sets) others))]
            [else (dressed document allowed its-next others)])]))
+;; An edit whose letters each take the place of one (rackmac #1012), as edits of letters that look the same, so that each new one has the look of the old.
+(define (by-look document one)
+  (define-values (from to string) (values (first one) (second one) (third one)))
+  (cond
+    [(= (string-length string) (- to from))
+     (define places
+       (remove-duplicates (sort (list* from to (for*/list ([r (in-list (property-set-in (document-properties document) from to))] [place (in-list (list (first r) (second r)))] #:when (< from place to)) place)) <)))
+     (for/list ([a (in-list places)] [b (in-list (rest places))]) (list a b (substring string (- a from) (- b from))))]
+    [else (list one)]))
 (define (author-of e) (hash-ref (edit-note e) 'author "Author"))
 
 ;; Enter at the end of a paragraph whose style asks for another one after it, as a heading's does: the new, empty paragraph has that. In the

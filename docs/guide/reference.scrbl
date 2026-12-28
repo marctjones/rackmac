@@ -1058,9 +1058,11 @@ not before @tt{starts} days from now. @tt{waits} has the names of what has to be
                        [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]{
 An open task in a text of a part's own kind. @tt{place} is in its line. @tt{due} and @tt{start} are days, such as @tt{"2027-01-08"}, and @tt{warn} is how many days before it is due it wants to be seen.}
 @defstruct*[task-format ([find (-> string? (listof text-task?))]
-                         [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f string?))) (or/c string? list?))])]{
+                         [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f string?))) (or/c string? list?))]
+                         [add (or/c #f (-> string? text-task? list?))])]{
 What an entry of the kind @tt{text-tasks} holds, under the name of the part's own kind of text. Rackmac lists files of that kind in the person's folders of notes, reads them, with what is open
 and not saved, and shows their tasks in Today. @tt{change} is given a text, the place of a task and what is to become of it. It gives edits, each @tt{(list from to words)}, or words for the person that say why it cannot be.
+@tt{add} is given a text and a task that Capture has for it, with place 0, and gives the edits that put it there; with it, such a file can be chosen as the Inbox in Settings.
 The part opens no file. It is called on a thread beside the window's:}
 
 @example[#:libraries '(rackmac/shell) #:needs '((notes tasks))]|{
@@ -1070,12 +1072,15 @@ The part opens no file. It is called on a thread beside the window's:}
     (text-task at (car (regexp-match #rx"[^\n]*" text (+ at 4))) #f #f #f #f 'open)))
 (define (change _text place what)
   (if (eq? what 'done) (list (list (+ place 1) (+ place 2) "x")) "A task list only knows open and done."))
+(define (add text task) (list (list 0 0 (string-append "[ ] " (text-task-title task) "\n"))))
 (register! 'document-kind 'errands (make-text-kind 'errands #:doc "A list of errands." #:files '("*.errands")))
-(register! 'text-tasks 'errands (task-format find change))
+(define errands (task-format find change add))
+(register! 'text-tasks 'errands errands)
 (define t (car (find "Today:\n[ ] Call the printer\n")))
 (list (text-task-place t) (text-task-title t) (text-task-due t) (text-task-start t) (text-task-warn t) (text-task-priority t) (text-task-state t))
-((task-format-change (task-format find change)) "" (text-task-place t) 'done)
-(task-format-find (task-format find change))
+((task-format-change errands) "" (text-task-place t) 'done)
+(task-format-find errands)
+((task-format-add errands) "" t)
 }|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and

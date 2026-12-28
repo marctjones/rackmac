@@ -82,14 +82,16 @@
      [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)] [waits (listof string?)])]
   ;; What an entry of the kind `text-tasks` gives (text-tasks.rkt). place: where its line starts, or a place in that line. days are "2027-01-08". warn: days before it is due that it wants
   ;; to be seen. find gives the open ones. change is given the text, the place of one, and what is to become of it: done, in progress, cancelled, or due on a day or none. It
-  ;; gives the edits, in order, or words that say why it cannot be.
+  ;; gives the edits, in order, or words that say why it cannot be. add is given the text, which can be empty, and a task that is not in it, whose place is 0, and gives the edits that
+  ;; put it there; #f when tasks cannot be captured into such a file.
   [struct text-task
     ([place exact-nonnegative-integer?] [title string?] [due (or/c #f day/c)] [start (or/c #f day/c)] [warn (or/c #f exact-nonnegative-integer?)]
      [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]
   [struct task-format
     ([find (-> string? (listof text-task?))]
      [change (-> string? exact-nonnegative-integer? (or/c 'done 'in-progress 'cancelled (list/c 'due (or/c #f day/c)))
-                 (or/c string? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))])]
+                 (or/c string? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))]
+     [add (or/c #f (-> string? text-task? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))))])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?] [box? boolean?])]
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
@@ -305,7 +307,7 @@
 ;; waits: the names of the tasks that have to be done before.
 (struct open-task (text note due days warn starts priority state waits) #:transparent)
 (struct text-task (place title due start warn priority state) #:transparent)
-(struct task-format (find change) #:transparent)
+(struct task-format (find change add) #:transparent)
 
 ;; What the service `panels` is asked to draw. It is given the words of the rows, and not what they stand for.
 ;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.
