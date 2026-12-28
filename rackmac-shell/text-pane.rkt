@@ -12,7 +12,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length rope-line-count string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "folding.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "fold-mark.rkt" "folding.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -35,6 +35,7 @@
 
 (define (text-pane view #:attach attach #:link-at link-at #:follow follow)
   (define given (pane-of view (lambda (element)
+                                (set-property! sections 'text-element element)
                                 (set-property! links 'text-element element)
                                 (set-property! arrivals 'text-element element)
                                 (offer-completions! element view)
@@ -45,7 +46,10 @@
                  (lambda (_)
                    (keep-focus! here)
                    (editor-for given view))))
-  (define links (link-layer here #:grow 1 #:view view #:link-at link-at #:on-follow follow))
+  (define sections (fold-layer here (fold-mark #:visible? #f #:cursor 'pointer) #:grow 1
+                               #:heading-at (lambda (place) (heading-at (signal-peek shown-signal) view place))
+                               #:on-toggle (lambda (place) (run-from-window! view 'toggle-section place))))
+  (define links (link-layer sections #:grow 1 #:view view #:link-at link-at #:on-follow follow))
   (define arrivals (arrival-layer links #:grow 1 #:view view))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
   arrivals)
