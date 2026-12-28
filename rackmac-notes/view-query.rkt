@@ -11,8 +11,8 @@
 (provide
  (contract-out
   [struct day ([number exact-integer?])]                     ; a field's value that is a day; the others are numbers, strings, booleans, lists of strings, and #f
-  ;; kind: 'task, 'note or 'section. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
-  [struct record ([kind (or/c 'task 'note 'section)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
+  ;; kind: 'task, 'note or 'section, or 'template, which is never found: the names of its fields can be asked for before a note has them. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
+  [struct record ([kind (or/c 'task 'note 'section 'template)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
   ;; cells: a value for each column. days: for a calendar and a timeline, the numbers of its first and its last day, or #f when it has none.
   [struct row ([record record?] [cells list?] [days (or/c #f (cons/c exact-integer? exact-integer?))])]
   [struct group ([name any/c] [rows (listof row?)])]         ; name: the value that they share, or #f when the view does not group
@@ -190,7 +190,9 @@
   (define (clause name) (let ([c (assoc name said)]) (and c (if (string=? (cdr c) "") (refuse "Something is missing after \u201C~a\u201D." name) (cdr c)))))
   (define mine (filter (lambda (r) (eq? (record-kind r) kind)) records))
   (define values-of (for*/fold ([all (hash)]) ([r (in-list mine)] [(n v) (in-hash (record-fields r))]) (if (hash-ref all n #f) all (hash-set all n v))))
-  (define fields (sort (remove-duplicates (append (known-fields kind) (hash-keys values-of))) string<?))
+  (define of-templates
+    (for*/list ([r (in-list records)] #:when (eq? (record-kind r) 'template) [n (in-hash-keys (record-fields r))]) (if (eq? kind 'note) n (string-append "note." n))))
+  (define fields (sort (remove-duplicates (append (known-fields kind) (hash-keys values-of) of-templates)) string<?))
   (define (lists? name) (or (member name '("tag" "person")) (pair? (hash-ref values-of name #f))))
 
   (define condition (let ([w (clause "where")]) (and w (condition-of (read-expression w (names-of fields)) lists? me this))))

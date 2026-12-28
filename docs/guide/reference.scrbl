@@ -157,6 +157,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @elem{@racket[menu-item], @racket[toolbar-item]} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
        (list @racket[status-segment] "a symbol" @racket[status-segment] "the same, for the command that a click runs")
        (list @racket[command-group] "a symbol" @racket[command-group] "the same, for each command in it")
+       (list @tt{note-type} "a symbol" @elem{a @racket[note-template]: a type of note that New from Template offers} "nothing")
        (list @racket[settings-item] "the setting's own name" @racket[settings-item] "that the setting is the part's own")
        (list @tt{matcher} "a symbol, the value of the setting picker.matcher" @tt{matcher} "nothing")
        (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
@@ -876,6 +877,16 @@ or @racket['(when-it-applies learn-word)], the command only where it applies, in
 @defstruct*[command-group ([title string?] [commands (listof symbol?)])]{
 Commands that one key shows together, each with a letter. An argument with a few values to pick from, such as one of @racket[one-of-type] or @racket[boolean-type], is a choice in that menu, changed with a digit;
 the others are asked for. The key runs @tt{show-command-group} with the group's name: @tt{(invocation-template 'show-command-group '(lines))}.}
+@defstruct*[note-template ([name string?] [text string?])]{
+A type of note that New from Template offers, an entry of the kind @tt{note-type}. @tt{text} is the note that new ones begin as. Its front matter says what is asked for and where they go, as section 16 of
+@tt{docs/OUTLINE-FORMAT.md} describes. It is data, and nothing in it is run. A template of the person's own with the same name goes before it.}
+
+@example[#:libraries '(rackmac/shell)]|{
+(define visit (note-template "Site Visit" "---\ntemplate: true\ntype: Site Visit\nfield.on: today\n---\n# {{title}}\n"))
+(register! 'note-type 'site-visit visit)
+(note-template-name visit)
+}|
+
 @defstruct*[status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
 Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
 @defstruct*[settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
