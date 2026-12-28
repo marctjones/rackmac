@@ -1,12 +1,11 @@
 #lang rackmac/part
-;; Markdown notes: the kind, how a note looks, and the commands for it. The parse is rackmac-markdown/. The look and the
-;; commands are registered here, so they go with this part. What draws a table, a chart, a diagram or a view in a note is
-;; rackmac/markdown, which has names a part does not.
-(require rackmac/markdown)
+;; Markdown notes: the kind and how a note looks (kind.rkt, look.rkt), what is drawn in one in place of a block of code (chart.rkt, diagram.rkt), and the commands for it. A copy
+;; of this part carries them. rackmac/markdown reads a note. Each add-markdown-…! is a piece that still runs as the shell (#1036).
+(require rackmac/markdown "kind.rkt")
 (provide start)
 
 (define (start _grants)
-  (add-markdown-kind!)
+  (add-kind!)
   (add-markdown-commands!)
   (add-markdown-links!)
   (add-markdown-headings!)

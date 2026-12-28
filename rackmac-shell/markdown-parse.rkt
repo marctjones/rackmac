@@ -1,5 +1,5 @@
 #lang racket/base
-;; The tree of a Markdown note's value. A text is parsed once: the look asks for it in the background, and a command soon after
+;; The tree of a Markdown note's value. A text is parsed once: the look and the headings ask for it in the background at about the same time, and a command soon after
 ;; finds it there. A command on a text that has just changed parses it itself.
 ;;
 ;; Only the last few trees are kept. The documents' log keeps the text before and after each of its thousands of commits, so a table from text to tree,
