@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! root-focused [type! type-text!])
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
@@ -69,6 +69,29 @@
   (press! shell 'enter)
   (save! (file-of view))
   (check-equal? (file->string (file "saving.csv")) "Name,Price,City\r\n\"Tea, green\",3.50,\"Bergen, Norway\"\r\nCup,12,Rome\r\nBun,2,Oslo\r\n")
+  (close-all!))
+
+(test-case "what is typed in a cell and not entered yet is saved, and is asked about when the tab or the window closes"
+  (define-values (view grid) (opened "typing-on.csv" "a,b\n1,2\n"))
+  (define (saved) (file->string (file "typing-on.csv")))
+  (define (types! words) (go! grid 1 1) (type-text! shell words) (check-equal? (grid-view-draft grid) words))
+  (types! "30")
+  (run-in-focus! view 'save)
+  (until "the file" (lambda () (equal? (saved) "a,b\n1,30\n")))
+  (check-false (unsaved? view))
+  (types! "40")
+  (check-equal? (run! view 'save) 'done)
+  (check-equal? (saved) "a,b\n1,40\n")
+  (types! "50")
+  (answering "Cancel" (close-file! view))
+  (check-equal? (length asked) 1)
+  (check-true (unsaved? view))
+  (check-equal? (text-in view) "a,b\n1,50\n")
+  (check-equal? (run! view 'undo) 'done)
+  (types! "60")
+  (answering "Cancel" (headless-close-box! shell) (turns))
+  (check-equal? (length asked) 1)
+  (check-equal? (text-in view) "a,b\n1,60\n")
   (close-all!))
 
 (test-case "a new row is typed in the line after the last, and a new file is begun in an empty table"

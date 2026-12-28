@@ -24,17 +24,21 @@
   ((writer-cancel w))
   (set-writer-cancel! w (call-after pause-ms (lambda () (writer-flush! w)))))
 
+;; Whether everything that was typed is in the document now.
 (define (writer-flush! w)
   ((writer-cancel w))
   (set-writer-cancel! w void)
   (define-values (old new) (values (writer-old w) (signal-peek (writer-words w))))
-  (when (and (writer-target w) (not (string=? old new)))
-    (define outcome ((writer-commit! w) (writer-target w) old new))
-    (cond [(memq outcome '(done running))
-           (set-writer-sent! w (cons old (writer-sent w)))
-           (set-writer-old! w new)]
-          ;; the person was told why
-          [else (signal-set! (writer-words w) old)])))
+  (cond
+    [(and (writer-target w) (not (string=? old new)))
+     (define outcome ((writer-commit! w) (writer-target w) old new))
+     (cond [(memq outcome '(done running))
+            (set-writer-sent! w (cons old (writer-sent w)))
+            (set-writer-old! w new)]
+           ;; the person was told why
+           [else (signal-set! (writer-words w) old)])
+     (eq? outcome 'done)]
+    [else #t]))
 
 ;; The document was read again, and has these words.
 (define (writer-read! w words)

@@ -92,7 +92,7 @@
   (define (commit! target old new) ((document-pane-run! p) 'slide-words (car target) (if (cdr target) (string-join (map number->string (cdr target)) " ") "notes") old new))
   (define shape-writer (make-writer commit!))
   (define notes-writer (make-writer commit!))
-  (define (flush-all!) (writer-flush! shape-writer) (writer-flush! notes-writer))
+  (define (flush-all!) (let ([shape? (writer-flush! shape-writer)] [notes? (writer-flush! notes-writer)]) (and shape? notes?)))
   (define (name-now) (shown-slide-name (now) (signal-peek at)))
   ;; place: of what was clicked on the slide, or #f. Words are opened to type in; anything else gets a frame round it.
   (define (open-shape! place)
@@ -295,7 +295,7 @@
       (define ((on-words name)) (flush-all!) (tell-chosen!) ((document-pane-run! p) name))
       ((document-pane-commands! p)
        (for/fold ([its (let ([finds (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
-                         (if to-read? finds (hash-set* finds 'copy copy! 'cut cut! 'paste paste! 'paste-forms (lambda () (list own-form 'text 'picture)))))])
+                         (if to-read? finds (hash-set* finds 'finish-typing flush-all! 'copy copy! 'cut cut! 'paste paste! 'paste-forms (lambda () (list own-form 'text 'picture)))))])
                  ([name (in-list (if to-read? '() (append look-commands add-commands thing-commands)))])
          (hash-set its name
                    (cond [(memq name add-commands) (adds name)] [(memq name thing-commands) (on-thing name)] [else (on-words name)]))))

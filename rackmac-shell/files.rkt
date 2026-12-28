@@ -39,6 +39,8 @@
   ;; Whether the view shows its file by another kind than the one of its source (text-source below): #f, or 'page, or 'source.
   [source-or-page (-> workspace? view-id? (or/c #f 'page 'source))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
+  ;; Closes it, and asks first when there is something to save. What is still being typed counts; when that could not be put in the document, the view stays.
+  [close-file! (-> view-id? void?)]
   [show-view! (-> view-id? any)]                              ; brings its tab to the front, with the focus
   ;; Opens the file whose tab was closed last and that is still there, where the tab was, with the caret and the scroll it had. #f when there is none.
   [reopen-closed! (-> (or/c #f view-id?))]
@@ -414,7 +416,7 @@
                       #:equal? eq?)
             #:read (lambda (path) (and (not (stood-in?)) (read-content view path)))
             #:write write-record! #:same? same-content?
-            #:ready? (lambda () (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
+            #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
@@ -441,6 +443,11 @@
 (define (read-again! view)
   (define d (document-set-ref files view))
   (and (document-open! d (signal-peek (document-path d))) #t))
+
+(define (close-file! view)
+  (when (finish-typing! view)
+    (show-latest!)
+    (document-set-close! files view)))
 
 (define copy-names (make-hasheqv))      ; view -> the name of what it is a copy of
 (define (open-copy! name bytes #:to-read? [to-read? #f])

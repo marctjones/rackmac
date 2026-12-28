@@ -35,6 +35,9 @@
   [waiting-change! (-> document-number? exact-positive-integer? any/c (values (or/c #f change?) (or/c #f exact-nonnegative-integer?)))]
   [drop-waiting! (-> document-number? exact-positive-integer? void?)]     ; one that was answered, if it is still there
   [show-latest! (-> void?)]
+  ;; What is typed in a field of a view and is not in its document yet, such as in a cell of a table, goes there. Whether it did, or there was none.
+  [finish-typing! (-> view-id? boolean?)]
+  [finish-typing-with! (-> (-> view-id? any/c) void?)]
   [tell-of-news! (-> any/c void?)]                                      ; for other threads: the window shows the latest soon
   [wait-answering (-> evt? (or/c #f real?) any)]
   [ask-window! (-> (-> any/c) any)]          ; for a command: what thunk gives on the interface thread
@@ -411,8 +414,16 @@
 ;; One value is what a command acts on; several are, for one that takes many.
 (define (chosen-subject chosen) (subject (and (= (length chosen) 1) (first chosen)) chosen #f))
 
+;; Before a document is saved or closed. The view knows how (document-pane.rkt).
+(define finisher (lambda (_view) #t))
+(define (finish-typing-with! proc) (set! finisher proc))
+(define (finish-typing! view) (and (finisher view) #t))
+;; Before the command begins, since a change is made only when no other command runs.
+(define (finish-before! view name) (when (and view (eq? name 'save)) (finish-typing! view)))
+
 ;; Runs a command in a view, as a person's own act: 'done, or why not. view: #f while no document is open.
 (define (run! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
+  (finish-before! view name)
   (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
   (begin0 (wait-answering (run-command-evt name ctx #:arguments arguments) #f)
           (show-latest!)))
@@ -450,6 +461,7 @@
 ;; this is a callback of Rally's, where an exception would only be logged.
 (define patience 0.25)   ; seconds
 (define (run-from-window! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
+  (finish-before! view name)
   (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
   (define answer (run-command-evt name ctx #:arguments arguments))
   (define (failed-with told) (lambda (e) (told (failure-told e)) 'failed))

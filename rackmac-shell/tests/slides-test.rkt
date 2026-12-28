@@ -907,6 +907,20 @@
   (check-equal? (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0) (shown-slide-notes-words (slides-now) 0))
   (check-equal? (faults) '()))
 
+(test-case "what is typed is saved at once too, before the pause after which it goes in the document, and is asked about when the tab closes"
+  (headless-window-type! shell "Quick. ")
+  (turns 2)
+  (check-equal? (run! view 'save) 'done)
+  (check-regexp-match #rx"Quick[.] " (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0))
+  (check-false (unsaved? view))
+  (headless-window-type! shell "Last. ")
+  (turns 2)
+  (answering "Cancel" (close-file! view))
+  (check-equal? (length asked) 1)
+  (check-true (unsaved? view))
+  (until "the last words" (lambda () (regexp-match? #rx"Last[.] " (shown-slide-notes-words (slides-now) 0))))
+  (check-equal? (faults) '()))
+
 (test-case "a file that is no presentation is refused in words, and nothing was reported"
   (answering "OK" (check-false (open-file! (put! "wrong.pptx" "hello"))))
   (check-true (pair? asked))

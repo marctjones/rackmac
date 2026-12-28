@@ -252,7 +252,8 @@
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
 ;; takes, or #f. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
 ;; element that has the keyboard, once, for the keys and the menu there. Copy, cut and paste can be among the commands too, and paste is given
-;; the clipboard's text, or with 'paste-forms, which gives the forms that are wanted, best first, the form that there is and what is in it. run!: runs a command that the same part registered as the person's own act, such as a change that was typed in a cell, with
+;; the clipboard's text, or with 'paste-forms, which gives the forms that are wanted, best first, the form that there is and what is in it. 'finish-typing among them is called
+;; before the document is saved or closed: it puts what is still being typed in the document, and gives whether that was done. run!: runs a command that the same part registered as the person's own act, such as a change that was typed in a cell, with
 ;; what is chosen there; gives 'done, 'running when it takes longer, what became of it, or in words why it failed, which the person is told too.
 ;; goes!: takes what the view does to go to a place of the document, which is one that the kind's entry of `searched-places` named.
 (struct document-pane (view value derived chosen! commands! attach! run! goes!))

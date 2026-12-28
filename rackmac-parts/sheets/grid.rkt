@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The grid that shows a sheet: every cell it draws, the looks, the merges, and the keys for Copy, Cut and Paste.
 (require rackmac/elements rackmac/editor rackmac/sheets)
-(provide sheet-grid sheet-grid-go! sheet-grid-cell)
+(provide sheet-grid sheet-grid-go! sheet-grid-cell sheet-grid-finish!)
 
 ;; now: a signal of the sheet, so that the grid stays, with its place and the keyboard, when something in it changes. changes?: a signal, whether
 ;; something can be changed. typed!, cleared! and moved! are given places that show, sized! a column and its width once it stays, and says whether
@@ -66,6 +66,8 @@
 (define (sheet-grid-go! grid row column)
   (grid-view-select! grid (list 'cell row column))
   (grid-view-scroll-to! grid row column))
+;; What is typed in a cell and not entered yet goes in it.
+(define (sheet-grid-finish! grid) (grid-view-commit! grid))
 (define (sheet-grid-cell grid) (grid-view-active-cell grid))
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.

@@ -3,9 +3,9 @@
 ;; computed from the workspace; what the menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes
 ;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action action-id action? call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
+         (only-in "../rally/rally/main.rkt" action action-enabled? action-id action-title action? call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
                   dock-find dock-layout-sides dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
-                  drag-data-files drag-data-forms request-drag-data drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
+                  drag-data-files drag-data-forms request-drag-data drop-event-actions drop-event-data drop-target document-set-action document-set-leave! document-set-menu
                   open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "help.rkt" get-started-action) (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "note-tasks.rkt") (only-in "note-conflicts.rkt") (only-in "note-reminders.rkt") (only-in "section-moves.rkt") (only-in "section-archive.rkt") (only-in "styled-paste.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
@@ -58,7 +58,7 @@
 (define (layout-now w) (start-shown (shown-layout w)))
 (define (dock-edited! edit)
   (cond
-    [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit)))) (show-latest!) (document-set-close! files (dock-close-edit-pane edit))]
+    [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit)))) (close-file! (dock-close-edit-pane edit))]
     [else
      (define layout (layout-change (start-left-out (dock-apply (layout-now (workspace-now)) edit))))
      (if (and (dock-select-edit? edit) (not (panel-pane? (dock-select-edit-pane edit))))
@@ -150,7 +150,13 @@
 (define new-xlsx-file (new-of-part 'new-xlsx-file "New .&xlsx File" 'xlsx ".xlsx files"))
 (define new-drawing (new-of-part 'new-drawing "New &Drawing" 'picture "Drawings"))
 ;; New, Open, Save, Save As and Close, by name.
-(define (document-action name) (document-set-action files name))
+(define (document-action name) (if (eq? name 'close) close-action (document-set-action files name)))
+;; Rally's own does not know of what is still being typed in a view.
+(define close-action
+  (let ([its (document-set-action files 'close)])
+    (action 'close (action-title its) #:keys '((meta #\w)) #:enabled? (action-enabled? its)
+            #:run (lambda () (define view (active-view (workspace-now))) (when view (close-file! view))))))
+(define (all-typing-finished?) (for/and ([view (in-list (tabs-in (workspace-now)))]) (finish-typing! view)))
 ;; The set's own entries, with the note's, the .docx document's, the .xlsx file's and the drawing's after New.
 (define (file-entries)
   (define entries (document-set-menu files))
@@ -161,7 +167,8 @@
                 #:enabled? (signal-map (lambda (w) (and (active-view w) #t)) workspace-signal)
                 #:run (lambda () (run! (active-view (workspace-now)) 'save)))
         e))
-  (define shown (map save-entry entries))
+  (define (entry e) (if (and (action? e) (eq? (action-id e) 'close)) close-action (save-entry e)))
+  (define shown (map entry entries))
   (list* (first shown) new-markdown new-docx-document new-xlsx-file new-drawing (rest shown)))
 (offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
@@ -184,6 +191,7 @@
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                                      #:on-activate (lambda (on?) (when on? (pictures-again!)))
                                      ;; before the set takes the documents out of the workspace
-                                     #:on-close (lambda () (end-session! shell))))
+                                     #:on-close (lambda () (end-session! shell))
+                                     #:can-close? (lambda (close!) (when (all-typing-finished?) (show-latest!) (document-set-leave! files close!)))))
      (install-menus! #:documents (file-entries) #:tabs tab-lines #:always (list (ways-out-menu)))])
   shell)
