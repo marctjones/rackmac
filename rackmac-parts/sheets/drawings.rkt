@@ -20,12 +20,15 @@
 (define (sheet-picture p #:height most)
   (define pictures (make-slide-pictures (hash 'it (placed-picture-picture p))))
   (define-values (wide high) (values (placed-picture-width p) (placed-picture-height p)))
+  (define-values (left top right bottom) (apply values (or (placed-picture-crop p) '(0 0 0 0))))
+  (define-values (part-wide part-high) (values (- 1 left right) (- 1 top bottom)))      ; what is left of it
   (define (draw g w h look)
     (define k (min 1 (/ w wide) (/ h high)))
     (define-values (its-w its-h) (values (* k wide) (* k high)))
     (when (positive? k)
-      (define-values (picture done?) (slide-picture! pictures 'it (* its-w (gfx-backing-scale g))))
-      (cond [picture (fill-rect! g "#ffffff" 0 0 its-w its-h) (draw-image-scaled! g picture 0 0 its-w its-h)]
+      (define-values (picture done?) (slide-picture! pictures 'it (* (/ its-w part-wide) (gfx-backing-scale g))))
+      (cond [picture (fill-rect! g "#ffffff" 0 0 its-w its-h) (define-values (pw ph) (picture-size picture))
+                     (draw-image! g picture 0 0 #:part (list (* left pw) (* top ph) (* part-wide pw) (* part-high ph)) #:size (cons its-w its-h))]
             [done? (draw-text! g w h "This picture cannot be shown." look)])))
   (define words (placed-picture-words p))
   (define el (canvas draw #:height (min most high) #:name (if (string=? words "") "Picture" words)))

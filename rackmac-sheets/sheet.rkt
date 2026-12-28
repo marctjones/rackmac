@@ -90,8 +90,9 @@
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.
 (struct placed-chart (chart row column width height id) #:transparent)
-;; picture: the bytes of its file, or a string that says why it is not shown. words: what it shows, for who cannot see it, or "". The rest as for a chart.
-(struct placed-picture (picture words row column width height) #:transparent)
+;; picture: the bytes of its file, or a string that says why it is not shown. words: what it shows, for who cannot see it, or "". crop: what is cut off at the left, the top, the right
+;; and the bottom, as parts of the whole, or #f; width and height are of what is left. The rest as for a chart.
+(struct placed-picture (picture words row column width height crop) #:transparent)
 
 ;; ---- sizes -------------------------------------------------------------------------------------------
 

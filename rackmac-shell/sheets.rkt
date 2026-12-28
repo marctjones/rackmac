@@ -12,7 +12,7 @@
 (define index/c exact-nonnegative-integer?)
 (define converted/c (or/c string? (list/c bytes? string?)))
 (provide
- bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-words workbook? workbook-names
+ bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-crop placed-picture-words workbook? workbook-names
  chart? chart-words paint-chart!
  slide-pictures? make-slide-pictures slide-picture! slide-pictures-wanted! slide-pictures-listen!
  (contract-out

@@ -4,6 +4,7 @@
 (require racket/list racket/string (only-in file/gunzip inflate) "../rackmac-compound/numbers.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/metafile.rkt" metafile-with-size))
 (provide (struct-out rec) looked most-records too-much refuse charge! record-at records inside of-type all-of content long?
          settings              ; bytes, the records in a shape, and what holds already -> the number of each setting -> what it says: a number, or (from . to) of a longer one
+         crop-of               ; those settings -> what is cut off a picture, left, top, right and bottom, as parts of it, or #f
          stored-picture        ; bytes and a record of a store, or of a picture itself -> bytes, or a sentence that says why it is not shown
          stored-pictures)      ; bytes, the records of the store, and the stream that pictures lie in -> number -> bytes, or a sentence that says why it is not shown
 
@@ -48,6 +49,11 @@
           [(= 63 (remainder key 64)) (let ([said (quotient v 65536)] [old (hash-ref h key 0)])
                                        (if (exact-integer? old) (hash-set h key (bitwise-ior (bitwise-and old (bitwise-not said)) (bitwise-and v #xFFFF) (arithmetic-shift (bitwise-ior said (quotient old 65536)) 16))) h))]
           [else (hash-set h key v)]))
+
+(define (crop-of h)
+  (define (part key) (define n (hash-ref h key 0)) (if (exact-integer? n) (/ (if (> n #x7FFFFFFF) (- n #x100000000) n) 65536) 0))
+  (define all (map part '(258 256 259 257)))
+  (and (ormap (lambda (n) (not (zero? n))) all) (andmap (lambda (n) (< -1 n 1)) all) all))
 
 (define (stored-pictures bs store stream)
   ;; pictures lie beside each other, so all of them are no longer than where they lie

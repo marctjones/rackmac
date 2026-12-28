@@ -43,11 +43,6 @@
        (let ([said (bitwise-bit-field bits 2 7)] [usual (after-text (+ at 10))])
          (check-box (if (= said 25) (and (<= (+ usual 2) end) (= 1 (u16 data usual))) (= said 1))))))
 
-(define (crop-of h)
-  (define (part key) (define n (hash-ref h key 0)) (/ (if (> n #x7FFFFFFF) (- n #x100000000) n) 65536))
-  (define all (map part '(258 256 259 257)))
-  (and (ormap (lambda (n) (not (zero? n))) all) (andmap (lambda (n) (< -1 n 1)) all) all))
-
 ;; ---- floating ---------------------------------------------------------------------------------------
 
 ;; The place of its letter in the text -> what floats. headers: where the text of headers begins.

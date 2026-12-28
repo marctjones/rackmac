@@ -56,7 +56,7 @@
   (define (stored kind bytes) (drawing 2 #xF007 (make-bytes 36 0) (drawing 0 kind (make-bytes 17 0) bytes)))
   (define store (drawing 15 #xF000 (drawing 15 #xF001 (stored #xF01E png) (stored #xF01C (make-bytes 40 0)))))
   (define (shape type settings . corners) (drawing 15 #xF004 (drawing (+ 2 (* 16 type)) #xF00A (n4 1025) (n4 #xA00)) settings (drawing 0 #xF010 (n2 2) (apply n2 corners))))
-  (define (shows n) (drawing #x13 #xF00B (n2 #x4104) (n4 n)))
+  (define (shows n) (drawing #x23 #xF00B (n2 #x4104) (n4 n) (n2 #x102) (n4 16384)))       ; without its left quarter
   (define drawn
     (drawing 15 #xF002 (drawing 15 #xF003 (drawing 15 #xF004 (drawing 2 #xF00A (n4 1024) (n4 5))) (shape 75 (shows 1) 1 512 2 0 3 512 4 128) (shape 75 (shows 2) 0 0 0 0 1 0 1 0) (shape 75 (shows 9) 0 0 0 0 1 0 1 0) (shape 1 #"" 0 0 0 0 1 0 1 0))))
   (define-values (half other-half) (values (subbytes store 0 60) (subbytes store 60)))
@@ -65,6 +65,7 @@
   (check-equal? (sheet-heights s) (hasheqv 0 48))
   (define-values (one two) (apply values (sheet-pictures s)))
   (check-equal? (placed-picture-picture one) png)
+  (check-equal? (placed-picture-crop one) '(1/4 0 0 0))
   (check-equal? (list (placed-picture-row one) (placed-picture-column one)) '(2 1))
   (check-equal? (list (placed-picture-width one) (placed-picture-height one)) (list (* 2 (sheet-width s)) (round (* 5/2 (sheet-height s)))))
   (check-regexp-match #rx"does not show" (placed-picture-picture two))

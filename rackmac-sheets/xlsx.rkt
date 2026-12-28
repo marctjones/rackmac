@@ -218,7 +218,7 @@
   (define (size name otherwise) (let ([v (and own (emu own name))]) (if (and v (positive? v)) (whole-pixels (* 4/3 v)) (if (and otherwise (positive? otherwise)) (whole-pixels otherwise) 100))))
   (define (nothing? name otherwise) (and own (eqv? (emu own name) 0) (or (not otherwise) (zero? otherwise))))
   (and (not (nothing? 'cx width)) (not (nothing? 'cy height))
-       (placed-picture picture words row column (size 'cx width) (size 'cy height))))
+       (placed-picture picture words row column (size 'cx width) (size 'cy height) (picture-crop e))))
 (define (whole-pixels v) (inexact->exact (round (max 8 (min v 4000)))))
 ;; The row and column that it begins in, and its width and height in pixels, each #f when they are not said.
 (define (place-of-anchor s anchor)

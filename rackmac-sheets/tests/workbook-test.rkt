@@ -898,7 +898,7 @@
   (define (its w) (sheet-pictures (sheet-named w "Goods")))
   (check-equal? (map placed-picture-row (its w)) '(3 5 6) "as they show, below a hidden row")
   (define logo (car (its w)))
-  (check-equal? logo (placed-picture png "Our logo" 3 1 53 27))
+  (check-equal? logo (placed-picture png "Our logo" 3 1 53 27 #f))
   (check-equal? (map placed-picture-picture (cdr (its w))) '("Rackmac cannot show pictures of the kind .wmf. It stays in the file." "This picture is missing from the file."))
   (check-equal? (sheet-notes (sheet-named w "Goods")) '())
   (define typed (after w '(cells ((0 0 "5")))))
@@ -962,3 +962,11 @@
   (check-equal? (where (rows-of (list (c "A4" "Cup") (c "B4" 3 #:f "Sums!B2+Sums!B3")))) (area 1 0 3 2))
   (check-equal? (where (rows-of (list (c "A4" "Cup") (c "B4" 3) (c "C4" 14 #:f "SUM(B$2:B4)")))) (area 1 0 3 2))
   (check-equal? (where (rows-of (list (c "A4" "Cup") (c "B4" 3) (c "C4" 11 #:f "SUM(B$2:B3)")) (list (c "A5" "Pot") (c "B5" 5) (c "C5" 14 #:f "SUM(B$2:B4)")))) (area 1 0 4 2)))
+
+(test-case "what is cut off a picture"
+  (define (crop said)
+    (define parts (picture-parts (list "a.png" #"\211PNG\r\n\32\nsome picture" 1 "" said)))
+    (placed-picture-crop (car (sheet-pictures (sheet-named (open-workbook (workbook-of (list (list "Goods" "visible" "<sheetData/>")) #:more parts)) "Goods")))))
+  (check-equal? (crop "<a:srcRect l=\"25000\" b=\"50000\"/>") '(0.25 0.0 0.0 0.5))
+  (check-equal? (crop "<a:srcRect t=\"12.5%\"/>") '(0.0 0.125 0.0 0.0))
+  (for ([nothing '("" "<a:srcRect/>" "<a:srcRect l=\"-5000\"/>" "<a:srcRect l=\"x\"/>" "<a:srcRect l=\"60000\" r=\"60000\"/>")]) (check-false (crop nothing) nothing)))

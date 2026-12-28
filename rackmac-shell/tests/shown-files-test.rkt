@@ -188,6 +188,23 @@
   (check-false (says? #rx"^Our logo$"))
   (close-all!))
 
+(test-case "of a cropped picture only what the file leaves of it shows"
+  (define halves (write-picture (render-picture 400 200 (lambda (g) (fill-rect! g "#ff0000" 0 0 200 200) (fill-rect! g "#0000ff" 200 0 200 200)))))
+  (define (colours said)
+    (computed (opened "cropped.xlsx" (workbook-of (list (list "Data" "visible" rent)) #:more (picture-parts (list "a.png" halves 0 "Our logo" said)))) 'xlsx-sheets)
+    (define el (shown (lambda (e) (and (canvas? e) (< 100 (size-w (element-size e)))))))
+    (define r (element-absolute-bounds el))
+    (define (look)
+      (window-run-frame! shell)
+      (define frame (native-window-frame shell))
+      (define-values (across _high pixels) (picture-pixels ((drawing-backend-read-frame (frame-backend frame)) frame)))
+      (for/list ([x '(10 45)]) (colour-at across (/ across (root-width (window-root shell))) pixels (+ (rect-x r) x) (+ (rect-y r) 10))))
+    (define its (until "the picture" (lambda () (turns) (let ([all (look)]) (and (member (first all) '((255 0 0) (0 0 255))) all)))))
+    (close-all!)
+    its)
+  (check-equal? (colours "") '((255 0 0) (0 0 255)))
+  (check-equal? (colours "<a:srcRect l=\"50000\"/>") '((0 0 255) (0 0 255))))
+
 (test-case "a sheet with nothing but a chart shows it as large as the pane"
   (define view (opened "chart.xlsx" (book-with "<sheetData/>" columns)))
   (void (computed view 'xlsx-sheets))

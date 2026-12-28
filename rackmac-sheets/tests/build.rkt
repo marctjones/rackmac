@@ -55,6 +55,7 @@
                                   (+ 1 (* 20 i)) (+ 16 (* 20 i)) n))))))
    (for/list ([n (in-list names)] [c (in-list charts)]) (cons (format "xl/charts/~a.xml" n) c))))
 ;; Pictures on the first sheet: lists of a file's name, its bytes, the row that it begins in and what it is said to show. Each is in column B, 40 by 20 points.
+;; A fifth thing in a list is what comes after the picture's name in its element, such as what is cut off.
 (define (picture-parts . pictures)
   (define (id i) (format "p~a" i))
   (append
@@ -65,7 +66,7 @@
                        (string-append*
                         (for/list ([p (in-list pictures)] [i (in-naturals)])
                           (format (string-append "<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>~a</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx=\"9\" cy=\"9\"/>"
-                                                 "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"~a\" name=\"P\" descr=\"~a\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"~a\"/></xdr:blipFill>"
+                                                 "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"~a\" name=\"P\" descr=\"~a\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"~a\"/>~a</xdr:blipFill>"
                                                  "<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"508000\" cy=\"254000\"/></a:xfrm></xdr:spPr></xdr:pic></xdr:oneCellAnchor>")
-                                  (third p) (add1 i) (fourth p) (id i)))))))
+                                  (third p) (add1 i) (fourth p) (id i) (if (= (length p) 5) (fifth p) "")))))))
    (for/list ([p (in-list pictures)] #:when (second p)) (cons (string-append "xl/media/" (first p)) (second p)))))

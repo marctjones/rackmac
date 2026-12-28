@@ -345,7 +345,7 @@
               [(not bs) "This picture is missing from the file."]
               [(or (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-drawing? bs)) bs]
               [else "Rackmac cannot show this kind of picture. It stays in the file."]))
-      (values (cons (placed-picture picture "" row column (pixels width 100) (pixels height 100)) pictures) (if (bytes? picture) (- left (bytes-length picture)) left))))
+      (values (cons (placed-picture picture "" row column (pixels width 100) (pixels height 100) #f) pictures) (if (bytes? picture) (- left (bytes-length picture)) left))))
   (reverse pictures))
 (define (charts-of d f)
   (define names (office-part-names f))

@@ -125,7 +125,7 @@
 (define-syntax-rule (or-without nothing e ...) (with-handlers ([exn:fail? (lambda (_) nothing)]) (parameterize ([drawn:looked (box drawn:most-records)]) e ...)))
 (define (pictures-in bs)
   (or-without (hasheqv) (drawn:stored-pictures bs (drawn:inside bs (drawn:of-type (drawn:inside bs (drawn:record-at bs 0 (bytes-length bs))) #xF001)) #"")))
-;; Where the pictures are on a sheet: (list number column part-of-it row part-of-it, and the same for the other corner), and whether there is anything else.
+;; Where the pictures are on a sheet: (list number crop column part-of-it row part-of-it, and the same for the other corner), and whether there is anything else.
 (define (placed-in bs)
   (or-without (cons '() #t)
     (define others? #f)
@@ -146,7 +146,7 @@
                      (define at (+ (drawn:rec-from settings) (* 6 k)))
                      (and (<= (+ at 6) (drawn:rec-to settings)) (= #x104 (bitwise-and #x3FFF (u16 bs at))) (u32 bs (+ at 2))))))
             (cond [(or (bitwise-bit-set? flags 0) (bitwise-bit-set? flags 2) (bitwise-bit-set? flags 3)) '()]        ; what a group says of itself, all shapes together, and a deleted one
-                  [(and number (= 75 (drawn:rec-instance shape)) (drawn:long? anchor 18)) (list (cons number (for/list ([k (in-range 1 9)]) (u16 bs (+ (drawn:rec-from anchor) (* 2 k))))))]
+                  [(and number (= 75 (drawn:rec-instance shape)) (drawn:long? anchor 18)) (list (list* number (shown-crop (drawn:crop-of (drawn:settings bs its (hasheqv)))) (for/list ([k (in-range 1 9)]) (u16 bs (+ (drawn:rec-from anchor) (* 2 k))))))]
                   ;; notes on cells and the arrows of lists are said elsewhere
                   [else (unless (and shape (memv (drawn:rec-instance shape) '(201 202))) (set! others? #t)) '()])]
            [else '()]))))
@@ -379,7 +379,8 @@
 (define (take-up-to l n) (if (or (null? l) (zero? n)) '() (cons (car l) (take-up-to (cdr l) (sub1 n)))))
 ;; The corners are said in 1024ths of a column and 256ths of a row.
 (define (place-picture s place picture)
-  (define-values (left dx top dy right dx* bottom dy*) (apply values (cdr place)))
+  (define crop (cadr place))
+  (define-values (left dx top dy right dx* bottom dy*) (apply values (cddr place)))
   (define (gone hidden i) (visible-index hidden i))
   (define (gone? hidden i) (and (vector-memv i hidden) #t))
   (define (long first part last part* size)      ; between two lines, in pixels; hidden ones have no size
@@ -390,7 +391,9 @@
   (define-values (w h) (values (long left (part wide left dx 1024) (min last-column right) (part wide right dx* 1024) wide) (long top (part high top dy 256) (min last-row bottom) (part high bottom dy* 256) high)))
   (define (held v) (inexact->exact (round (max 8 (min 4000 v)))))
   (and picture (> w 0) (> h 0)
-       (placed-picture picture "" (gone (sheet-hidden-rows s) top) (gone (sheet-hidden-columns s) left) (held w) (held h))))
+       (placed-picture picture "" (gone (sheet-hidden-rows s) top) (gone (sheet-hidden-columns s) left) (held w) (held h) crop)))
+;; Less than nothing is a margin round the picture, which is left out.
+(define (shown-crop crop) (and crop (let ([cuts (for/list ([n (in-list crop)]) (max 0 n))]) (and (ormap positive? cuts) (< (+ (first cuts) (third cuts)) 0.99) (< (+ (second cuts) (fourth cuts)) 0.99) cuts))))
 ;; Some programs write an empty cell with its look and then the cell itself: of those in one place the last that has something in it counts. In: the oldest first.
 (define (one-each cells)
   (define-values (full empty) (partition (lambda (c) (or (cell-value c) (cell-formula c))) (reverse cells)))
