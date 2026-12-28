@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; CSV and .xlsx files (docs/SHEETS.md) as tables. A CSV file is a text: what is changed in the table is an edit of that text, and Show as Text shows it as one.
 ;; A .xlsx file is a workbook, and a change to it is the workbook of after.
-(require racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell rackmac/text "commands.rkt" "table.rkt" "to-read.rkt")
+(require racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell rackmac/text "chosen.rkt" "commands.rkt" "table.rkt" "to-read.rkt")
 (provide start)
 
 (define (start _grants)
@@ -45,7 +45,7 @@
 
 ;; By the kinds that the person gave the columns, which the table that shows has.
 (define (csv-to-xlsx! ctx)
-  (define chosen (selection-in (context-subject ctx)))
+  (define chosen (selection-in ctx))
   (define name (regexp-replace #rx"[.][^.]*$" (copy-name ctx "") ""))
   (open-xlsx! ctx (csv->xlsx (document-text (context-value ctx)) (and chosen (selection-sheet chosen)) name)))
 

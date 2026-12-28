@@ -120,13 +120,13 @@
                #:align (cell-by-block now (lambda (s r c) (cell-align s (cell-at s r c))))
                #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
                #:cell-style (cell-by-block now style-at)
-               #:merges (lambda (range)
-                          (let ([s (signal-peek now)])
-                            (if (eq? (sheet-merges s) no-merges)
-                                '()
-                                (for/list ([m (in-list (merges-in (sheet-merges s) (grid-range-top range) (grid-range-left range) (grid-range-bottom range)
-                                                                  (grid-range-right range)))])
-                                  (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m))))))))
+               ;; for a cell and for all that show, which are asked for at every move and frame
+               #:merges (kept-while now (lambda (s range)
+                                          (if (eq? (sheet-merges s) no-merges)
+                                              '()
+                                              (for/list ([m (in-list (merges-in (sheet-merges s) (grid-range-top range) (grid-range-left range) (grid-range-bottom range)
+                                                                                (grid-range-right range)))])
+                                                (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m))))))))
 
 ;; The last column of a cell, which may be merged with others.
 (define (last-column s r c)

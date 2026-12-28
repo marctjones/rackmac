@@ -125,6 +125,10 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-rtf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-pdf`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens`, `rackmac-code` | file formats and their models | no part of the editor |
 | `rackmac-llm` | asks a language model over HTTP ([ASSISTANT.md](ASSISTANT.md)) | no part of the editor |
 
+A feature's kind, look and commands are modules of its part. A copy of the part carries them. A library that a part requires may read, change and write bytes, and does not run the window as the kernel.
+Sheets are so: `rackmac-parts/sheets` has all that shows and `rackmac/sheets` is data only. What is chosen in a part's view goes to its commands as a `chosen-value` (`rackmac-shell/chosen.rkt`),
+and only the part that made it can open it. `rackmac/drawings` draws charts and pictures for any part with `(view elements)`.
+
 The old core is gone from this branch ([DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## 5. Rally
@@ -181,6 +185,7 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `note-links.rkt`, `note-texts.rkt`, `note-search.rkt`, `note-changes.rkt`, `note-rename.rkt`, `note-tasks.rkt`, `text-tasks.rkt`, `section-moves.rkt`, `note-sections.rkt`, `note-timing.rkt`, `section-archive.rkt`, `date-words.rkt`, `days.rkt`, `day-picker.rkt`, `count-days.rkt`, `day-note.rkt`, `note-types.rkt`, `passages.rkt`, `blank-form.rkt`, `month-panel.rkt`, `view-asking.rkt`, `folder-texts.rkt` | What concerns all notes at once: their links and texts, Search and Replace, also in the open tabs and in any folder, changes to several notes and taking them back, Rename and Move; Today, whose rows the part of that name arranges, Capture and the log of tasks; moving a heading between files of a part's kind, and to an archive; days in words, and the calendar to pick one; texts that are used again, and asking for the blanks in them; types of note with their forms; time spent, and its log |
 | `kinds/` | The kind of document the shell still registers: text. Code left the shell on 2026-12-26 (#1056): `rackmac-parts/code` registers it, and a copy of that part carries it. Markdown’s kind and look left on 2026-12-28 (#1036, #1045): `rackmac-parts/markdown` has them, with the charts and diagrams in a note, and a copy of that part carries them. Its commands follow |
 | `markdown.rkt`, `markdown-parse.rkt`, `note-blocks.rkt`, `in-text.rkt`, `note-drawings.rkt` | What the Markdown part is given: the library `rackmac/markdown`, which reads a note, with the trees of the last ones and what its blocks of code ask for; and the library `rackmac/in-text`, for an element that stands in a text, with the drawing of charts and diagrams, which an export uses too |
+| `note-formulas.rkt`, `note-doors.rkt`, `note-fields.rkt` | For the Markdown part: the formulas under tables with the functions of all parts, and the commands that need the files of the notes; and Note Fields, the front matter in a form |
 | `markdown-*.rkt`, `markdown-as-shell.rkt` | What of Markdown still runs as the shell, until it is in the part (#1036) |
 | `pdf.rkt`, `pdf-program.rkt` | Reading a PDF. The PDF part is `rackmac-parts/pdf` and is not in the list `start.rkt` loads. No Excise program is in the tree |
 | `follow-command.rkt` | Follow the Next Command: whose code a command calls, how long that took and in which functions, in the panel Followed Command |

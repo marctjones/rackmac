@@ -1,8 +1,8 @@
 #lang racket/base
 ;; A person's copy of one of Rackmac's own parts (rackmac #840): made, changed, used in place of the original, and the original back.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set racket/string
-         (only-in "../../rally/rally/main.rkt" window-close!)
-         (only-in "../../rally/rally/test.rkt" click! find find-all)
+         (only-in "../../rally/rally/main.rkt" focus! grid-view-select! grid-view? signal-peek window-close! window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes) "../approvals.rkt" "../commands.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt"
          "../window.rkt" "../workspace.rkt")
 
@@ -31,6 +31,43 @@
   (define path (own-part-path (part id)))
   (withdraw! id)
   (delete-directory/files path))
+
+(test-case "a copy of the sheets part carries the table, its selection and its commands (#1045)"
+  (define view (open-file! (put! "a.csv" "Name,Price\nTea,3.50\nCup,2\n")))
+  (define (grid) (until "the table" (lambda () (window-run-frame! shell) (findf grid-view? (element-descendants (window-content shell))))))
+  (define (choose! r c) (define its (grid)) (focus! its) (grid-view-select! its (list 'cell r c)) (turns))
+  (define (chosen) (signal-peek subject-signal))
+  (define (title) (present-title (first (subject-selection (chosen)))))
+  (choose! 1 0)
+  (check-equal? (title) "A2")
+  (check-equal? (present-text (first (subject-selection (chosen)))) "Tea")
+  (customize! 'sheets)
+  (turns)
+  (check-equal? (used 'sheets) '(shipped))
+  (change! 'sheets "chosen.rkt" "(lambda () (area-name " "(lambda () (string-append \"cell \" (area-name ")
+  (change! 'sheets "chosen.rkt" "(selected-cells-area x))) (lambda () (selection-text x))" "(selected-cells-area x)))) (lambda () (selection-text x))")
+  (change! 'sheets "commands.rkt" "(cleared s a)) 'edit 40 30)" "(typed s a \"gone\")) 'edit 40 30)")
+  (on! 'sheets)
+  (void (open-file! (file "a.csv")))
+  (choose! 1 0)
+  (check-equal? (title) "cell A2" "the copy says what is chosen")
+  (run-from-window! view 'sheet-clear #:subject (chosen))
+  (until "the change" (lambda () (equal? (text-in view) "Name,Price\ngone,3.50\nCup,2\n")))
+  (discard! 'sheets)
+  (until "Rackmac's own" (lambda () (equal? (used 'sheets) '(shipped))))
+  (choose! 2 0)
+  (check-equal? (title) "A3")
+  (close-all!))
+
+(test-case "the library of sheets takes no grant, as it has no window, and what draws charts and pictures takes one"
+  (define (starts? id needs library)
+    (with-handlers ([exn:fail? (lambda (_) #f)])
+      (define p (load-approved! (part-folder id `((needs ,@needs)) `(require ,library) '(provide start) '(define (start grants) (void)))))
+      (end-part! p)
+      #t))
+  (check-true (starts? 'reads-sheets '() 'rackmac/sheets))
+  (check-false (starts? 'draws '() 'rackmac/drawings))
+  (check-true (starts? 'draws-too '((view elements)) 'rackmac/drawings)))
 
 (test-case "a helper of one of Rackmac's own parts is changed in a copy, and Turn Off has Rackmac's own back"
   (define view (open-file! (put! "a.txt" "one two")))
@@ -108,7 +145,7 @@
   (define its (findf (lambda (o) (eq? (owner-id o) 'text)) (loaded-owners)))
   (unless (registry-lookup 'command 'hang) (fail "the copy has no command hang: is start's argument still named _grants?"))
   (for ([_ (in-range 3)] #:when (equal? (used 'text) '(person))) (with-handlers ([exn:fail? void]) (run! view 'hang)))
-  (until "Rackmac's own" (lambda () (equal? (used 'text) '(shipped))))
+  (until "Rackmac's own" (lambda () (and (equal? (used 'text) '(shipped)) (registry-lookup 'command 'paste-text))))   ; it is loaded before it has started
   (check-equal? (own-part-state (part 'text)) 'stopped)
   (paste! view "x")
   (check-equal? (text-in view) "xone two")

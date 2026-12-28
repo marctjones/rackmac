@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts and pictures beside it, and the sheets' tabs below. Bars above it are for
 ;; finding, sorting and the filter. The pane stays as it is while cells change, so that the table keeps its place and the keyboard.
-(require racket/list racket/match racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "drawings.rkt" "find.rkt" "grid.rkt")
+(require racket/list racket/match racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "chosen.rkt" "drawings.rkt" "find.rkt" "grid.rkt")
 (provide table-view)
 
 ;; now: gives the sheets of a document's value, a list, or #f while they are still to be read. name: under which what was computed from the document is, such as
@@ -112,7 +112,7 @@
                         #:on-move (lambda (first last before) (change! (columns-put (sheet-now) first last before) "Move Columns") #t)
                         #:on-width (and (not adds?) (lambda (column width) (not (string? (change! (list 'widths (list (cons column width))) "Column Width")))))
                         #:column-menu column-menu
-                        #:on-copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen))))
+                        #:on-copy (lambda () (let ([chosen (cells-chosen (sheet-now) (grid-now))]) (when chosen (copy! chosen))))
                         #:on-cut cut!))
           (hash-set! finishers i finish!)
           (hash-set! grids i grid)
@@ -125,11 +125,11 @@
     (unless (= i (number)) (signal-set! asking #f) (signal-set! shown i))
     (sheet-grid-go! (grid-of i) r c))
   (define (paste! text)
-    (define chosen (sheet-selection (sheet-now) (grid-now)))
+    (define chosen (cells-chosen (sheet-now) (grid-now)))
     (when (and chosen (signal-peek changes?)) (change! (pasted (sheet-now) (selection-area chosen) (clipboard-cells text)) "Paste")))
   (define (copy! chosen) (set-clipboard! (clip (as-text (selection-text chosen)) (as-html (selection-html chosen)))))
   (define (cut!)
-    (define chosen (sheet-selection (sheet-now) (grid-now)))
+    (define chosen (cells-chosen (sheet-now) (grid-now)))
     (when (and chosen (signal-peek changes?))
       (copy! chosen)
       (change! (cleared (sheet-now) (selection-area chosen)) "Cut")))
@@ -151,7 +151,7 @@
                       (sort-bar names at
                                 (lambda (keys)
                                   (define now (sheet-now))
-                                  (define chosen (sheet-selection now (grid-now)))
+                                  (define chosen (cells-chosen now (grid-now)))
                                   (define-values (rows _headings?) (rows-to-order now (if chosen (selection-area chosen) where) (cons (area-top where) (area-left where))))
                                   (change! (sorted now rows (for/list ([k (in-list keys)]) (cons (+ (area-left where) (car k)) (cdr k)))) "Sort"))
                                 close-bar!))))))
@@ -232,7 +232,7 @@
                                close-bar!)))))
   (define (remove-repeated!)
     (define s (sheet-now))
-    (define chosen (sheet-selection s (grid-now)))
+    (define chosen (cells-chosen s (grid-now)))
     (when chosen
       (define-values (rows _headings?) (rows-to-order s (selection-area chosen) (selection-active chosen)))
       (define gone (repeated-rows s rows))
@@ -241,7 +241,7 @@
   (define (column-menu c)
     (define (run name)
       (lambda ()
-        (define chosen (sheet-selection (sheet-now) (grid-now)))
+        (define chosen (cells-chosen (sheet-now) (grid-now)))
         (unless (and chosen (<= (area-left (selection-area chosen)) c (area-right (selection-area chosen))))
           (sheet-grid-go! (grid-now) (if chosen (car (selection-active chosen)) 0) c))
         ((document-pane-run! p) name)))
@@ -286,14 +286,14 @@
     (signal-set! comments (if cell (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n") ""))
     (signal-set! prompt (or (and cell (sheet-cell-prompt s (car cell) (cdr cell))) ""))
     (signal-set! listed? (and cell (signal-peek changes?) (sheet-cell-list? s (car cell) (cdr cell))))
-    (define chosen (sheet-selection s grid))
+    (define chosen (cells-chosen s grid))
     (define its (and chosen (totals s (selection-area chosen))))
     (signal-set! added-up (cond [(or (not its) (zero? (car its))) ""]
                                 [(zero? (cadr its)) (format "Count: ~a" (car its))]
                                 [else (format "Sum: ~a   Average: ~a   Count: ~a" (caddr its) (cadddr its) (car its))]))
     (signal-set! said "")
     (when (signal-peek current?) ((document-pane-keep-place! p) (list (sheet-name s) (and cell (row-number s (car cell))) (and cell (column-number s (cdr cell))))))
-    ((document-pane-chosen! p) (and (signal-peek current?) chosen)))
+    ((document-pane-chosen! p) (and (signal-peek current?) chosen (chosen-cells chosen))))
 
   (define (next-comment!)
     (define next (sheet-comment-after (sheet-now) (sheet-grid-cell (grid-now))))
@@ -340,7 +340,7 @@
     (lambda ()
       ((document-pane-goes! p) go-to-place!)
       ((document-pane-commands! p)
-       (hasheq 'finish-typing finish-typing! 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
+       (hasheq 'finish-typing finish-typing! 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (cells-chosen (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
                'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-filter-values ask-values! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown current? showing))]) (signal-observe! s (lambda (_) (tell!)))))
