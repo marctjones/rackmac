@@ -121,7 +121,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   one goes through gets larger, and one that loses a row or column gets smaller and keeps its words (#993). Merge Cells makes one cell of the selected ones with the words of all, and Split
   Merged Cell makes it several again with the words in the first. While changes are tracked, a row can go in or out where no merged cell begins in it and goes on below; Rackmac does
   not record the rest as a change (the format has `w:cellMerge` for some of it), so the command says so and does nothing. The same where a merged cell covers words in the file that no program shows. How cells lie in a file's rows is read in
-  `rackmac-docx/grid.rkt`. Not there: borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
+  `rackmac-docx/grid.rkt`, and how a table looks in `rackmac-docx/table-looks.rkt` (section 7). Not there: changing borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
 - Step 6, comments (#499): the Review menu puts a comment on words, answers it, changes it, resolves and deletes it, and a right click on one in the panel Comments does the same
   (`comment-commands.rkt` in the part, `rackmac-docx/comment-changes.rkt` for the file). The name at them is the setting `author.name`, "Your name" in Settings: until it is
   given, the name the person logs in with. A comment whose words are all deleted goes with them, as in Word.
@@ -228,7 +228,10 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
   `paper-look` has it. An .odt file has both unless its settings say otherwise (`AddParaTableSpacing`), and an .rtf file unless it has `\htmautsp`.
 - **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
-  Every table has lines and the same margins in its cells: Rally can draw those of the file since 0.32 (rally #532), and Rackmac does not hand them on yet (#1025).
+- **Tables have the file's lines, margins and fills**, by what the cell, the row, the table and its style say, with the parts that a style tells apart, such as the first row and the bands (`rackmac-docx/table-looks.rkt`,
+  #1025). Rows that the file marks as a heading stand on every page that the table goes on to. A line that is automatic or nearly black is as dark as the text. A person who edits sees faintly where the cells are of a table without lines.
+  Read only: saving leaves what the file says. All cells of a table have the same margins, those that most have; double, dashed and dotted lines are plain ones; and the height that a file gives a row, where words stand
+  in a high cell and how far a table is from the margin do not show.
 - **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
   whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word.
 - **On paper each section has its own paper, headers and footers**, which the window cannot show yet (rally #621). Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of

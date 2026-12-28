@@ -132,6 +132,22 @@
       (values (put-over all (letters->properties st e now)) now)))
   (for*/list ([name (in-list letters-order)] [e (in-value (hash-ref all name #f))] #:when e) e))
 
+;; A line at one side, as border-of gives it, as the element that a w:pBdr or a w:tcBorders has for it; #f for none.
+(define (line-element side b)
+  (and b
+       (x (string->symbol (format "w:~a" side))
+          (list (cons 'w:val (if (eq? (second b) 'double) "double" "single")) (cons 'w:sz (digits (max 2 (inexact->exact (round (* 8 (first b)))))))
+                '(w:space . "0") (cons 'w:color (string-upcase (substring (third b) 1))))
+          '())))
+;; The lines round a cell and the margins in it, as elements of w:tcPr. A side without a line says nothing, as the cell beside it can have one there.
+(define (cell-lines look)
+  (define (its name) (said look 'style:table-cell-properties name))
+  (define (at name side) (or (its (string->symbol (format "~a-~a" name side))) (its name)))
+  (define sides '(top left bottom right))
+  (define lines (filter values (for/list ([side (in-list sides)]) (line-element side (border-of (at 'fo:border side))))))
+  (define margins (for/list ([side (in-list sides)]) (x (string->symbol (format "w:~a" side)) (list (cons 'w:w (twips (max 0 (or (points (at 'fo:padding side)) 0)))) '(w:type . "dxa")) '())))
+  (append (if (null? lines) '() (list (x 'w:tcBorders '() lines))) (list (x 'w:tcMar '() margins))))
+
 ;; What one style says of a paragraph, as elements of w:pPr.
 (define (paragraph->properties e)
   (define p (element e 'style:paragraph-properties))
@@ -157,13 +173,7 @@
           (list (and border?
                      (x 'w:pBdr '()
                         (for/list ([s (in-list (sides 'fo:border))])
-                          (define b (cdr s))
-                          (x (string->symbol (format "w:~a" (car s)))
-                             (if b
-                                 (list (cons 'w:val (if (eq? (second b) 'double) "double" "single")) (cons 'w:sz (digits (max 2 (inexact->exact (round (* 8 (first b)))))))
-                                       '(w:space . "0") (cons 'w:color (string-upcase (substring (third b) 1))))
-                                 '((w:val . "nil")))
-                             '()))))
+                          (or (line-element (car s) (cdr s)) (x (string->symbol (format "w:~a" (car s))) '((w:val . "nil")) '())))))
                 (and fill (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (cond [(color-of fill) => (lambda (c) (string-upcase (substring c 1)))] [else "auto"]))) '()))
                 (and (pair? spacing) (x 'w:spacing spacing '()))
                 (and (pair? ind) (x 'w:ind ind '()))
@@ -807,13 +817,17 @@
             (define c (and (pair? cells) (first cells)))
             (define rest-of-them (if (pair? cells) (rest cells) '()))
             (define (width-of from wide) (for/sum ([i (in-range from (+ from wide))]) (or (and (< i (length widths)) (list-ref widths i)) 0)))
+            (define look (style-look st "table-cell" (and c (x-attr c 'table:style-name))))
+            (define-values (lines margins) (partition (lambda (e) (eq? (x-name e) 'w:tcBorders)) (cell-lines look)))
             (define (cell-of wide merge fill kids c)
               (define w (width-of column wide))
               (x 'w:tc (if c (n* c) '())
                  (cons (x 'w:tcPr '() (append (if (positive? w) (list (x 'w:tcW (list (cons 'w:w (twips w)) '(w:type . "dxa")) '())) '())
                                               (if (> wide 1) (list (item 'w:gridSpan (digits wide))) '())
                                               (case merge [(restart) (list (item 'w:vMerge "restart"))] [(continue) (list (x 'w:vMerge '() '()))] [else '()])
-                                              (if fill (list (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (string-upcase (substring fill 1)))) '())) '())))
+                                              lines
+                                              (if fill (list (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (string-upcase (substring fill 1)))) '())) '())
+                                              margins))
                        (if (null? kids) (list (x 'w:p '() '())) kids))))
             (cond
               [(positive? (vector-ref covered column))
