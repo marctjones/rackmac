@@ -1,12 +1,12 @@
 #lang racket/base
-;; Charts in a note, drawn from the table above them (rackmac-shell/markdown-chart.rkt, rackmac #750).
-(require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
+;; Charts in a note, drawn from the table above them (rackmac-shell/note-blocks.rkt and rackmac-parts/markdown, rackmac #750).
+(require "isolated.rkt" "support.rkt" "note-looks.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content)
          (only-in "../../rally/rally/editor.rkt" selection-cursor text-view?)
-         (only-in "../../rally/rally/element.rkt" element-descendants)
+         (only-in "../../rally/rally/element.rkt" element-descendants property)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          "../../rackmac-kernel/main.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-sheets/chart.rkt"
-         "../files.rkt" "../markdown-chart.rkt" "../markdown-table-commands.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../note-blocks.rkt" "../markdown-table-commands.rkt" "../window.rkt" "../workspace.rkt")
 
 (define sales "| Month | North | South | Note |\n|---|--:|--:|---|\n| Jan | 1,200 | 90% | a |\n| **Feb** | (3) | | b |\n")
 (define (drawn . lines)
@@ -44,8 +44,8 @@
 (start-shell!)
 (define shell (open-shell!))
 (define (frame!) (turns) (window-run-frame! shell) (turns))
-(define (charts) (filter chart-in-text? (element-descendants (window-content shell))))
-(define (kind-shown) (and (= 1 (length (charts))) (let ([c (chart-in-text-chart (first (charts)))]) (and (chart? c) c))))
+(define (charts) (part-elements (window-content shell) 'chart-in-text))
+(define (kind-shown) (and (= 1 (length (charts))) (let ([c (property (first (charts)) 'chart)]) (and (chart? c) c))))
 (define (kind-named name) (findf (lambda (k) (string=? (chart-kind-name k) name)) chart-kinds))
 
 (test-case "Chart puts one below the table, changes its kind, gives it a title, and follows the table"

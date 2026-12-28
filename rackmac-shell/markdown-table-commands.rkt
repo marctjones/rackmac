@@ -6,7 +6,7 @@
          (only-in "../rally/rally/editor.rkt" decoration-kind decoration-spec inline-view-inputs inline-view? rope-length rope-ref-string sel-range-from selection-cursor selection-main shown-as-content shown-as?)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/tables.rkt"
-         (only-in "commands.rkt" edit-document! read-only-document?) "menus.rkt" "workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) (only-in "markdown-look.rkt" look-at) "markdown-parse.rkt")
+         (only-in "commands.rkt" edit-document! read-only-document?) "menus.rkt" "workspace.rkt" (only-in "note-blocks.rkt" chart-block? chart-settings) (only-in "markdown-look-at.rkt" look-at) "markdown-parse.rkt")
 (provide (struct-out chart-kind) chart-kinds put-below! add-markdown-table-commands!)
 
 (define here (in-kind 'markdown))
@@ -91,7 +91,7 @@
   (define new (made break))
   (change! ctx (list (list place place (string-append lead new trail))) (+ place (string-length lead) (or within (string-length new))) label))
 
-;; ---- charts (markdown-chart.rkt) ----------------------------------------------------------------------
+;; ---- charts ------------------------------------------------------------------------------------------
 
 (struct chart-kind (name title)
   #:transparent #:methods gen:presentable [(define (present-text k) (chart-kind-title k)) (define (present-title k) (chart-kind-title k))])
@@ -174,7 +174,7 @@
   10 30 (lambda (ctx) (and (in-note? ctx) (stands-here? ctx 'chart))) "Chart T&itle\u2026" "Gives the chart here a title, which stands above it."
   (set-in-chart! ctx (or (chart-here ctx) (raise-user-error "There is no chart here.")) "title" (string-trim (regexp-replace* #px"\\s+" title " "))))
 
-;; ---- diagrams (markdown-diagram.rkt) ------------------------------------------------------------------
+;; ---- diagrams ----------------------------------------------------------------------------------------
 
 (define-table-command (insert-diagram)
   10 40 in-note? "&Diagram" "Puts a small diagram of boxes and arrows here. Its words and links are changed in Show Markdown Source."

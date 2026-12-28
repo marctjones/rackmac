@@ -6,7 +6,7 @@
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/tables.rkt" blocks-in) "../rackmac-notes/view-query.rkt" "../rackmac-notes/view-table.rkt"
          (only-in "commands.rkt" edit-document! read-only-document?) "files.rkt" "folders.rkt" "menus.rkt" "note-views.rkt" "view-asking.rkt" "workspace.rkt"
-         (only-in "markdown-table-commands.rkt" put-below!) "markdown-parse.rkt" "markdown-view.rkt")
+         (only-in "markdown-table-commands.rkt" put-below!) "markdown-parse.rkt" (only-in "note-blocks.rkt" view-block? view-words))
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
