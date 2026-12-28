@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" call-soon computed grid-view-style-names make-system-look signal signal? signal-peek signal-ref signal-set! system-look-accent system-look-font-face
                   system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale
                   system-look? system-theme theme-font theme-refine theme?)
-         (only-in "../rally/rally/editor.rkt" text-style) (only-in "../rally/rally/element.rkt" element-style)
+         (only-in "../rally/rally/editor.rkt" text-style text-view-style-names) (only-in "../rally/rally/element.rkt" element-style)
          "../rackmac-kernel/main.rkt" "menus.rkt" "on-paper.rkt" "registry-changes.rkt" "settings.rkt" "workspace.rkt")
 (provide bigger-text smaller-text usual-text-size
          (contract-out
@@ -30,11 +30,13 @@
 (define letters (signal (theme-font (system-theme (make-system-look))) #:equal? equal?))
 (define (window-theme look)
   (define chosen (signal-ref appearance))
-  (define theme (theme-refine (theme-for look chosen) 'grid-view without-grid-lines))
+  (define theme (theme-refine (theme-refine (theme-for look chosen) 'grid-view without-grid-lines) 'text-view lines-on-paper))
   (unless (equal? (theme-font theme) (signal-peek letters)) (call-soon (lambda () (void (signal-set! letters (theme-font theme))))))
   theme)
 ;; For a grid whose #:style-class is no-grid-lines, as that of a sheet whose file hides them. A border of #f would be that of the whole grid.
 (define without-grid-lines (element-style #:for grid-view [#:class no-grid-lines #:part gridline border "#00000000"]))
+;; A table's lines on pages of paper are as dark as its words, as Word has them.
+(define lines-on-paper (element-style #:for text-view [#:class on-paper #:part table-line border 'text]))
 (define (theme-for look chosen)
   (system-theme
    (if (eq? chosen 'system)

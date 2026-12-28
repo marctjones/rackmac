@@ -418,7 +418,8 @@
     (define open (make-hasheqv))       ; column -> how wide the cell is that goes on below it
     (define (width a b) (- (vector-ref edges b) (vector-ref edges a)))
     (x 'w:tbl '()
-       (list* (x 'w:tblPr '() (list (x 'w:tblW '((w:w . "0") (w:type . "auto")) '())))
+       (list* (x 'w:tblPr '() (list (x 'w:tblW '((w:w . "0") (w:type . "auto")) '())
+                                    (x 'w:tblCellMar '() (row-margins (first rows)))))
               (x 'w:tblGrid '() (for/list ([i (in-range (sub1 (vector-length edges)))]) (x 'w:gridCol (list (cons 'w:w (digits (width i (add1 i))))) '())))
               (for/list ([w (in-list rows)])
                 (define its-edges (row-edges w))
@@ -449,9 +450,26 @@
                                                     (if (> (- b a) 1) (list (item 'w:gridSpan (digits (- b a)))) '())
                                                     (cond [goes-on? (list (x 'w:vMerge '() '()))] [(says? c 'clvmgf) (list (item 'w:vMerge "restart"))] [else '()])
                                                     (cell-borders d)
-                                                    (if fill (list (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill fill)) '())) '())))
+                                                    (if fill (list (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill fill)) '())) '())
+                                                    (cell-margins d)))
                              (blocks (table-cell-blocks c) locked?)))))
                 (x 'w:tr (if locked? '() (list (n w))) (append (if (null? properties) '() (list (x 'w:trPr '() properties))) made-cells))))))
+  ;; The margins in the cells of a row, in twips: half of the gap between two cells, or for each side its own where the row says that these are in twips.
+  (define (row-margins w)
+    (define entries (table-row-entries w))
+    (define gap (max 0 (or (number-of entries 'trgaph) 0)))
+    (for/list ([side (in-list '(w:top w:left w:bottom w:right))] [own (in-list '(trpaddt trpaddl trpaddb trpaddr))] [unit (in-list '(trpaddft trpaddfl trpaddfb trpaddfr))]
+               [usual (in-list (list 0 gap 0 gap))])
+      (define its (and (eqv? (number-of entries unit) 3) (number-of entries own)))
+      (x side (list (cons 'w:w (digits (max 0 (or its usual)))) '(w:type . "dxa")) '())))
+  ;; Those of one cell. Word has the words for its top and its left the wrong way round, and all programs follow it.
+  (define (cell-margins d)
+    (define entries (if d (cell-definition-entries* d) '()))
+    (define its
+      (for/list ([side (in-list '(w:top w:left w:bottom w:right))] [own (in-list '(clpadl clpadt clpadb clpadr))] [unit (in-list '(clpadfl clpadft clpadfb clpadfr))]
+                 #:when (and (eqv? (number-of entries unit) 3) (number-of entries own)))
+        (x side (list (cons 'w:w (digits (max 0 (number-of entries own)))) '(w:type . "dxa")) '())))
+    (if (null? its) '() (list (x 'w:tcMar '() its))))
   (define (cell-definition-entries* d) (reverse (cell-definition-entries d)))
   (define (says? c name) (let ([d (table-cell-definition c)]) (and d (for/or ([e (in-list (cell-definition-entries d))]) (eq? (entry-name e) name)))))
   (define (cell-borders d)

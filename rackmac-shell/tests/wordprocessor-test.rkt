@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
          (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-protection protection-edit docx-story-picture docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list text-table-at text-table-cell-break text-table-cell-from text-table-cell-properties text-table-cell-ref
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list text-table-at text-table-cell-at text-table-cell-break text-table-cell-from text-table-cell-properties text-table-cell-ref
                   text-table-column-count text-table-row-cells text-table-rows)
          (only-in "../docx.rkt" sections-in style-looks) (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../settings.rkt" "../version-store.rkt" "../versions.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
@@ -207,6 +207,31 @@
   (for ([_ 10]) (run! view 'undo))
   (save! view)
   (check-equal? (file->bytes (file "table.docx")) prices)
+  (close-all!))
+
+(test-case "new rows and columns, and merged cells, of a table with lines and margins of its own"
+  (define (lined s . sides)
+    (cell-xml s (string-append "<w:tcBorders>" (string-append* (for/list ([side (in-list sides)]) (format "<w:~a w:val=\"single\" w:sz=\"24\" w:color=\"FF0000\"/>" side))) "</w:tcBorders>")))
+  (define original
+    (docx-bytes
+     (string-append (p (r "Above"))
+                    (string-replace (table-xml (list "<w:trPr><w:tblHeader/></w:trPr>" (lined "One" "bottom") (lined "Two" "bottom")) (list (cell-xml "Three") (cell-xml "Four")) (list (cell-xml "Five") (cell-xml "Six")))
+                                    "</w:tblPr>"
+                                    (string-append "<w:tblBorders>" (string-append* (for/list ([side (in-list '("top" "left" "bottom" "right" "insideH" "insideV"))]) (format "<w:~a w:val=\"single\" w:sz=\"6\" w:color=\"auto\"/>" side)))
+                                                   "</w:tblBorders><w:tblCellMar><w:left w:w=\"300\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr>"))
+                    (p (r "Below")))))
+  (define view (opened "lined.docx" original))
+  (define (cell-says words key) (define-values (from _to) (place view words)) (hash-ref (text-table-cell-properties (text-table-cell-at (text-table-at (document-of view) from) from)) key #f))
+  (check-equal? (cell-says "One" 'cell-bottom) '(4 "#ff0000"))
+  (command-on! view "Four" 'wordprocessor-row-below)
+  (save-and-check! view "lined.docx")
+  (command-on! view "Four" 'wordprocessor-column-right)
+  (command! view (let-values ([(from _to) (place view "Three")]) from) (let-values ([(_from to) (place view "Four")]) to) 'wordprocessor-merge-cells)
+  (save! view)
+  (check-equal? (file-faults (file->bytes (file "lined.docx"))) '())
+  (check-equal? (cell-says "One" 'cell-bottom) '(4 "#ff0000"))
+  (define saved (docx->text (open-docx (file->bytes (file "lined.docx")))))
+  (check-equal? (for/list ([s (in-list (word-text-settings saved))] #:when (memq (third s) '(table-lines cell-margins heading-row))) (fourth s)) '(#t (1 1) (0 23/3 0 20)))
   (close-all!))
 
 (test-case "Tab in the last cell, which puts in the breaks of a row"
