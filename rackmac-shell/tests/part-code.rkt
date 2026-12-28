@@ -5,7 +5,8 @@
 ;;   (start-shell!)
 ;;   (part-names 'slides "steps.rkt" show-step clock-text)
 (require (for-syntax racket/base) racket/list
-         (only-in "../../rackmac-kernel/owner.rkt" loaded-owners owner-id) (only-in "../../rackmac-kernel/private/ambient.rkt" owner-enter))
+         (only-in "../../rackmac-kernel/owner.rkt" loaded-owners owner-id) (only-in "../../rackmac-kernel/private/ambient.rkt" owner-enter)
+         (only-in "../../rackmac-kernel/window.rkt" call-view hand-over))
 (provide part-names)
 
 (define-syntax-rule (part-names part file name ...) (define-values (name ...) (values (part-name part file 'name) ...)))
@@ -15,7 +16,11 @@
   (define o (or (findf (lambda (o) (eq? (owner-id o) part)) (loaded-owners)) (error 'part-names "~a is not running" part)))
   (call-with-values (lambda () ((owner-enter o) (lambda () (call-with-values thunk list)) longest-ms 'test)) (lambda (all . _) (apply values all))))
 (define (part-name part file name)
-  (define v (as-part part (lambda () (dynamic-require (list 'quote (string->symbol file)) name))))
+  ;; as the kernel: a procedure with keywords is exported as a macro, and to expand that Racket reads files that the part may not
+  (define v (parameterize ([current-namespace (as-part part current-namespace)]) (dynamic-require (list 'quote (string->symbol file)) name)))
   (if (procedure? v)
-      (make-keyword-procedure (lambda (keywords their . arguments) (as-part part (lambda () (keyword-apply v keywords their arguments)))))
+      ;; on this thread, which is the window's, as Rally calls what a part gave it
+      (make-keyword-procedure
+       (lambda (keywords their . arguments)
+         (call-view (as-part part (lambda () (hand-over (lambda () (keyword-apply v keywords their arguments)) (lambda (_) #f)))))))
       v))

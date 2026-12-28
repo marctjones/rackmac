@@ -26,7 +26,7 @@
  movable? movable-place movable-resize? movable-ratio? movable-degrees
  paragraph-look-stretches paragraph-look-align
  ;; what draws
- paint-slide! paint-words! slide-picture-names slide-link-at shape-words-extent
+ paint-words! slide-picture-names slide-link-at shape-words-extent
  make-slide-pictures slide-picture! slide-pictures-wanted! slide-pictures-listen!
  frame-grips grip-under box-dragged box-around?
  ;; the window's part in a slide show, and in a link
@@ -47,7 +47,8 @@
   [table-cell-frames (-> frame? (listof frame?))]
   [frame-font-size (-> frame? real?)]                                   ; that of its first words
   [slide-keyboard-in? (-> element? boolean?)]))                         ; whether an element, or something in it, has the keyboard
-(provide-handed open-full-screen!)
+;; Drawing a slide may take a while: that is not held against the part, whose own time on the window's thread is short.
+(provide-handed paint-slide! open-full-screen!)
 
 (define (bytes->slide-file bytes)
   (with-handlers ([exn:fail:user? exn-message]

@@ -13,7 +13,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) (only-in "../commands.rkt" why-to-read)
-         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-align paragraph-look-stretches read-presentation)
+         "../files.rkt" "../photo.rkt" (except-in "../slides.rkt" paint-slide!) "../slide-paint.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-align paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-box frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
 
@@ -211,7 +211,7 @@
 ;; ---- in the window ----------------------------------------------------------------------------------
 
 (start-shell!)
-(part-names 'slides "shown.rkt" read->shown shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-name shown-slide-notes-words shown-slide-words shown-slide-movables shown-slides-search
+(part-names 'slides "shown.rkt" read->shown shown-slides? shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-name shown-slide-notes-words shown-slide-words shown-slide-movables shown-slides-search
             shown-slides-width shown-slides-height slide-selection)
 (part-names 'slides "change.rkt" slide-file-without slide-file-with-added)
 (part-names 'slides "talk.rkt" end-slide-show! running-show show-at open-show!)

@@ -5,15 +5,15 @@
 ;; picture shows, what is chosen in it and what a command does to it are the pictures part's (rackmac-parts/pictures), whose code runs as that part.
 (require racket/contract/base
          (only-in "../rackmac-svg/main.rkt" drawing-ending drawing-width looks-like-drawing?)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own)
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" provide-handed)
          "box-grips.rkt" "color-choice.rkt" "drawing-file.rkt" "elsewhere.rkt" "picture-change.rkt" "picture-made.rkt" "shown-picture.rkt"
          (only-in "svg-paint.rkt" svg-picture-drawing)
          (only-in "../rackmac-svg/edit.rkt" thing-at thing-box thing-ends thing-movable? thing-form? thing-to-attach drawing-page))
 (provide
- (all-from-out "drawing-file.rkt") (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code])
+ (except-out (all-from-out "drawing-file.rkt") drawing-picture) (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code])
  shown-picture? shown-picture-things? shown-picture-drawing shown-picture-width shown-picture-height most-pixels
  shown-picture-missing      ; what of a picture does not show, in words for the person
- draw-shown! svg-picture-drawing drawing-width
+ svg-picture-drawing drawing-width
  frame-grips grip-under box-dragged
  thing-at thing-box thing-ends thing-movable? thing-form? thing-to-attach drawing-page
  (struct-out picture-change) no-change
@@ -24,6 +24,9 @@
   [read-shown-picture (->* (bytes?) (picture-change?) (or/c string? shown-picture?))]
   [write-changed-picture (-> bytes? picture-change? (or/c string? bytes?))]
   [picture-writable? (-> bytes? boolean?)]))            ; whether it is in a format that can be written
+
+;; Drawing may take a while: that is not held against the part, whose own time on the window's thread is short.
+(provide-handed draw-shown! drawing-picture)
 
 (define (picture-format bs)
   (cond [(regexp-match? #rx#"^\211PNG\r\n\32\n" bs) 'png]
