@@ -66,6 +66,8 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 **Edit > Paste with Formatting** keeps the headings, lists, tables, links and bold words of what you copied in Word, a browser or a mail. Paste puts only the words there.
 
+**File > Export as Web Page** saves a note as one file that any browser opens, with its pictures in it. It is for a web site, or for somebody who has neither Rackmac nor Word. It loads nothing from the network, so nobody learns that it was read.
+
 **File > Import Word Document as a Note** goes the other way: it makes a note of a `.docx`, `.odt`, `.rtf` or `.doc` file, and keeps its pictures in a folder beside the note. Tracked changes are accepted. Comments, page headers and other things a note has no place for are left out, and the message afterwards names them. The document stays as it is.
 
 ## Get something back

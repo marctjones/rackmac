@@ -290,6 +290,14 @@
   (check-regexp-match #rx"^[0-9]+ links lead nowhere, in" (first w))
   (check-false (member "Jo" w)))
 
+(test-case "a link to a heading that is gone leads nowhere, in the note itself and in another"
+  (write! (note "Heads.md") "# What is *left*?\n\n[a](#what-is-left) [[#What is left?]]\n\n> # Quoted\n")
+  (write! (note "To heads.md") "[[Heads#What is left?]] [b](Heads.md#what-is-left)\n\n[[Heads#Gone]]\n\n[c](Heads.md#L3) [d](p.png#x)\n\n[e](#none-here)\n")
+  (check-equal? (run! #f 'find-lost-links) 'done)
+  (define w (until "them" (lambda () (found? "To heads" "[[Heads#Gone]]" "[e](#none-here)"))))
+  (for ([fine '("Heads" "[a](#what-is-left) [[#What is left?]]" "[[Heads#What is left?]] [b](Heads.md#what-is-left)" "[c](Heads.md#L3) [d](p.png#x)")])
+    (check-false (member fine w) fine)))
+
 (test-case "after [[ the notes in other folders are offered too"
   (define view (open-file! (put! "Notes/Jo.md" "[[Fa")))
   (define offer (entry-value (findf (lambda (e) (eq? (entry-key e) 'markdown)) (registry-entries 'text-completions))))
