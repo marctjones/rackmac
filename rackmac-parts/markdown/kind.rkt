@@ -58,8 +58,9 @@
   (register! 'text-decorations 'markdown (shown-by values) #:scope here)
   (register! 'text-decorations 'markdown (shown-by source-look) #:scope in-source)
   (register! 'mode 'markdown-source (mode-spec 'markdown-source "Markdown Source" "Shows every character of a note, with its marks." '(markdown)))
-  (register! 'command 'show-markdown-source
-             (make-command 'show-markdown-source (lambda (ctx) (void (run-named-command 'switch-mode ctx 'markdown-source)))
-                           #:title "Show Markdown Source" #:help "Shows the note with every mark, or formatted again."
-                           #:applies (lambda (ctx) (and (context-view ctx) #t)))
-             #:scope here))
+  ;; Of any other kind of document it is there too, so that the View menu has it dimmed.
+  (for ([scope (in-list (list everywhere here))] [applies (in-list (list (lambda (_ctx) #f) (lambda (ctx) (and (context-view ctx) #t))))])
+    (register! 'command 'show-markdown-source
+               (make-command 'show-markdown-source (lambda (ctx) (void (run-named-command 'switch-mode ctx 'markdown-source)))
+                             #:title "Show Markdown Source" #:help "Shows the note with every mark, or formatted again." #:applies applies)
+               #:scope scope)))
