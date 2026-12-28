@@ -50,15 +50,24 @@
   [derived-compute (-> derived? (-> any/c any/c))]
   [derived-pause (-> derived? exact-nonnegative-integer?)]
   [derive-again! (-> symbol? void?)]
+  ;; What a part is expected to do (part-checks.rkt).
+  [part-check (-> (-> any) (-> (or/c #f string?)))]
+  [expect (-> any/c any/c void?)]
+  [not-as-expected (-> any/c any/c (or/c #f string?))]
+  [rename make-command-check command-check
+          (->* (symbol? string? string?) (#:select (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?)) #:kind symbol? #:arguments list?) command-check?)]
+  [command-check? (-> any/c boolean?)]
+  [command-check-command (-> command-check? symbol?)] [command-check-before (-> command-check? string?)] [command-check-after (-> command-check? string?)]
+  [command-check-select (-> command-check? (or/c #f list?))] [command-check-kind (-> command-check? symbol?)] [command-check-arguments (-> command-check? list?)]
   [derived-of (-> derived? (or/c 'value 'record))]
   [derived-when (-> derived? (or/c #f symbol?))]
   ;; What an entry of the kind `text-pages` gives for a document, to have it shown on paper (paper.rkt).
   [struct paper-look
     ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
-     [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)])]
+     [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)] [paragraph-space (or/c 'both 'larger)])]
   [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines (listof (list/c zone/c zone/c zone/c))])]
   [struct pane
-    ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [gutter any/c] [keys any/c] [read-only? any/c]
+    ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
@@ -239,8 +248,8 @@
 ;; The document, the caret and what is undone are not in it: it shows what the signals say, and says what the person did. So one can
 ;; take the place of another at any time. All of it is for the window's thread.
 ;;
-;; view: its name, which a command finds as context-view. The next ten are signals: text, an editor state without a history; selection, or #f;
-;; decorations, a list; font; wrap?; line-spacing; pages, a page-setup (rackmac/editor) or #f; gutter, the columns beside the text; keys, a hash from a key to the text command it runs here instead of its own; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
+;; view: its name, which a command finds as context-view. The next twelve are signals: text, an editor state without a history; selection, or #f;
+;; decorations, a list; font; wrap?; line-spacing; paragraph-space; pages, a page-setup (rackmac/editor) or #f; zoom, how much larger the pages are; gutter, the columns beside the text; keys, a hash from a key to the text command it runs here instead of its own; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
 ;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. find-apart!: looks for a
 ;; pattern without holding the window up (pattern-search.rkt). found!: the decoration source that marks what Find looks for, or #f, so that what stands in
 ;; the text, such as a table, can mark it too. list!: what was looked for, and the places that have it, to be listed in a panel. selected!: a selection.
@@ -249,10 +258,11 @@
 ;; Opaque, so that what is in it goes to the part as it is.
 ;; The pages of a text, as plain data and in pixels at the usual size, 96 to the inch. margins: at the top, the right, the bottom and the left. first-number: the
 ;; number of the first page. first-page?, even-pages?: whether the first page and the even ones have edges of their own, or none. note: what the status line says beside the page.
-(struct paper-look (width height margins line-spacing first-number first-page? even-pages? edges note) #:transparent)
+;; paragraph-space: whether both the space after a paragraph and the one before the next are left between them, or the larger one alone, also where the text is not on pages.
+(struct paper-look (width height margins line-spacing first-number first-page? even-pages? edges note paragraph-space) #:transparent)
 ;; A header or a footer. on: which pages it is on, 'default for all the others. lines: of each what stands at the left, in the middle and at the right.
 (struct page-edge (side on lines) #:transparent)
-(struct pane (view text selection decorations font wrap? line-spacing pages gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! zoom! attach! key-did!))
+(struct pane (view text selection decorations font wrap? line-spacing paragraph-space pages zoom gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
@@ -277,6 +287,18 @@
 ;; derive-again!: for one that rests on something beside the document, such as a dictionary, when that is another. What the entries of this name
 ;; give is worked out again in every document.
 (define (make-derived compute pause #:of [of 'value] #:when [when #f]) (derived compute pause of when))
+
+;; ---- the checks of a part ------------------------------------------------------------------------------
+
+;; What went wrong is given and not raised, since a part that fails too often is turned off.
+(define ((part-check proc)) (with-handlers ([exn:fail? exn-message]) (proc) #f))
+(define (expect is wanted) (let ([problem (not-as-expected is wanted)]) (when problem (raise-user-error problem))))
+(define (not-as-expected is wanted) (and (not (equal? is wanted)) (format "It is ~s and should be ~s." is wanted)))
+;; before: the text of a document of that kind. select: what is selected in it, from and to, or #f for the caret at the start. after: its text when the command has run.
+(struct command-check (command before after select kind arguments) #:transparent)
+(define (make-command-check command before after #:select [select #f] #:kind [kind 'text] #:arguments [arguments '()])
+  (when (and select (not (<= (car select) (cadr select) (string-length before)))) (raise-argument-error 'command-check "a place in the text" select))
+  (command-check command before after select kind arguments))
 
 ;; ---- the session --------------------------------------------------------------------------------------
 

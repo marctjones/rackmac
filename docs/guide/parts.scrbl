@@ -43,6 +43,9 @@ You only need to understand three lines to make it yours.
        empty and the command puts in @tt{Hello!}. Otherwise @tt{(string-upcase words)} makes capitals of them.}
  @item{@tt{#:title "Capitals"} is the name you see when you look for the command.}]
 
+Rackmac helps with the names. From the second letter on it offers those that fit: Return or Tab puts in the one that is marked, and Escape closes the list. With the caret in a name,
+@menu{Format > Show Documentation}, or F1, says how it is used and what it does, and @menu{Format > Show Definition}, or F12, goes to where it is defined.
+
 @subsection{Change it}
 
 In the tab with the program, replace @tt{(string-upcase words)} with this:
@@ -347,6 +350,24 @@ Either kind can be shown in a panel of the part's own (@secref{window}), or wher
 Choose @menu{Tools > What Does This Do?} and type a command, a key, a setting, a part, or a name you saw in a program. The window that opens says what it does, which part
 made it, and which others change it, stand in for it or give it a key. @menu{Show Source} opens the file at the line where that is written, also in Rackmac's own parts, which
 are good examples. For a part it lists all that the part adds; @menu{What It Adds} in the Parts window shows the same.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "checks"]{Checking that it still works}
+
+A part can say what is expected of it. Then you can change it and see at once whether it still does the rest.
+
+@program["docs/guide/parts/checked/main.rkt"]
+
+Choose @menu{Tools > Check This Part} with a file of the part in front. It saves and loads the part, as @menu{Load This Part} does, and runs its
+checks. The panel @menu{Checks} lists each with its result, and a click goes to it in the program.
+
+@itemlist[
+ @item{@racket[part-check] is for a procedure of yours: @racket[(expect is wanted)] says what the first should be. The check ends at the first that is another.}
+ @item{@racket[command-check] is for a command: the text of a document, and what it should be afterwards. @tt{#:select} says what is selected in it, from which
+       letter to which, and @tt{#:arguments} what the command would otherwise ask for. The command runs in a document of its own, which no tab shows and
+       nothing keeps.}]
+
+A check runs with what your part may do, no more and no less. One that writes a file really writes it.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}

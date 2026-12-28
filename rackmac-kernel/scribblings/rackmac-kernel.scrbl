@@ -1815,6 +1815,23 @@ The names that a part can write and that are not Racket's, by the library that h
 (memq 'register! (hash-ref (names-for-parts) 'rackmac/part))
 ]}
 
+@defproc[(every-name-for-parts) (hash/c symbol? (listof symbol?))]{
+The same, with the names that Racket has too: all that can be offered while a part is written.
+
+@examples[#:eval ev
+(and (memq 'hash-ref (hash-ref (every-name-for-parts) 'rackmac/part)) #t)
+(memq 'hash-ref (hash-ref (names-for-parts) 'rackmac/part))
+]}
+
+@defproc[(file-that-defines [library symbol?] [name symbol?]) (or/c #f (cons/c path? symbol?))]{
+Where a name that a library exports is defined: the file, and the name there, which can be another one. The library is one that a part may require, or one of
+Racket's, which is loaded for this and not run. The result is @racket[#f] when it does not export the name, or when the name is part of Racket itself and in no file.
+
+@examples[#:eval ev
+(cdr (file-that-defines 'rackmac/part 'make-command))
+(file-that-defines 'rackmac/part 'cons)
+]}
+
 @defproc[(call-window [thunk (-> any)]) any]{
 For a library that parts use: does the window's own work for the running part, with the kernel's settings and on the same thread. It is refused when the part
 has no grant for views of elements.
