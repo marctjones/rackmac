@@ -1,5 +1,5 @@
 Markdown notes as a part (#1036, #1045), 2026-12-28, in the cloud, no window. Old: develop eb8fa205, on Rally 0.32. New: kind, look, tables, views,
-charts and diagrams as the Markdown part's own code, on develop with Rally 0.33 (the table's first two rows: before that merge, on 0.33 too).
+charts and diagrams as the Markdown part's own code, on Rally 0.33. Runs 3 and 4 also have the commands for tables and links in the part.
 Milliseconds, old and new in turn.
 
 A key every 120 ms in a note of 100 KB, medians of three stretches in each run:
