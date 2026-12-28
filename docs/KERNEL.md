@@ -605,7 +605,7 @@ Writing a file is the one piece of I/O the kernel owns, because recovery and sav
 
 It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
 not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,
-which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the rename is still Racket's, with no replace call (#865).
+which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the new file replaces the old one in one step too. While another program has the file open that is tried for 2 seconds; then the old file is put aside first, where that program allows it, and otherwise it stays and Save says so (#865).
 
 ### 7.7 Invocations
 

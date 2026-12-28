@@ -94,3 +94,44 @@
   (check-exn #rx"a link to something that is not there" (lambda () (write-whole-file! link #"new")))
   (check-false (file-exists? (build-path folder "not-there.txt")))
   (delete-file link))
+
+;; ---- while other programs look at the file ------------------------------------------------------------------
+
+(define-runtime-path watch.rkt "child/watch.rkt")
+(define-runtime-path hold.rkt "child/hold.rkt")
+;; Runs the program until it is ready, then thunk, and gives the last line that the program wrote.
+(define (beside-program program arguments thunk)
+  (define-values (its out in _err) (apply subprocess #f #f (current-error-port) program arguments))
+  (check-equal? (read-line out 'any) "ready")
+  (dynamic-wind void thunk (lambda () (close-output-port in)))
+  (define said (read-line out 'any))
+  (subprocess-wait its)
+  (close-input-port out)
+  said)
+
+(test-case "there is a file at every moment while it is written again and again"
+  (put! #"old")
+  (define missing (beside-program (find-exe) (list watch.rkt path) (lambda () (for ([i 300]) (write-whole-file! path (string->bytes/utf-8 (number->string i)))))))
+  (check-equal? missing "0")
+  (check-equal? (file->bytes path) #"299")
+  (check-equal? (names) '("note.txt")))
+
+(test-case "a file that another program has open for a moment is written"
+  (put! #"old")
+  (beside-program (find-exe) (list hold.rkt path "0.5") (lambda () (write-whole-file! path #"new")))
+  (check-equal? (file->bytes path) #"new")
+  (check-equal? (names) '("note.txt")))
+
+(when windows?
+  (test-case "a file that another program has open, and lets others rename, is written after a while"
+    (put! #"old")
+    (beside-program (find-exe) (list hold.rkt path "5") (lambda () (write-whole-file! path #"new") (check-equal? (file->bytes path) #"new")))
+    (check-equal? (names) '("note.txt")))
+  (test-case "a file that another program does not let go of stays as it was, with nothing beside it"
+    (put! #"old")
+    (define its (format "$f = [IO.File]::Open('~a', 'Open', 'Read', 'Read'); 'ready'; Start-Sleep 6" path))
+    (beside-program (find-executable-path "powershell.exe") (list "-NoProfile" "-Command" its)
+                    (lambda ()
+                      (check-exn #rx"Another program has the file open" (lambda () (write-whole-file! path #"new")))
+                      (check-equal? (file->bytes path) #"old")))
+    (check-equal? (names) '("note.txt"))))
