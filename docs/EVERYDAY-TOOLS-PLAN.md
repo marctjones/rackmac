@@ -312,7 +312,7 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 | 8 | **Calendar, Today's Note, Count Days** | Days at a glance, a diary of ordinary notes | Built-in parts | M | #1020 |
 | 9 | **Work Out, and sums in the status line** | Small sums without a spreadsheet | Built-in part | S to M | #1007 |
 | 10 | **Programs that keep running, for parts** (in `develop`) | What 11 needs, and consoles and language servers later | Kernel's doors | M | #1021 |
-| 11 | **See what a script says while it runs** (live output and Stop are in `develop`) | Live output, Stop, errors that lead to the line | Developer Tools | M | #684 |
+| 11 | **See what a script says while it runs**, and the Racket Console (in `develop`) | Live output, Stop, errors that lead to the line | Developer Tools | M | #684 |
 | 12 | **Changes, for Git** | Commit a part without leaving Rackmac | Developer Tools | L | none yet |
 
 ## What parts cannot do yet

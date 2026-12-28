@@ -1736,6 +1736,24 @@ on trial that no longer fit.
 (delete-directory/files asking)
 ]}
 
+@defproc[(try-in-part [part owner?] [text string?] [out output-port?]) (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?))))]{
+Runs the expressions and definitions that a person typed, inside a part that is loaded: with the names of its main module, the part
+language and the part's grants, and no more. What they print goes to @racket[out], and so does each result. It gives @racket[#f], or the
+message of what was raised, which ends it, with the file and the line of the part where that was, if it was in the part. There is no deadline: ending the
+thread that called it ends it. No part may call it.
+
+@examples[#:eval ev
+(define trying (make-temporary-directory))
+(with-output-to-file (build-path trying "part.rktd") (lambda () (write '(part 1 (id trying)))))
+(with-output-to-file (build-path trying "main.rkt")
+  (lambda () (displayln "#lang rackmac/part\n(provide start)\n(define (half n)\n  (/ n 2))\n(define (start granted) (void))")))
+(define tried (load-part! trying))
+(try-in-part (part-owner tried) "(define n 5) (half n)" (current-output-port))
+(try-in-part (part-owner tried) "(half 'a)" (current-output-port))
+(end-part! tried)
+(delete-directory/files trying)
+]}
+
 @deftogether[(
 @defproc[(keep-provider! [service symbol?]) void?]
 @defproc[(forget-provider! [service symbol?]) void?]

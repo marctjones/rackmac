@@ -888,6 +888,8 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.r
 | `part-started` | `(-> part? any/c)` | S: what the part's `start` returned |
 | `call-part` | `(->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)` | S: calls a procedure of the part's with another deadline than usual |
 | `part-declaration`, `part-hash`, `part-owner`, `part-ended?` | from `part?` | S: the hash is of the manifest and all modules, SHA-256 in lower-case hex, for the approvals |
+| `error-line` | `(-> any/c (or/c #f (cons/c string? exact-positive-integer?)))` | The part's file and the line where what was raised went wrong, or `#f` (`owner.rkt`) |
+| `try-in-part` | `(-> owner? string? output-port? (or/c #f (cons/c string? (or/c #f pair?))))` | S: what a person types to try it inside a part, §9.8 |
 | `end-part!` | `(-> part? void?)` | S |
 | `call-in-compartment`, `call-on-account` | `private/compartment.rkt` | K: as the part, behind its guard; and the kernel's own work on the part's account |
 
@@ -1023,6 +1025,17 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 - **A library** goes only to a part whose source names it and which holds what the library needs. Its identity is in the key of the part's kept form.
 - **A part with `(full)`** may be written in any `#lang` (`private/part.rkt`, "a part in ordinary Racket"). It has Racket's modules, Rackmac's own guard and environment, and
   the kernel's names for parts as `'rackmac/kernel`. Deadlines, the memory limit and the grants for doors hold as before. It runs from the source that was approved and is not kept compiled.
+
+### 9.8 Errors and lines, and trying something inside a part
+
+- **An error names its line.** A part that is not one of Rackmac's own is compiled so that it remembers which of its lines it is at (`private/line-marks.rkt`):
+  a call has a continuation mark where its line is another than that of what is around it. `error-line` reads the newest one, or the place that Racket's reader and
+  compiler give. It makes such a part slower, by a third to a half in programs that do nothing but call; Rackmac's own parts are compiled without it.
+  The source is compiled plainly first, under the weaker code inspector, so what that refuses is refused as before.
+- **`try-in-part`** runs expressions and definitions in the part's main module: with that module's names, the part language with its list of libraries, and the part's guard, inspector, grants and
+  memory limit. Typing it is the approval ([TRUST.md](TRUST.md) §8). It has no deadline: ending the thread that called it ends it. A mistake is given back and is no failure of the part's,
+  so the part is not turned off for it. No part may call it.
+- What was defined there goes when the part is loaded again.
 
 ## 10. Time (`time.rkt`)
 

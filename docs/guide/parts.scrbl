@@ -352,6 +352,19 @@ made it, and which others change it, stand in for it or give it a key. @menu{Sho
 are good examples. For a part it lists all that the part adds; @menu{What It Adds} in the Parts window shows the same.
 
 @; ------------------------------------------------------------------------------------------------
+@section[#:tag "console"]{Trying something out}
+
+Choose @menu{Tools > Racket Console…}. What you type there runs when you press Return, and what it gives stands below it. @menu{Runs in} says where:
+
+@itemlist[
+ @item{@menu{Racket} is a Racket of its own, apart from Rackmac. It cannot reach your files, the network or other programs.}
+ @item{@menu{The part language} is what a part has that was given nothing. A command that you register there works, until you close the window.}
+ @item{Each of your own parts that is on. You have the names of its main file there, also those that it does not provide, and what you allowed it. Try a
+       procedure of yours with a few values, or look at what it keeps.}]
+
+@menu{Stop}, or ⌘., ends what runs. In a part, what you defined stays until the part is loaded again; Racket itself starts again without it.
+
+@; ------------------------------------------------------------------------------------------------
 @section[#:tag "checks"]{Checking that it still works}
 
 A part can say what is expected of it. Then you can change it and see at once whether it still does the rest.
@@ -372,7 +385,7 @@ A check runs with what your part may do, no more and no less. One that writes a 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}
 
-Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem.
+Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem. @menu{Go to Line} opens its program where that was.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (list @bold{It says} @bold{What to do})
