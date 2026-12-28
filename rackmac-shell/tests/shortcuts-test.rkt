@@ -85,6 +85,14 @@
   (until "it to close" (lambda () (not (keys-asking-window))))
   (check-equal? (setting-now 'keys.own) '()))
 
+;; F10 opens a menu bar on Windows and Linux; on macOS Mod+Shift+4 takes a picture of the screen.
+(test-case "keys that the system usually has are said to be its own, and can be given all the same"
+  (ask! 'count-two)
+  (check-true (says #rx"^When nothing happens here"))
+  (if (eq? (system-type) 'macosx) (hear! 'meta 'shift #\4) (hear! 'f10))
+  (check-true (says #rx"usually belongs to .* for .*Nothing else has these keys"))
+  (choose! "Cancel"))
+
 (test-case "a sign that Shift makes is the key that it is on"
   (parameterize ([current-unshifted-key #\8])
     (check-equal? (first (pressed->chords #\* (list 'shift 'meta))) (key-chord "Mod+Shift+8")))

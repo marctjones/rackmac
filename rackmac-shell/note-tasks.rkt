@@ -59,7 +59,7 @@
 ;; ---- the log ------------------------------------------------------------------------------------------
 
 (void
- (register! 'setting 'tasks.log (make-setting-spec 'tasks.log boolean? #t #:doc "Whether what is done to tasks is written in the note Activity."))
+ (register! 'setting 'tasks.log (make-setting-spec 'tasks.log boolean? #t #:doc "Whether what is done to tasks is written in the note Activity." #:scopes '(everywhere)))
  (register! 'settings-item 'tasks.log
             (settings-item "Keep a log of tasks" "Writes a line in the note Activity, in your first folder of notes, for each task that is done, started or cancelled." "Notes" 10 'switch)))
 
@@ -102,7 +102,7 @@
                     #:when (and format (task-format-add format)))
           (cons name name))))
 (void
- (register! 'setting 'tasks.inbox (make-setting-spec 'tasks.inbox (lambda (v) (and (string? v) (regexp-match? #px"^Inbox[.][^./\\\\:*?\"<>|]+$" v))) "Inbox.md" #:doc "The file that Capture adds to."))
+ (register! 'setting 'tasks.inbox (make-setting-spec 'tasks.inbox (lambda (v) (and (string? v) (regexp-match? #px"^Inbox[.][^./\\\\:*?\"<>|]+$" v))) "Inbox.md" #:doc "The file that Capture adds to." #:scopes '(everywhere)))
  (register! 'settings-item 'tasks.inbox
             (settings-item "Capture adds to" "The file in your first folder of notes. A part that shows the tasks of another kind of file can offer one." "Notes" 9 (list 'choice-of inboxes))))
 
