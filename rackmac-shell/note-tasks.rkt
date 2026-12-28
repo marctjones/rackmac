@@ -11,7 +11,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor) (only-in "../rally/rally/text.rkt" apply-edits edit)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" appointment-row appointments-on calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "text-tasks.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" appointment-row appointments-on calendar-rows) "note-changes.rkt" "note-texts.rkt" (only-in "note-timing.rkt" task-ended!) "note-waits.rkt" "text-tasks.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text
@@ -71,6 +71,7 @@
                    (usual-word kind)))
   (define id (item-line-field-value new 'id))
   (log-task! path word (format "[[~a]] ~a~a" (and path (stem-of path)) title (if id (string-append " ^" id) "")))
+  (when (memq kind '(done cancelled)) (task-ended! path title))
   (when again? (say-again! title (item-line-field-value new 'due))))
 (define (usual-word kind) (case kind [(open) "OPEN"] [(in-progress) "DOING"] [(done) "DONE"] [else "CANCELLED"]))
 (define (log-task! path word what)

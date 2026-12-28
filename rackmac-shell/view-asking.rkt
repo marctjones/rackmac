@@ -68,13 +68,14 @@
   (define (the-choices offers)
     (define kind (first offers))
     (define notes? (eq? kind 'notes))
+    (define time? (eq? kind 'time))
     (fields
-          (label "Show") (one-of "Show" '((tasks . "Tasks") (notes . "Notes") (sections . "Sections of notes")) form-kind
+          (label "Show") (one-of "Show" '((tasks . "Tasks") (notes . "Notes") (sections . "Sections of notes") (time . "Time spent")) form-kind
                                  ;; what one kind is grouped by, another may not have
-                                 (lambda (f k) (struct-copy form f [kind k] [group ""] [sort ""] [columns ""])))
+                                 (lambda (f k) (struct-copy form f [kind k] [group ""] [sort ""] [columns ""] [layout (if (eq? k 'time) 'table (form-layout f))])))
           (label "Which") (one-of "Which" (whiches kind) form-which (lambda (f v) (struct-copy form f [which v])))
-          (label "With tag") (typed "With tag" "any" form-tag (lambda (f s) (struct-copy form f [tag s])))
-          (label (if notes? "" "Person")) (if notes? (text "") (typed "Person" "anybody" form-person (lambda (f s) (struct-copy form f [person s]))))
+          (label (if time? "" "With tag")) (if time? (text "") (typed "With tag" "any" form-tag (lambda (f s) (struct-copy form f [tag s]))))
+          (label (if (or notes? time?) "" "Person")) (if (or notes? time?) (text "") (typed "Person" "anybody" form-person (lambda (f s) (struct-copy form f [person s]))))
           (label (if notes? "In folder" "In note")) (typed (if notes? "In folder" "In note") "any" form-place (lambda (f s) (struct-copy form f [place s])))
           (label "Title has") (typed "Title has" "any words" form-words (lambda (f s) (struct-copy form f [words s])))
           (label "Group by") (one-of "Group by" (second offers) form-group (lambda (f v) (struct-copy form f [group v])))
