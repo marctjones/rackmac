@@ -102,7 +102,13 @@
   (list->vector (reverse (if (= (car starts) n) starts (cons n starts)))))
 
 ;; A text as it is read: a line that ends as in Windows ends with a space instead, which means nothing there. So every place stays the same.
-(define (as-read s) (if (regexp-match? #rx"\r\n" s) (string-replace s "\r\n" " \n") s))
+;; Looked for a character at a time, which takes less than a regular expression does.
+(define (as-read s)
+  (define last (sub1 (string-length s)))
+  (define (windows-end? i) (and (char=? (string-ref s i) #\return) (< i last) (char=? (string-ref s (add1 i)) #\newline)))
+  (if (for/or ([i (in-range last)]) (windows-end? i))
+      (build-string (add1 last) (lambda (i) (if (windows-end? i) #\space (string-ref s i))))
+      s))
 ;; What reading a chunk goes by. hints: for a kind of ending, the first line from which on there is none.
 (struct source (s starts settings hints reach))   ; reach: a box, the last line that was looked at
 (define (start-of src k) (vector-ref (source-starts src) k))
