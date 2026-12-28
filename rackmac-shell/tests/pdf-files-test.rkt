@@ -79,6 +79,23 @@
   (until-says at-page-3)
   (close-all!))
 
+(test-case "Go Back after a link to another page of the file, and after a heading"
+  (define view (opened "links.pdf" '(outline (1 "Start" 0 #f) (2 "Later" 2 100)) '(page 100 40 (words "To the end" 15 15) (link (0 0 100 40) 2 #f)) '(page 100 400) '(page 100 400)))
+  (until-says at-page-1)
+  (until "the last page" (lambda () (frame!) (unless (at-page-3) (click! (last (find-all shell #:name "Page 1 of 3")))) (at-page-3)))
+  (check-equal? (run! view 'go-back) 'done)
+  (until-says at-page-1)
+  (check-equal? (run! view 'go-forward) 'done)
+  (until-says at-page-3)
+  (check-equal? (run! view 'go-back) 'done)
+  (until-says at-page-1)
+  (until "the headings" (lambda () (pair? (headings-in (current-workspace) view))))
+  (check-equal? (run! view 'go-to-heading (second (headings-in (current-workspace) view))) 'done)
+  (until-says at-page-3)
+  (check-equal? (run! view 'go-back) 'done)
+  (until-says at-page-1)
+  (close-all!))
+
 (test-case "the outline marks the heading that shows, and a file opens again at the page and the zoom it had"
   (define view (apply opened "kept.pdf" book))
   (define path (file "kept.pdf"))

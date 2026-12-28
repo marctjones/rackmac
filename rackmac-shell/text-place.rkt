@@ -6,7 +6,7 @@
          (only-in "../rally/rally/editor.rkt" rope->string rope-length rope-line->offset rope-line-count rope-offset->line rope-ref-string sel-range-from sel-range-head
                   sel-range-to selection-cursor selection-main selection-ranges)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
-         "document-pane.rkt" (only-in "entries.rkt" menu-item status-segment) (only-in "menus.rkt") (only-in "status.rkt") "workspace.rkt")
+         "document-pane.rkt" (only-in "entries.rkt" menu-item status-segment) "jumps.rkt" (only-in "menus.rkt") (only-in "status.rkt") "workspace.rkt")
 (provide go-to-line word-count
          (contract-out
           ;; characters: without line breaks
@@ -80,6 +80,7 @@
     (unless (and (exact-integer? line) (positive? line)) (raise-user-error "Type the number of a line, such as 12."))
     ;; past the end is the last line
     (define at (rope-line->offset t (min line (rope-line-count t))))
+    (leaving!)
     (call-soon (lambda () (when (view-of (current-workspace) view) (update-view! view #:selection (selection-cursor at)))))))
 
 (define reading-speed 230)     ; words in a minute

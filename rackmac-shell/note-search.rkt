@@ -6,7 +6,7 @@
          (only-in "../rally/rally/editor.rkt" rope->string search-matches selection-single string->rope text-search)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          (only-in "../rackmac-markdown/outline.rkt" item-line-field-value item-line-kind outline-item-item outline-item-workflow outline-tasks)
-         (only-in "document-pane.rkt" searched-in show-place!) "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-query.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
+         (only-in "document-pane.rkt" searched-in show-place!) "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "jumps.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-query.rkt" "note-tags.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
 (provide search-notes search-open-tabs open-tab-place search-folder replace-in-all-notes replace-what-was-found find-lost-links open-note-place
          (contract-out
           ;; Where the words are in a text, as (cons from to) in order; '() unless all of them are in it, or in `also`. Capitals do not count.
@@ -28,6 +28,7 @@
   (let ([where (note-place-where place)])
     (when (and (grant? where) (not (file-facts where))) (raise-user-error (format "\u201C~a\u201D is not there any more." (name-of (path-of where)))))
     (unless (or (grant? where) (view-record (signal-peek workspace-signal) where)) (raise-user-error "This tab was closed."))
+    (leaving!)
     (call-soon (lambda ()
                  (define view (if (grant? where) (open-file! (path-of where)) where))
                  (define record (and view (view-record (signal-peek workspace-signal) view)))
@@ -51,6 +52,7 @@
   (let ([view (tab-place-view place)])
     (define (there?) (view-record (signal-peek workspace-signal) view))
     (unless (there?) (raise-user-error "This tab was closed."))
+    (leaving!)
     (call-soon (lambda () (when (there?) (show-view! view) (show-place! view (tab-place-place place)))))))
 
 (define (line-round text at)

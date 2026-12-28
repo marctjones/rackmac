@@ -257,7 +257,7 @@
 ;; before the document is saved or closed: it puts what is still being typed in the document, and gives whether that was done. run!: runs a command that the same part registered as the person's own act, such as a change that was typed in a cell, with
 ;; what is chosen there; gives 'done, 'running when it takes longer, what became of it, or in words why it failed, which the person is told too.
 ;; goes!: takes what the view does to go to a place of the document, which is one that the kind's entry of `searched-places` named.
-;; keep-place!: is told where the person is, such as a slide, in words and numbers of the view's own. place-left: gives that again when the file is opened
+;; keep-place!: is told where the person is, such as a slide, in words and numbers of the view's own, in the form that goes! takes. place-left: gives that again when the file is opened
 ;; the next time, or #f. The file may have changed since, and what is given may be of an older version of the part: look at it before using it.
 (struct document-pane (view value derived chosen! commands! attach! run! goes! place-left keep-place!))
 

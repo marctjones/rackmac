@@ -898,7 +898,7 @@ Tell @tt{chosen!} what is chosen, which Copy takes, or @racket[#f]. @tt{commands
 before the document is saved or closed. It puts what is still being typed, such as in a cell, in the document, and gives whether that was done. @tt{attach!} is given each
 element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.
 @tt{goes!} takes what the view does to go to a place that the kind's entry of @tt{searched-places} named. When one is waiting, it is called with it at once.
-@tt{keep-place!} is told where the person is, such as @tt{'(slide "id" 3)}, and @tt{place-left} gives that when the file is opened again, after Rackmac was closed or with Reopen Closed Tab, or
+@tt{keep-place!} is told where the person is, such as @tt{'("Costs" 11 2)}, in the form that @tt{goes!} takes. Go Back uses it too, and @tt{place-left} gives that when the file is opened again, after Rackmac was closed or with Reopen Closed Tab, or
 @racket[#f]. The file may have changed since, so look whether it has that place.}
 
 @example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{

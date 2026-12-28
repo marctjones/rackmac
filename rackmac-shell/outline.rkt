@@ -12,7 +12,7 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" signal-ref)
          (only-in "../rally/rally/editor.rkt" sel-range-head selection-cursor selection-main)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) "entries.rkt" "jumps.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide go-to-heading heading-type (struct-out outline-entry)
          (contract-out
           ;; For the documents that show in a view of their own and are no text: proc is given the view and a heading's position.
@@ -111,6 +111,7 @@
 (define-command (go-to-heading [heading heading-type #:from-subject])
   #:title "Go to Heading" #:help "Puts the caret at the heading." #:applies (lambda (ctx) (and (context-view ctx) #t))
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
+    (leaving!)
     (if (text? (context-value ctx))
         (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (outline-entry-position heading)))))
         (go-to-heading-in-view view (outline-entry-position heading)))))

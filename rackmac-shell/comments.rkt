@@ -8,7 +8,7 @@
 ;; It is asked after each change while the panel shows, so it reads what was computed in the background (derived.rkt).
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/editor.rkt" selection-cursor)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "entries.rkt" "jumps.rkt" "panel.rkt" "workspace.rkt")
 (provide go-to-note)
 
 (define-registry-kind text-notes
@@ -38,6 +38,7 @@
 (define-command (go-to-note [note margin-note-type #:from-subject])
   #:title "Go to Comment" #:help "Puts the caret at what the comment is about." #:applies (lambda (ctx) (and (context-view ctx) #t))
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
+    (leaving!)
     (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (margin-note-position note)))))))
 
 ;; The setting is in commands.rkt.

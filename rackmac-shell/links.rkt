@@ -17,7 +17,7 @@
          (only-in "../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (only-in "../rally/rally/platform/files.rkt" open-file open-url reveal!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write!) (only-in "../rackmac-markdown/headings.rkt" slug)
-         "entries.rkt" "file-names.rkt" "files.rkt" (only-in "folding.rkt" fold-link) "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
+         "entries.rkt" "file-names.rkt" "files.rkt" (only-in "folding.rkt" fold-link) "jumps.rkt" "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide open-link (struct-out document-link)
          (contract-out
           [follow-click! (-> view-id? exact-nonnegative-integer? any)]       ; the link at this place was clicked
@@ -124,7 +124,7 @@
     (with-handlers ([exn:fail? (lambda (e) (tell! (format "The link was not opened: ~a" (exn-message e))))])
       (case (first place)
         [(web) (open-url (second place))]
-        [(heading) (go-to! view (second place))]
+        [(heading) (leaving!) (go-to! view (second place))]
         [(path) (open-place! (second place) (third place) (document-link-target link))]
         [(refused) (tell! (second place))])))
   (if (and (not (eq? (first place) 'refused)) (says-another-address? (document-link-words link) (document-link-target link)))
@@ -151,8 +151,8 @@
   (cond
     [(directory-exists? path) (reveal! path)]
     [(file-exists? path)
-     (cond [(line-named heading path) => (lambda (line) (let ([view (open-file! path)]) (when view (void (run-from-window! view 'go-to-line line)))))]
-           [(or (regexp-match? notes name) (own-kind? path)) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
+     (cond [(line-named heading path) => (lambda (line) (leaving!) (let ([view (open-file! path)]) (when view (void (run-from-window! view 'go-to-line line)))))]
+           [(or (regexp-match? notes name) (own-kind? path)) (leaving!) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
            [else (open-outside! path)])]
     [(and (regexp-match? notes name) (not (problem-with-name name)) (directory-exists? (or (path-only path) path)))
      (find-note path target

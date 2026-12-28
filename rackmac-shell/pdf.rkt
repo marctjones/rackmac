@@ -7,7 +7,7 @@
 (require racket/contract/base racket/match
          (only-in "../rally/rally/element.rkt" claim-press! element-root-of root-add-frame-hook! root-remove-frame-hook! semantics)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "../rackmac-kernel/main.rkt" current-workspace view-state-scroll) (only-in "workspace.rkt" change-workspace! message-change update-view! view-of)
+         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "jumps.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "../rackmac-kernel/main.rkt" current-workspace view-state-scroll) (only-in "workspace.rkt" change-workspace! message-change update-view! view-of)
          (only-in "../rally/rally/main.rkt" call-soon))
 (define count/c exact-nonnegative-integer?)
 (provide
@@ -98,7 +98,15 @@
   (match (and v (view-state-scroll v))
     [(and place (list 'pdf (? count/c page) (? count/c _) (or 'width 'page (? rational? _)))) #:when (< page pages) place]
     [_ #f]))
-(define (pdf-keep-place! view place) (update-view! view #:scroll place))
+;; Before a link of the file's own is followed, for Go Back.
+(define (pdf-leaving! view place)
+  (pdf-keep-place! view place)
+  (leaving!))
+;; Where the pages stand now, which is kept in a moment.
+(define (pdf-place-waits! view place) (place-waits! view place))
+(define (pdf-keep-place! view place)
+  (place-waits! view #f)
+  (update-view! view #:scroll place))
 ;; Only an address of the web or of mail: a file from somebody else says nothing of the person's own files.
 ;; Many files leave out the https:// before www, and other readers follow such a link.
 (define (whole-address address) (if (regexp-match? #rx"^(?i:www[.])" address) (string-append "https://" address) address))
@@ -126,6 +134,6 @@
 (define (pdf-view-page el) ((vector-ref (need) 6) el))
 (define (pdf-view-selected? el) ((vector-ref (need) 7) el))
 (provide-handed pdf-unlock! use-pdf-view! pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected?
-                pdf-claim-press! pdf-each-frame! pdf-page-semantics pdf-place-left pdf-keep-place! pdf-open-link! shown-pdf-words pdf-apart)
+                pdf-claim-press! pdf-each-frame! pdf-page-semantics pdf-place-left pdf-keep-place! pdf-place-waits! pdf-leaving! pdf-open-link! shown-pdf-words pdf-apart)
 ;; A menu's Copy is Rally's call, not the part's, so the part cannot start the thread that reads the words. This does.
 (define pdf-apart apart)

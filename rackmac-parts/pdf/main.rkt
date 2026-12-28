@@ -155,10 +155,10 @@
       (set! views (hash-set views name view))
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
-      ;; a page of the search in the open tabs, or the number of a heading
+      ;; a page of the search in the open tabs, a place that was kept (rackmac-shell/pdf.rkt), or the number of a heading
       ((document-pane-goes! p)
        (lambda (place)
-         (cond [(pair? place) (pdf-view-go! view (cadr place))]
+         (cond [(pair? place) (pdf-view-go! view (cadr place) (and (= (length place) 4) (caddr place)))]
                [else
                 (define all (or (hash-ref (signal-peek (document-pane-derived p)) 'pdf-headings #f) '()))
                 (when (<= 1 place (length all))

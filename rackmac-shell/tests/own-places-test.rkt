@@ -45,14 +45,14 @@
   (click! (find shell #:role 'tab #:name "Costs"))
   (until "the second sheet" (lambda () (frame!) (grid-now)))
   (grid-view-select! (grid-now) '(cell 148 1))        ; row 3 does not show
-  (kept view '(sheet "Costs" 149 1))
+  (kept view '("Costs" 149 1))
   view)
 
 (test-case "a workbook comes back at its sheet and cell"
   (void (at-costs! "costs.xlsx"))
   (close-and-start!)
   (until-cell '(148 . 1))
-  (check-equal? (scroll-of (only-view)) '(place (sheet "Costs" 149 1)))
+  (check-equal? (scroll-of (only-view)) '(place ("Costs" 149 1)))
   (check-false (unsaved? (only-view))))
 
 (test-case "so does one whose tab is opened again"
@@ -76,7 +76,7 @@
   (define view (open-file! (put! "words.csv" "a,b\nc,d\ne,f\n")))
   (until "a table" (lambda () (frame!) (cell-now)))
   (grid-view-select! (grid-now) '(cell 2 1))
-  (kept view '(sheet "" 2 1))
+  (kept view '("" 2 1))
   (close-and-start!)
   (until-cell '(2 . 1))
   (check-equal? (run! (only-view) 'show-as-text) 'done)

@@ -29,7 +29,7 @@
   ;; to where the person was when the file was closed, as far as it is still there
   (define (go-back! sheets)
     (match ((document-pane-place-left p))
-      [(list 'sheet name row column)
+      [(list (? string? name) row column)
        (define i (index-where sheets (lambda (s) (equal? (sheet-name s) name))))
        (when i
          (define cell (and row column (cell-numbered (list-ref sheets i) row column)))
@@ -289,7 +289,7 @@
                                 [(zero? (cadr its)) (format "Count: ~a" (car its))]
                                 [else (format "Sum: ~a   Average: ~a   Count: ~a" (caddr its) (cadddr its) (car its))]))
     (signal-set! said "")
-    (when (signal-peek current?) ((document-pane-keep-place! p) (list 'sheet (sheet-name s) (and cell (row-number s (car cell))) (and cell (column-number s (cdr cell))))))
+    (when (signal-peek current?) ((document-pane-keep-place! p) (list (sheet-name s) (and cell (row-number s (car cell))) (and cell (column-number s (cdr cell))))))
     ((document-pane-chosen! p) (and (signal-peek current?) chosen)))
 
   (define (next-comment!)
@@ -328,9 +328,10 @@
     (define i (index-where showing (lambda (s) (string=? (sheet-name (signal-peek s)) name))))
     (when i
       (define s (signal-peek (list-ref showing i)))
-      (define cell (cell-numbered s row column))
+      (define cell (and row column (cell-numbered s row column)))
       (focus! (grid-now))      ; the table of another sheet takes the keyboard from it, once it is in the window
       (cond [cell (go-to! i (car cell) (cdr cell))]
+            [(not row) (signal-set! shown i)]       ; kept of a sheet without cells
             [else (signal-set! shown i) (call-soon (lambda () (signal-set! said "That cell does not show. It may be hidden, or left out by the filter.")))])))
   (while-attached! pane
     (lambda ()

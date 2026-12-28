@@ -69,7 +69,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Wanted:** one part of it. **Go Back** and **Go Forward** in View, as in a browser, after a link, a search result or a jump in the outline. **Remember This Place…** and a panel **Places** come later, if links to headings turn out not to be enough. No registers.
 
-*Shell, since it knows the views. Nothing needed from Rally. M. #1019.*
+*Go Back and Go Forward are in `develop` since 2026-12-28 (`rackmac-shell/jumps.rkt`, `go-back.rkt`). #1019.*
 
 ### 4. Windows, tabs and layout
 
@@ -307,7 +307,7 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 | 3 | **Code that reads well** | Colours, line numbers, Review, Compare Two Documents, Run for Racket | Built-in part | L | #904 |
 | 4 | **Print and export** | A note leaves as paper, PDF or Word | Shell, parts | L | #777, #902, #613 |
 | 5 | **Passages** | Text used again, with blanks to fill in | Built-in part | M to L | #1018 |
-| 6 | **Go Back and Go Forward** | Nobody gets lost after a link | Shell | M | #1019 |
+| 6 | **Go Back and Go Forward** (in `develop`) | Nobody gets lost after a link | Shell | M | #1019 |
 | 7 | **Fold and focus** | One section at a time | Shell | M | #963 |
 | 8 | **Calendar, Today's Note, Count Days** | Days at a glance, a diary of ordinary notes | Built-in parts | M | #1020 |
 | 9 | **Work Out, and sums in the status line** | Small sums without a spreadsheet | Built-in part | S to M | #1007 |

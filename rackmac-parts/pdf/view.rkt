@@ -331,7 +331,7 @@
 (define (hover! l address) (unless (equal? address (look-hover l)) (set-look-hover! l address) (run-callback! (frame-of l) 'on-hover address)))
 (define (follow! l i link)
   (match (pdf-link-target (car link))
-    [(list 'place page top) (go-to-link! l #f) (go! l page top)]
+    [(list 'place page top) (pdf-leaving! (look-view l) (place-now l)) (go-to-link! l #f) (go! l page top)]
     [target ((hash-ref (element-data (look-pages l)) 'open!) (words-in-link l i link) (and (pair? target) (second target)))]))
 
 (define (go! l page [top #f])
@@ -357,6 +357,7 @@
   (unless (equal? now (look-place l))
     (define waits? (eq? (look-place l) 'waits))
     (set-look-place! l 'waits)
+    (pdf-place-waits! (look-view l) now)
     (unless waits?
       (void (call-after place-ms (lambda ()
                                    (define then (place-now l))

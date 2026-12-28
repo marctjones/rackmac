@@ -5,7 +5,7 @@
          (only-in "../rally/rally/editor.rkt" rope->string sel-range-to selection-cursor selection-main selection-single)
          (except-in "../rackmac-kernel/main.rkt" register! define-command) "markdown-as-shell.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "commands.rkt" edit-document! read-only-document?) "entries.rkt" (only-in "links.rkt") "markdown-parse.rkt" "menus.rkt" "workspace.rkt")
+         (only-in "commands.rkt" edit-document! read-only-document?) "entries.rkt" "jumps.rkt" (only-in "links.rkt") "markdown-parse.rkt" "menus.rkt" "workspace.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx) (and (context-view ctx) (context-record ctx) #t))
@@ -52,6 +52,7 @@
   (let* ([doc (parsed (context-value ctx))] [at (or position (caret ctx))]
          [way (or (way-from doc at) (and (not position) (positive? at) (way-from doc (sub1 at))))])
     (unless way (raise-user-error "There is no footnote here."))
+    (leaving!)
     (show! ctx (selection-cursor (first way)))))
 (void (register! 'menu-item 'insert-footnote (menu-item 'insert-footnote 'format 50 30) #:scope here)
       (register! 'key-binding (key-chord "Mod+Alt+F") (invocation-template 'insert-footnote '()) #:scope here)

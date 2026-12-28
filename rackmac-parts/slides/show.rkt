@@ -26,7 +26,7 @@
                (define v (hash-ref (document-record-derived record) computed #f))
                (and (shown-slides? v)
                     (for ([i (in-range (shown-slides-count v))])
-                      (look! (cons (shown-slide-name v i) i) (format "Slide ~a" (add1 i)) (string-append (shown-slide-text v i) "\n" (shown-slide-notes v i))))
+                      (look! (list (shown-slide-name v i) i) (format "Slide ~a" (add1 i)) (string-append (shown-slide-text v i) "\n" (shown-slide-notes v i))))
                     #t))
              #:scope here #:doc "The words and the notes of the slides."))
 
@@ -50,7 +50,7 @@
     (unless went-back?
       (set! went-back? #t)
       (match ((document-pane-place-left p))
-        [(list 'slide (? string? name) (? exact-nonnegative-integer? i)) (signal-set! at (or (and (not (string=? name "")) (index-of-name v name)) i))]
+        [(list (? string? name) (? exact-nonnegative-integer? i)) (signal-set! at (or (and (not (string=? name "")) (index-of-name v name)) i))]
         [_ (void)])))
   ;; The pane stays as long as there are slides, so that nobody loses the keyboard while typing.
   (define state (signal-map (lambda (now) (cond [(not now) 'reading] [(string? now) now] [(zero? (shown-slides-count now)) 'empty] [else 'slides])) read))
@@ -311,11 +311,11 @@
       ;; place: the slide's name in the file, where it has one, and its number when it was found
       ((document-pane-goes! p)
        (lambda (place)
-         (go! (or (and (not (string=? (car place) "")) (index-of-name (now) (car place))) (cdr place)))
+         (go! (or (and (not (string=? (car place) "")) (index-of-name (now) (car place))) (cadr place)))
          (focus! large)))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
-      (define stops (list (signal-observe! at (lambda (i) ((document-pane-keep-place! p) (list 'slide (name-now) i))))
+      (define stops (list (signal-observe! at (lambda (i) ((document-pane-keep-place! p) (list (name-now) i))))
                           (signal-observe! at (lambda (i) (unless (= i (slide-view-index large)) (tell! i)))) (signal-observe! read read-again!)))
       (lambda ()
         (flush-all!)

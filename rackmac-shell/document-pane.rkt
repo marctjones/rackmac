@@ -13,7 +13,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "entries.rkt" "files.rkt" "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "jumps.rkt" "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
 (provide
  (contract-out
   ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.
@@ -163,8 +163,10 @@
       (void (call-after place-pause (lambda ()
                                       (define now latest)
                                       (set! latest #f)
+                                      (place-waits! view #f)
                                       (when (shows-own-view? (signal-peek workspace-signal) view) (update-view! view #:scroll (list 'place now)))))))
-    (set! latest its)))
+    (set! latest its)
+    (place-waits! view (list 'place its))))
 
 (define to-show #f)          ; the view and the place that are still to be gone to
 (define (show-place! view place)
