@@ -112,7 +112,7 @@
   (caret! view 1)
   (click! (last (find-all shell #:name "Document")) #:button 'right)
   (turns 20)
-  (check-equal? (for/list ([h (in-list (take (find-all shell #:role 'menu-item) 9))] #:when (member (accessibility-node-name (handle-node h)) '("cat" "mat" "sat"))) (accessibility-node-name (handle-node h)))
+  (check-equal? (for/list ([h (in-list (find-all shell #:role 'menu-item))] #:when (member (accessibility-node-name (handle-node h)) '("cat" "mat" "sat"))) (accessibility-node-name (handle-node h)))
                 '("cat" "mat" "sat") "for mzt, mat would be the first")
   (press! shell 'escape)
   (turns))

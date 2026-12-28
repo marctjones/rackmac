@@ -15,7 +15,7 @@
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope->string rope-length [document? text?])
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope->bytes rope->string rope-length [document? text?])
          (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
 (provide
  application-name
@@ -533,6 +533,10 @@
 (define (tell-workspace! now)
   (unless (signal-peek stand-in) (tell-of! now)))
 (define (tell-of! now)
+  (define renamed
+    (for*/list ([standing (in-list now)]
+                [record (in-value (view-record (signal-peek shown-signal) (first standing)))] #:when (and record (not (equal? (second standing) (document-record-source record)))))
+      (first standing)))
   (define changes
     (append*
      (for*/list ([standing (in-list now)]
@@ -542,5 +546,20 @@
                (if (eq? unsaved? (document-modified? record))
                    '()
                    (list (saved-change ref (and (not unsaved?) (document-record-content-version record)))))))))
-  (unless (null? changes) (apply change-workspace! changes)))
+  (unless (null? changes) (apply change-workspace! changes))
+  (for-each follow-name! renamed))
+;; A text that was given a file with another ending is what that ending says, as it would be if the file was opened: a new text that is saved as tidy.py is a program.
+;; It stays the same document, with its Undo. Only between kinds whose files are plainly the text that is shown: a page is not what is written in its file.
+(define (follow-name! view)
+  (define record (view-record (signal-peek shown-signal) view))
+  (define path (and record (document-record-source record)))
+  (define now (and path (kind-named (document-record-kind record))))
+  (define (plain? kind) (and kind (utf-8-files? kind) (not (source-of kind))))
+  (define said (and path (plain? now) (with-handlers ([exn:fail? (lambda (_) #f)]) (kind-in view path))))
+  (when (and (plain? said) (not (eq? (document-kind-name said) (document-kind-name now))))
+    (define as-opened (with-handlers ([exn:fail? (lambda (_) #f)]) (content-of said (rope->bytes (document-text (document-record-value record))) path)))
+    (define kind (and as-opened (content-kind as-opened)))
+    (when (and kind (not (eq? kind (document-kind-name now))) (plain? (kind-named kind)) (same-value? (content-value as-opened) (document-record-value record)))
+      (call-service 'documents 'change-kind (document-record-ref record) kind)
+      (change-workspace! (kind-change (document-record-ref record) kind)))))
 (void (signal-observe! standings tell-workspace!))

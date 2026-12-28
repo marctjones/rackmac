@@ -27,13 +27,14 @@
 ;;   (since document version)     -> (listof commit), oldest first, or #f when the log no longer has them all
 ;;   (hand document operations)   -> handle
 ;;   (take-back run)              -> void: what the run changed is changed back
+;;   (change-kind document kind)  -> void: its value is one of this kind from now on, such as a text whose file was given another ending
 (declare-service! 'documents
-                  (provides? '(open . 2) '(close . 1) '(read . 1) '(commit . 1) '(commit-one . 4) '(since . 2) '(hand . 2) '(take-back . 1))
+                  (provides? '(open . 2) '(close . 1) '(read . 1) '(commit . 1) '(commit-one . 4) '(since . 2) '(hand . 2) '(take-back . 1) '(change-kind . 2))
                   "The open documents: their values, and every change to one."
                   #:operations (hasheq 'open (operation change #t) 'close (operation change #t)
                                        'read (operation read #f) 'since (operation read #f)
                                        'commit (operation change #t) 'commit-one (operation change #t)
-                                       'hand (operation change #f) 'take-back (operation '(full) #t)))
+                                       'hand (operation change #f) 'take-back (operation '(full) #t) 'change-kind (operation '(full) #t)))
 
 ;; It keeps no calls: each undo is a change that documents makes, and those are played again (#938). Its provider looks at the
 ;; caller itself, since the handles that open a document are of the other service.

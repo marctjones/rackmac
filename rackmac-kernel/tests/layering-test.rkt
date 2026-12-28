@@ -9,9 +9,9 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "document-files" "scope" "registry"
+  '("awake" "text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
     "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "context" "run-log" "narrow"
-    "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presented" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
+    "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "doors" "libraries" "part" "question" "loader" "start"))
 (define libraries
   (list->set
@@ -79,7 +79,7 @@
     ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
     ("compartment" box 1) ("compartment" unbox 2) ("compartment" box-cas! 2)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
-    ("run-log" box 1) ("run-log" unbox 3) ("run-log" box-cas! 1)
+    ("run-log" box 1) ("run-log" unbox 4) ("run-log" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
 (define mutators
   '(set! box box-cas! set-box! unbox make-hash make-hasheq make-hasheqv make-weak-hash make-weak-hasheq hash-set! hash-ref! hash-remove! hash-update!

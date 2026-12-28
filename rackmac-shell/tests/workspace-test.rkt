@@ -75,6 +75,19 @@
   (check-equal? (run! (* 10 d) 'edit-text '((5 5 "!")) old) 'done)
   (check-equal? (text-now d) ">> hello!"))
 
+;; As a tab is closed: the window lets go first, and the service after (#1027).
+(test-case "nothing of a closed document that a command changed stays in memory"
+  (define d (show! "hello" 5))
+  (define before (make-weak-box (document-record-value (record d))))
+  (check-equal? (run! (* 10 d) 'edit-text '((5 5 "!")) (document-record-version (record d))) 'done)
+  (change-workspace! (close-change d))
+  (close! d)
+  ;; Repeat keeps the last command as it was, so another one is run.
+  (define other (show! "other" 0))
+  (check-equal? (run! (* 10 other) 'edit-text '((0 0 "an")) (document-record-version (record other))) 'done)
+  (collect-garbage)
+  (check-false (weak-box-value before)))
+
 (test-case "a closed document takes its views with it"
   (define d (show! "x" 0))
   (close! d)

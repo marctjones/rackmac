@@ -12,6 +12,7 @@
 (provide
  (contract-out
   [stop-chord? (-> key-chord? boolean?)]
+  [also-stops! (-> (-> any) void?)]          ; what else Stop ends: it is quick, and does nothing when there is nothing to end
   [hear-stop! (-> element? element?)]
   [add-way-out! (-> (-> action?) void?)]     ; what makes its entry, asked when the window opens
   [ways-out-menu (-> any/c)]))
@@ -20,9 +21,12 @@
 (define stop-shortcut '(meta #\.))   ; the same, as Rally writes it
 (define (stop-chord? c) (equal? c chord))
 
-;; A pattern that Find looks for is no command, and is stopped too.
+;; A pattern that Find looks for is no command, and is stopped too, and so is what others have added.
+(define others '())
+(define (also-stops! proc) (set! others (cons proc others)))
 (define (stop-all!)
   (stop-finding!)
+  (for ([o (in-list others)]) (o))
   (stop!))
 
 ;; el: an element of the window. Escape stops too, and goes on to whatever else it does there, such as closing a menu. With nothing
