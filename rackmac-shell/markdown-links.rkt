@@ -50,7 +50,7 @@
   (take found (min 50 (length found))))
 
 ;; [[No offers the notes, [[Prices#Te the headings of that note, and [[#Te those of this one.
-(define (names-after view before)
+(define (names-after view before _text _position)
   (define m (regexp-match-positions #px"\\[\\[([^][|#\n]*)(?:(#)([^][|#\n]*))?$" before))
   (define (part n) (let ([p (list-ref m n)]) (and p (substring before (car p) (cdr p)))))
   (and m

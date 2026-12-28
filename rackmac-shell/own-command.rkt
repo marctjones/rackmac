@@ -10,6 +10,7 @@
   [make-own-command! (->* (string?) (#:steps (or/c #f list?)) path?)]
           ;; The folder of the person's copy of the part of Rackmac's own with this name: a new one, or the one that is there.
           [copy-of-shipped! (-> symbol? path?)]
+          [its-part (-> context? (or/c #f path?))]            ; the folder of the person's part whose file is in front
           [customize! (-> symbol? void?)]))           ; makes it and opens it
 
 (define (make-own-command! title #:steps [steps #f])

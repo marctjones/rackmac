@@ -5,7 +5,7 @@
          "data-reader.rkt" "grant.rkt" "libraries.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
-         part-libraries names-for-parts part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
+         part-libraries names-for-parts every-name-for-parts file-that-defines part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
          ordinary-part? ordinary-namespace start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
@@ -124,13 +124,28 @@
     (parameterize ([current-namespace ours])
       (for*/hasheq ([m (in-list '(racket/base racket/list racket/match racket/set))] [n (in-list (exported (resolved-module-path-name (resolve-library m))))])
         (values n #t))))
+  (for/hasheq ([(library names) (in-hash (every-name-for-parts))])
+    (values library (filter (lambda (n) (not (hash-ref rackets n #f))) names))))
+;; The same with Racket's own.
+(define (every-name-for-parts)
   (define kernels
     (parameterize ([current-namespace ours])
-      (for/hasheq ([(name file) (in-hash (hasheq 'rackmac/part "language" 'rackmac/text "text" 'rackmac/undo "undo" 'rackmac/documents "documents" 'rackmac/data "data"))])
-        (values name (exported (own-module (format "../part/~a.rkt" file)))))))
-  (define (own? n) (not (or (hash-ref rackets n #f) (memq n '(#%module-begin)) (regexp-match? #rx"^struct:" (symbol->string n)))))
+      (for/hasheq ([(name file) (in-hash kernels-libraries)]) (values name (exported (own-module file))))))
+  (define (written? n) (not (or (eq? n '#%module-begin) (regexp-match? #rx"^struct:" (symbol->string n)))))
   (for*/hasheq ([all (in-list (list kernels (offered-names)))] [(library names) (in-hash all)])
-    (values library (sort (filter own? names) symbol<?))))
+    (values library (sort (filter written? names) symbol<?))))
+(define kernels-libraries
+  (hasheq 'rackmac/part "../part/language.rkt" 'rackmac/text "../part/text.rkt" 'rackmac/undo "../part/undo.rkt" 'rackmac/documents "../part/documents.rkt" 'rackmac/data "../part/data.rkt"))
+;; Where the name of a library is defined, as (cons file name), since it can have another name there; or #f for one that is in no file. The library is one
+;; that parts may require, or one of Racket's, which is loaded to be asked, though not run.
+(define (file-that-defines library name)
+  (cond [(hash-ref kernels-libraries library #f) => (lambda (file) (parameterize ([current-namespace ours]) (defined-in (own-module file) name)))]
+        [(offered? library) (offered-file library name)]
+        [else
+         (with-handlers ([exn:fail? (lambda (_) #f)])
+           (parameterize ([current-namespace ours])
+             (dynamic-require library (void))
+             (defined-in (resolved-module-path-name (resolve-library library)) name)))]))
 (define (resolve-library m) ((current-module-name-resolver) m #f #f #t))
 
 ;; The forms after the first line, which must name the language. Every reader extension is off, so nothing of the file runs

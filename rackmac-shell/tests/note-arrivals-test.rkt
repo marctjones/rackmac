@@ -64,6 +64,20 @@
   (becomes view "Look: \n")
   (close-all!))
 
+(test-case "a picture of a sharp screen from the clipboard shows at the size that it had there"
+  (define view (open-note! "Look: \n" "Sharp.md"))
+  (select! view 6 6)
+  (paste! (as-picture (render-picture 40 20 #:scale 2 (lambda (g) (fill-rect! g "#ff0000" 0 0 40 20)))))
+  (becomes view "Look: ![Picture 1](Sharp%20assets/Picture%201.png)\n")
+  (define kept (file->bytes (file "Sharp assets/Picture 1.png")))
+  (check-equal? (picture-density kept) 2)
+  (check-equal? (call-with-values (lambda () (picture-size (read-picture kept))) list) '(80 40))
+  (until "the picture" (lambda () (window-run-frame! shell)
+                         (for/or ([p (in-list (filter picture-in-text? (element-descendants (window-content shell))))])
+                           (define b (element-absolute-bounds p))
+                           (and (pair? (picture-in-text-state p)) (equal? (list (rect-w b) (rect-h b)) '(40 20))))))
+  (close-all!))
+
 ;; PNG bytes that say how many pixels there are to a metre.
 (define (with-density png n)
   (define (four v) (integer->integer-bytes* v))

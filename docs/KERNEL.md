@@ -1009,6 +1009,8 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 | `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
 | `call-window` | `(-> (-> any) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread |
 | `names-for-parts` | `(-> (hash/c symbol? (listof symbol?)))` | The names that a part can write and that are not Racket's, by library (What Does This Do?, #619) |
+| `every-name-for-parts` | the same | With Racket's own names, for what is offered while a part is written (#681) |
+| `file-that-defines` | `(-> symbol? symbol? (or/c #f (cons/c path? symbol?)))` | The file that defines a name of a library that parts may require, or of one of Racket's, and its name there (Show Definition, #683). The library is loaded for this and not run |
 | `call-view` | `(-> procedure? any)` | For the program: makes a part's view, with the time that loading has |
 
 - **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Search in all notes (rackmac #898), what links to a note, and renaming one with the links to it (#767).
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-cursor selection-main)
+         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-cursor selection-main string->rope)
          (only-in "../../rally/rally/test.rkt" current-choice-answer)
          "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt" only-to-read!) (except-in "../entries.rkt" panel) "../files.rkt" "../folders.rkt" "../note-changes.rkt" "../note-links.rkt" "../note-search.rkt" "../panel.rkt" "../workspace.rkt")
 
@@ -303,7 +303,7 @@
 (test-case "after [[ the notes in other folders are offered too"
   (define view (open-file! (put! "Notes/Jo.md" "[[Fa")))
   (define offer (entry-value (findf (lambda (e) (eq? (entry-key e) 'markdown)) (registry-entries 'text-completions))))
-  (check-equal? (cdr (offer view "[[Fa")) '(("Far" . "Far]]")))
+  (check-equal? (cdr (offer view "[[Fa" (string->rope "[[Fa") 4)) '(("Far" . "Far]]")))
   (close-all!))
 
 (test-case "words are replaced in all notes, open or not, once they were listed and the person said so, and Undo puts them back"
