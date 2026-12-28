@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts and pictures beside it, and the sheets' tabs below. Bars above it are for
 ;; finding, sorting and the filter. The pane stays as it is while cells change, so that the table keeps its place and the keyboard.
-(require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "drawings.rkt" "find.rkt" "grid.rkt")
+(require racket/list racket/match racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "drawings.rkt" "find.rkt" "grid.rkt")
 (provide table-view)
 
 ;; now: gives the sheets of a document's value, a list, or #f while they are still to be read. name: under which what was computed from the document is, such as
@@ -26,6 +26,16 @@
   (define places (make-hash))         ; the name of a sheet -> its chosen cell, for when the pane is made again
   (define shown (signal 0))           ; each pane has its own, as the one of before still follows its sheets for a moment
   (define names #f)
+  ;; to where the person was when the file was closed, as far as it is still there
+  (define (go-back! sheets)
+    (match ((document-pane-place-left p))
+      [(list 'sheet name row column)
+       (define i (index-where sheets (lambda (s) (equal? (sheet-name s) name))))
+       (when i
+         (define cell (and row column (cell-numbered (list-ref sheets i) row column)))
+         (when cell (hash-set! places name cell))
+         (set! shown (signal i)))]
+      [_ (void)]))
   ;; made again only when there are other sheets than before, or one has its first chart or picture
   (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-drawings s)) (only-charts? s))) (shown-now-sheets r)) r)) read)
                (lambda (now)
@@ -34,6 +44,7 @@
                        [else
                         (define its (map car now))
                         (define (new? n) (not (member n names)))
+                        (unless names (go-back! (shown-now-sheets (signal-peek read))))
                         (define before (and names (< (signal-peek shown) (length names)) (list-ref names (signal-peek shown))))
                         (set! shown (signal (cond [(and names (> (length its) (length names))) (or (index-where its new?) 0)]                    ; the new one
                                                   [(and names (equal? (sort its string<?) (sort names string<?)) (index-of its before)) => values]      ; the same in another order
@@ -278,6 +289,7 @@
                                 [(zero? (cadr its)) (format "Count: ~a" (car its))]
                                 [else (format "Sum: ~a   Average: ~a   Count: ~a" (caddr its) (cadddr its) (car its))]))
     (signal-set! said "")
+    (when (signal-peek current?) ((document-pane-keep-place! p) (list 'sheet (sheet-name s) (and cell (row-number s (car cell))) (and cell (column-number s (cdr cell))))))
     ((document-pane-chosen! p) (and (signal-peek current?) chosen)))
 
   (define (next-comment!)
@@ -316,10 +328,9 @@
     (define i (index-where showing (lambda (s) (string=? (sheet-name (signal-peek s)) name))))
     (when i
       (define s (signal-peek (list-ref showing i)))
-      (define r (for/first ([r (in-range (sheet-rows s))] #:when (= (row-number s r) row)) r))
-      (define c (for/first ([c (in-range (sheet-columns s))] #:when (= (column-number s c) column)) c))
+      (define cell (cell-numbered s row column))
       (focus! (grid-now))      ; the table of another sheet takes the keyboard from it, once it is in the window
-      (cond [(and r c) (go-to! i r c)]
+      (cond [cell (go-to! i (car cell) (cdr cell))]
             [else (signal-set! shown i) (call-soon (lambda () (signal-set! said "That cell does not show. It may be hidden, or left out by the filter.")))])))
   (while-attached! pane
     (lambda ()
@@ -344,6 +355,11 @@
       (filtered s (filtering-first f) (for/list ([p (in-list (filtering-pickeds f))]) (condition (picked-column p) (picked-test p) (picked-words p))))
       s))
 
+;; The cell that has these numbers in the file, as the sheet has it now, or #f where it does not show.
+(define (cell-numbered s row column)
+  (define r (for/first ([r (in-range (sheet-rows s))] #:when (= (row-number s r) row)) r))
+  (define c (for/first ([c (in-range (sheet-columns s))] #:when (= (column-number s c) column)) c))
+  (and r c (cons r c)))
 (define (only-charts? s) (and (sheet-empty? s) (pair? (sheet-charts s)) (null? (sheet-pictures s))))
 (define (drawings-words s) (cond [(null? (sheet-pictures s)) "Charts"] [(null? (sheet-charts s)) "Pictures"] [else "Charts and Pictures"]))
 ;; Each under the name of the cell that it begins in. A chart that fills its sheet has all the room.

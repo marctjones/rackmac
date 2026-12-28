@@ -24,7 +24,8 @@ window's thread. The sheets are read in the background on another processor, and
 Empty rows cost nothing, so a cell in the last corner of a sheet does no harm. The number format of a cell is applied when the cell is drawn.
 
 **4. A part may show a kind of document in its own way.** The registry has a new kind of entry, `document-view`, for a kind of document: a procedure that is given a `document-pane`, which has the
-document's value and what was computed from it, and takes what the person did, and gives a view. The window asks for one before it takes the text editor. Pictures and PowerPoint can use it later.
+document's value and what was computed from it, and takes what the person did, and gives a view. The window asks for one before it takes the text editor. The view says where the person is (`keep-place!`), so that a file
+opens at the same sheet and cell the next time, and a presentation at its slide.
 
 **5. Copy and Find are the window's own commands.** While the table has the focus, Copy takes the selected cells, with tabs and line breaks between them, as Excel and Numbers paste them. Find opens a bar over the
 table and goes from cell to cell through what is *shown*: "1,200.00" is found by "1,200". It searches in small steps, so a long sheet does not hold the window.

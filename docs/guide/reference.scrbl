@@ -891,12 +891,15 @@ An earlier version of a document, as the service @tt{versions} lists it. @tt{tim
 @defthing[kept-version-type presentation-type?]{The type of a @racket[kept-version], for an argument.}
 @defproc[(time-in-words [seconds exact-integer?] [now exact-integer? (current-seconds)]) string?]{A time as the person reads it, such as "Yesterday, 14:05".}
 @defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
-                           [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)])]{
+                           [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
+                           [place-left (-> any/c)] [keep-place! (-> (listof (or/c symbol? string? exact-integer? #f)) any)])]{
 What an entry of @tt{document-view} is given, for the window's thread. @tt{value} and @tt{derived} are signals of the document's value and of what was worked out from it.
 Tell @tt{chosen!} what is chosen, which Copy takes, or @racket[#f]. @tt{commands!} takes the commands that the view does itself while it has the keyboard, by name. One named @tt{finish-typing} is called
 before the document is saved or closed. It puts what is still being typed, such as in a cell, in the document, and gives whether that was done. @tt{attach!} is given each
 element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.
-@tt{goes!} takes what the view does to go to a place that the kind's entry of @tt{searched-places} named. When one is waiting, it is called with it at once.}
+@tt{goes!} takes what the view does to go to a place that the kind's entry of @tt{searched-places} named. When one is waiting, it is called with it at once.
+@tt{keep-place!} is told where the person is, such as @tt{'(slide "id" 3)}, and @tt{place-left} gives that when the file is opened again, after Rackmac was closed or with Reopen Closed Tab, or
+@racket[#f]. The file may have changed since, so look whether it has that place.}
 
 @example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
 (register! 'command 'tidy-lines

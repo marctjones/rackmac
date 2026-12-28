@@ -63,7 +63,8 @@
      [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
-     [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)])]
+     [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
+     [place-left (-> any/c)] [keep-place! (-> (listof (or/c symbol? string? exact-integer? #f)) any)])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
@@ -256,7 +257,9 @@
 ;; before the document is saved or closed: it puts what is still being typed in the document, and gives whether that was done. run!: runs a command that the same part registered as the person's own act, such as a change that was typed in a cell, with
 ;; what is chosen there; gives 'done, 'running when it takes longer, what became of it, or in words why it failed, which the person is told too.
 ;; goes!: takes what the view does to go to a place of the document, which is one that the kind's entry of `searched-places` named.
-(struct document-pane (view value derived chosen! commands! attach! run! goes!))
+;; keep-place!: is told where the person is, such as a slide, in words and numbers of the view's own. place-left: gives that again when the file is opened
+;; the next time, or #f. The file may have changed since, and what is given may be of an older version of the part: look at it before using it.
+(struct document-pane (view value derived chosen! commands! attach! run! goes! place-left keep-place!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 

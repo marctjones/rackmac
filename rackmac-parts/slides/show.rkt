@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
-(require racket/list racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt" "view.rkt" "edit.rkt")
+(require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt" "view.rkt" "edit.rkt")
 (provide slides-in-pane add-show-commands! add-search! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
@@ -44,6 +44,14 @@
                   last-read)
                 (document-pane-derived p)))
   (define at (signal 0))           ; the place of the slide that shows, for when the pane is made again too
+  ;; At first the one where the person was when the file was closed: by its name in the file, where it has one, since others may have come before it.
+  (define went-back? #f)
+  (define (go-back! v)
+    (unless went-back?
+      (set! went-back? #t)
+      (match ((document-pane-place-left p))
+        [(list 'slide (? string? name) (? exact-nonnegative-integer? i)) (signal-set! at (or (and (not (string=? name "")) (index-of-name v name)) i))]
+        [_ (void)])))
   ;; The pane stays as long as there are slides, so that nobody loses the keyboard while typing.
   (define state (signal-map (lambda (now) (cond [(not now) 'reading] [(string? now) now] [(zero? (shown-slides-count now)) 'empty] [else 'slides])) read))
   (signal-view #:grow 1 state
@@ -54,7 +62,7 @@
                                 (said-instead "This presentation has no slides.")
                                 (column #:grow 1 #:padding 24 #:gap 12 (text "This presentation has no slides." #:wrap? #t #:live 'polite)
                                         (row (button "New Slide" #:action (lambda () ((document-pane-run! p) 'slide-new))))))]
-                   [(slides) (slides-pane p read at to-read?)]
+                   [(slides) (go-back! (signal-peek read)) (slides-pane p read at to-read?)]
                    [else (said-instead now)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
@@ -307,7 +315,8 @@
          (focus! large)))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
-      (define stops (list (signal-observe! at (lambda (i) (unless (= i (slide-view-index large)) (tell! i)))) (signal-observe! read read-again!)))
+      (define stops (list (signal-observe! at (lambda (i) ((document-pane-keep-place! p) (list 'slide (name-now) i))))
+                          (signal-observe! at (lambda (i) (unless (= i (slide-view-index large)) (tell! i)))) (signal-observe! read read-again!)))
       (lambda ()
         (flush-all!)
         (for ([stop (in-list stops)]) (stop))

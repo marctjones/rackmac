@@ -6,8 +6,8 @@
 ;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
-(require racket/contract/base racket/treelist
-         (only-in "../rally/rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
+(require racket/contract/base racket/match racket/treelist
+         (only-in "../rally/rally/main.rkt" call-after call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
          (only-in "../rally/rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
@@ -144,7 +144,27 @@
                            (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))
                  (handed (lambda (go)
                            (own-change! view (lambda (o) (struct-copy own o [go go])))
-                           (when (and to-show (equal? (car to-show) view)) (show-place! view (cdr to-show)))))))
+                           (when (and to-show (equal? (car to-show) view)) (show-place! view (cdr to-show)))))
+                 (handed (lambda () (place-left view)))
+                 (handed (keeper-of view))))
+
+;; Where the person is in a view of a part's own is kept as the view's scroll, and so with the session and for a tab that is opened again. A text that has
+;; such a view has the scroll of its text there when it is shown as one, which is a number.
+(define (place-left view)
+  (define v (view-of (signal-peek workspace-signal) view))
+  (match (and v (view-state-scroll v))
+    [(list 'place its) its]
+    [_ #f]))
+(define place-pause 300)     ; ms: once in this time, and not with each cell that a key goes through
+(define (keeper-of view)
+  (define latest #f)         ; what is still to be kept
+  (lambda (its)
+    (unless latest
+      (void (call-after place-pause (lambda ()
+                                      (define now latest)
+                                      (set! latest #f)
+                                      (when (shows-own-view? (signal-peek workspace-signal) view) (update-view! view #:scroll (list 'place now)))))))
+    (set! latest its)))
 
 (define to-show #f)          ; the view and the place that are still to be gone to
 (define (show-place! view place)

@@ -148,7 +148,7 @@
                     shown-signal)
         (computed (lambda () (append (if (text-look-line-numbers? (signal-ref look)) numbers '()) (signal-ref looks) (signal-ref selection-looks) (signal-ref folded))))
         font (signal-map text-look-wrap? look) spacing pages gutter keys read-only?
-        (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
+        (handed (lambda () (let ([place (let ([v (state)]) (and v (view-state-scroll v)))]) (and (exact-nonnegative-integer? place) place))))     ; or it is that of a table (document-pane.rkt)
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))
         (handed (lambda (search text with done) (handed (find-apart! search text with done))))
