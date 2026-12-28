@@ -10,7 +10,7 @@
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
   '("awake" "text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
-    "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "context" "run-log" "narrow"
+    "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "context" "run-log" "narrow" "trace"
     "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "running" "doors" "libraries" "part-forms" "part" "question" "loader" "start"))
 (define libraries
@@ -72,15 +72,16 @@
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
-;; (file name count): the four boxes (the run log's, the registry's, the invoker's log, the calls that the watcher looks at) and the one in each kept cell, each
-;; with its one update. The clock of a call is written by the thread of that call alone.
+;; (file name count): the four boxes (the run log's, the registry's, the invoker's log, the calls that the watcher looks at), the one in each kept cell, and those of
+;; following a command (which to follow, what is followed, and what was seen of it), each with its one update. The clock of a call is written by the thread of that call alone.
 (define mutation-allowed
   '(("ambient" box 1) ("ambient" unbox 2) ("ambient" set-box! 2)
     ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
     ("compartment" box 1) ("compartment" unbox 2) ("compartment" box-cas! 2)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("run-log" box 1) ("run-log" unbox 4) ("run-log" box-cas! 1)
-    ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
+    ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)
+    ("trace" box 3) ("trace" unbox 5) ("trace" box-cas! 1)))
 (define mutators
   '(set! box box-cas! set-box! unbox make-hash make-hasheq make-hasheqv make-weak-hash make-weak-hasheq hash-set! hash-ref! hash-remove! hash-update!
     make-vector vector-set! #:mutable))   ; racket/class is not among the libraries
@@ -90,7 +91,7 @@
   (let walk ([f forms])
     (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
 
-(test-case "state is in four boxes, the kept cells and the clocks, and nothing else is mutated"
+(test-case "state is in four boxes, the kept cells, the clocks and what follows a command, and nothing else is mutated"
   (define found
     (for*/list ([p (in-list (append privates doors))]
                 [words (in-value (words-of p))]

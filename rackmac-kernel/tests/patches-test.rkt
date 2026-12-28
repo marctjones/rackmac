@@ -61,7 +61,11 @@
   (void (ship! #:needs "(documents read)"))
   (check-exn #rx"changed since it was approved" (lambda () (load-part! theirs #:from 'person #:approval before)))
   (check-not-false (member '(documents read) (question-requests (part-question theirs))))
-  (void (ship!)))
+  (void (ship!))
+  (define words (file->string (build-path theirs "words-greeting.rkt")))
+  (display-to-file (string-append words ";; more\n") (build-path theirs "words-greeting.rkt") #:exists 'truncate)
+  (check-exn #rx"changed since it was approved" (lambda () (load-part! theirs #:from 'person #:approval before)) "the person's own files are allowed as they were")
+  (display-to-file words (build-path theirs "words-greeting.rkt") #:exists 'truncate))
 
 (test-case "what an update changed too is not put in place, and both can be shown"
   (define before (allowed))

@@ -107,7 +107,8 @@
 
 (test-case "taken back, Rackmac's own is used and nothing is left"
   (define folder (own-part-path (part 'text)))
-  (answering "Take Back" (take-back! (part 'text) (patch-there) window void))
+  (define mine (path-view (build-path folder (patch-file (patch-there)))))
+  (answering "Take Back" (run! mine 'use-rackmacs-definition) (turns 40))
   (check-equal? (used 'text) '(shipped))
   (check-equal? (pasted) "xone two")
   (check-equal? (own-parts) '())

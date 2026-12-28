@@ -322,7 +322,7 @@ To change something small in a part of Rackmac's own, change the one definition 
 The definition can use every name that the program has which it comes from, and you may put a helper or a @tt{(require ...)} beside it. It has to define the same name. You can change several definitions
 of a part, each in its own file.
 
-The Parts window lists what you changed. @menu{Compare} shows your version beside Rackmac's own, and @menu{Take Back} has Rackmac's own again. When a new Rackmac changed the same definition,
+The Parts window lists what you changed. @menu{Compare} shows your version beside Rackmac's own, and @menu{Take Back} has Rackmac's own again. So has @menu{Tools > Use Rackmac's Own Definition}, with your version in front. When a new Rackmac changed the same definition,
 Rackmac's own part is used and a message says so: compare the two there, and then choose @menu{Keep Mine} or @menu{Take Back}. In safe mode none of your changes is used.
 
 @subsection[#:tag "copy"]{Changing a copy of a whole part}
@@ -384,6 +384,14 @@ checks. The panel @menu{Checks} lists each with its result, and a click goes to 
        nothing keeps.}]
 
 A check runs with what your part may do, no more and no less. One that writes a file really writes it.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "slow"]{Finding out why it is slow, or not asked}
+
+Choose @menu{Tools > Follow the Next Command}, and then the command: with its key, in a menu or in Find a Command. The panel @menu{Followed Command} lists what it called, in the
+order it did: whose code that was, how long it took, and how long without what it called itself. So a listener or a service of yours that is missing in the list was not asked.
+Below stand the functions in which the time went, also those inside your part. A double click on one shows it in its program. These times are about right, not exact: they come from
+looking at the command a thousand times a second.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}

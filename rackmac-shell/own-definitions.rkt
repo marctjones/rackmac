@@ -6,7 +6,7 @@
          (only-in "../rally/rally/editor.rkt" sel-range-head selection-cursor selection-main)
          "../rackmac-kernel/main.rkt"
          "approvals.rkt" "compare-window.rkt" "files.rkt" "menus.rkt" "own-command.rkt" "part-name.rkt" "parts.rkt" "shown-source.rkt" "start.rkt" "window.rkt" "workspace.rkt")
-(provide change-this-definition
+(provide change-this-definition use-rackmacs-definition
          (contract-out
           ;; The part, the name of its module, and the definition: the file with the person's version, a new one or the one that is there.
           [change-definition! (-> symbol? string? symbol? path?)]
@@ -134,5 +134,19 @@
   (write-patches! folder id (for/list ([its (in-list (map car (own-part-patches part)))]) (if (equal? its p) (struct-copy patch p [replaces (part-definition-hash now)]) its)))
   (load-with-approval! folder #:owner window #:on-allowed (lambda (_id) (on-done))))
 
-(void (register! 'menu-item 'change-this-definition (menu-item (list 'when-it-applies 'change-this-definition) 'tools 20 17) #:scope (in-kind 'code))
+;; The change whose file is in front: its part and the patch, or #f and #f.
+(define (patch-in-front ctx)
+  (define path (and (context-view ctx) (path-shown (context-view ctx))))
+  (define folder (and path (part-of-file path)))
+  (define its (and folder (findf (lambda (p) (equal? (own-part-path p) folder)) (own-parts))))
+  (define p (and its (findf (lambda (p) (equal? (file-of its p) path)) (map car (own-part-patches its)))))
+  (values (and p its) p))
+(define-command (use-rackmacs-definition)
+  #:title "Use Rackmac\u2019s &Own Definition\u2026" #:help "Takes back the change of a definition that this file has, so that Rackmac's own is used again." #:repeatable? #f #:scope (in-kind 'code)
+  #:applies (lambda (ctx) (let-values ([(_part p) (patch-in-front ctx)]) (and p #t)))
+  (let-values ([(part p) (patch-in-front ctx)])
+    (call-soon (lambda () (take-back! part p (open-shell!) (lambda () (tell! (format "Rackmac\u2019s own \u201C~a\u201D is used again." (patch-name p)))))))))
+
+(void (register! 'menu-item 'use-rackmacs-definition (menu-item (list 'when-it-applies 'use-rackmacs-definition) 'tools 20 18) #:scope (in-kind 'code))
+      (register! 'menu-item 'change-this-definition (menu-item (list 'when-it-applies 'change-this-definition) 'tools 20 17) #:scope (in-kind 'code))
       (register! 'menu-item 'context-change-this-definition (menu-item (list 'when-it-applies 'change-this-definition) 'context 6 30) #:scope (in-kind 'code)))
