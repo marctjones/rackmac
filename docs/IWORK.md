@@ -78,4 +78,5 @@ that, the templates that come with version 14.4 were read once, where they are i
 **Keynote:** 122 themes, each with one slide that is empty, and their 1,890 layouts, read as if they were slides; the slowest took 33 ms. For five themes the first eight to twelve layouts were drawn in memory and compared by eye with the
 small pictures of them that Keynote keeps in the same files: places, sizes, colours, gradients, bullets and the parts of pictures agree. No theme has notes, a table, a chart, an animation, or a second slide, so these are only in the files made by hand.
 What is turned or mirrored, in a group too, and where a turned picture stands that is cut, is only in the files made by hand as well. At which end of a line its arrow stands is a guess, and the slide says so.
+How Keynote writes a link to the next, the last or a certain slide was not seen in a file either: `keynote.rkt` takes the form of Keynote '09, `?slide=next`, and a link in a form that it does not know leads nowhere.
 **No file that a person made was tried**, nor one of another version.

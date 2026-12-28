@@ -50,7 +50,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 15. **A line that joins two shapes stays where it is** when one of them moves. PowerPoint would move it along.
 16. **A line keeps the look of its paragraph** when the lines around it change, and a new line looks like the one above it: lines are compared as a whole first, and then the letters in those that differ.
 17. **What stands on a slide is known by its id** when a command is about it, since its place changes when something comes, goes or is put on top. Animations of what is deleted go with it.
-18. **A text box is as high as one line until PowerPoint opens it.** What is typed after that shows below it, and PowerPoint makes the box as high as its words when they are changed there.
+18. **A text box grows and shrinks with its words** when they are changed, if the file says that it does (`rackmac-shell/slide-growing.rkt`). The side that its words are lined up at stays. The height is that of the words in Rackmac's fonts, so PowerPoint may make it a little different when they are changed there.
 19. **A copy stands by itself.** It has ids of its own, and a title or a text of the layout becomes an ordinary text box that says itself where it is and how its words look, since the other slide may have another layout. Theme colors
     become those of the presentation it comes to. A picture is in the file once however many slides show it; a chart gets numbers of its own. Diagrams and objects of other programs are refused, in words, and Cut leaves them where they are.
 20. **Every row of a table has a cell for every column**, also where cells are merged. A row or column put into a merged cell makes that one larger, and one deleted from it smaller; when its first row goes, its words move to the next. A new column
@@ -59,7 +59,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 | Shown | Not shown yet, or not as it is |
 |---|---|
 | Backgrounds, layouts and masters, themes | Animations, transitions, sound and video |
-| Text with its lists, levels, spacing, tabs, raised and lowered letters, links, in columns, turned as its shape is, and on its side in a table's cell | Links to other slides in Keynote and OpenDocument files |
+| Text with its lists, levels, spacing, tabs, raised and lowered letters, links, also to other slides, in columns, turned as its shape is, and on its side in a table's cell | A link in a Keynote file to one certain slide: what Keynote writes for it is not known |
 | About 120 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
 | Fills with colours, gradients, pictures, stretched or repeated, and the slide's own background, lines, dashes, arrows | A gradient goes in one of eight directions |
 | Pictures, cropped, turned, faded, in two colours or cut by an outline (PNG, JPEG, GIF, BMP, TIFF, SVG, EMF, WMF) | JPEG XR pictures: a box with their words |

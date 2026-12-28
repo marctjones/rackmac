@@ -42,7 +42,7 @@ about an eighth and a fifth larger than in Excel: a number that does not fit wou
 | Every visible sheet, in the file's order; its charts and pictures beside the table, each under the cell that it begins in | Shapes and text boxes; .tiff pictures, which are named with the reason; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
 | Text, numbers, yes and no, errors; dates in both of Excel's calendars | Conditional formatting |
 | The number formats of offices: thousands, decimals, percent, money, dates, times, fractions, `[Red]`, sections for negative, zero and text | |
-| A formula's result as it was saved, worked out again when a cell that it uses changes. The formula itself is in the line above the table | |
+| A formula's result as it was saved, worked out again when a cell that it uses changes. Those that ask for the day or the time, TODAY and NOW, and what hangs on them, are worked out as the file opens, in .xls and .ods files too. The formula itself is in the line above the table | |
 | Bold, italic, underline, strike, size, colour, fill, alignment, wrapped text | |
 | Column widths, row heights, merged cells, frozen rows and columns (the columns as long as they are no wider than 600 pixels together); hidden rows and columns stay hidden | |
 

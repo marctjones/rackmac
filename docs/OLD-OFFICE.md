@@ -22,7 +22,7 @@ the lines and colours of paragraphs and table cells, frames, tables inside a cel
 
 A .xls file shows as tables, as a new one does: its sheets as tabs, number formats, fonts, fills, borders, merged cells, hidden and frozen rows and columns, and
 the formula of a cell in the line above the table. It cannot be changed, and Rackmac never writes to it. **Edit a Copy** opens one as a new .xlsx file ([SHEETS.md](SHEETS.md), point 20). A formula shows
-the value that the program that wrote the file had for it; one that cannot be put in words shows only its value, and the sheet says so.
+the value that the program that wrote the file had for it, but for TODAY and NOW and what hangs on them; one that cannot be put in words shows only its value, and the sheet says so.
 
 A file with a password, from before Excel 97, or that is really a web page says so. A `.xlsx` that somebody named `.xls` opens. Its pictures
 lie beside the table, as those of a .xlsx file do. Charts, conditional formatting, shapes, comments and links of an old file are not shown; the sheet says so of the first three.

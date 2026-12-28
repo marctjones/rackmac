@@ -619,6 +619,8 @@ Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, 
 (define change (text-change letter '((5 7 "Sam")) #:set '((9 14 italic #t)) #:remove '((0 4 bold))))
 (document-change? change)
 (document-change-edits change)
+(document-change-sets change)
+(document-change-removals change)
 (change-places change)
 (define-values (new back) (change-apply change letter))
 (rope->string (document-text new))
