@@ -204,6 +204,8 @@ The same `task-format` says what has a day and a time in such a file. Rackmac's 
 `text-sections` (`rackmac-shell/section-moves.rkt`) is how such a kind says what a heading has under it and how it reads under another heading: a `section-format`. The command Move Heading To offers the headings of
 all listed files of the kind, and writes both files, the one that it goes to first, so that a section is never in neither. Undo Rename, Move or Replace takes it back, and only when neither file was changed since.
 
+`text-archives` (`rackmac-shell/section-archive.rkt`) says which sections are finished and where a file has its archive: an `archive-format`. That name can come from a stranger's file, so Rackmac writes only beside the file, and only to a file of its kind or one whose name begins with its own.
+
 ### The editor
 
 The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one view of a text, and gives an `element-view`. Rackmac's own is `rackmac-parts/editor`, which has Find in it.

@@ -17,6 +17,10 @@ that it is due, or else the scheduled day. Under one that says `COMMENT`, or has
 **Moving a heading:** Move Heading To, in the menu Edit, moves the heading at the caret with all under it to the end of another heading, in this file or in another `.org` file in your folders of notes, or to the end of a file. Its levels
 change with it. A state that the other file does not know is said, and then nothing moves. Links to the heading are not changed. In Emacs this is `org-refile`.
 
+**The archive:** Archive Heading and Archive All Finished, in the menu Edit, move a heading, or all that are done, out of the file into its archive. That is `work.org_archive` beside `work.org`, which must be in a folder of notes, or what `#+ARCHIVE:` or the
+property `ARCHIVE` says: another name that begins with the file's own or ends in `.org` or `.org_archive`, in the same folder, or a heading, as in `::* Old things`. Where it was and when it went is written in properties, as Org does. A finished step of a task that
+is still open stays with it. An archive opens as an Org file does, but it is not listed, and nothing in it is a task or a reminder.
+
 **Reminders:** Rackmac reminds you of what has a time in these files as it does for your notes, while it runs: deadlines, scheduled days and other dates in `<>`, such as `<2027-01-08 Fri 14:00>`, but not of what is done. How long before is the setting
 "Remind me", unless the heading has the property `APPT_WARNTIME`, in minutes, or the date says it in hours, such as `-2h`. Export Dates to a Calendar File has these dates too.
 
@@ -30,7 +34,7 @@ change with it. A state that the other file does not know is said, and then noth
 | `edits.rkt`, `lists.rkt`, `tables.rkt`, `dates.rkt` | What each command changes, as a list of replacements. They know nothing of Rackmac |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
 | `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
-| `sections.rkt` | What a heading has under it, and how it reads under another one |
+| `sections.rkt` | What a heading has under it, how it reads under another one, and what an archive has |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 
