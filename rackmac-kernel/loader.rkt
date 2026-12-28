@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
-(require racket/contract/base "private/ambient.rkt" "private/definitions.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt"
+(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt" "private/part-forms.rkt"
          "private/question.rkt" "private/start.rkt")
 
 (provide
@@ -20,7 +20,7 @@
   [end-part! (-> part? void?)]
   [struct part-manifest
     ([id symbol?] [provides (listof list?)] [needs (listof request?)] [compartment (or/c 'language 'place 'process)] [main string?] [copy-of (or/c #f string?)]
-     [changes (or/c #f (listof (list/c string? symbol? string?)))])
+     [patches (listof patch?)])
     #:omit-constructor]
   [exn:fail:rackmac:part? (-> any/c boolean?)]
   [exn:fail:rackmac:part-field (-> exn:fail:rackmac:part? symbol?)]
@@ -53,10 +53,11 @@
   [keep-provider! (-> symbol? void?)]
   [forget-provider! (-> symbol? void?)]
   [read-part-manifest (-> path-string? (values part-manifest? string?))]
-  ;; the definitions in a module's text, for changing one of a shipped part's
-  [struct module-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text bytes?]) #:omit-constructor]
-  [module-definitions (-> bytes? (listof module-definition?))]
-  [module-definition-hash (-> module-definition? string?)]))
+  ;; Of the person's changes of single definitions of a shipped part (docs/REDESIGN.md §3.10).
+  [struct patch ([file string?] [module string?] [name symbol?] [replaces string?])]
+  [struct part-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text string?] [hash string?]) #:omit-constructor]
+  [patches-of (-> path-string? (or/c #f (cons/c symbol? (listof (cons/c patch? (or/c #f part-definition?))))))]
+  [module-definitions (-> path-string? (listof part-definition?))]))
 
 ;; What a part asks for, and the hash that an approval of it names, without running anything of it.
 (define (read-part-manifest path)
