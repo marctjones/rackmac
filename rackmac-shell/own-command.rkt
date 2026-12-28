@@ -72,7 +72,7 @@
 
 ;; It has the original's name, since it takes its place, and its manifest says which version it is a copy of (docs/KERNEL.md §9.6).
 (define (copy-of-shipped! id)
-  (define (its-copy? p) (and (eq? (own-part-id p) id) (own-part-copy p)))
+  (define (its-copy? p) (and (eq? (own-part-id p) id) (memq (own-part-copy p) '(current older))))
   (define there (findf its-copy? (own-parts)))
   (cond
     [there (own-part-path there)]
@@ -85,12 +85,16 @@
      (display-to-file (string-replace (file->string (build-path from "part.rktd")) (format "(id ~a)" id) (format "(id ~a)\n (copy-of ~s)" id hash))
                       (build-path folder "part.rktd"))
      folder]))
-(define (free-folder name)
-  (let try ([n 1])
-    (define folder (build-path (parts-folder) (if (= n 1) name (format "~a-~a" name n))))
-    (if (or (directory-exists? folder) (file-exists? folder)) (try (add1 n)) folder)))
 
+;; One who has changed only some definitions of it goes on with these: two of that name can't both be used.
 (define (customize! id)
+  (define changed (findf (lambda (p) (and (eq? (own-part-id p) id) (list? (own-part-copy p)))) (own-parts)))
+  (if changed
+      (change-workspace!
+       (message-change (make-message (format "You have changed definitions of \u201c~a\u201d already, in ~a. Remove that folder first to change a copy of the whole part." (part-name id) (path->string (own-part-path changed)))
+                                     #:level 'warning)))
+      (customize-whole! id)))
+(define (customize-whole! id)
   (define folder (copy-of-shipped! id))
   (define-values (manifest _hash) (read-part-manifest folder))
   (void (open-file! (build-path folder (part-manifest-main manifest))))
