@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -36,6 +36,7 @@
              #:doc "Gives new text the look of what is round it, and leaves what could not be saved as it is.")
   (add-commands! here)
   (add-paragraph-commands! here)
+  (add-paste! here)
   (add-link-commands! here)
   (add-table-commands! here)
   (add-comment-commands! here)

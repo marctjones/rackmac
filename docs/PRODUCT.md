@@ -263,6 +263,9 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ‚å
   `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging. While something is dragged, a line in the text
   shows where it will go. An attachment out of Mail or a picture out of Photos is kept in the note's folder of pictures, and one dropped elsewhere in the window goes to Downloads and opens.
 - **Paste with Formatting (Edit)** puts what another program copied into a note as Markdown: headings, lists, tables, links, code, bold and italic. Its pictures are left out, and nothing is fetched. Paste puts its words alone.
+  In a Word document it does the same, with the document's own styles and lists. What was copied in Rackmac itself, in a document or in a note, comes into a Word document with its
+  formatting by Paste too: bold, colours, links and the like stay, whole paragraphs keep their style, list and alignment, and font and size are those of the place. The cells of a table
+  come in with tabs between them, and pictures are left out.
 - **Copy and Cut in a note** give other programs its headings, lists, tables, links, bold and italic, so that they look right in an Outlook message or a Word document. A program that takes only text, and Rackmac itself, gets the Markdown. A link to another
   note is its words there, and a picture what it is called. Where the note shows its marks, in Source, the text is all that is copied.
 - **A footnote** is written `[^1]` in the text and `[^1]: Its words` on a line of its own, as in other Markdown programs. Both show as a raised number, counted in the order of the text. Insert Footnote (Format) puts in the next one and goes to the end of the
