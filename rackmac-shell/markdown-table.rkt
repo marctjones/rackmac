@@ -371,7 +371,7 @@
     (focus! text)
     (text-view-select! text (sel-range-from main) (sel-range-to main))))
 
-;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, and an arrow or Escape leaves the table.
+;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, with Shift it breaks the line in the cell, and an arrow or Escape leaves the table.
 (define (keymap-for el)
   (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
   (define ((or-leave name side) c)
@@ -396,5 +396,6 @@
           [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after #:make? #t) #t]
           [else (view-move s (text-table-cell-to (text-table-cell-ref t (add1 (text-table-cell-row cell)) (text-table-cell-column cell))) 'before)]))
   (for/fold ([keys usual]) ([k (in-list (list (cons 'up (or-leave 'up 'before)) (cons 'left (or-leave 'left 'before)) (cons 'down (or-leave 'down 'after))
-                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons 'escape (lambda (_) (or (leave! el 'after) (leave! el 'before)) #t))))])
+                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons '(shift enter) (lambda (c) (view-replace c "<br>")))
+                                              (cons 'escape (lambda (_) (or (leave! el 'after) (leave! el 'before)) #t))))])
     (hash-set keys (car k) (cdr k))))

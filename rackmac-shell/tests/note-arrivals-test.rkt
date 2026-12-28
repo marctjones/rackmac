@@ -6,9 +6,9 @@
          (only-in "../../rally/rally/draw.rkt" fill-rect! read-picture render-picture write-picture picture-size)
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main selection-ranges selection-single sel-range sel-range-from text-view? text-view-range-rects)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)
-         (only-in "../../rally/rally/draw.rkt" rect-x rect-y)
+         (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" press! root-drop! window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../markdown-arrivals.rkt" (only-in "../shown-picture.rkt" picture-density) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -60,6 +60,33 @@
   (check-equal? (run! view 'undo) 'done)
   (check-equal? (run! view 'undo) 'done)
   (becomes view "Look: \n")
+  (close-all!))
+
+;; PNG bytes that say how many pixels there are to a metre.
+(define (with-density png n)
+  (define (four v) (integer->integer-bytes* v))
+  (define chunk (bytes-append #"pHYs" (four n) (four n) (bytes 1)))
+  (bytes-append (subbytes png 0 33) (four 9) chunk (four (crc-of chunk)) (subbytes png 33)))
+(define (integer->integer-bytes* v) (integer->integer-bytes v 4 #f #t))
+(define (crc-of bs)
+  (bitwise-xor #xffffffff
+               (for/fold ([c #xffffffff]) ([b (in-bytes bs)])
+                 (for/fold ([c (bitwise-xor c b)]) ([_ 8]) (if (odd? c) (bitwise-xor #xedb88320 (arithmetic-shift c -1)) (arithmetic-shift c -1))))))
+
+(test-case "a screenshot of a sharp screen shows at the size it had there, and a scan at its own (#998)"
+  (define png (write-picture red 'png))
+  (check-equal? (map (lambda (n) (picture-density (with-density png n))) '(5669 5670 7559 8504 2835 3780 11811)) '(2 2 2 3 1 1 1))
+  (check-equal? (picture-density png) 1)
+  (put! "plain.png" png)
+  (put! "sharp.png" (with-density png 5669))
+  (define view (open-note! "![a](plain.png) ![b](sharp.png)\n"))
+  (define (sizes)
+    (window-run-frame! shell)
+    (for/list ([p (in-list (filter picture-in-text? (element-descendants (window-content shell))))] #:when (pair? (picture-in-text-state p)))
+      (define b (element-absolute-bounds p))
+      (cons (rect-w b) (rect-h b))))
+  (until "both" (lambda () (= (length (sizes)) 2)))
+  (check-equal? (sizes) '((40 . 20) (20 . 10)))
   (close-all!))
 
 (test-case "a program that copies words with a picture of them gives the words"

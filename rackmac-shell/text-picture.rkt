@@ -32,13 +32,14 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; What was decoded last, the newest first, so that one that is scrolled back into view is there at once: (cons (list path date bytes) shown-picture).
+;; What was decoded last, the newest first, so that one that is scrolled back into view is there at once: (cons (list path date bytes) decoded).
+(struct decoded (shown density))      ; a shown-picture, and how many of its pixels are one of the window's units (picture-density)
 (define recent '())
 (define most-recent 12)
 (define (remembered stamp) (let ([found (assoc stamp recent)]) (and found (cdr found))))
-(define (remember! stamp shown) (set! recent (let ([all (cons (cons stamp shown) (remf (lambda (r) (equal? (car r) stamp)) recent))]) (take all (min most-recent (length all))))))
+(define (remember! stamp its) (set! recent (let ([all (cons (cons stamp its) (remf (lambda (r) (equal? (car r) stamp)) recent))]) (take all (min most-recent (length all))))))
 
-;; done: is given (list shown-picture path) or a sentence, on the window's thread. Nothing on any disk is looked at on that thread.
+;; done: is given (list decoded path) or a sentence, on the window's thread. Nothing on any disk is looked at on that thread.
 (define read-for
   (kernels-own
    (lambda (target source done)
@@ -49,7 +50,7 @@
                         (define got (elsewhere 'read-picture #:parallel? #f (lambda () (read-at path))))
                         (call-soon (lambda ()
                                      (match got
-                                       [(cons stamp shown) (remember! stamp shown) (done (list shown path))]
+                                       [(cons stamp its) (remember! stamp its) (done (list its path))]
                                        [why (done why)]))))))]
        [(list 'refused why) (done why)]
        [_ (done "This is not a picture on this computer.")]))))
@@ -59,7 +60,8 @@
   (when (zero? bytes) (raise-user-error "The file is empty."))
   (when (> bytes most-bytes) (raise-user-error "The file is too large to be shown here."))
   (define stamp (list path (file-or-directory-modify-seconds path) bytes))
-  (cons stamp (or (remembered stamp) (no-larger (read-shown (call-with-input-file path (lambda (in) (read-bytes bytes in))))))))
+  (cons stamp (or (remembered stamp)
+                  (let ([its (call-with-input-file path (lambda (in) (read-bytes bytes in)))]) (decoded (no-larger (read-shown its)) (picture-density its))))))
 ;; Without the levels that are finer than anything it is drawn at.
 (define (no-larger p)
   (define-values (wide high) (values (shown-picture-width p) (shown-picture-height p)))
@@ -103,9 +105,9 @@
     (define (say got)
       (when (and (its el 'source) (eq? (its el 'asked) asked))
         (match got
-          [(list shown path)
+          [(list (decoded shown density) path)
            (put! el 'state shown)
-           (put! el 'extent (cons (shown-picture-width shown) (shown-picture-height shown)))
+           (put! el 'extent (cons (/ (shown-picture-width shown) density) (/ (shown-picture-height shown) density)))
            (put! el 'path path)]
           [why (put! el 'state why) (put! el 'extent #f) (put! el 'path #f)])
         (invalidate! el '(measure paint accessibility))))
@@ -115,7 +117,7 @@
              (when got (say got))]
           [else (ask say)])))
 
-;; Its own size where there is room, a pixel for each of the window's units, 96 to the inch; on paper there are 72 of them. While there is none its words are shown.
+;; Its own size where there is room, a pixel for each of the window's units, 96 to the inch, or two or three where the file says so; on paper there are 72 of them. While there is none its words are shown.
 (define (natural el)
   (define extent (its el 'extent))
   (cond [extent (define k (min (its el 'unit 1) (/ most-high (cdr extent)))) (values (* k (car extent)) (* k (cdr extent)))]

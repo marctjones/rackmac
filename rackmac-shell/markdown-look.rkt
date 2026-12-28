@@ -129,6 +129,8 @@
        (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
       [(md:state-keyword? x) (style! from to 'keyword)]
       [(or (md:tag? x) (md:date-ref? x)) (style! from to reference)]
+      ;; a line break in the cell of a table can only be typed so; it is one sign there, and takes no line of its own
+      [(and (md:raw-html? x) (regexp-match? #px"^<(?i:br)\\s*/?>$" (substring text from to))) (replace! from to "\u21B5")]
       [(md:raw-html? x) (style! from to 'dim)]
       [else (escapes! (md:inline-tokens x))]))
   ;; In the place of the words that name it. One that is there twice needs two names, and one of them stays the same when another is put before it.
