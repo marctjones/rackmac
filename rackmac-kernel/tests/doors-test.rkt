@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a part may reach outside Rackmac (private/doors.rkt, private/places.rkt, rackmac #946): each door with its grant and without,
 ;; that nothing leads out of a folder, and what no part is ever given. The kernel has a home of this test's own here.
-(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/string racket/tcp openssl
+(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/string racket/tcp openssl (only-in compiler/find-exe find-exe)
          "../main.rkt" (except-in "../private/doors.rkt" file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
          (only-in "../private/ambient.rkt" owner-grants)
          (only-in "../private/compartment.rkt" call-in-compartment compartment-owner make-compartment start-work)
@@ -357,6 +357,41 @@
        (define wrong (next p))
        (list hello first-answer second-answer wrong (next p) (next p))))
    '((output #"ready\n") (output #"you said one\n") (output #"you said two\n") (errors #"bye\n") (ended 4) (ended 4))))
+;; The same on every system, Windows too, with Racket as the program.
+(define racket-program (list 'program (text (find-exe))))
+(define (with-racket expression use)
+  (with-grant racket-program (lambda (g) (in-work (lambda () (use (program-start g (list "-I" "" "-l" "racket/base" "-e" expression)) g))))))
+(define (up-to-line p) (let loop ([said #""]) (if (regexp-match? #rx#"\n" said) said (let ([n (next p)]) (if (eq? (first n) 'output) (loop (bytes-append said (second n))) (error 'up-to-line "~s" n))))))
+(define (word said) (first (regexp-match #px#"^[^\r\n]*" said)))
+;; A file that a program writes to again and again shows by its size whether it still runs.
+(define (goes-on? file)
+  (define before (file-size file))
+  (sleep 1.5)
+  (> (file-size file) before))
+(define (writes-for-ever file) (format "(let loop () (with-output-to-file ~s #:exists 'append (lambda () (write-string \"x\"))) (sleep 0.1) (loop))" (text file)))
+(test-case "a program of any system says things while it runs, takes input and ends with its code"
+  (check-equal?
+   (with-racket "(displayln 'ready) (flush-output) (let loop () (define l (read-line (current-input-port) 'any)) (unless (eof-object? l) (printf \"you said ~a\\n\" l) (flush-output) (loop))) (exit 4)"
+     (lambda (p _g)
+       (define hello (word (up-to-line p)))
+       (program-write! p #"one\n")
+       (define answer (word (up-to-line p)))
+       (program-close-input! p)
+       (list hello answer (next p))))
+   '(#"ready" #"you said one" (ended 4))))
+(test-case "on any system Stop ends a program and what it started"
+  (define-values (its childs) (values (put! (at "own.txt") #"") (put! (at "child.txt") #"")))
+  (define child (format "(call-with-values (lambda () (subprocess (current-output-port) #f (current-error-port) ~s \"-l\" \"racket/base\" \"-e\" ~s)) void)" (text (find-exe)) (writes-for-ever childs)))
+  (define (running? file) (soon? (lambda () (positive? (file-size file)))))
+  (check-equal?
+   (with-racket (string-append child " (displayln 'started) (flush-output) " (writes-for-ever its))
+     (lambda (p _g)
+       (define both? (call-as-the-person* (lambda () (and (running? its) (running? childs)))))
+       (program-stop! p)
+       (define end (let loop () (define n (next p)) (if (eq? (first n) 'ended) n (loop))))
+       (list both? end (call-as-the-person* (lambda () (list (goes-on? its) (goes-on? childs)))))))
+   '(#t (ended #f) (#f #f))))
+
 (test-on-unix "all of it comes, however much and however short the program ran"
   (for ([_ 40]) (check-equal? (with-script "echo a; echo b >&2" (lambda (p _g) (list (next p) (next p) (next p)))) '((output #"a\n") (errors #"b\n") (ended 0))))
   (define said (with-script "i=0; while [ $i -lt 40000 ]; do echo 0123456789012345678; i=$((i+1)); done" (lambda (p _g) (rest-of p))))

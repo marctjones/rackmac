@@ -69,6 +69,12 @@ jobs:
       - name: Time limits
         if: ${{ !cancelled() }}
         run: raco test rackmac-kernel/tests/time-test.rkt 2>&1 | tee logs/time.txt
+      # starting and ending other programs differs between the systems (rackmac #1021); these open no window
+      - name: Programs that parts and Run start
+        if: ${{ !cancelled() }}
+        run: |
+          raco test rackmac-kernel/tests/doors-test.rkt 2>&1 | tee logs/programs.txt
+          raco test rackmac-shell/tests/code-run-test.rkt 2>&1 | tee logs/run.txt
       - name: Real windows
         if: ${{ !cancelled() }}
         timeout-minutes: 20
