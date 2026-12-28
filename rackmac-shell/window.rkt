@@ -188,7 +188,7 @@
                                             (column #:drop opens-files (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) (refused-bar) (part-off-bar (lambda () shell) focus-document!) (trouble-bar (lambda () shell) focus-document!) (held-bar) the-dock (status-view)
                                                     (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
-                                     #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
+                                     #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 340     ; the Find bar fits beside the folder panel, also with the taller controls of a Mac
                                      #:on-activate (lambda (on?) (when on? (pictures-again!)))
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))

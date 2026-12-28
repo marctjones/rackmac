@@ -5,9 +5,7 @@
 ;;
 ;; A font is read when a text first names it, as each file takes about 12 ms: call office-font before the text is laid out.
 (require racket/contract/base racket/runtime-path racket/string
-         (only-in "../rally/rally/private/drawing/fonts.rkt" register-font-file!)     ; rally #522, and the next two
-         (only-in "../rally/rally/private/drawing/current-backend.rkt" current-drawing-backend)
-         (only-in "../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-families)
+         (only-in "../rally/rally/draw.rkt" font-names register-font-file!)
          "../rackmac-kernel/window.rkt")
 (provide
  with-office-font
@@ -43,7 +41,7 @@
 (define installed #f)
 (define (installed? name)
   (unless installed
-    (set! installed (for/hash ([n (in-list ((drawing-backend-families (current-drawing-backend))))]) (values (string-foldcase n) #t))))
+    (set! installed (for/hash ([n (in-list (font-names))]) (values (string-foldcase n) #t))))
   (hash-ref installed (string-foldcase name) #f))
 
 ;; The names that were seen to. Only once their files are read, so that another thread does not lay out a text without them. There is no lock, for a

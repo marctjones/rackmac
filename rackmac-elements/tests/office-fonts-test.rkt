@@ -1,8 +1,7 @@
 #lang racket/base
 ;; The fonts that stand in for Office's (rackmac #330). What is checked holds with the real font installed too: a text is as wide in it as in its stand-in.
 (require "../../rackmac-shell/tests/isolated.rkt" rackunit racket/file racket/list racket/runtime-path
-         (only-in "../../rally/rally/draw.rkt" font lay-out-text styled-run text-layout-width)
-         (only-in "../../rally/rally/private/drawing/fonts.rkt" register-font-file!)
+         (only-in "../../rally/rally/draw.rkt" font lay-out-text register-font-file! styled-run text-layout-width)
          "../../rackmac-kernel/main.rkt" "../../rackmac-shell/tests/support.rkt" "../office-fonts.rkt" (only-in "../../rackmac-shell/slide-text.rkt" families))
 (start-shell!)
 (define-runtime-path fonts "../fonts")
