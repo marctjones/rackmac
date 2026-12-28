@@ -48,12 +48,12 @@
 
 (test-case "what the person sets for code counts, and until then nothing is said to be set"
   (define view (opened "b.sh" "echo 1\n"))
-  (check-false (setting-of-kind? 'editor.wrap 'code))
+  (check-false (setting-set-in? 'editor.wrap 'code))
   (set-setting! 'editor.wrap #t 'code)
-  (check-true (setting-of-kind? 'editor.wrap 'code))
+  (check-true (setting-set-in? 'editor.wrap 'code))
   (check-true (text-look-wrap? (look view)))
   (reset-settings! '(editor.wrap) 'code)
-  (check-false (setting-of-kind? 'editor.wrap 'code))
+  (check-false (setting-set-in? 'editor.wrap 'code))
   (check-false (text-look-wrap? (look view)))
   (set-setting! 'editor.line-numbers #t)
   (check-true (text-look-line-numbers? (look (opened "u.txt" "words\n"))))

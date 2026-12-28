@@ -20,4 +20,5 @@
   (add-markdown-properties!)
   (add-markdown-results!)
   (add-markdown-word!)
+  (add-markdown-web!)
   (add-note-from-word!))
