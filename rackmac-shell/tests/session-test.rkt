@@ -6,7 +6,7 @@
                   dock-split-edit dock-tabs-panes dock-tabs? document-path setting signal-peek signal-set!)
          (only-in "../../rally/rally/editor.rkt" sel-range-anchor sel-range-head selection-ranges selection-single)
          (only-in "../../rally/rally/test.rkt" headless-close-box!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../session.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in) "../session.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 
@@ -63,6 +63,43 @@
   (update-view! view #:scroll line-100)
   (close-and-start!)
   (check-equal? (scroll) line-100))
+
+(define folding-note "# One\nfirst\n## Under\nsecond\n\n# Two\nthird\n")
+(define (folds name) (for/list ([f (in-list (view-state-folds (view-of (current-workspace) (view-named name))))]) (cons (fold-from f) (fold-to f))))
+(define (collapse-one!)
+  (close-all!)
+  (define view (open-file! (put! "folds.md" folding-note)))
+  (open-file! (put! "a.txt" "the text of a"))
+  (until "the outline" (lambda () (= 3 (length (headings-in (current-workspace) view)))))
+  (update-view! view #:selection (selection-single 0 0))
+  (check-equal? (run! view 'collapse-section) 'done)
+  (turns)
+  (folds "folds.md"))
+
+(test-case "a section that was collapsed is so after a restart, and can be expanded"
+  (define before (collapse-one!))
+  (check-equal? (length before) 1)
+  (close-and-start!)
+  (check-equal? (folds "folds.md") before)
+  (check-false (unsaved? (view-named "folds.md")))
+  (check-equal? (run! (view-named "folds.md") 'expand-section) 'done)
+  (turns)
+  (check-equal? (folds "folds.md") '())
+  (close-and-start!)
+  (check-equal? (folds "folds.md") '() "what was expanded stays so"))
+
+(test-case "nothing is collapsed in a file that something else changed, or by a setting that this version does not know"
+  (for ([changed (list (string-append folding-note "more\n") (regexp-replace #rx"One" folding-note "Owl") (string-append "x" (substring folding-note 0 (sub1 (string-length folding-note)))))])
+    (void (collapse-one!))
+    (close-and-start! (lambda () (put! "folds.md" changed)))
+    (check-equal? (text-in (view-named "folds.md")) changed)
+    (check-equal? (folds "folds.md") '() changed))
+  (define saved-folds (setting 'folds '()))
+  (for ([odd (list '(1 (2) "x") (list (list 1 2 3)))])
+    (void (collapse-one!))
+    (close-and-start! (lambda () (signal-set! saved-folds odd)))
+    (check-equal? (names) '("a.txt" "folds.md"))
+    (check-equal? (folds "folds.md") '())))
 
 (test-case "a file that is gone is left out, and the others come back"
   (open-three!)

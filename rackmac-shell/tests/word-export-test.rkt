@@ -2,10 +2,11 @@
 ;; Export as Word (rackmac #613, #902), as a person does it.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/path racket/string
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
-         (only-in "../../rackmac-docx/main.rkt" docx-pkg document-text open-docx) (only-in "../../rackmac-docx/package.rkt" package-names package-ref)
+         (only-in "../../rackmac-docx/main.rkt" docx-pkg document-text open-docx) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref)
+         (only-in "../../rally/rally/test.rkt" click! find) "../settings.rkt" (only-in "../settings-window.rkt" open-settings!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
-(void (open-shell!))
+(define shell (open-shell!))
 (define (opened name text) (open-file! (put! name text)))
 (define (exported view name)
   (choosing (file name)
@@ -51,3 +52,20 @@
     (until "the message" (lambda () (ormap (lambda (m) (regexp-match? #rx"is open in Rackmac" m)) (messages)))))
   (check-equal? (file->string (file "kept.txt")) "mine"))
 (close-all!)
+
+(test-case "with a template that is chosen in Settings, the file has its styles; one that is gone is told, and no file is made"
+  (define template (file "Office.dotx"))
+  (call-with-output-file template (lambda (out) (write-bytes (package->bytes (docx-pkg (exported (opened "Base.md" "# T\n") "Base.docx"))) out)))
+  (define settings (open-settings! (lambda () shell)))
+  (choosing template
+    (click! (find settings #:name "Template for Word files: Choose\u2026"))
+    (until "the setting" (lambda () (equal? (setting-now 'notes.word-template) (path->string template)))))
+  (define view (opened "Offer.md" "# Offer\n"))
+  (check-equal? (document-text (exported view "Offer.docx")) "Offer\n")
+  (until "the message" (lambda () (ormap (lambda (m) (regexp-match? #rx"Offer.docx. is written with the template .Office.dotx.[.]" m)) (messages))))
+  (delete-file template)
+  (choosing (file "None.docx")
+    (run! view 'export-as-word)
+    (until "to be told" (lambda () (ormap (lambda (m) (regexp-match? #rx"The template .Office.dotx. cannot be used" m)) (messages)))))
+  (check-false (file-exists? (file "None.docx")))
+  (reset-settings! '(notes.word-template)))
