@@ -334,11 +334,20 @@
 (define (replace! r)
   (define (tell! words level) (change-workspace! (message-change (make-message words #:level level))))
   (with-handlers ([exn:fail? (lambda (e) (tell! (string-append "The words were not replaced. " (exn-message e)) 'warning))])
-    (define n (replace-in-notes! (replacing-from r) (replacing-to r) (replacing-changes r)))
-    (define words (format "\u201C~a\u201D was replaced in ~a." (replacing-from r) (counted n "note")))
-    (set! asked (add1 asked))
-    (signal-set! found (list (said 'said words)))
-    (tell! words 'info)))
+    ;; the rows are no longer what there is; a search that is made meanwhile keeps its own
+    (define this (add1 asked))
+    (define (say! words) (show! this (list (said 'said words))))
+    (define all? #f)
+    (replace-in-notes! (replacing-from r) (replacing-to r) (replacing-changes r)
+                       (lambda (n)
+                         (define words (if (zero? n) (format "\u201C~a\u201D was not replaced." (replacing-from r)) (format "\u201C~a\u201D was replaced in ~a." (replacing-from r) (counted n "note"))))
+                         (set! all? #t)
+                         (set! asked (max asked this))
+                         (say! words)
+                         (tell! words (if (zero? n) 'warning 'info))))
+    (unless all?
+      (set! asked this)
+      (say! "Replacing\u2026"))))
 
 ;; Asks at each place, and writes what was said once the last is answered or the person stops. So each note changes once, in one step of Undo, and Undo Replace
 ;; has all of it. After a stop, what is left is listed again, with the row that replaces the rest.

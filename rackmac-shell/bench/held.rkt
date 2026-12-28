@@ -70,7 +70,7 @@
 (define (replace! from to)
   (define text (text-in view))
   (define start (now))
-  (void (replace-in-notes! from to (list (note-change file text (for/list ([p (regexp-match-positions* (regexp from) text)]) (list (car p) (cdr p) to))))))
+  (replace-in-notes! from to (list (note-change file text (for/list ([p (regexp-match-positions* (regexp from) text)]) (list (car p) (cdr p) to)))) void)
   (begin0 (- (now) start) (sleep 1.1) (settle!)))
 (define (three f) (for/list ([i 4]) (if (even? i) (f "words" "terms") (f "terms" "words"))))
 (row "Replace in All Notes" (three replace!))

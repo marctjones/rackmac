@@ -3,15 +3,16 @@
 ;; within about a frame, since another command holds the kernel's loop, is shown at once and made when its turn comes (waiting.rkt); one that is then
 ;; refused goes out of the text again, with a message. Commands that were asked for later come after it, and find the document with it.
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" signal-peek)
+         (only-in "../rally/rally/main.rkt" call-soon signal-peek)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change-edits text-change)
          "workspace.rkt")
 (provide
  (contract-out
   ;; edits: from, to and what goes there, in the text that the view shows. command: takes them and a version of the document, as edit-text does. then:
-  ;; called on the kernel's loop once the edit is made, before any later command. Gives what the command came to, or 'running when it has not yet.
-  [send-edits! (->* (view-id? symbol? (listof list?)) ((-> any)) any)]
+  ;; called on the kernel's loop once the edit is made, before any later command. Gives what the command came to, or 'running when it has not yet; then
+  ;; later is called with that on the window's thread, once it is known.
+  [send-edits! (->* (view-id? symbol? (listof list?)) ((-> any) #:later (-> any/c any)) any)]
   ;; Has the thunk called after everything that waits now: at once when nothing does.
   [after-typing! (-> (-> any) void?)]))
 
@@ -35,7 +36,7 @@
   (run-command-evt 'take-turn (make-context (current-workspace) #:view view #:source 'key) #:arguments (list id)))
 (define (next-id!) (set! last-id (add1 last-id)) last-id)
 
-(define (send-edits! view command edits [then void])
+(define (send-edits! view command edits [then void] #:later [later void])
   (define waited? (positive? (hash-count turns)))
   (define record (view-record (signal-peek shown-signal) view))
   (define id (next-id!))
@@ -44,7 +45,7 @@
     [number
      (define answer (post! id view (turn number command then)))
      (define outcome (and (not waited?) (ended id number answer frame)))
-     (unless outcome (void (thread (lambda () (tell-of-news! (ended id number answer #f))))))
+     (unless outcome (void (thread (lambda () (let ([its (ended id number answer #f)]) (tell-of-news! its) (call-soon (lambda () (later its))))))))
      (show-latest!)
      (or outcome 'running)]
     [else

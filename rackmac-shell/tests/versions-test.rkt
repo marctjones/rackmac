@@ -164,7 +164,7 @@
 
 (test-case "a note that is not open has a version of what Replace in All Notes did, and that can be taken back"
   (define path (put! "closed.md" "a harbour"))
-  (replace-in-notes! "harbour" "port" (list (note-change path "a harbour" '((2 9 "port")))))
+  (replace-in-notes! "harbour" "port" (list (note-change path "a harbour" '((2 9 "port")))) void)
   (finish-keeping!)
   (check-equal? (its-files path) '("a port" "a harbour"))
   (answering "Undo Replace" (run! #f 'undo-rename) (turns))
@@ -179,7 +179,7 @@
   (rewrite! view "xylophone two") (save! view)
   (define second (open-file! other))
   (rewrite! second "marimba two") (save! second)
-  (replace-in-notes! "two" "three" (list (note-change path "xylophone two" '((10 13 "three")))))
+  (replace-in-notes! "two" "three" (list (note-change path "xylophone two" '((10 13 "three")))) void)
   (finish-keeping!) (turns)
   (define its-folder (for/first ([f (in-list (find-files directory-exists? person))] #:when (regexp-match? #rx"versions$" (path->string f))) (let-values ([(base _n _d) (split-path f)]) base)))
   (make-directory* (build-path its-folder "originals"))
@@ -247,7 +247,7 @@
   (check-false (anywhere? "oboe"))
   (rewrite! v2 "oboe again") (save! v2)
   (check-false (anywhere? "oboe"))
-  (replace-in-notes! "again" "gone" (list (note-change two "oboe again" '((5 10 "gone")))))
+  (replace-in-notes! "again" "gone" (list (note-change two "oboe again" '((5 10 "gone")))) void)
   (turns)
   (check-false (anywhere? "oboe") "nor is it kept to undo a replacement")
   (answering "Keep Versions" (run! v2 'keep-versions-again) (turns))
