@@ -212,12 +212,12 @@
 ;; A signal of which commands apply, by name, as things are now: for all the items of one menu bar, toolbar or menu, so that a key asks each question once.
 (define (applying-now #:target [target front-view] #:subject [subject subject-signal])
   (signal-map #:equal? eq?
-              (lambda (w s)
+              (lambda (w s _generation)      ; what is set is in the registry too, and a command can apply by it
                 (define view (target))
                 (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject s))
                 (define applies? (commands-apply ctx))
                 (lambda (name) (let ([found (resolve 'command name (context-scope ctx))]) (and found (applies? (entry-value found))))))
-              workspace-signal subject))
+              workspace-signal subject (registry-signal)))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))
 ;; now: as applying-now gives it, for the same target and subject. target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.

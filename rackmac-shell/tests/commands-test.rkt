@@ -410,7 +410,6 @@
   (check-equal? (document-record-kind (view-record (current-workspace) view)) 'docx)
   (check-equal? (map on? (map command-titled '("Show Pages" "Show as One Long Page"))) '(#f #t))
   (run! view 'show-continuous)
-  (turns)
-  (check-equal? (map on? (map command-titled '("Show Pages" "Show as One Long Page"))) '(#t #f))
+  (until "the menu to follow the setting" (lambda () (equal? (map on? (map command-titled '("Show Pages" "Show as One Long Page"))) '(#t #f))))
   (run! view 'show-pages)
   (close-all!))
