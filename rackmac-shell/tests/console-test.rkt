@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" window-close!)
          (only-in "../../rally/rally/editor.rkt" editor-state-string text-view-document)
-         (only-in "../../rally/rally/test.rkt" act! click! find find-all handle-element press! [type! type-in!] window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-value handle-node act! click! find find-all handle-element press! [type! type-in!] window-run-frame!)
          (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          (rename-in "../../rackmac-kernel/main.rkt") "../code-runner.rkt" "../console-window.rkt" "../files.rkt" "../parts.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
@@ -24,7 +24,9 @@
   (define (its) (let ([all (its-text)]) (substring all (min before (string-length all)))))
   (until (format "~s after ~s" expected s) (lambda () (string-contains? (its) expected)))
   (ready!))
-(define (choose! place) (window-run-frame! (console-window)) (act! (find (console-window) #:role 'combo-box #:name "Where it runs") 'set-value place) (turns) (ready!))
+(define (choose! place) (window-run-frame! (console-window)) (act! (find (console-window) #:role 'combo-box #:name "Where it runs") 'set-value place) (turns)
+  (check-equal? (accessibility-node-value (handle-node (find (console-window) #:role 'combo-box #:name "Where it runs"))) place)
+  (ready!))
 (define (command? name) (pair? (registry-entries 'command name)))
 (define (open!) (check-equal? (run! #f 'open-racket-console) 'done) (until "the console" console-window) (turns))
 
@@ -100,7 +102,6 @@
   (gives (string-append "(register! 'command 'shout (make-command 'shout (lambda (context document) (define now (call-service 'documents 'read document))"
                         " (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) '((0 1 \"A\"))) (hasheq 'label \"Shout\")) (void))"
                         " #:title \"Shout\" #:help \"Shouts.\" #:arguments (list (make-argument 'document document-handle-type))))") "> ")
-  (sleep 1) (turns) (println (its-text))
   (until "the command" (lambda () (command? 'shout)))
   (check-equal? (run! v 'shout) 'done)
   (check-equal? (text-in v) "A note"))

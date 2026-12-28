@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" button call-soon choice column computed open-window row signal signal-map signal-peek signal-ref signal-set! signal-view text while-attached!
                   window-closed? window-to-front! window?)
          (only-in "../rally/rally/editor.rkt" text-style)
-         (only-in "../rally/rally-kit/console.rkt" console make-transcript transcript-clear! transcript-error-output transcript-output transcript-value!)
+         (only-in "../rally/rally-kit/console.rkt" console make-transcript transcript-add! transcript-clear! transcript-output)
          "../rackmac-kernel/main.rkt" (only-in "console-session.rkt" language-session part-session racket-session session-end! session-enter! session-stop!)
          "error-place.rkt" (only-in "folders.rkt" all-notes-folders) "look.rkt" "menus.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
 (provide open-racket-console (contract-out [console-window (-> (or/c #f window?))]))
@@ -48,7 +48,7 @@
     (make-transcript #:on-enter (lambda (s) (signal-set! wrong-at #f) ((session-enter! now) s))
                      ;; a program that runs in the Racket apart reads lines, whatever is in them
                      #:complete? (lambda (s) (or (and (signal-peek busy?) (eq? (signal-peek place) 'racket)) (whole? s)))))
-  (define (note! words) (transcript-value! talk words #:style note-style))
+  (define (note! words) (transcript-add! talk (string-append words "\n") #:style note-style))
   (define (begin!)
     (signal-set! busy? #t)
     (signal-set! wrong-at #f)
@@ -95,7 +95,7 @@
                          (text "Runs in:")
                          (signal-view options
                                       (lambda (its)
-                                        (choice (map place-title its) #:name "Where it runs" #:selection (signal (index-of its (signal-peek place)))
+                                        (choice (map place-title its) #:name "Where it runs" #:selection (signal-map (lambda (p) (index-of its p)) place)
                                                 #:on-change (lambda (i) (when i (go-to! (list-ref its i))))))))
                     (text (signal-map place-help place) #:font 'caption #:foreground 'text-2 #:wrap? #t))
             (console talk #:grow 1)

@@ -198,11 +198,11 @@
     ;; What is expanded under the weaker inspector cannot be changed. So the same source, which has passed, is expanded again.
     (if lines? (parameterize ([current-code-inspector strong]) (compile (mark-lines (expand its) name name))) plain)))
 
-;; An expression or a definition that is tried in a module of a part that is loaded (trying.rkt), under the same inspector.
+;; An expression or a definition that is tried in a module of a part that is loaded (trying.rkt). It can name what the part language and that module have,
+;; as the part's own code can. It is compiled under the kernel's own inspector, since what a contract lifts out of an expression becomes a
+;; variable of the module that a weaker one may not name; it runs under the part's.
 (define (compile-tried form namespace)
-  (define strong (current-code-inspector))
-  (parameterize ([current-namespace namespace] [current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
-    (compile (namespace-syntax-introduce form))))
+  (parameterize ([current-namespace namespace]) (compile (namespace-syntax-introduce form))))
 (define (loading-under strong)
   (define load (current-load/use-compiled))
   (lambda (path expected) (parameterize ([current-code-inspector strong]) (load path expected))))
