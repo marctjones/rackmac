@@ -1,50 +1,20 @@
-#lang racket/base
+#lang rackmac/part
 ;; A slide show (docs/SLIDES.md): the slides full screen, and with a second display the notes, the next slide and a clock on the other. It goes on when
 ;; the document's pane goes away, as when another tab is chosen, and ends with Escape or when one of its windows is closed. One runs at a time.
-(require racket/contract/base racket/string
-         (only-in "../rally/rally/main.rkt" button call-after column computed focus! host-screen-work open-window row screens scroll-area signal
-                  signal-map signal-observe! signal-peek signal-ref signal-set! split-pane text window-close! window-closed? window-set-fullscreen! window?)
-         (only-in "../rally/rally/draw.rkt" rect-h rect-w)
-         "look.rkt" "slide-steps.rkt" "slide-view.rkt" "stop.rkt")
-(provide
- (contract-out
-  ;; on-slide: is given the place of each slide the show goes to. on-link: where a link that was clicked leads out of the slides, and its words.
-  [start-slide-show! (->* (shown-slides?) (#:index exact-nonnegative-integer? #:on-slide (-> exact-nonnegative-integer? any) #:on-link (or/c #f (-> any/c string? any))) void?)]
-  [end-slide-show! (-> void?)]
-  ;; for tests, which have one display
-  [open-show! (->* (shown-slides? exact-nonnegative-integer? (-> exact-nonnegative-integer? any) exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))
-                   (#:swap (or/c #f (-> any)) #:began real? #:on-link (or/c #f (-> any/c string? any))) show?)]
-  [running-show (-> (or/c #f show?))]
-  [show? (-> any/c boolean?)]
-  [show-at (-> show? any/c)]                       ; a signal of the slide's place, or 'end
-  [show-slides-window (-> show? window?)]
-  [show-notes-window (-> show? (or/c #f window?))]
-  ;; The slides part says how a slide is drawn. A show uses that.
-  [use-slide-views! (-> procedure? procedure? void?)]))
+(require racket/string rackmac/elements rackmac/slides "shown.rkt" "steps.rkt" "view.rkt")
+(provide start-slide-show! open-show! end-slide-show! running-show show-at)
 
-(define make-view #f)
-(define prepare-view! #f)
-(define (use-slide-views! make prepare!)
-  (set! make-view make)
-  (set! prepare-view! prepare!))
-(define (slide-view shown #:index [index 0] #:name [name "Slide"] #:on-go [on-go #f] #:on-link [on-link #f] #:ground [ground #f])
-  (unless make-view (error 'slide-show "the slides part has not said how a slide is drawn"))
-  (make-view shown #:index index #:name name #:on-go on-go #:on-link on-link #:ground ground))
-(define (slide-view-prepare! el i)
-  (unless prepare-view! (error 'slide-show "the slides part has not said how a slide is drawn"))
-  (prepare-view! el i))
-
-
-;; end!: closes its windows, of which one may be closing already.
-(struct show (at slides-window notes-window end!))
+;; on-slide: is given the place of each slide the show goes to. on-link: where a link that was clicked leads out of the slides, and its words.
+;; at: a signal of the slide's place, or 'end.
+(struct show (at end!))
 (define running #f)
 (define (running-show) running)
-(define (end-slide-show!) (when running ((show-end! running) #f)))
+(define (end-slide-show!) (when running ((show-end! running))))
 
 (define (start-slide-show! shown #:index [index 0] #:on-slide [on-slide void] #:on-link [on-link #f])
   (define began (current-inexact-monotonic-milliseconds))
   (let open ([index index] [swapped? #f])
-    (define-values (for-slides for-notes) (show-displays (length (screens)) #:swapped? swapped?))
+    (define-values (for-slides for-notes) (show-displays (display-count) #:swapped? swapped?))
     (define now #f)
     (define (swap!)
       (define at (signal-peek (show-at now)))
@@ -66,14 +36,12 @@
   (define following (signal-map (lambda (i) (show-step i 'next #:count count #:hidden? hidden?)) at))
 
   (define ended? #f)
-  (define (end! closing)
+  (define (leave!)
     (unless ended?
       (set! ended? #t)
       (when (eq? running its) (set! running #f))
       (stop)
-      (for ([w (in-list (list slides-window notes-window))])
-        (when (and w (not (eq? w closing)) (not (window-closed? w))) (window-close! w)))))
-  (define (leave!) (end! #f))
+      (close-full-screen! windows)))
   (define keys (hash 'escape leave!))
   (define stop
     (signal-observe! at (lambda (i)
@@ -89,19 +57,12 @@
     (slide-view shown #:index drawn #:name (signal-map words at) #:on-go go #:on-link follow! #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
   (define-values (notes-page its-slide)
     (if for-notes (speakers-page shown at drawn following go follow! keys began leave! swap! (lambda () ended?)) (values #f #f)))
-  (define (opened page title screen)
-    (define work (host-screen-work (list-ref (screens) screen)))
-    (define w
-      (open-window (hear-stop! page) #:title title #:screen screen #:x 0 #:y 0 #:width (rect-w work) #:height (rect-h work) #:menu-bar? #f #:follow-appearance window-theme
-                   #:on-close (lambda () (end! w))))
-    w)
-  (define notes-window (and for-notes (opened notes-page "Notes" for-notes)))
-  (define slides-window (opened (column #:grow 1 #:align 'stretch #:keys keys slides) "Slide Show" for-slides))
-  (define its (show at slides-window notes-window end!))
+  (define its (show at leave!))
+  (define windows
+    (open-full-screen! (cons (list "Slide Show" (column #:grow 1 #:align 'stretch #:keys keys slides) for-slides slides)
+                             (if for-notes (list (list "Notes" notes-page for-notes its-slide)) '()))
+                       #:on-close leave!))
   (set! running its)
-  (when notes-window (focus! its-slide notes-window))
-  (focus! slides slides-window)
-  (window-set-fullscreen! slides-window #t #:screen for-slides)
   (prepare!)
   its)
 

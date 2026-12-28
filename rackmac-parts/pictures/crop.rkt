@@ -1,18 +1,11 @@
-#lang racket/base
+#lang rackmac/part
 ;; The frame round what a crop keeps: where it is taken hold of, and where it is after a drag. Pure. A frame is x, y, width and height in whole pixels of
 ;; the picture.
-(require racket/contract/base racket/match)
-(define count/c exact-positive-integer?)
-(define frame/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? count/c count/c))
-;; all: the frame moves as it is; else the sides that move.
-(define grip/c (or/c 'all (non-empty-listof (or/c 'left 'right 'top 'bottom))))
-(provide
- frame/c
- (contract-out
-  [grip-at (-> frame/c real? real? (>=/c 0) (or/c #f grip/c))]         ; at a point of the picture; reach: how near a side is near enough
-  [frame-dragged (-> frame/c grip/c real? real? count/c count/c frame/c)]))   ; by so much; the picture's width and height
+(require racket/match)
+(provide crop-grip-at frame-dragged)
 
-(define (grip-at frame px py reach)
+;; What is there at a point of the picture: 'all to move the frame as it is, else the sides that move, or #f. reach: how near a side is near enough.
+(define (crop-grip-at frame px py reach)
   (match-define (list x y w h) frame)
   (define (near a b before after)      ; the nearer of two sides, when one is near
     (define-values (to-a to-b) (values (abs a) (abs b)))
@@ -22,6 +15,7 @@
        (let ([sides (append (near (- px x) (- px x w) 'left 'right) (near (- py y) (- py y h) 'top 'bottom))])
          (if (null? sides) 'all sides))))
 
+;; By so much; wide, high: the picture's.
 (define (frame-dragged frame grip dx dy wide high)
   (match-define (list x y w h) frame)
   (define (sided before after start length by extent)      ; -> start and length

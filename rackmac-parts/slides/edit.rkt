@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Words typed where they stand on the slide, and when the keyboard has left an element (docs/SLIDES.md).
-(require racket/list rackmac/elements rackmac/editor rackmac/slides "view.rkt")
+(require racket/list rackmac/elements rackmac/editor rackmac/slides "shown.rkt" "view.rkt")
 (provide slide-editor slide-editor-show! slide-editor-select! slide-editor-relook! slide-editor-range leaving)
 
 ;; ---- who has the keyboard ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 ;; (docx.rkt) and on slides (slide-pictures.rkt).
 (require racket/contract/base racket/math
          (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! gfx-backing-scale gfx? picture-size picture? read-picture render-picture)
-         (only-in "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-drawing?) "picture-place.rkt" "svg-paint.rkt")
+         (only-in "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-drawing?) "svg-paint.rkt")
 (provide
  (contract-out
   ;; levels: the picture, then each half as large as the one before. Drawing one much smaller than it is leaves pixels out, so the level nearest
@@ -25,7 +25,9 @@
   ;; How many of its pixels stand for one of the screen's units, each way: 2 or 3 for a PNG file that says so, as a screenshot of a sharp screen does, and else 1.
   [picture-density (-> bytes? (or/c 1 2 3))]
   ;; Its width and height, from the file's header alone, or #f.
-  [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]))
+  [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]
+  ;; Which of so many halvings has enough pixels for a zoom, which is how many of the screen's units one of the picture's pixels takes.
+  [level-for (-> (and/c real? positive?) exact-positive-integer? exact-nonnegative-integer?)]))
 
 ;; missing: what of a picture does not show, in words for the person.
 (struct shown-picture (width height levels drawing missing) #:authentic)
@@ -127,3 +129,5 @@
     (hash-set! extents bytes extent)
     extent)
   (hash-ref extents bytes look))
+(define (level-for zoom count)
+  (let halve ([level 0] [size 1/2]) (if (and (< (add1 level) count) (>= size zoom)) (halve (add1 level) (/ size 2)) level)))

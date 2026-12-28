@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
-(require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt" "view.rkt" "edit.rkt")
+(require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "edit.rkt" "shown.rkt" "talk.rkt" "view.rkt" "writer.rkt")
 (provide slides-in-pane follow-link-in! add-show-commands! add-search! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
@@ -54,7 +54,8 @@
         [(list (? string? name) (? exact-nonnegative-integer? i)) (signal-set! at (or (and (not (string=? name "")) (index-of-name v name)) i))]
         [_ (void)])))
   ;; The pane stays as long as there are slides, so that nobody loses the keyboard while typing.
-  (define state (signal-map (lambda (now) (cond [(not now) 'reading] [(string? now) now] [(zero? (shown-slides-count now)) 'empty] [else 'slides])) read))
+  ;; After another copy of this part took its place the slides are those of the one before, until they were read again.
+  (define state (signal-map (lambda (now) (cond [(string? now) now] [(not (shown-slides? now)) 'reading] [(zero? (shown-slides-count now)) 'empty] [else 'slides])) read))
   (signal-view #:grow 1 state
                (lambda (now)
                  (case now

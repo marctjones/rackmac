@@ -1,14 +1,10 @@
-#lang racket/base
+#lang rackmac/part
 ;; What is dragged in a drawing goes to the edges and the middles of what stands near its way. Pure. Boxes are (list left top right bottom).
-(require racket/contract/base racket/list racket/match)
-(define box4/c (list/c real? real? real? real?))
-(define side/c (or/c 'left 'right 'top 'bottom))
-(provide
- (contract-out
-  ;; box: where it is dragged to; sides: those that are dragged, or none when all of it moves; reach: how near is near enough. -> how much further it goes across and down, and
-  ;; the lines to show for that, each (list x1 y1 x2 y2) from the one to the other.
-  [snapped (-> box4/c (listof side/c) (listof box4/c) (>=/c 0) (values real? real? (listof box4/c)))]))
+(require racket/list racket/match)
+(provide snapped)
 
+;; box: where it is dragged to; sides: those that are dragged, or none when all of it moves; reach: how near is near enough. -> how much further it goes across and down, and
+;; the lines to show for that, each (list x1 y1 x2 y2) from the one to the other.
 (define (snapped box sides others reach)
   (match-define (list l t r b) box)
   (define (lines-of from to before after) (cond [(null? sides) (list from (/ (+ from to) 2) to)] [(memq before sides) (list from)] [(memq after sides) (list to)] [else '()]))

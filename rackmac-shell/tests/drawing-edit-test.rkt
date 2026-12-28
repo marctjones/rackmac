@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/test.rkt" click! current-file-choice find find-all press! root-pointer! [type! type-text!])
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../../rackmac-svg/edit.rkt" thing-box thing-ends) "../files.rkt" "../pictures.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presented.rkt" presented-value subject-selection) (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../../rackmac-svg/edit.rkt" thing-box thing-ends) "../files.rkt" "../pictures.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 ;; Asked before anything else, and nothing is opened to find out.
@@ -68,7 +68,7 @@
 ;; As from the menu, about what is chosen in the pane, with the answers.
 (define (on-chosen! view name . answers)
   (define subject (signal-peek subject-signal))
-  (apply run-from-window! view name #:source 'menu #:subject subject (drawing-selection-in subject) answers))
+  (apply run-from-window! view name #:source 'menu #:subject subject (for/first ([p (in-list (subject-selection subject))]) (presented-value p)) answers))
 (define (number-after rx s) (string->number (second (regexp-match rx s))))
 (define (near? a b [by 0.6]) (< (abs (- a b)) by))
 

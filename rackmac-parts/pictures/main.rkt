@@ -4,7 +4,7 @@
 ;;
 ;; A document's data is (list bytes change): the file as it was read, and what was done to its picture since. Changing it puts another change there, or
 ;; in a drawing other bytes.
-(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell "drawing.rkt" "hold.rkt" "view.rkt")
+(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell "change.rkt" "drawing.rkt" "hold.rkt" "view.rkt")
 (provide start)
 
 (define here (in-kind 'picture))
