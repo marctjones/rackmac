@@ -329,3 +329,33 @@
       (check-equal? (list (sync/timeout 20 answers) (sync/timeout 20 answers)) '("started" "started") (format "killed after ~a ms" ms)))))
 
 (delete-directory/files dir)
+
+;; ---- where it went wrong --------------------------------------------------------------------------
+
+(test-case "an error in a part names the file and the line, also from the compiled form that is kept"
+  (define (failure-of thunk) (with-handlers ([exn:fail? values]) (thunk) #f))
+  (define (lines-in folder #:needs [needs '()] . modules)
+    (write-in folder "part.rktd" (format "~s" `(part 1 (id ,(string->symbol folder)) ,@needs)))
+    (for ([m (in-list modules)]) (apply write-in folder m))
+    (build-path dir folder))
+  (define (where folder #:kept-in [kept #f] [use void])
+    (define-values (manifest hash) (read-part-manifest folder))
+    (define approval (make-approval hash (part-manifest-id manifest) (part-manifest-needs manifest)))
+    (define p #f)
+    (define e (failure-of (lambda () (set! p (load-part! folder #:limits quick #:kept-in kept #:approval approval)) (use p))))
+    (when p (end-part! p))
+    (error-line e))
+  (check-equal? (where (lines-in "unread" '("main.rkt" "#lang rackmac/part" "(provide start)" "(define (start g)" "  (list 1 2)"))) '("main.rkt" . 3))
+  (check-equal? (where (lines-in "unbound" '("main.rkt" "#lang rackmac/part" "(provide start)" "(define (start g)" "  (no-such-name 1))"))) '("main.rkt" . 4))
+  (check-equal? (where (lines-in "starting" '("main.rkt" "#lang rackmac/part" "(provide start)" "(define (start g)" "  (define l 1)" "  (set! l '())" "  (list 1" "        (car l)))"))) '("main.rkt" . 7))
+  (define helped
+    (lines-in "helped" '("main.rkt" "#lang rackmac/part" "(require \"helper.rkt\")" "(provide start)" "(define (start g)" "  (lambda (l)" "    (map third-of" "         l)))")
+              '("helper.rkt" "#lang rackmac/part" "(provide third-of)" "" "(define-syntax-rule (its l) (car (cdr (cdr l))))" "(define (third-of l)" "  (cond" "    [(null? l) #f]" "    [else" "     (its l)]))")))
+  (define kept (make-temporary-file "kernel-kept-~a" 'directory))
+  (for ([_ 2])
+    (check-equal? (where helped #:kept-in kept (lambda (p) (call-part p (part-started p) '((1 2 3) (1 2))))) '("helper.rkt" . 9)))
+  (check-equal? (length (directory-list kept)) 1)
+  (delete-directory/files kept)
+  (check-equal? (where (lines-in "ordinary" #:needs '((needs (full))) '("main.rkt" "#lang racket/base" "(provide start)" "(define (start g)" "  (vector-ref" "   (vector)" "   1))"))) '("main.rkt" . 4))
+  (check-false (error-line (failure-of (lambda () (car '())))))
+  (check-false (error-line 'nothing)))

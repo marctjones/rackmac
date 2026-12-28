@@ -9,7 +9,7 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("awake" "text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
+  '("awake" "text" "line-marks" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
     "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "context" "run-log" "narrow"
     "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "running" "doors" "libraries" "part" "question" "loader" "start"))
@@ -18,7 +18,7 @@
    '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
      "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/tcp" "racket/treelist"
      "openssl"   ; loaded by doors.rkt when a part first makes a connection with TLS
-     "setup/dirs" "syntax/parse")))
+     "setup/dirs" "syntax/kerncase" "syntax/parse")))
 
 (define (modules-in dir) (for/list ([f (in-list (directory-list dir #:build? #t))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (regexp-match? #rx"info[.]rkt$" (path->string f))) (simple-form-path f)))
 (define doors (modules-in package-dir))

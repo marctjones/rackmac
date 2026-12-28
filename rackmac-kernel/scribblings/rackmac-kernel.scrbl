@@ -1387,9 +1387,14 @@ the one that an owner was given, and says whether it had it. No part may call th
 @defproc[(exn:fail:kernel:owner? [v any/c]) boolean?]
 @defproc[(exn:fail:kernel:owner-owner [e exn:fail:kernel:owner?]) owner?]
 @defproc[(exn:fail:kernel:owner-cause [e exn:fail:kernel:owner?]) any/c]
+@defproc[(error-line [v any/c]) (or/c #f (cons/c string? exact-positive-integer?))]
 )]{
 The kernel's exceptions, all kinds of the first: no such entry; not
 allowed; and a part's code that failed, with whose it was and what it raised.
+
+@racket[error-line] says where in the part that was: the name of its file and the line, for what cannot be read or compiled and for
+what fails while it runs. It is @racket[#f] when that is not known, as for what fails in one of Rackmac's own parts, whose lines are not
+kept track of while they run.
 
 @examples[#:eval ev
 (define (caught thunk) (with-handlers ([exn:fail? values]) (thunk)))
@@ -1400,6 +1405,7 @@ allowed; and a part's code that failed, with whose it was and what it raised.
 (exn:fail:kernel:owner? plain)
 (exn:fail:contract? (caught (lambda () (exn:fail:kernel:owner-owner plain))))
 (exn:fail:contract? (caught (lambda () (exn:fail:kernel:owner-cause plain))))
+(error-line plain)
 ]}
 
 @; ===================================================================================================
