@@ -2,7 +2,7 @@
 ;; What a pointer does with links in a text: resting on one says where it goes, and a click with Mod follows it. A pressed-link, such as the
 ;; box of a task, needs no Mod, and nothing is said about it. It lies round the editor,
 ;; which is a part's and may be another one, and hears what the text does not use. So every editor with a text view has it.
-(require racket/contract/base
+(require racket/contract/base "on-paper.rkt"
          (only-in "../rally/rally/main.rkt" set-property!)
          (only-in "../rally/rally/element.rkt" define-element element-absolute-bounds element-ancestors element-children element-data element? event-type event-x event-y
                   intrinsic-size layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property
@@ -56,7 +56,7 @@
 (define (nothing-selected? el)
   (sel-range-empty? (selection-main (text-view-state-selection (text-view-state-of (property el 'text-element))))))
 
-(define (view-round el) (let ([its (findf link-layer? (element-ancestors el))]) (and its (property its 'view))))
+(define (view-round el) (let ([its (findf link-layer? (element-ancestors el))]) (cond [its (property its 'view)] [(current-paper) => for-paper-view] [else #f])))
 
 (define longest-shown 300)
 (define how-to (if (eq? (system-type) 'macosx) "Command-click to open" "Ctrl+click to open"))
