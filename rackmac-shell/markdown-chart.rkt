@@ -10,7 +10,7 @@
 ;; show, with commas; all when it does not say. The first column that is shown has the words along the axis, or the x values of a scatter chart, and each
 ;; other one that has numbers is a series. The chart is worked out from the text alone, with the note's look; what cannot be drawn says why in its place.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/draw.rkt" draw-label! fill-rect! fit-text font stroke-rounded-rect! size)
+         (only-in "../rally/rally/draw.rkt" draw-label! fill-rect! fit-text font gfx? stroke-rounded-rect! size)
          (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data element-type? event-type
                   look-properties pointer-event-button pointer-event? properties property semantics)
          (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
@@ -23,6 +23,10 @@
           [chart-of (-> string? (listof md:block?) md:block? (or/c chart? string?))]     ; the note's text and blocks, and the chart's; or why there is none, for the person
           [chart-settings (-> string? md:block? (listof (cons/c string? string?)))]
           [chart-kind-names (listof string?)]
+          ;; For what is not a window: how large one is there, drawing it, and what it shows in words.
+          [chart-extent (-> (values real? real?))]
+          [draw-chart! (-> gfx? chart? (>/c 0) (>/c 0) any)]
+          [chart-says (-> chart? string?)]
           [chart-in-text-type element-type?]
           [chart-in-text? (-> any/c boolean?)]
           [chart-in-text-chart (-> chart-in-text? (or/c chart? string?))]))
@@ -105,6 +109,9 @@
 
 (define-values (natural-width natural-height) (values 560 320))
 (define pixels-a-point 4/3)
+(define (chart-extent) (values natural-width natural-height))
+(define (chart-says c) (chart-words c))
+(define (draw-chart! g c w h) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff"))
 
 ;; On white, in a dark window too, as the charts of the other kinds of document are.
 (define (paint el g w h)
@@ -112,7 +119,7 @@
   (cond
     [(chart? c)
      (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not drawn: ~a" (exn-message e)))])
-       (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff"))
+       (draw-chart! g c w h))
      (stroke-rounded-rect! g "#d0d0d0" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)]
     [else
      (define words (font #:size 12))

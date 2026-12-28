@@ -16,4 +16,5 @@
   (add-markdown-view-commands!)
   (add-markdown-code!)
   (add-markdown-arrivals!)
-  (add-markdown-results!))
+  (add-markdown-results!)
+  (add-markdown-word!))

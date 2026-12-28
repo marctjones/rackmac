@@ -11,7 +11,7 @@
 ;; and every block/inline struct), so it needs no new mdlib API: `document-headings` is a pure
 ;; function of a `document?` the parser gives (rackmac-markdown/main.rkt).
 (require racket/list racket/string "main.rkt")
-(provide (struct-out doc-heading) document-headings inlines->text)
+(provide (struct-out doc-heading) document-headings inlines->text slug)
 
 ;; level: 1-6. start/end: the heading block's span, as offsets into the document text --
 ;; the same numbers the document's selection and the seam's positions use. text: the heading's
@@ -46,3 +46,10 @@
     [(date-ref? x) (if (date-ref-keyword x) (string-append (date-ref-keyword x) " " (date-ref-date x)) (date-ref-date x))]
     [(or (soft-break? x) (hard-break? x)) " "]
     [else ""]))
+
+;; As GitHub and most others write one in a link: "What is left?" is what-is-left.
+(define (slug s)
+  (list->string
+   (for*/list ([c (in-string (string-foldcase (string-trim s)))] #:when (or (memv c '(#\space #\- #\_)) (memq (char-general-category c) word-categories)))
+     (if (char=? c #\space) #\- c))))
+(define word-categories '(lu ll lt lm lo mn mc me nd nl no))

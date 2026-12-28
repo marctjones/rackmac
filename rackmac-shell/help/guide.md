@@ -36,9 +36,11 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - What Rackmac cannot show or change stays in the file, and Rackmac says so.
 - **Compare Two Documents** in the Tools menu shows what differs between two files.
 
-## Print, or send a PDF
+## Print, or send a PDF or a Word file
 
 **File > Print** prints a note, a text or a program. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always black on white, whatever the window looks like.
+
+**File > Export as Word** saves a note as a Word document. Headings, lists and tables are Word's own there, a list of other notes is a table with what it shows now, and charts are pictures. Links to your other notes are only their words, and hidden comments are left out.
 
 ## Get something back
 
