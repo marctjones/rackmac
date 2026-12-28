@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/test.rkt" find-all root-width window-run-frame!)
          (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../pictures.rkt" (only-in "../shown-picture.rkt" draw-shown! read-shown shown-picture-drawing shown-picture-levels) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" (except-in "../pictures.rkt" draw-shown!) (only-in "../shown-picture.rkt" draw-shown! read-shown shown-picture-drawing shown-picture-levels) "../text-picture.rkt" "../window.rkt" "../workspace.rkt")
 
 (define (svg #:attrs [attrs "viewBox='0 0 100 100'"] . inside)
   (string->bytes/utf-8 (string-append "<svg xmlns='http://www.w3.org/2000/svg' " attrs ">" (string-append* inside) "</svg>")))

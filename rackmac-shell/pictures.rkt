@@ -5,7 +5,7 @@
 ;; What is done to a picture is a picture-change, beside the file's bytes.
 (require racket/contract/base racket/math
          (only-in "../rackmac-svg/main.rkt" drawing-ending drawing-width looks-like-drawing?)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own)
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" provide-handed)
          (only-in "../rally/rally/draw.rkt" rect rect-h rect-w rect-x rect-y)
          (only-in "../rackmac-slides/main.rkt" [rect slides-rect] [rect-h slides-rect-h] [rect-w slides-rect-w] [rect-x slides-rect-x] [rect-y slides-rect-y])
          "color-choice.rkt" "drawing-file.rkt" "elsewhere.rkt" "picture-change.rkt" (rename-in "picture-frame.rkt" [grip-at frame-grip-at]) "picture-made.rkt" "picture-place.rkt" "shown-picture.rkt"
@@ -17,7 +17,7 @@
  (all-from-out "drawing-file.rkt") (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code])
  shown-picture? shown-picture-things? shown-picture-drawing shown-picture-width shown-picture-height most-pixels
  shown-picture-missing      ; what of a picture does not show, in words for the person
- draw-shown! svg-picture-drawing drawing-width
+ svg-picture-drawing drawing-width
  fit-zoom held-zoom next-zoom start-of held-middle middle-about
  frame/c frame-grip-at frame-dragged
  frame-grips grip-under box-dragged snapped
@@ -30,6 +30,9 @@
   [read-shown-picture (->* (bytes?) (picture-change?) (or/c string? shown-picture?))]
   [write-changed-picture (-> bytes? picture-change? (or/c string? bytes?))]
   [picture-writable? (-> bytes? boolean?)]))            ; whether it is in a format that can be written
+
+;; Drawing may take a while: that is not held against the part, whose own time on the window's thread is short.
+(provide-handed draw-shown!)
 
 (define (picture-format bs)
   (cond [(regexp-match? #rx#"^\211PNG\r\n\32\n" bs) 'png]

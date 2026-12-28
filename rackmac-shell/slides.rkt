@@ -20,7 +20,7 @@
          shown-slide-picture? shown-slide-next-cell shown-slide-shape shown-slide-place-now shown-slide-come shown-slides-search slide-file-with-picture slide-file-with-box slide-file-with-look slide-color-type slide-color-code slide-thing-moved slide-file-with-thing slide-file-with-picture-added slide-file-with-cut slide-file-without-thing slide-file-with-thing-order slide-copied slide-pasted slide-file-with-pasted slide-file-with-table slide-file-with-paint slide-file-with-link slide-selection-link slide-selection-target slide-paint-type slide-paint-code slide-shape-type slide-shape-form
          shown-slide-name shown-slide-notes-words shown-slide-words shown-slide-movables
          shown-slides-width shown-slides-height shown-slides-pictures shown-slides-small shown-slides-waiting set-shown-slides-waiting! shown-slides-views set-shown-slides-views!
-         slide->picture shown-slide-picture-names shown-slide-find shown-slide-place-at shown-slide-link-at shown-slide-link-place shown-slide-shape-box shown-slide-looks shown-slide-stretches shown-slide-font-size
+         shown-slide-picture-names shown-slide-find shown-slide-place-at shown-slide-link-at shown-slide-link-place shown-slide-shape-box shown-slide-looks shown-slide-stretches shown-slide-font-size
          movable? movable-place movable-resize? movable-ratio? movable-box-of shown-slide-movable
          slide-grips slide-grip-under slide-box-dragged paint-words! end-words
          slide-picture! slide-pictures-wanted! slide-pictures-listen! slide-keyboard-in?
@@ -32,4 +32,5 @@
      (if (or (not (string? target)) (eq? (car (link-place target #f)) 'heading))
          (change-workspace! (message-change (make-message "This link leads to a place in the presentation that Rackmac does not find." #:level 'warning)))
          (follow-target! view (document-link 0 0 target words))))))
-(provide-handed shown-slides-changed! start-slide-show! use-slide-views!)
+;; Drawing a slide may take a while: that is not held against the part, whose own time on the window's thread is short.
+(provide-handed slide->picture shown-slides-changed! start-slide-show! use-slide-views!)
