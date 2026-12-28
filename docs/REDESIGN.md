@@ -747,7 +747,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Nothing |
 | 8 Library and ports | All of it, printing too | Previews that run a document, which are not in the plan: the sandbox (rally #414) |
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Editing a formula in its cell (rally #481). Until then a field above the grid can stand in |
-| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF from the pages (rally #524), footnotes (rally #520), sections (rally #521) |
+| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28). Footnotes at the foot of the page (rally #520), sections in the window (rally #621) |
 | 11 Rarer formats | All of it | Nothing |
 | PDF | Nothing | The sandbox (rally #414) |
 | Other people's parts | Asking at first use, a record of where a part came from | Parts that draw: rally #411 and #412. Everything else: the sandbox (rally #414) |

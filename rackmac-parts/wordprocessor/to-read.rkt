@@ -21,10 +21,13 @@
     (computed! 'wordprocessor-labels labels "The numbers and bullets of the document.")
     (computed! 'wordprocessor-pictures wordprocessor-pictures "The pictures of the document.")
     (register! 'text-decorations name (lambda (record) (filter values (for/list ([what (in-list '(wordprocessor-look wordprocessor-breaks wordprocessor-labels wordprocessor-pictures))]) (its what record)))) #:scope here)
+    (computed! 'wordprocessor-comment-marks comment-marks "Marks the words that have a comment.")
+    (register! 'selection-decorations name (lambda (record _selection) (filter values (list (its 'wordprocessor-comment-marks record)))) #:scope here)
     (computed! 'wordprocessor-headings headings "The headings of the document.")
     (register! 'text-outline name (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
     (computed! 'wordprocessor-notes notes "The comments, notes and tracked changes of the document.")
     (register! 'text-notes name (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'wordprocessor-notes record) '()))) #:scope here)
+    (register! 'paper-notes name (lambda (record) (notes-for-paper (document-record-value record))) #:scope here)
     (register! 'text-links name link-in #:scope here)))
 
 ;; Of 'word-label, which is on the break that ends an item's first line.

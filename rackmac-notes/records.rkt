@@ -2,7 +2,7 @@
 ;; What views ask about (view-query.rkt): the tasks and the sections of a note, and the note itself, as records. Read from its text by docs/OUTLINE-FORMAT.md.
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-markdown/main.rkt" document-children front-matter? front-matter-fields parse-document all-extensions) "../rackmac-markdown/outline.rkt"
-         (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "expression.rkt" iso->number) "habits.rkt" "view-query.rkt")
+         (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "expression.rkt" iso->number) "habits.rkt" "time-log.rkt" "view-query.rkt")
 (provide
  (contract-out
   ;; What is known of a note's text, which stays while the text is the same: its items and its front matter.
@@ -12,7 +12,9 @@
   ;; of, an outline-item or #f for the note itself, for the record's source.
   ;; log: of the activity log, by log-entries.
   [note-records (->* (read-note? #:title string? #:folder string? #:modified (or/c #f string?) #:today string? #:waits (-> outline-item? (listof string?)) #:source (-> (or/c #f outline-item?) any/c))
-                     (#:log hash?) (listof record?))]))
+                     (#:log hash?) (listof record?))]
+  ;; Of the time log: one for all that was spent on the same thing on the same day, but for what still runs. folder-of: of a note, by its name. source: is given where the first of its lines is.
+  [time-records (-> (listof stretch?) #:today string? #:folder-of (-> string? (or/c #f string?)) #:source (-> exact-nonnegative-integer? any/c) (listof record?))]))
 
 (struct read-note (items front))
 (define (note-read text)
@@ -95,3 +97,25 @@
             [else (loop (rest left))])))
   (append (list (record 'note note-fields #f (source #f))) sections (map task-record tasks)))
 (define (person-name p) (regexp-replace* #rx"^@|\\[\\[|\\]\\]" (format "~a" p) ""))
+
+(define (time-records all #:today now #:folder-of folder-of #:source source)
+  (define monday (date-add-days now (- (modulo (+ 6 (date-weekday now)) 7))))
+  (define (from-to from to day) (and (string<=? from day) (string<? day to)))
+  (define month (substring now 0 7))
+  (define last-month (substring (date-add-months (string-append month "-01") -1) 0 7))
+  ;; (list day note title) -> the stretches with their minutes that day, the last first
+  (define-values (by-key keys)
+    (for*/fold ([by-key (hash)] [keys '()]) ([s (in-list all)] [d (in-list (stretch-days s))])
+      (define key (list (car d) (stretch-note s) (stretch-name s)))
+      (values (hash-update by-key key (lambda (its) (cons (cons s (cdr d)) its)) '()) (if (hash-has-key? by-key key) keys (cons key keys)))))
+  (for/list ([key (in-list (reverse keys))])
+    (define-values (its-day note title) (apply values key))
+    (define its (reverse (hash-ref by-key key)))
+    (define its-month (substring its-day 0 7))
+    (record 'time
+            (hash "title" title "note" note "folder" (and note (folder-of note)) "day" (as-day its-day) "month" its-month
+                  "hours" (/ (for/sum ([i (in-list its)]) (cdr i)) 60)
+                  "times" (string-join (for/list ([i (in-list its)]) (string-append (stretch-from (car i)) "-" (stretch-to (car i)))) ", ")
+                  "this week" (from-to monday (date-add-days monday 7) its-day) "last week" (from-to (date-add-days monday -7) monday its-day)
+                  "this month" (string=? its-month month) "last month" (string=? its-month last-month))
+            #f (source (stretch-start (car (first its)))))))
