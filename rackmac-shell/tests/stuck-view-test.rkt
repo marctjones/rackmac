@@ -1,9 +1,9 @@
 #lang racket/base
 ;; A part whose view does not come back is ended there, and the window goes on (rackmac #940): in what a button does, in what draws, and in what
 ;; gives Rally a value. After the third time the part is off.
-(require "isolated.rkt" "support.rkt" rackunit racket/list
+(require "isolated.rkt" "support.rkt" rackunit racket/list (only-in racket/string string-append*)
          (only-in "../../rally/rally/main.rkt" signal-peek) (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file shape sheet words) "../files.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -99,4 +99,42 @@
       (until "it to be ended" (lambda () (frame!) (> (length (ended)) before)))
       (check-true (still-works?))
       (end-part! p))))
+;; What Rackmac's libraries draw for a part is not the part's time, also when an element of its own asks for it. A large slide or drawing takes longer than one call may.
+(define (off-after-drawing? id library shown draw)
+  (define p
+    (load-approved!
+     (part-folder id '((needs (view elements))) `(require rackmac/elements rackmac/shell ,library) '(provide start)
+                  `(define shown ,shown)
+                  '(define drawn 0)
+                  `(define (draw-long)
+                     (define end (+ (current-inexact-monotonic-milliseconds) 300))
+                     (let more () (when (< (current-inexact-monotonic-milliseconds) end) ,draw (set! drawn (add1 drawn)) (more))))
+                  '(define-element own-box
+                     #:properties (properties)
+                     #:intrinsic (lambda (_el) (size 40 40))
+                     #:hit (lambda (_el _x _y) #t)
+                     #:on-event (lambda (_el e) (when (and (pointer-event? e) (eq? (event-type e) 'pointer-down)) (draw-long)) #f)
+                     #:role 'image)
+                  `(define (start grants)
+                     (register! 'panel ',id (panel "Drawing" 'right (element-view "Drawing" (lambda () (own-box #:name "Own")))))
+                     (lambda () drawn)))
+     #:callback-ms 20))
+  (run-from-window! view 'show-panel id)
+  (until "the element" (lambda () (pair? (find-all shell #:name "Own"))))
+  (for ([_ 3]) (click! (find shell #:name "Own")) (frame!))
+  (check-true (> ((part-started p)) 2) "it drew")
+  (begin0 (and (off? id) #t) (end-part! p)))
+;; Few enough circles that it stays a drawing, which is worked out anew for each size. With many more, pixels stand in for it.
+(define svg
+  (string->bytes/utf-8
+   (format "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'>~a</svg>"
+           (apply string-append (for/list ([i 500]) (format "<circle cx='~a' cy='~a' r='9' fill='#123456'/>" (modulo (* 7 i) 200) (modulo (* 13 i) 200)))))))
+
+(test-case "a drawing that takes long is not the time of the part whose element shows it"
+  (check-false (off-after-drawing? 'long-picture 'rackmac/pictures `(read-shown-picture ,svg) '(render-picture 200 200 (lambda (g) (for ([more 20]) (draw-shown! g shown 0 0 (+ 400 more) (+ 400 more))))))))
+(test-case "nor is a slide's"
+  (check-false
+   (off-after-drawing? 'long-slide 'rackmac/slides
+                       `(slides-read-slides (read-slides (bytes->slide-file ,(deck-file (list (sheet "sld" (shape #:look (box 100 100 300 200) #:body (words (string-append* (make-list 200 "Long "))))))))))
+                       '(render-picture 600 338 (lambda (g) (for ([more 40]) (paint-slide! g (if (vector? shown) (vector-ref shown 0) (car shown)) 960 540 #:picture-of (lambda (_name _wide) #f))))))))
 (close-all!)
