@@ -11,11 +11,11 @@
          (only-in "../rally/rally/editor.rkt" make-editor-state page-setup paginate-text text-style)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" may-be-granted? write-whole-file!)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text [document? text?])
-         "decorations.rkt" "files.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "settings.rkt" (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "files.rkt" "derived.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "settings.rkt" (only-in "window.rkt" open-shell!) "workspace.rkt")
 (provide print-document export-as-pdf
          (contract-out
           [prints? (-> context? boolean?)]
-          [pages-of (-> document-record? workspace? view-id? (listof print-page?))]))      ; for the window's thread
+          [pages-of (-> document-record? workspace? view-id? (-> (listof print-page?) any) (-> exn:fail? any) void?)]))      ; for the window's thread
 
 (define (prints? ctx)
   (define record (context-record ctx))
@@ -29,15 +29,27 @@
                 'text-view (list (style-rule #:part 'scroll-bar 'background (rgba 0 0 0 0)))))
 (define margin 64)
 
-(define (pages-of record w view)
+;; done: is given the pages, or failed what went wrong. It ends before that: how the text looks is worked out first, and what is in it, such as a picture, is read.
+(define (pages-of record w view done failed)
+  (with-all-derived! record w
+    (lambda (record)
+      (lay-out record (struct-copy workspace w [documents (hash-set (workspace-documents w) (document-record-ref record) record)]) view done failed))))
+(define (lay-out record w view done failed)
   (define value (document-record-value record))
   (define fixed? (setting-in-view 'editor.fixed-width w view))
   (define spacing (setting-in-view 'editor.line-spacing w view))
-  (parameterize ([current-paper (for-paper view (text-look 1 (text-style #:family (and fixed? 'code)) #t spacing #f))])
-  (paginate-text (make-editor-state (document-text value) #:properties (document-properties value))
-                 (page-setup #:margins margin #:footer (lambda (n count) (and (> count 1) (number->string n))))
-                 #:font (and fixed? (font-with (theme-font paper-theme) #:size code-size #:family 'monospace))
-                 #:line-spacing spacing #:decorations (decorations-for record w view) #:theme paper-theme)))
+  (define paper (make-paper view w (text-look 1 (text-style #:family (and fixed? 'code)) #t spacing #f)))
+  (define (made)
+    (parameterize ([current-paper paper])
+      (paginate-text (make-editor-state (document-text value) #:properties (document-properties value))
+                     (page-setup #:margins margin #:footer (lambda (n count) (and (> count 1) (number->string n))))
+                     #:font (and fixed? (font-with (theme-font paper-theme) #:size code-size #:family 'monospace))
+                     #:line-spacing spacing #:decorations (decorations-for record w view) #:theme paper-theme)))
+  (let again ()
+    (with-handlers ([exn:fail? failed])
+      (define pages (made))
+      (unless (find-answers! paper again) (done pages))))
+  (void))
 
 (define (tell! level words . more) (change-workspace! (message-change (make-message (apply format words more) #:level level))))
 (define (title-of record) (let ([source (document-record-source record)]) (if (path? source) (path->string (path-replace-extension (file-name-from-path source) #"")) "Untitled")))
@@ -47,8 +59,8 @@
   (define-values (record w view) (values (context-record ctx) (context-workspace ctx) (context-view ctx)))
   (call-soon
    (lambda ()
-     (with-handlers ([exn:fail? (lambda (e) (tell! 'warning "The pages of \u201C~a\u201D could not be made. ~a" (title-of record) (exn-message e)))])
-       (making record (pages-of record w view))))))
+     (pages-of record w view (lambda (pages) (making record pages))
+               (lambda (e) (tell! 'warning "The pages of \u201C~a\u201D could not be made. ~a" (title-of record) (exn-message e)))))))
 
 (define-command (export-as-pdf)
   #:title "Export as P&DF\u2026" #:help "Saves the document as a PDF file, which looks the same on every computer." #:repeatable? #f #:applies prints?

@@ -6,9 +6,12 @@
 ;; The procedure is given the document's value, once nothing has changed it for so many milliseconds. What it gives is in the
 ;; record's `derived` under the entry's name. It is no part of the document: nobody undoes or saves it. A decoration set there
 ;; moves with each edit until the next one is computed.
-(require racket/contract/base racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
+(require racket/contract/base racket/list racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
          "../rackmac-kernel/main.rkt" (only-in "derive-again.rkt" on-derive-again!) "entries.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide derived derived? derived-compute derived-pause derived-of derived-when)
+(provide derived derived? derived-compute derived-pause derived-of derived-when
+         (contract-out
+          ;; For what cannot wait until it is there, such as a page to print. done: is given the record with all that is computed from it computed now, on the window's thread.
+          [with-all-derived! (-> document-record? workspace? (-> document-record? any) void?)]))
 
 (define-registry-kind derived
   #:key symbol? #:value derived? #:role 'task #:access '(documents read)
@@ -30,11 +33,14 @@
   (unless (and (eq? (car seen) (car now)) (eqv? (cdr seen) (cdr now)))
     (set! seen now)
     (look-again! w r)))
+(define (wanted-of w r number)          ; name -> entry
+  (define chain (root-scope-chain w r number))
+  (for/hash ([e (in-list (reverse (resolve-every 'derived chain)))]     ; of those with one name the nearest is what is left
+             #:when (let ([setting (derived-when (entry-value e))]) (or (not setting) (setting-ref setting chain))))
+    (values (entry-key e) e)))
 (define (look-again! w r)
   (define wanted
-    (for*/hash ([number (in-treelist (workspace-order w))] [chain (in-value (root-scope-chain w r number))] [e (in-list (reverse (resolve-every 'derived chain)))]     ; of those with one name the nearest is what is left
-                #:when (let ([setting (derived-when (entry-value e))]) (or (not setting) (setting-ref setting chain))))
-      (values (cons number (entry-key e)) e)))
+    (for*/hash ([number (in-treelist (workspace-order w))] [(name e) (in-hash (wanted-of w r number))]) (values (cons number name) e)))
   ;; whoever registered it is gone, or it no longer applies here
   (for* ([(number record) (in-hash (workspace-documents w))] [name (in-hash-keys (document-record-derived record))]
          #:unless (hash-has-key? wanted (cons number name)))
@@ -66,9 +72,27 @@
                   (dynamic-wind
                    void
                    (lambda ()
-                     (define made ((derived-compute (entry-value e)) (if (eq? (derived-of (entry-value e)) 'record) record (document-record-value record))))
-                     (arrange! (derived-change (car key) (document-record-version record) (cdr key) made)))
+                     (arrange! (derived-change (car key) (document-record-version record) (cdr key) (made-of e record))))
                    (lambda () (call-soon (lambda () (ended! key ask (- (current-inexact-monotonic-milliseconds) began))))))))))
+(define (made-of e record) ((derived-compute (entry-value e)) (if (eq? (derived-of (entry-value e)) 'record) record (document-record-value record))))
+
+(define (with-all-derived! record w done)
+  (define wanted (hash->list (wanted-of w (current-registry) (document-record-ref record))))
+  (let next ([wanted wanted] [record record])
+    (cond
+      [(null? wanted) (call-soon (lambda () (done record)))]
+      [else
+       (define-values (name e) (values (car (first wanted)) (cdr (first wanted))))
+       (spawn-task #:name name #:parallel? (eq? (owner-from (entry-owner e)) 'kernel)
+                   (lambda (_w)
+                     (define now record)       ; without what cannot be computed
+                     (dynamic-wind
+                      void
+                      (lambda ()
+                        (define made (made-of e record))
+                        (set! now (struct-copy document-record record [derived (hash-set (document-record-derived record) name made)])))
+                      (lambda () (call-soon (lambda () (next (rest wanted) now)))))))]))
+  (void))
 (define (ended! key ask took)
   (define j (hash-ref jobs key #f))
   (when j

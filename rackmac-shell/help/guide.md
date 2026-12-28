@@ -36,6 +36,10 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - What Rackmac cannot show or change stays in the file, and Rackmac says so.
 - **Compare Two Documents** in the Tools menu shows what differs between two files.
 
+## Print, or send a PDF
+
+**File > Print** prints a note, a text or a program. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always black on white, whatever the window looks like.
+
 ## Get something back
 
 - **Undo** is Cmd+Z, one step at a time.

@@ -14,7 +14,7 @@
                   while-attached!)
          (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
          (only-in "../rackmac-kernel/main.rkt" document-record-source) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "elsewhere.rkt" "files.rkt" "link-layer.rkt" "links.rkt" "shown-picture.rkt" "workspace.rkt")
+         "elsewhere.rkt" "files.rkt" "link-layer.rkt" "links.rkt" "on-paper.rkt" "shown-picture.rkt" "workspace.rkt")
 (provide (contract-out
           [picture-in-text-type element-type?]
           [picture-in-text? (-> any/c boolean?)]
@@ -99,21 +99,26 @@
   (when source
     (define asked (list (property el 'target) (signal-peek source)))
     (put! el 'asked asked)
-    (read-for (first asked) (second asked)
-              (lambda (got)
-                (when (and (its el 'source) (eq? (its el 'asked) asked))
-                  (match got
-                    [(list shown path)
-                     (put! el 'state shown)
-                     (put! el 'extent (cons (shown-picture-width shown) (shown-picture-height shown)))
-                     (put! el 'path path)]
-                    [why (put! el 'state why) (put! el 'extent #f) (put! el 'path #f)])
-                  (invalidate! el '(measure paint accessibility)))))))
+    (define (ask done) (read-for (first asked) (second asked) done))
+    (define (say got)
+      (when (and (its el 'source) (eq? (its el 'asked) asked))
+        (match got
+          [(list shown path)
+           (put! el 'state shown)
+           (put! el 'extent (cons (shown-picture-width shown) (shown-picture-height shown)))
+           (put! el 'path path)]
+          [why (put! el 'state why) (put! el 'extent #f) (put! el 'path #f)])
+        (invalidate! el '(measure paint accessibility))))
+    (define p (current-paper))
+    (cond [p (put! el 'unit 3/4)
+             (define got (paper-answer p (cons 'picture asked) ask))
+             (when got (say got))]
+          [else (ask say)])))
 
-;; Its own size where there is room, a pixel for each of the window's units. While there is none its words are shown.
+;; Its own size where there is room, a pixel for each of the window's units, 96 to the inch; on paper there are 72 of them. While there is none its words are shown.
 (define (natural el)
   (define extent (its el 'extent))
-  (cond [extent (define k (min 1 (/ most-high (cdr extent)))) (values (* k (car extent)) (* k (cdr extent)))]
+  (cond [extent (define k (min (its el 'unit 1) (/ most-high (cdr extent)))) (values (* k (car extent)) (* k (cdr extent)))]
         [else (define-values (w h) (text-size (words-of el) (look-ref (element-look el) 'font))) (values (+ w 16) (+ h 6))]))
 (define (words-of el)
   (define words (property el 'words))

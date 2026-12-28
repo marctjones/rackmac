@@ -9,7 +9,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          (prefix-in md: "../rackmac-markdown/main.rkt") (except-in "../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak) (only-in "../rackmac-markdown/outline.rkt" date-add-months parse-date)
          (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
-         "date-words.rkt" (only-in "workspace.rkt" chosen-subject) (only-in "files.rkt" open-file!) "link-layer.rkt" "note-tasks.rkt" "note-views.rkt" "workspace.rkt")
+         "date-words.rkt" (only-in "workspace.rkt" chosen-subject) (only-in "files.rkt" open-file!) "link-layer.rkt" "note-tasks.rkt" "note-views.rkt" "on-paper.rkt" "workspace.rkt")
 (provide (contract-out
           [view-block? (-> any/c boolean?)]
           [view-words (-> string? md:block? string?)]            ; the note's text and the block: what it asks, on one line
@@ -47,10 +47,20 @@
   (define state (signal #f #:equal? eq?))
   (put! el 'state state)
   (define shown (shower))
+  (define p (current-paper))
   (set-children! el (list (column #:gap 4 #:padding 6 #:align 'stretch
-                                  (row #:gap 8 #:align 'center (text (property el 'query) #:font 'caption #:foreground 'text-2 #:wrap? #t #:grow 1)
-                                       (button "Change\u2026" #:name "Change View" #:style-class 'subtle #:action (lambda () (change! el))))
+                                  (and (not p) (row #:gap 8 #:align 'center (text (property el 'query) #:font 'caption #:foreground 'text-2 #:wrap? #t #:grow 1)
+                                       (button "Change\u2026" #:name "Change View" #:style-class 'subtle #:action (lambda () (change! el)))))
                                   (signal-view state shown))))
+  (cond [p (answer-on-paper! el p state)] [else (keep-answered! el state)]))
+;; What it asks of the notes as they are now, and once.
+(define (answer-on-paper! el p state)
+  (define record (view-record (for-paper-workspace p) (for-paper-view p)))
+  (define source (and record (document-record-source record)))
+  (define query (property el 'query))
+  (define got (paper-answer p (cons 'view query) (lambda (done) (ask-notes! query (and (path? source) (stem-of-path source)) done))))
+  (when got (signal-set! state got)))
+(define (keep-answered! el state)
   (while-attached! el
     (lambda ()
       (define stop-watching (watch-notes!))

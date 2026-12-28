@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
          (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width)
          (only-in "../../rally/rally/test.rkt" current-print-answer)
-         (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+         (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
 ;; By a command, since what a command leaves for later runs with the parameters of the kernel's own thread.
 (define-command (stand-in) #:title "Stand In" #:help "Answers the print dialog."
@@ -14,7 +14,10 @@
 (void (run! #f 'stand-in))
 (define (opened name text) (open-file! (put! name text)))
 (define (record view) (view-record (current-workspace) view))
-(define (pages view) (pages-of (record view) (current-workspace) view))
+(define (pages view)
+  (define made #f)
+  (pages-of (record view) (current-workspace) view (lambda (its) (set! made its)) raise)
+  (until "the pages" (lambda () made)))
 (define (as-picture page)
   (render-picture (inexact->exact (ceiling (print-page-width page))) (inexact->exact (ceiling (print-page-height page))) (print-page-draw page) #:scale 2))
 ;; how many of the pixels are not white, or see-through, of those that are at least so far to the right, as a part of the width
@@ -47,6 +50,27 @@
   (define-values (short long) (values (inked (table-of "i")) (inked (table-of "mmmmmmmmmmmmmmmm"))))
   (check-true (> short 1000) "its lines")
   (check-true (> long (+ short 500))))
+
+(test-case "a picture is read before the page is made, and is there at 96 of its pixels to the inch"
+  (put! "red.png" (write-picture (render-picture 200 100 (lambda (g) (fill-rect! g "#cc0000" 0 0 200 100)))))
+  (define page (first (pages (opened "picture.md" "![a red one](red.png)\n"))))
+  (check-= (inked page) (* 200 100 3/4 3/4 4) 600))
+
+(test-case "a note that has just been opened, or typed into, is printed as it looks, and not with its marks"
+  (define view (opened "Marks.md" (string-append (make-string 60 #\*) "\n")))         ; a line across the page
+  (define line (inked (first (pages view))))
+  (type! view "\n")
+  (check-= (inked (first (pages view))) line 50))
+
+(test-case "a list of other notes has its answer on the paper"
+  (define notes (build-path (path-only (put! "beside.txt" "")) "Printed notes"))
+  (make-directory* notes)
+  (display-to-file "- [ ] Call the printer about the paper\n- [ ] Order ink\n" (build-path notes "Tasks.md"))
+  (define view (opened "list.md" "```view\ntasks\n```\n"))
+  (define without (inked (first (pages view))))
+  (void (choosing notes (run! #f 'add-notes-folder)))
+  (define with (inked (first (pages view))))
+  (check-true (> with (+ without 1000)) (format "~a without the folder, ~a with it" without with)))
 
 (test-case "the size of the text on the screen is not that of the paper"
   (define view (opened "size.txt" (apply string-append (for/list ([n 120]) "words\n"))))
