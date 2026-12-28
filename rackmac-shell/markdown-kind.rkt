@@ -47,6 +47,7 @@
 (define not-prose '(code code-block link-dest wiki-link tag html front-matter markup footnote))
 
 (define (add-markdown-kind!)
+  (register! 'kind-words 'markdown (kind-words (lambda (modes) (if (memq 'markdown-source modes) "Markdown Source" "Markdown")) "Markdown notes" #f 10))
   (register! 'document-kind 'markdown markdown-kind)
   (void (register! 'derived 'markdown-look (derived look-now 40) #:scope (in-kind 'markdown)
                    #:doc "How the note looks when formatted: styles, and what is shown in place of the marks."))

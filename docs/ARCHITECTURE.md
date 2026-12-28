@@ -84,7 +84,8 @@ Everything but the kernel, the elements and the window is a part, whether Rackma
 and on time. It reaches a file, the network, another program, the documents or the window through a grant that it asked for in its manifest and that the person allowed.
 A part reads a document and draws its look through those grants.
 A service, such as the picker, is a name with a contract that a part can take over.
-A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code.
+A feature’s kind, look, and commands live in the part that owns them. A copy of the part carries that code. So does what the window says of its documents, in the status line, in Settings
+and under New in the File menu (`kind-words`). A library that a format part requires may read bytes, draw and work things out, and registers nothing.
 
 A compartment inside the process protects against mistakes and not against a program that means harm, and is described that way. For that, a process of its own in the
 system's sandbox comes later (DECISIONS.md, entry 21). The kernel's side is [KERNEL.md](KERNEL.md) §9 and the threats are in [TRUST.md](TRUST.md).

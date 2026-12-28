@@ -5,6 +5,7 @@
 (provide start)
 
 (define (start _grants)
+  (register! 'kind-words 'csv (kind-words "CSV" #f #f 0))
   (register! 'document-kind 'csv
              (make-text-kind 'csv #:files '("*.csv" "*.tsv" "*.tab") #:examples '("Name,Price\nTea,3.50\n")
                              #:doc "Rows of values with commas, semicolons or tabs between them."
@@ -22,6 +23,7 @@
              #:scope (in-kind 'csv))
   (register! 'menu-item 'csv-to-xlsx (menu-item 'csv-to-xlsx 'sheet-table 40 40) #:scope (in-kind 'csv))
 
+  (register! 'kind-words 'xlsx (kind-words ".xlsx" #f "New .&xlsx File" 30))
   (register! 'document-kind 'xlsx
              (make-document-kind 'xlsx #:files '("*.xlsx" "*.xlsm") #:doc "A .xlsx workbook: sheets of cells."
                                  #:keeps-file? #t #:round-trip 'lossy
