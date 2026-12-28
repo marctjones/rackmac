@@ -401,9 +401,9 @@
   (check-equal? (map cdr (kinds-in-settings)) '("Markdown notes" ".docx documents" "Code"))
   (ended 'wordprocessor
     (lambda ()
-      (check-equal? (new-ones) '("New Markdown Note" "New .xlsx File" "New Drawing"))
+      (until "the menu without it" (lambda () (equal? (new-ones) '("New Markdown Note" "New .xlsx File" "New Drawing"))))
       (check-equal? (map cdr (kinds-in-settings)) '("Markdown notes" "Code"))))
-  (check-equal? (new-ones) '("New Markdown Note" "New .docx Document" "New .xlsx File" "New Drawing"))
+  (until "the menu with it" (lambda () (equal? (new-ones) '("New Markdown Note" "New .docx Document" "New .xlsx File" "New Drawing"))))
   ((menu-command*-action (command-titled "New .docx Document")))
   (turns)
   (define view (last (open-views)))
