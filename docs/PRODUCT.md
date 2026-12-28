@@ -268,6 +268,10 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: âŒ
   come in with tabs between them, and pictures are left out.
 - **Copy and Cut in a note** give other programs its headings, lists, tables, links, bold and italic, so that they look right in an Outlook message or a Word document. A program that takes only text, and Rackmac itself, gets the Markdown. A link to another
   note is its words there, and a picture what it is called. Where the note shows its marks, in Source, the text is all that is copied.
+- **What stands at the start of a note between two lines of `---`**, its title, tags and other properties, shows as one line with the title and the tags. It opens while the caret is in
+  it: with a click, with View > Note Properties, or when Find goes there. Markdown Source always shows all of it.
+- **A block of code** whose first line names a language, such as ```` ```python ````, has the colours that a file in that language has. Without a name, or with one Rackmac does not know,
+  it has none.
 - **A footnote** is written `[^1]` in the text and `[^1]: Its words` on a line of its own, as in other Markdown programs. Both show as a raised number, counted in the order of the text. Insert Footnote (Format) puts in the next one and goes to the end of the
   note for its words. Resting on a number says them, and a click with Command or Ctrl goes there and back. In a Word document that a note is exported to they are Word's own footnotes. A mark without words shows as typed. A footnote is one paragraph.
 - **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, Shift-Return breaks the line in the cell (written `<br>`, shown as a sign), and Escape or an arrow at the edge leaves the table. Only the characters

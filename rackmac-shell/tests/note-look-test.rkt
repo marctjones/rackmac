@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the formatted view of a note hides and shows for the marks of Markdown (rackmac #963), from the decorations alone.
 (require "isolated.rkt" rackunit racket/list
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-spec decoration-to line-look-indent-start line-look? shown-as-content)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-spec decoration-to line-look-indent-start line-look? shown-as-content styled-style styled?)
          (only-in "../../rally/rally/text.rkt" string->rope)
          (only-in "../../rackmac-markdown/main.rkt" all-extensions parse-document) "../markdown-look.rkt")
 
@@ -46,3 +46,15 @@
       (cons (substring text (decoration-from d) (decoration-to d)) (and (decoration-spec d) (shown-as-content (decoration-spec d))))))
   (check-equal? (shown "A[^b] B[^a] C[^b] D[^none]\n\n[^a]: One\n[^b]: https://example.com\n")
                 '(("[^b]" . "¹") ("[^a]" . "²") ("[^b]" . "¹") ("[^a]:" . "²") ("[^b]:" . "¹"))))
+
+(test-case "the words of a block of code have colours by its language, also in a list and over several lines"
+  (define (coloured text)
+    (sort (for*/list ([d (in-list (marks text))] [spec (in-value (decoration-spec d))] #:when (and (eq? (decoration-kind d) 'mark) (styled? spec) (memq (styled-style spec) '(keyword string))))
+            (list (decoration-from d) (styled-style spec) (substring text (decoration-from d) (decoration-to d)))) < #:key first))
+  (define (seen text) (map rest (coloured text)))
+  (check-equal? (seen "```python\ndef f():\n    return 'a'\n```\n") '((keyword "def") (keyword "return") (string "'a'")))
+  (check-equal? (seen "~~~ JS title\r\nlet a = `one\r\ntwo`\r\n~~~\r\n") '((keyword "let") (string "`one") (string "two`")))
+  (check-equal? (seen "- a\n\n  ```sql\n  SELECT 1\n  ```\n> ```sql\n> SELECT 'a\n> b'\n> ```\n") '((keyword "SELECT") (string "1") (keyword "SELECT") (string "'a") (string "b'")))
+  (check-equal? (seen "```\ndef f\n```\n\n```other\ndef f\n```\n\n    def f\n") '() "none is guessed")
+  (check-equal? (seen "```python\n```\n") '())
+  (check-equal? (seen "```python\ndef") '((keyword "def")) "one that is not ended yet"))

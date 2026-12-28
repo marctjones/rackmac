@@ -2,7 +2,7 @@
 ;; The part spelling and what it stands on: spelling.rkt, `derived` with a setting, `text-decorations` with a selection (rackmac #901).
 ;; The words that count as right are isolated.rkt's: the system's checker is never asked.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set? decoration-set->list decoration-to sel-range-from sel-range-to selection-cursor selection-main)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set? decoration-set->list decoration-to sel-range-from sel-range-to selection-cursor selection-main)
          (only-in "../../rally/rally/test.rkt" accessibility-node-name click! find find-all handle-node press!) (only-in "../../rally/rally/platform/spelling.rkt" check-spelling current-spelling-backend make-spelling-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
          "../decorations.rkt" "../files.rkt" "../settings.rkt" "../spelling.rkt" "../window.rkt" "../workspace.rkt")
@@ -16,7 +16,7 @@
   (define w (current-workspace))
   (define text (text-in view))
   (for*/list ([s (in-list (selection-decorations-for (record-of view) w view (view-state-selection (view-of w view))))] #:when (decoration-set? s)
-              [d (in-list (decoration-set->list s))])
+              [d (in-list (decoration-set->list s))] #:when (eq? (decoration-kind d) 'mark))      ; not what stands for a note's front matter
     (substring text (decoration-from d) (decoration-to d))))
 (define (whole view)     ; also what is not shown yet
   (define text (text-in view))

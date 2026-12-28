@@ -4,7 +4,7 @@
 ;;
 ;; formatted-look goes through the whole document, so it runs in the background (markdown.rkt). source-look and look-headings
 ;; make nothing anew: they read what formatted-look made, which moves with every edit.
-(require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-normalize-spaces)
+(require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-join string-normalize-spaces string-split)
          (only-in "../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string shown-as-content style-range styled-style styled? text-style)
@@ -12,7 +12,7 @@
          (only-in "../rally/rally/editor.rkt" inline-view) (only-in "../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text])
-         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/tables.rkt" blocks-in))
+         (only-in "../rackmac-markdown/entities.rkt" match-entity) "../rackmac-code/main.rkt" "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/tables.rkt" blocks-in))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        ;; What a note's look says of a place, without a parse: a menu asks at every key whether its commands apply. Empty until there is a look
                        [look-at (-> document-record? exact-nonnegative-integer? list?)]
@@ -30,6 +30,9 @@
 (define reference (text-style #:color 'accent))
 (define source (text-style #:family 'code #:size 1))
 (define code (text-style #:family 'code #:background 'window))
+;; Those of a program's file (rackmac-parts/code). None makes a letter wider or higher.
+(define code-grey (text-style #:color 'text-2))
+(define code-styles (hasheq 'comment code-grey 'string 'string 'constant 'string 'keyword 'keyword 'name 'keyword))
 (define list-indent 14)      ; pixels, for each list that a list is in, beside the blanks that are typed there
 
 ;; The box of a task, drawn, since the system shows the character of a ticked one as an emoji. The grey is seen on a light and on a
@@ -227,7 +230,8 @@
        (unless (null? (md:code-block-lines b))       ; or its marks are all there is to see
          (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'fence))
            (set! kept (cons (cons (md:token-start t) (md:token-end t)) kept))))
-       (each-line from to (lambda (start) (set! shaded (cons start shaded))))]
+       (each-line from to (lambda (start) (set! shaded (cons start shaded))))
+       (for ([s (in-list (code-colours text b))]) (style! (first s) (second s) (third s)))]
       [(and (md:table? b) (memq b views))
        (define number (index-of views b eq?))
        (stand! b (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look inlines-look)))]
@@ -266,6 +270,25 @@
            (for/list ([r (in-list replaced)] #:unless (in-stand? (first r))) (replace-range (first r) (second r) (third r) #:style (fourth r)))
            (for/list ([f (in-list kept)]) (hide-range (car f) (cdr f)))
            (for/list ([start (in-list shaded)]) (line-decoration start #:style code)))))
+
+;; The words of a block of code whose first line names a language that Rackmac knows: (list from to style) each.
+(define (code-colours text b)
+  (define said (string-split (or (md:code-block-info b) "")))
+  (define language (and (pair? said) (language-of-word (first said))))
+  (define lines (if language (md:code-block-lines b) '()))      ; (list from to blanks), without the marks of a list or a quote round the block
+  (define words (for/list ([l (in-list lines)]) (regexp-replace #rx"[\r\n]+$" (substring text (first l) (second l)) "")))
+  ;; both in order; a string or a comment can go over several lines
+  (let loop ([spans (if language (code-spans language (string-join words "\n")) '())] [lines lines] [words words] [at 0] [made '()])
+    (cond
+      [(or (null? spans) (null? lines)) made]
+      [else
+       (match-define (list from to kind) (first spans))
+       (define end (+ at (string-length (first words))))
+       (define shift (- (first (first lines)) at))
+       (define more (if (< (max from at) (min to end)) (cons (list (+ shift (max from at)) (+ shift (min to end)) (hash-ref code-styles kind)) made) made))
+       (if (<= to end)
+           (loop (rest spans) lines words at more)
+           (loop spans (rest lines) (rest words) (add1 end) more))])))
 
 ;; The ranges in order, with those that touch as one: the caret passes them in one step.
 (define (joined ranges)
