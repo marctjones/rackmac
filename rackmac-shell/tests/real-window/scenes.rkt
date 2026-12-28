@@ -2,7 +2,7 @@
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-root)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-root)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
          (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
@@ -245,6 +245,11 @@
   (until "the wheel to scroll the text" (lambda () (let ([now (top)]) (or (not now) (< now before)))))
   (look! "scrolled"))
 
+;; Waits for the system's window with a question, which has the keyboard then. What is pressed sooner goes to the document.
+(define (question!)
+  (until "a question" (lambda () (not (window-active? shell))))
+  (sleep 0.5))
+
 ;; Find a Command by the keyboard, and then the question about unsaved text, whose first answer is Save.
 (scene finding
   (define-values (path view) (open-text! "Finding.md" "Word"))
@@ -257,7 +262,7 @@
   (key! 'enter)
   (text-is! view "**Word**")
   (key! "w" #:mods '(command))
-  (sleep 1)
+  (question!)
   (look! "closing")
   (key! 'enter)
   (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
@@ -378,7 +383,7 @@
 ;; The next start, which asks about that work. Return is the answer Recover.
 (scene recovered
   (the-shell!)
-  (sleep 1)
+  (question!)
   (look! "recover")
   (key! 'enter)
   (define view (until "the work to be back" (lambda () (for/or ([v (in-list (signal-peek (document-set-ids files)))]) (and (equal? (text-in v) worked-on) v)))))
