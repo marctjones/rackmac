@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The Settings window (rackmac #965): finding a setting, one of them back to its usual value, and the lines of a part.
-(require "isolated.rkt" (except-in "support.rkt" type!) rackunit racket/file racket/path
-         (only-in "../../rally/rally/main.rkt" window-close!)
-         (only-in "../../rally/rally/test.rkt" act! click! find find-all press! type! window-run-frame!)
+(require "isolated.rkt" (except-in "support.rkt" type!) rackunit racket/file racket/list racket/path
+         (only-in "../../rally/rally/main.rkt" window-close! window-root)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-children accessibility-node-extras accessibility-node-name accessibility-nodes accessibility-node-role root-element act! click! find find-all press! type! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../settings.rkt" "../settings-window.rkt" "../window.rkt" (only-in "../workspace.rkt" run!))
 
 (start-shell!)
@@ -20,6 +20,14 @@
   (press! window 'backspace)
   (unless (equal? words "") (type! window words))
   (turns))
+
+(test-case "a screen reader hears what a setting is for, and the list says each value as its line has it"
+  (find! "long lines")
+  (check-true (shows? 'list-item "Wrap long lines: On"))
+  (define (all-of n) (cons n (append-map all-of (accessibility-node-children n))))
+  (define its (findf (lambda (n) (and (eq? (accessibility-node-role n) 'switch) (equal? (accessibility-node-name n) "Wrap long lines")))
+                     (append-map all-of (accessibility-nodes (root-element (window-root window))))))
+  (check-equal? (cond [(assq 'description (accessibility-node-extras its)) => cdr] [else #f]) "A line too long for the window goes on below."))
 
 (test-case "one setting goes back to its usual value, and the others stay"
   (check-false (shows? 'button "Back to Usual: Wrap long lines"))
