@@ -22,8 +22,8 @@
 (define plain-weight (text-style #:weight 'normal))
 (define bold (text-style #:weight 'bold))
 ;; Seen on a light and on a dark ground.
-(define added (text-style #:color "#2a9d4a" #:underline 'line))
-(define removed (text-style #:color "#d9453d" #:strike 'line))
+(define added (text-style #:color 'success #:underline 'line))
+(define removed (text-style #:color 'error #:strike 'line))
 (define commented (text-style #:underline 'wavy))
 (define small 0.65)         ; of its size, for what is raised or lowered: a text view has no way to move it up or down
 

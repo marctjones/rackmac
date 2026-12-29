@@ -268,7 +268,7 @@
                 small
                 (column #:grow 1 #:align 'stretch
                         (finder-bar find)
-                        (row #:padding 6 #:gap 6 #:align 'center
+                        (wrap-row #:padding 6 #:gap 6 #:align 'center
                              (button "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
                              (button "Next Slide" #:enabled? (of-slide (lambda (v i) (< (add1 i) (shown-slides-count v)))) #:action (lambda () (go 'next)))
                              (text (of-slide place) #:live 'polite)
