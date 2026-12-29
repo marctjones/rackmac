@@ -170,7 +170,7 @@ Here it holds for every part.
 | `provide` a service, `wrap` or replace a name | Stand in for, or go round, a named thing | "Replace the picker. It sees all you search for" |
 | `call` a name | Have another part's command or function run | "Run Export to PDF" |
 | `view data` | Show a view it describes as data, in its own region | Nothing: every part has it |
-| `view elements` | Build Rally elements, whose code runs on the window's thread | "Draw its own controls. They can cover the rest of the window, take over the keyboard, and read or replace what you copied. They can also make the window hang, and Stop cannot end that" |
+| `view elements` | Build Rally elements, whose code runs on the window's thread | "Draw its own controls. They can cover the rest of the window, take over the keyboard, get what you paste, and replace what you copied. They can also make the window hang, and Stop cannot end that" |
 | `observe-input` | See keys outside its own views | "See everything you type" |
 | `full` | Ordinary Racket: any module, foreign calls, `eval` | "Full access. It can do all that you can on this computer, also read, delete and send your files. Rackmac cannot hold this part to its list" |
 
@@ -417,9 +417,10 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
   shell puts each part's view in a container that clips it, and shows the approval prompt in a window of its own. This closes the reach by leaving names
   out, which stops mistakes and no more. **As built ([ELEMENTS.md](ELEMENTS.md)):** each name that is passed on is written out, so one that Rally adds is left out until somebody has looked at it. The editor's names
   are a library of their own, `rackmac/editor`. A popup, and taking the focus, reach past the container and could not be left out.
-  **Under Rally's owners (Rally 0.16 and later, not used yet).** Rally can now be told whose code makes an element. It then keeps that code within its own view, calls nothing of a part that has
+  **Under Rally's owners (as built on Rally 0.40, #1063).** Each part has an owner in Rally, which says whose code makes an element. Rally then keeps that code within its own view, calls nothing of a part that has
   ended, and tells the program whose element is about to take a paste (rally #411, #412, #634). Like the list of names, this stops mistakes and not an attacker, and an owner carries no
-  grants. So the names left out and the handing over of procedures stay Rackmac's. How the two go together is #1063.
+  grants. So the names left out and the handing over of procedures stay Rackmac's. A paste that a part sets off itself is
+  refused without `clipboard-read`; the person's own goes where the person types. ELEMENTS.md, section 5, has the details, and what waits for rally #645.
 - **Rejected: data only.** It would make the editor and the picker impossible to replace, which is the freedom Marc asked for. **Rejected: elements for
   every part.** Then no part could go into a stronger compartment, and any part could freeze the window.
 
@@ -724,7 +725,7 @@ who may do what, and what a person is asked. A request to Rally names the genera
 | Headers edited in place (rally #622) | A text in the margin with a caret, which reports its changes | Which sections share it, and what an edit does to the others |
 | Footnotes (rally #520) | Room at a page's foot that is tied to a line | The note, its number, mark and separator, endnotes, Word's rules |
 | Shapes beside or over a text (rally #537) | A picture at a distance from a line or the page's corner, and rows that leave room for it | What a file's anchors mean |
-| Cells of a sheet (rally #623, #639) | Kinds of line, an indent, a drawing by the program | Excel's rarer lines, ### for a number without room, the mark of a comment |
+| Cells of a sheet (rally #623, #639) | Kinds of line, an indent, a drawing by the program | Excel's rarer lines, and which cells have a comment. Rackmac draws ### for a number without room, and the mark of a comment, itself; Rally's own are planned for 0.41 (rally #515, #500) and can be taken up then |
 | The clipboard (rally #517, #634) | Asks the program before an element takes a paste, and lets a program hear what is copied | Who may read it, what the person is asked, and keeping the direct calls from parts |
 | Views from a part (rally #411, #412) | Whose element it is, and how far it reaches in the window | Grants, deadlines, reports, and turning a part off |
 
@@ -886,7 +887,7 @@ for which Rally's tracker has no issue at all.
 
 | | Found | What has to change, and where |
 |---|---|---|
-| 1 | **No compartments inside a window.** `rally/element` gives any element its parent and root, the accessibility tree of the whole window, a hook on every key, and the functions that send keys and run actions. Styles and the theme's source are set for all | **Rackmac:** `rackmac/elements` instead of Rally's modules, a clipping container, the prompt in its own window (3.9). **Rally:** views under an owner (rally #411), released in 0.16. Rackmac's use of it is #1063 |
+| 1 | **No compartments inside a window.** `rally/element` gives any element its parent and root, the accessibility tree of the whole window, a hook on every key, and the functions that send keys and run actions. Styles and the theme's source are set for all | **Rackmac:** `rackmac/elements` instead of Rally's modules, a clipping container, the prompt in its own window (3.9). **Rally:** views under an owner (rally #411), released in 0.16. Rackmac uses it since #1063 |
 | 2 | **A part's drawing code cannot be ended.** A type's layout, paint and event code is not called through the invoker, and the watchdog only writes a report. Since Rally 0.16 both are otherwise (rally #412) | **Done on 2026-12-24** (#940): the kernel breaks the part's own code off after 2 seconds. Stop has an exception (3.7) |
 | 3 | **An editor state is a second extension system.** It has its own fields, filters, listeners and undo, as procedures inside the value | **Rackmac:** the store holds the document, never the editor state; parts get the kernel's filters and not Rally's; the pane sends Undo to the kernel. No change in Rally |
 | 4 | **Typing shows in the view before the kernel has seen it.** The view applies a key itself and then reports it | **Rackmac:** as [RALLY-REVIEW.md](RALLY-REVIEW.md) §4 has it: the pane waits a few milliseconds for the kernel inside the same turn, so a filter such as Track Changes shows no flicker. That wait is code of a part holding the window's thread, within its deadline. The pane can do it in a transaction filter of its editor state, which Rally runs before the view applies the key |

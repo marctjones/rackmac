@@ -7,7 +7,7 @@
 ;; owner (which a part that keeps failing brings on itself).
 (require (only-in "awake.rkt" awake-ms) "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt" "trace.rkt")
-(provide kernel-setting call-as-owner owned? owned-owner owned-proc owned-as own crossing takes? watch-call
+(provide run-outside run-outside-in! kernel-setting call-as-owner owned? owned-owner owned-proc owned-as own crossing takes? watch-call
          failure ended-early at-memory-limit! report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-in-place-of! bring-providers! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
@@ -129,6 +129,10 @@
 ;; The kernel's own code, called from a part. It runs outside the part's guard and custodian, on a thread of the kernel's
 ;; that the caller waits for: should the part be ended meanwhile, the thread is sent a break and not killed half-way. Stop
 ;; does end it.
+;; run-outside: what the window's program puts round such a call, since it may know by other means than the kernel's whose code runs (rackmac-elements/owners.rkt).
+(define around (box (lambda (thunk) (thunk))))
+(define (run-outside-in! f) (set-box! around f))
+(define (run-outside thunk) ((unbox around) thunk))
 (define (call-outside o caller thunk)
   (define carry (carrying))
   (define mine (make-custodian kernel-custodian))
@@ -139,7 +143,7 @@
                    (call-in-nested-thread
                     (lambda ()
                       (parameterize ([current-owner o] [current-visit (visit caller (current-thread) #f turn? root depth)])
-                        (dynamic-wind void (lambda () (carry thunk)) finish!)))
+                        (dynamic-wind void (lambda () (carry (lambda () (run-outside thunk)))) finish!)))
                     mine))))))
 
 ;; Runs body, which waits for a nested thread under the custodian `mine`, and has a thread of the kernel's shut that down

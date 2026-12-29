@@ -1015,7 +1015,8 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 |---|---|---|
 | `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name. The names a part can write are in `part/language.rkt` |
 | `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
-| `call-window` | `(-> (-> any) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread |
+| `call-window` | `(->* ((-> any)) (#:within (-> (-> any) any)) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread. `#:within` goes round it in place of what `run-outside-in!` was given |
+| `run-outside-in!` | `(-> (-> (-> any) any) void?)` | What goes round the kernel's and the program's code whenever a part has called it. The window's toolkit may keep whose code runs too, and here it is told that it is not the part's |
 | `names-for-parts` | `(-> (hash/c symbol? (listof symbol?)))` | The names that a part can write and that are not Racket's, by library (What Does This Do?, #619) |
 | `every-name-for-parts` | the same | With Racket's own names, for what is offered while a part is written (#681) |
 | `file-that-defines` | `(-> symbol? symbol? (or/c #f (cons/c path? symbol?)))` | The file that defines a name of a library that parts may require, or of one of Racket's, and its name there (Show Definition, #683). The library is loaded for this and not run |

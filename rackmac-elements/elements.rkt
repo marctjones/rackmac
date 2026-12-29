@@ -29,7 +29,7 @@
                   properties element-data zoom-behavior takes/c
                   intrinsic-size layout-child! place-child!)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
-         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" "passed.rkt")
+         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" "owners.rkt" "passed.rkt" "pastes.rkt")
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 
@@ -42,15 +42,14 @@
 ;; ---- signals and time -----------------------------------------------------------------------------
 
 (provide signal? writable-signal? signal-drop with-transaction)
-(provide-handed signal signal-ref signal-peek signal-set! signal-update! signal-post!
+(provide-owned signal signal-ref signal-peek signal-set! signal-update! signal-post!
                 call-with-transaction subscribe!)
 ;; What a part observes can outlive the part, as the selection of a document does. An observation ends when its part has, and the procedure
 ;; that ends it works after that too, for Rally calls it when the view leaves the window (#1001).
 (provide-through observing signal-observe! signal-observe-weakly!)
 (provide-through while-in-window while-attached!)
-;; What a part has put off is not done once the part has ended.
-(provide-through soon call-soon)
-(provide-through later call-after)
+;; What a part has put off is not done once the part has ended, since Rally calls nothing of an owner's that is closed.
+(provide-owned call-soon call-after)
 ;; And what a part computes from such a signal keeps the value it had: a view may be asked for it once more before it leaves.
 (provide-through staying computed signal-map)
 (define (takes! who proc n)
@@ -60,7 +59,7 @@
     (takes! (object-name how) proc 1)
     (define given (hand proc))
     (windows-own
-     (call-window
+     (call-as-part
       (lambda ()
         (define stop (how s (lambda (v) (if (handed-over-ended? given) (stop) (given v)))))
         stop))))
@@ -75,34 +74,20 @@
         (unless (handed-over-ended? given) (set! last (apply given its)))
         last)
       (define its-values (map hand values))
-      (call-window (lambda () (keyword-apply how keywords its-values compute signals)))))
+      (call-as-part (lambda () (keyword-apply how keywords its-values compute signals)))))
    (object-name how)))
-(define (put-off who thunk)
-  (takes! who thunk 0)
-  (define given (hand thunk))
-  (lambda () (unless (handed-over-ended? given) (given))))
-(define (soon how)
-  (define (call-soon thunk)
-    (define work (put-off 'call-soon thunk))
-    (call-window (lambda () (how work))))
-  call-soon)
-(define (later how)
-  (define (call-after ms thunk)
-    (define work (put-off 'call-after thunk))
-    (call-window (lambda () (how ms work))))
-  call-after)
 ;; A part that has ended is not told that its view left.
 (define (while-in-window while-attached!)
   (define (while-it-is el start)
     (takes! 'while-attached! start 0)
     (define given (hand start))
-    (call-window
+    (call-as-part
      (lambda ()
        (while-attached! el (lambda ()
                              (define stop (given))
                              (if (handed-over? stop) (lambda () (unless (handed-over-ended? stop) (stop))) stop))))))
   (procedure-rename while-it-is 'while-attached!))
-(define its-transaction (handed call-with-transaction))
+(define its-transaction (owned call-with-transaction))
 (define-syntax-rule (with-transaction body ...) (its-transaction (lambda () body ...)))
 
 ;; ---- actions, keys and the clipboard --------------------------------------------------------------
@@ -111,11 +96,11 @@
          action-edit action-offered? action-ready? edit/c shortcut/c shortcut->string
          key-lookup key-mods-on key/c key-spec/c keymap-lookup named-keys pressed-chord sign? shortcut-matches? menu-label-text
          default-text-keymap)
-(provide-handed action action-with perform)
+(provide-owned action action-with perform)
 
 ;; What a part puts on the clipboard. What is there it reads with the grant (clipboard-read) and the kernel's clipboard-text.
 (provide clip? clip-first clip-forms clip-ref clip-form/c)
-(provide-handed clip as-text as-html as-rtf as-picture as-own set-clipboard! set-clipboard-text!)
+(provide-owned clip as-text as-html as-rtf as-picture as-own set-clipboard! set-clipboard-text!)
 
 ;; ---- layout and views of others -------------------------------------------------------------------
 
@@ -126,9 +111,19 @@
          signal-view? signal-view-child signal-view-type scroll-area? scroll-area-offset scroll-area-offset-x scroll-area-style-names scroll-area-type
          split-pane? split-pane-position split-pane-type reveal? reveal-type popup? popup-shown? popup-content popup-type
          tab? tab-label tab-icon tab-page tabs? tabs-current-page tabs-selected tabs-strip tab-list-style-names)
-(provide-handed column row grid stack wrap-row inputs property clear-property! set-children! append-child! insert-child!
-                remove-child! invalidate! element-animate! element-wake! element-after-layout! focus!
+(provide-owned column row grid stack wrap-row property clear-property! set-children! append-child! insert-child!
+                remove-child! invalidate! element-animate! element-wake! element-after-layout!
                 signal-view keyed-view scroll-area scroll-area-scroll-to! split-pane reveal popup tab tabs)
+
+;; Rally gives an element made from inputs to whoever shows it, and not to whoever made the inputs (rally #645).
+(provide-through noted inputs)
+(define (noted inputs)
+  (define its (owned inputs))
+  (procedure-rename (make-keyword-procedure (lambda (keywords values . arguments) (note-maker! (keyword-apply its keywords values arguments)))
+                                            (lambda arguments (note-maker! (apply its arguments))))
+                    'inputs))
+;; As Rackmac's: what a part shows may stand in another's view, or in a text, where Rally would keep the part from it.
+(provide-handed focus!)
 
 ;; Rally refuses a value that the property does not accept. A signal it would keep as one where a property takes anything, and never follow it.
 (provide-through refusing-a-signal set-property!)
@@ -138,7 +133,7 @@
     (unless (symbol? name) (raise-argument-error 'set-property! "symbol?" 1 el name v))
     (when (signal? v) (raise-arguments-error 'set-property! "a signal is given when the element is made, and not here" "property" name))
     (define given (hand v))
-    (call-window (lambda () (set!-it el name given))))
+    (call-as-part (lambda () (set!-it el name given))))
   set-property!)
 
 ;; ---- controls -------------------------------------------------------------------------------------
@@ -154,7 +149,7 @@
          text-area-text text-field? text-field-text text-field-value text-field-problem text-field-pending? text-field-type text-field-style-names
          invalid invalid? invalid-message
          form-entry? form-entry-label form-field? record-form? record-form-control record-form-pending)
-(provide-handed button icon-button checkbox switch radio-group text text-span text-link choice combo-box number-field slider stepper
+(provide-owned button icon-button checkbox switch radio-group text text-span text-link choice combo-box number-field slider stepper
                 progress toolbar menu submenu menu-set-entries!
                 text-area text-field text-field-check! text-field-enter-value! text-field-reset! text-field-select-all! set-text-field-value!
                 parse-with
@@ -180,7 +175,7 @@
          grid-selection-clamp grid-selection-contains? grid-selection-range grid-selection-single?
          grid-source? grid-source-rows grid-source-columns grid-source-cell grid-source-cell-kind grid-source-align grid-source-column-label
          grid-source-row-label grid-source-editable? grid-source-presents grid-source-revision cell-by-block kept-while)
-(provide-handed list-view list-view-expand! list-view-scroll-to! list-view-select! row-drop tree list-source tree-source
+(provide-owned list-view list-view-expand! list-view-scroll-to! list-view-select! row-drop tree list-source tree-source
                 mutable-items items-append! items-insert! items-move! items-remove! items-reset! items-set! items-touch!
                 items-filter items-map items-sort
                 grid-view grid-view-begin-edit! grid-view-cancel-edit! grid-view-commit! grid-view-scroll-to! grid-view-select!
@@ -200,12 +195,12 @@
          dock-resize-side-edit dock-resize-side-edit? dock-resize-side-edit-side dock-resize-side-edit-size
          dock-select-edit dock-select-edit? dock-select-edit-pane
          dock-split-edit dock-split-edit? dock-split-edit-edge dock-split-edit-pane dock-split-edit-path)
-(provide-handed dock dock-tab dock-focus-pane!)
+(provide-owned dock dock-tab dock-focus-pane!)
 
 ;; ---- drawing --------------------------------------------------------------------------------------
 
 (provide canvas? canvas-type image? image-type element-look look-ref cursor/c)
-(provide-handed canvas image icon draw-box! draw-text! draw-text-in! draw-check-mark! draw-radio-mark! draw-switch-mark! draw-picture!
+(provide-owned canvas image icon draw-box! draw-text! draw-text-in! draw-check-mark! draw-radio-mark! draw-switch-mark! draw-picture!
                 draw-icon! draw-label! fit-text text-size lay-out-text make-box-run
                 render-picture write-picture write-pdf print-page paginate pages->pdf)
 (provide print-page? print-page-width print-page-height print-page-draw)
@@ -213,7 +208,7 @@
 ;; Rally's takes a file's path as well, which would go round the grant for a file: a part gives what file-read gave it.
 (provide-through of-bytes read-picture)
 (define (of-bytes rallys)
-  (define its (handed rallys))
+  (define its (owned rallys))
   (define (read-picture content #:scale [scale 1])
     (unless (bytes? content) (raise-argument-error 'read-picture "bytes?" content))
     (its content #:scale scale))
@@ -255,7 +250,7 @@
          dark-theme light-theme fluent-theme high-contrast-theme effect-names motion-durations semantic-roles type-sizes
          transition? transition-duration transition-easing transition-of easing/c spring mixable? interpolate
          cubic-bezier cubic-bezier? cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2)
-(provide-handed make-theme theme-refine theme-set-control transition ease)
+(provide-owned make-theme theme-refine theme-set-control transition ease)
 
 ;; ---- input ----------------------------------------------------------------------------------------
 
@@ -275,14 +270,14 @@
 (provide drag? drag-actions drag-dragged drag-on-end drag-preview drag-within-window? drag-data? drag-data-forms drag-data-text
          drag-data-value drop-action/c drop-target?
          drop-event? drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y)
-(provide-handed drag drop-target)
+(provide-owned drag drop-target)
 
 ;; Without files: what is dropped would come as paths, which say nothing to a part that was not given the file.
 (provide-through handed-without-files drag-data)
-(define (handed-without-files f) (without-files (handed f)))
+(define (handed-without-files f) (without-files (owned f)))
 (provide-through not-asking-for-files request-drag-data)
 (define (not-asking-for-files rallys)
-  (define its (handed rallys))
+  (define its (owned rallys))
   (define (request-drag-data data forms proc)
     (when (and (list? forms) (memq 'files forms)) (raise-arguments-error 'request-drag-data "a part is not given dropped files"))
     (its data forms proc))
@@ -292,7 +287,7 @@
 
 ;; Layout, paint and the rest run as the part, as a canvas's do (own-element.rkt). The names that reach the whole window stay out.
 (provide define-element run-callback! properties element-data takes/c intrinsic-size)
-(provide-handed zoom-behavior layout-child! place-child!)
+(provide-owned zoom-behavior layout-child! place-child!)
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 

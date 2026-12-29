@@ -6,7 +6,7 @@
          (only-in "../rally/rally/element.rkt" perform property [define-element rallys-define-element])
          (only-in "../rally/rally/private/tree/property.rkt" property-spec property-spec-affects property-spec-comparable? property-spec-contract property-spec-default
                   property-spec-default-source property-spec-described property-spec-inherits? property-spec-name property-spec-required?)
-         "../rackmac-kernel/window.rkt" "handed.rkt")
+         "handed.rkt" "owners.rkt")
 (provide define-element run-callback!)
 
 ;; As Rally's, but that a property it does not have is refused when an element is made, and not when the module compiles.
@@ -30,7 +30,7 @@
                                           (next (cddr all)))]))])
        #'(begin
            (rallys-define-element its option ...)
-           (define name (handed its))
+           (define name (owned its))
            (define name? its?)
            (define name-type its-type)))]))
 
@@ -44,5 +44,5 @@
 (define (run-callback! el name . arguments)
   (define f (hand (property el name)))
   (define given (map hand arguments))
-  (when f (call-window (lambda () (apply perform #:element el #:name name f given))))
+  (when f (call-as-part (lambda () (apply perform #:element el #:name name f given))))
   (void))

@@ -158,7 +158,7 @@
     [(list 'call (list 'setting name)) (format "Read the setting ~a" name)]
     [(list 'call n) (format "Use the ~a" (named n))]
     ['(view data) "Show a panel of its own"]
-    ['(view elements) (string-append "Draw its own controls. They can cover the rest of the window, take over the keyboard, and read or replace what you copied. "
+    ['(view elements) (string-append "Draw its own controls. They can cover the rest of the window, take over the keyboard, get what you paste, and replace what you copied. "
                                    "They can also make the window hang, and Stop cannot end that")]
     ['(observe-input) "See everything you type"]
     ['(full) "Full access. It can do all that you can on this computer, also read, delete and send your files. Rackmac cannot hold this part to its list"]))

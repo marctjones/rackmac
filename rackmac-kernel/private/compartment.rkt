@@ -308,8 +308,8 @@
 (void (call-in-kernel (lambda () (thread watch-window-calls))))
 
 ;; For the part that runs: does Rally's own work, with the kernel's settings and not the part's, on the same thread. What it
-;; opens or starts belongs to the part's views, and its time is not the part's.
-(define (call-window thunk)
+;; opens or starts belongs to the part's views, and its time is not the part's. within: what is put round the thunk, there.
+(define (call-window thunk #:within [within run-outside])
   (define o (current-owner))
   (cond
     [(held? o)
@@ -317,7 +317,7 @@
      (define v (visit-now))
      (define clock (and v (visit-clock v)))
      (define (work)
-       (call-unbroken (lambda () (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (thunk)))))))
+       (call-unbroken (lambda () (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (within thunk)))))))
      (if clock
          ;; What is called in turn does not find the clock, so that nothing sets it going before this is done.
          (dynamic-wind (lambda () (clock-rest! clock))

@@ -2,8 +2,8 @@
 ;; The views of parts (docs/ELEMENTS.md), each in a place of its own that clips it, and what the parts that watch the
 ;; keyboard are told. Requiring this offers parts the libraries they draw with.
 (require racket/async-channel racket/contract/base racket/match
-         (only-in "../rally/rally/main.rkt" call-soon element? signal signal-observe! signal-post! signal-view-child stack text while-attached!)
-         (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
+         (only-in "../rally/rally/main.rkt" call-soon element? owned-view signal signal-observe! signal-post! signal-view-child stack text while-attached!)
+         (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-owner element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
          (only-in "../rally/rally/description.rkt" column/data description-view)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view handed-over?) (only-in "offered.rkt"))
 (provide
@@ -18,13 +18,17 @@
 ;; on-described is given the element, laid out with what is in it. One is to be shown in one place at a time: what tells that it changed is
 ;; heard once.
 (define (view-element v #:on-described [on-described void])
-  (stack #:grow 1 #:clip-children? #t (if (described? v) (described-element v on-described) (built-element v))))
+  (if (described? v) (in-its-place (described-element v on-described)) (built-element v)))
+(define (in-its-place el) (stack #:grow 1 #:clip-children? #t el))
 
 ;; What went wrong is reported by the kernel, with the part's name. A view of the window's own, as in month-panel.rkt, is made without it.
 (define (built-element v)
   (define build (element-view-build v))
   (define el (if (handed-over? build) (with-handlers ([exn:fail? (lambda (_) #f)]) (call-view build)) (build)))
-  (if (element? el) el (text (format "\u201c~a\u201d could not be shown." (view-title v)))))
+  (cond [(not (element? el)) (in-its-place (text (format "\u201c~a\u201d could not be shown." (view-title v))))]
+        ;; Rally keeps what the part's code finds in the window to this view, and clips it.
+        [(element-owner el) => (lambda (its) (owned-view #:grow 1 its (lambda () el)))]
+        [else (in-its-place el)]))
 
 ;; The part is asked, and told of events, by a thread of the view's, one call after another, so that the window waits for neither.
 (define (described-element v on-described)

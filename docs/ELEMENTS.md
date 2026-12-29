@@ -116,12 +116,21 @@ that are handed on. For that `passed.rkt` writes a handed name out where the par
 | `popup`, `choice`, `combo-box`, `menu`, a context menu, a tooltip | Draw over the rest of the window. `popup` with `#:kind 'modal` holds the window until it is closed | Hardly a control does without one. So the prompt for a part's grants has to be in a window of its own |
 | `focus!` | Takes the keys from where the person types. It takes one of the part's own elements, and no window | A picker has to put the caret in its field |
 | `set-clipboard!`, `set-clipboard-text!` | Replace what is on the clipboard | Copy is an action of the control's own |
-| `text-view-run!` with `'paste`, and a key of a text view's that gives it | Reads the clipboard into a text view of the part's own, without the grant `(clipboard-read)` | Not on purpose: #1063 |
+| A text view or a field that has the keyboard | Gets what the person pastes. Any other paste into what a part made, from a call, a key of its own or a button, is refused without the grant `(clipboard-read)` (`rackmac-elements/pastes.rkt`, #1063) | The person's Paste goes where the person types |
 | `action` with `#:edit` | On a button or in a menu, runs Copy, Paste or Undo on whatever has the focus, also outside the part's place | Only the person's click does it, and it is how a toolbar has Copy |
 | Any element that Rally itself hands to a procedure of the part's | Is as the part's own: its children can be read and changed | Rally gives such procedures the element they belong to |
 
-This keeps a part from doing harm by mistake. **It does not hold one that means harm**: names are left out, and nothing more. Rally's own answer is a view under an owner (rally #411).
-Until then only the shipped parts and Marc's own code get `(view elements)`.
+This keeps a part from doing harm by mistake. **It does not hold one that means harm**: names are left out, and what Rally does under an owner stops mistakes too. So only the shipped parts and Marc's own code get `(view elements)`.
+
+### Whose code runs, for Rally
+
+Each part has an owner in Rally (rally #411, `rackmac-elements/owners.rkt`), made for its grant `(view elements)`, and what it makes with these libraries is that owner's. Rally calls nothing of an owner's
+whose part has ended, keeps the part's code from walking out of its view, and says whose element a paste goes into. The view stands in an `owned-view`, which clips it.
+
+- **What Rackmac makes for a part is Rackmac's.** When a part calls the kernel or the shell, Rally's owner is put aside until they return (`run-outside-in!` in `rackmac-kernel/window.rkt`). `handed` is for a procedure of
+  Rackmac's that a part calls on the window's thread, and `owned` for one of Rally's that makes what is the part's (`handed.rkt`).
+- **Grants, clocks and reports stay the kernel's.** An owner has none, and Rally's own limit for a call is not set. Each procedure of a part's is still handed over, as Rally gives an element that is made from `inputs`
+  the owner of whoever shows it, or none in Rackmac's own text view (rally #645). For the same reason `pastes.rkt` remembers who made which `inputs`; that can go when Rally keeps it.
 
 ## 6. For the shell
 
