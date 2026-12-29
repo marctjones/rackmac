@@ -660,6 +660,16 @@ the person has Track Changes on. What it can and cannot change is in [ASSISTANT.
 
 **Where.** Marc, 2026-12-29: "Unlike word or other ai exurirs, rackmac shoulder be directly exiting the text of open documents not merely offering suggestions or  showing the corrected version in the chat conversations.", typed on a phone and read as: other AI editors; should be directly editing.
 
+## 45. Excise changes PDF files too (2026-12-29)
+
+**Decision.** The program made from Excise that reads PDF files (entry 34) also makes the changes: highlights, notes, filling in forms, and taking out, turning and joining pages (#961). Rackmac has no PDF writer of its own for this, so
+the rule that formats are native in Racket does not hold here.
+
+**What it means.** A stranger's file is parsed only in the sandbox, also when it is changed. The messages for it are agreed with the Excise project in [PDF.md](PDF.md), section 2.8: Rackmac keeps the file as it was and a list of changes, and the program
+shows and saves the file with them. That design is Claude's and not the owner's.
+
+**Where.** A decision card in the thread "Open PDF files in Rackmac", answered 2026-12-29 at 13:06 UTC: "Yes, Excise edits too", against writing it in Racket and against no editing for now.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
