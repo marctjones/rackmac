@@ -624,9 +624,19 @@ loosened later.
 **Reason.** The owner wants to talk with the assistant beside a document and see it change.
 
 **Replaces or amends.** Entry 39, where each change was shown before it was made. That is a setting now. The rest is the builder's choice: Undo Changes takes out all that was not kept and leaves what the person typed; Undo takes back
-a request as one step; the files of the person's own parts are still shown first. How it works is in [ASSISTANT.md](ASSISTANT.md). Whether an installed Claude Code may be a way to reach a model is open: the owner was asked.
+a request as one step; the files of the person's own parts are still shown first. How it works is in [ASSISTANT.md](ASSISTANT.md).
 
 **Where.** Marc, 2026-12-29: "I love the idea of having a chat window next to a text document and telling it to make changes and having the AI make changes live to the text document instantly with some visual indication of the changes and a ln ability to undo the changes promptly".
+
+## 42. The assistant reaches Claude with an API key, or through a Claude Code that is signed in (2026-12-29)
+
+**Decision.** Settings offers both. Claude Code is used only when the person chose it, and only as they installed it and signed in to it.
+
+**Reason.** The builder had recommended the key alone, because Anthropic's terms for Claude Code in other products can be read in two ways. The owner chose both.
+
+**Replaces or amends.** The table of models in [ASSISTANT.md](ASSISTANT.md). A model at an address stays as it is. The rest is the builder's choice: Rackmac never sees the sign-in, and Claude Code gets no tools, files or settings of the person's.
+
+**Where.** Marc, 2026-12-29: "Add Claude Code too", on a decision card, and: "For rack.sv use of Claude code we only want it to have the option to configure it to use alu keys or option on Ally use an already logged in Claude code instance", typed on a phone and read as: API keys, or optionally an already logged in Claude Code.
 
 ## Carried over from the deleted documents
 

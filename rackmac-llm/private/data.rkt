@@ -16,6 +16,7 @@
 (struct results (all) #:transparent)
 
 ;; service: 'anthropic, or 'openai for any program or service that speaks OpenAI's chat completions, as those that run open-weight models do.
+;; Or 'claude-code, the program of that name on this computer: then address is the path to it, and an empty name is for the model that it uses by itself.
 ;; address: up to before /messages or /chat/completions. key: a string or #f. It is never in a message of this library's, nor in how a model prints.
 (struct model (service address name key)
   #:property prop:custom-write (lambda (m port _mode) (fprintf port "#<model:~a at ~a>" (model-name m) (model-address m))))

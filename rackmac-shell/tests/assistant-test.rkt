@@ -324,6 +324,31 @@
   (set-key! anthropic-address #f)
   (set-setting! 'assistant.service 'none))
 
+;; A stand-in for the program, which is only looked for here and never started: claude-code-test.rkt of rackmac-llm starts one.
+(unless (eq? (system-type 'os) 'windows)
+  (test-case "Claude Code is used only when it was chosen and is there, and without a key of Rackmac's"
+    (define folder (make-temporary-directory))
+    (define path (getenv "PATH"))
+    (define program (build-path folder "claude"))
+    (new!)
+    (set-setting! 'assistant.service 'claude-code)
+    (putenv "PATH" (path->string folder))
+    (define installed? (with-handlers ([exn:fail:user? (lambda (_) #f)]) (chosen-model) #t))      ; one of this computer's, in a folder of its own
+    (unless installed?
+      (check-exn #rx"was not found on this computer" (lambda () (send! "Hello")))
+      (check-regexp-match #rx"not found.*nothing is sent" (hash-ref (assistant-now) 'where)))
+    (display-to-file "#!/bin/sh\nexit 1\n" program)
+    (file-or-directory-permissions program #o755)
+    (define m (with-key (chosen-model)))
+    (check-equal? (list (model-service m) (model-address m) (model-name m) (model-key m)) (list 'claude-code (path->string program) "" #f))
+    (check-regexp-match #rx"leaves this computer.*account that you signed in to" (hash-ref (assistant-now) 'where))
+    (set-setting! 'assistant.claude-code-model " opus ")
+    (check-equal? (model-name (chosen-model)) "opus")
+    (set-setting! 'assistant.claude-code-model "")
+    (putenv "PATH" path)
+    (set-setting! 'assistant.service 'none)
+    (delete-directory/files folder)))
+
 (test-case "hidden characters are written out"
   (check-equal? (with-hidden-shown "a\u202Eb\u200B\tc\n") "a\\u{202e}b\\u{200b}\tc\n")
   (check-equal? (difference "a\nb\nc\nd\ne\nf\ng" "a\nb\nc\nd\ne\nf\nG") "  \u2026\n  d\n  e\n  f\n- g\n+ G"))
