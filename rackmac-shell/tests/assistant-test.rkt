@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The assistant (rackmac #969, docs/ASSISTANT.md), with a stand-in for the model that says what each test has it say: no network, and no key but in a store in memory.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" window-close!)
+         (only-in "../../rally/rally/main.rkt" dock-panes window-close!)
          (only-in "../../rally/rally/test.rkt" click! current-choice-answer find find-all window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../approvals.rkt" "../assistant.rkt" "../assistant-access.rkt" "../assistant-model.rkt" "../assistant-review.rkt" "../assistant-tools.rkt"
          "../files.rkt" "../parts.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
@@ -220,5 +220,6 @@
   (run! note 'show-assistant) (turns)
   (define (there? name) (window-run-frame! shell) (turns 2) (pair? (find-all shell #:name name)))
   (until "the panel" (lambda () (there? "Ask the Assistant")))
+  (check-not-false (memv note (dock-panes (shown-layout (current-workspace)))) "the document is still beside it")
   (check-true (there? "May use: Content"))
   (check-true (there? "It can read: plan.md")))
