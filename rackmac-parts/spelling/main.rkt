@@ -31,9 +31,8 @@
 
 ;; ---- the marks --------------------------------------------------------------------------------------
 
-(define mark (text-style #:underline 'wavy))     ; in the text's own colour: 'error would make the word red too (rally #519)
 (define (marks record)
-  (decoration-set (for*/list ([m (in-list (misspellings-of record))] [l (in-list (misspelled-letters m))]) (style-range (car l) (cdr l) mark))))
+  (decoration-set (for*/list ([m (in-list (misspellings-of record))] [l (in-list (misspelled-letters m))]) (style-range (car l) (cdr l) 'error))))
 
 ;; All but those in the word that the caret is at the end of, which may still be being typed: a mark can be on the beginning of it, from a pause.
 (define (shown record selection)

@@ -3,6 +3,8 @@
 ;; ends with inside a line. The file has it in other ways: a paragraph says it of itself ('word-page-before), a page break stands in the text as a letter, or a
 ;; section ends that the next one follows on a new page. So it is never said by hand, but follows from these: for all of a document when it is read, and after a
 ;; change for the lines round what changed. A table starts a page with its first row, as the first paragraph in it says.
+;;
+;; The first paragraph of each section but the first has the section's number, from 0, as 'section, by which it gets paper, headers and page numbers of its own (rackmac-shell/word-pages.rkt).
 (require racket/list rackmac/text)
 (provide with-page-starts with-its-page-starts page-starts-at-break? new-page?)
 
@@ -33,7 +35,7 @@
   (define candidates
     (remove-duplicates
      (for*/list ([p (in-list (property-set-in properties (rope-line->offset text (max 1 (sub1 top))) (min (rope-length text) (add1 (rope-line-end text (min lines bottom))))))]
-                 #:when (memq (third p) '(word-break word-section word-page-before page-break-before))
+                 #:when (memq (third p) '(word-break word-section word-page-before page-break-before section))
                  #:unless (and (eq? (third p) 'word-break) (not (eq? (fourth p) 'page)))
                  [line (in-range (rope-offset->line text (first p)) (+ 2 (rope-offset->line text (max (first p) (sub1 (second p))))))]
                  #:when (<= top line (min bottom lines)))
@@ -41,14 +43,16 @@
   (for/fold ([sets '()] [removals '()]) ([line (in-list candidates)])
     (define end (rope-line-end text line))
     (define-values (with-line without-line)
-      (if (< end (rope-length text)) (corrected properties end 'page-break-before (starts-page? text properties line) sets removals) (values sets removals)))
+      (if (< end (rope-length text))
+          (let-values ([(sets removals) (corrected properties end 'page-break-before (starts-page? text properties line) sets removals)])
+            (corrected properties end 'section (section-starting text properties line) sets removals))
+          (values sets removals)))
     (for/fold ([sets with-line] [removals without-line]) ([at (in-list (breaks-in text (rope-line->offset text line) end))])
       (corrected properties at 'page-break (breaks-line? text properties line at) sets removals))))
-;; Whether this place is to have the key, added to what to set and to take away.
-(define (corrected properties at key wanted? sets removals)
-  (define has? (hash-ref (property-set-at properties at) key #f))
-  (cond [(eq? (and wanted? #t) (and has? #t)) (values sets removals)]
-        [wanted? (values (cons (list at (add1 at) key #t) sets) removals)]
+;; What this place is to have for the key, #f for nothing, added to what to set and to take away.
+(define (corrected properties at key wanted sets removals)
+  (cond [(equal? wanted (hash-ref (property-set-at properties at) key #f)) (values sets removals)]
+        [wanted (values (cons (list at (add1 at) key wanted) sets) removals)]
         [else (values sets (cons (list at (add1 at) key) removals))]))
 
 ;; ---- inside a line ----------------------------------------------------------------------------------
@@ -84,12 +88,20 @@
   (define-values (start end) (values (rope-line->offset text line) (rope-line-end text line)))
   (define (said place key) (and (< -1 place (rope-length text)) (hash-ref (property-set-at properties place) key #f)))
   (define (break-at? place) (and (< -1 place (rope-length text)) (page-letter? properties place)))
-  (define (in-table? place) (and (said place 'ends) #t))
   (define above (sub1 start))      ; the break of the line above
-  ;; in a table only its first line, with which all of it goes to the new page
-  (and (not (and (in-table? end) (or (< above 0) (in-table? above))))
+  (and (not (inside-table? properties above end))
        (or (and (said end 'word-page-before) (not (eq? (said above 'word-break) 'line)))
            (and (new-page? (said above 'word-section)) #t)
            ;; a page break alone in its line is the last thing on its page
            (and (> end (add1 start)) (break-at? start))
-           (and (> above 0) (break-at? (sub1 above)) (not (in-table? above))))))
+           (and (> above 0) (break-at? (sub1 above)) (not (said above 'ends))))))
+;; In a table only its first line can start a page or a section, and all of it goes there. above: the break of the line above, or -1
+(define (inside-table? properties above end)
+  (define (in-table? at) (hash-ref (property-set-at properties at) 'ends #f))
+  (and (in-table? end) (or (< above 0) (in-table? above)) #t))
+;; The number of the section that starts with this line, or #f. The end of a section is never typed over, and a command that makes or removes one reads the file again, so the numbers of the others hold.
+(define (section-starting text properties line)
+  (define-values (above end) (values (sub1 (rope-line->offset text line)) (rope-line-end text line)))
+  (and (>= above 0) (hash-ref (property-set-at properties above) 'word-section #f)
+       (not (inside-table? properties above end))
+       (for/sum ([p (in-list (property-set->list properties))] #:when (and (eq? (third p) 'word-section) (<= (first p) above))) (- (min (add1 above) (second p)) (first p)))))

@@ -3,8 +3,7 @@
 ;; ends it. By itself, since the window has the bar, and what a program can ask for needs the window.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" action computed element? signal signal-map signal-peek signal-ref signal-set! window? window-closed?)
-         (only-in "../rally/rally/door.rkt" door-clients door-close! door?) (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
-         "claude-code-name.rkt")
+         (only-in "../rally/rally/door.rkt" door-clients door-close! door?) (only-in "../rally/rally-kit/info-bar.rkt" info-bar))
 (provide
  (contract-out
   [claude-code-bar (-> (-> (or/c #f window?)) element?)]
@@ -12,7 +11,7 @@
   [open-connection (-> (or/c #f door?))]
   [connection-opened! (-> door? void?)]               ; both on the interface thread
   [close-connection! (-> void?)]
-  [clients-now (-> (listof string?))]))               ; those that are in, by their names with the key: not to be shown
+  [clients-now (-> (listof string?))]))               ; those that are in, by what they call themselves
 
 (define door (signal #f))
 (define (open-connection) (signal-peek door))
@@ -30,7 +29,7 @@
 (define words
   (computed (lambda ()
               (define d (signal-ref door))
-              (define names (if d (remove-duplicates (map name-shown (signal-ref (door-clients d)))) '()))
+              (define names (if d (remove-duplicates (signal-ref (door-clients d))) '()))
               (if (null? names) "Claude Code can connect to Rackmac." (format "Connected, and can read what is open here: ~a." (string-join names ", "))))))
 (define (claude-code-bar its)
   (set! window its)

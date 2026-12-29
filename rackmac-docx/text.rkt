@@ -51,7 +51,7 @@
 ;; What the reader never says, for write.rkt: word-restored and word-paragraph-restored, #t where the change that the file has of the letters or of the
 ;; paragraph was rejected. The file then gets back what it says was there, also what this text knows nothing of.
 ;; On the breaks of a table: ends column-span row-span column-widths, as Rally has them, and how it looks (table-looks.rkt): fill cell-top cell-end cell-bottom cell-start
-;; on a cell's, heading-row on a row's, table-lines cell-margins on the table's own. The looks are only read: what is said here of them is not written back.
+;; vertical-align cell-margins on a cell's, heading-row row-height on a row's, table-lines cell-margins table-indent table-align on the table's own. The looks are only read: what is said here of them is not written back.
 ;; word-style on the table's own.
 ;; Of one whose rows and columns can be changed (tables.rkt), what each of them is in the file, counted from 0. On the table's break:
 ;;   word-table                       which of the body's tables, or 'new
@@ -72,6 +72,8 @@
           [docx->text (->* (docx?) (#:part (or/c #f string?)) word-text?)]
           ;; Whether the space after a paragraph and the one before the next are both left between them, Word's older way, which a document can ask for. Else the larger one is.
           [docx-adds-spaces? (-> docx? boolean?)]
+          ;; Whether a table's words are in line with those around it, so that its edge is out by the margin of its cells, as before Word 2013. Else its edge is.
+          [tables-out-by-margin? (-> docx? boolean?)]
           ;; The number of the nth footnote or endnote.
           [note-label (-> (or/c 'footnote 'endnote) exact-positive-integer? string?)]
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
@@ -87,6 +89,14 @@
   (define compat (and settings (x-kid settings 'w:compat)))
   (define older (and compat (x-kid compat 'w:doNotUseHTMLParagraphAutoSpacing)))
   (and older (not (member (x-attr older 'w:val) '("0" "false" "off")))))
+
+
+(define (tables-out-by-margin? d)
+  (define settings (part-root d "settings"))
+  (define mode
+    (for/or ([e (in-list (let ([compat (and settings (x-kid settings 'w:compat))]) (if compat (x-kids-named compat 'w:compatSetting) '())))])
+      (and (equal? (x-attr e 'w:name) "compatibilityMode") (string->number (or (x-attr e 'w:val) "")))))
+  (< (or mode 12) 15))
 
 (define object-mark (string #\uFFFC))
 (define page-mark (string #\page))
@@ -569,6 +579,7 @@
     (when ends (put! b at (add1 at) 'ends ends))
     (put-all! b at (add1 at) properties))
 
+  (define out-by-margin? (tables-out-by-margin? d))
   (define (table! t)
     (define properties (element-in (tbl-kids t) 'w:tblPr))
     (define style (or (val-of properties 'w:tblStyle) (default-table-style f)))
@@ -577,12 +588,12 @@
     (define rows (rows-of (tbl-kids t)))
     (define placed-rows (place-rows rows))
     (define columns (table-columns widths placed-rows))
-    (define-values (its-look look-of style-of) (table-looks (formatting-styles f) style t rows placed-rows columns))
+    (define-values (its-look look-of style-of) (table-looks (formatting-styles f) style t rows placed-rows columns out-by-margin?))
     (let loop ([rows rows] [placed-rows placed-rows] [i 0])
       (unless (null? rows)
         (row! (first placed-rows) (rest placed-rows) columns (lambda (column) (look-of i column)) (lambda (column) (style-of i column)))
         (define at (builder-at b))
-        (break! 'row (given (cons 'word-row (and number (list number i))) (cons 'heading-row (heading-row? (first rows)))))
+        (break! 'row (given (cons 'word-row (and number (list number i))) (cons 'heading-row (heading-row? (first rows))) (cons 'row-height (row-height (first rows)))))
         (define trpr (element-in (row-kids (first rows)) 'w:trPr))
         (for ([m (in-list (if trpr (x-elements trpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
         (loop (rest rows) (rest placed-rows) (add1 i))))

@@ -115,3 +115,14 @@
   (check-equal? (map third (ranges d 'table-lines)) '((1 1)))
   (check-equal? (map third (ranges d 'cell-margins)) '((24/5 24/5 24/5 24/5)))
   (check-equal? (map third (ranges d 'cell-bottom)) '((4 "#ff0000"))))
+
+(test-case "how high a row is, where words stand in a cell, where the table is, and lines that are double or dashed"
+  (define (d place)
+    (doc #:automatic (string-append "<style:style style:name=\"T\" style:family=\"table\"><style:table-properties " place "/></style:style>"
+                                    "<style:style style:name=\"R\" style:family=\"table-row\"><style:table-row-properties style:min-row-height=\"0.5in\"/></style:style>"
+                                    "<style:style style:name=\"C\" style:family=\"table-cell\"><style:table-cell-properties style:vertical-align=\"middle\" fo:border-top=\"2.25pt double #000000\" fo:border-bottom=\"0.75pt dashed #ff0000\"/></style:style>")
+         (string-append "<table:table table:style-name=\"T\"><table:table-row table:style-name=\"R\"><table:table-cell table:style-name=\"C\">" (p "a") "</table:table-cell><table:table-cell>" (p "b") "</table:table-cell></table:table-row></table:table>")))
+  (define one (d "table:align=\"left\" fo:margin-left=\"0.25in\""))
+  (check-equal? (for/list ([key (in-list '(row-height vertical-align table-indent table-align cell-top cell-bottom))]) (map third (ranges one key)))
+                '((48) (center) (24) () ((3 #f double)) ((1 "#ff0000" dashed))))
+  (check-equal? (map third (ranges (d "table:align=\"center\"") 'table-align)) '(center)))

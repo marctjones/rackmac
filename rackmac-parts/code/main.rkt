@@ -121,7 +121,7 @@
 
 ;; ---- the bracket at the caret -----------------------------------------------------------------------
 
-;; With its partner, both are marked; one whose partner is of another sort is marked as an error. It is looked for in the text around the caret only, since it is
+;; With its partner, both are marked; one whose partner is of another sort is red with a wave under it, as a wave alone is hard to see under so narrow a letter. It is looked for in the text around the caret only, since it is
 ;; asked at every move.
 (define far 20000)
 (define (brackets record selection)
@@ -142,6 +142,6 @@
      (define partner (and at (outside? at) (partner-of s at outside?)))
      (define (marked i style) (style-range (+ from i) (+ from i 1) style #:priority 1))
      (cond [(not partner) '()]
-           [(eq? partner 'wrong) (list (decoration-set (list (marked at 'error))))]
+           [(eq? partner 'wrong) (list (decoration-set (list (marked at (text-style #:color 'error #:underline 'wavy #:underline-color 'error)))))]
            [else (list (decoration-set (list (marked at 'match) (marked partner 'match))))])]
     [else '()]))

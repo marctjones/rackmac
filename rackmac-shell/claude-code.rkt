@@ -8,7 +8,7 @@
 (require racket/contract/base racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon set-clipboard-text!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-llm/main.rkt" tool-call tool-result-error? tool-result-text)
-         "application.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "assistant-tools.rkt" "claude-code-bar.rkt" "claude-code-name.rkt" "menus.rkt" "program.rkt" (submod "rally-door.rkt" application)
+         "application.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "assistant-tools.rkt" "claude-code-bar.rkt" "menus.rkt" "program.rkt" (submod "rally-door.rkt" application)
          "stop.rkt" "workspace.rkt")
 (provide claude-code-connection (contract-out [connect-command (-> string?)]))      ; what the person enters once in a terminal
 
@@ -24,7 +24,7 @@
 ;; Who asks, for the person to read.
 (define (who-asks request)
   (define name (hash-ref request 'client #f))
-  (if (member name (clients-now)) (name-shown name) "A program that you let in"))
+  (if (member name (clients-now)) name "A program that you let in"))
 
 (define (answer-of t request)
   ;; all that is open may be read: the person was told so when they opened the connection
@@ -64,10 +64,7 @@
                  "which for Claude Code is at Anthropic or wherever you set it up to be."))
 
 (define (ask-about-client name answer)
-  (cond [(keyed-name? name) (ask-person (name-shown name) answer)]
-        [else (log-info "rackmac: a program without a key was not let in") (answer 'refuse)]))
-(define (ask-person who answer)
-  (ask-choice (its-window) (format "Let \u201c~a\u201d into Rackmac?" who) '("Read Only" "Read and Offer Parts" "Refuse")
+  (ask-choice (its-window) (format "Let \u201c~a\u201d into Rackmac?" name) '("Read Only" "Read and Offer Parts" "Refuse")
               (lambda (n) (answer (case n [(0) 'read] [(1) 'act] [else 'refuse]))) #:default 2
               #:detail (string-append what-is-read "\n\nIf it may offer parts, it can also read the code of parts, your own included, and what went wrong in them. You are shown each part that it offers, "
                                       "and nothing of it is put in unless you allow it.\n\nThe name is what the program calls itself. Refuse if you did not just start it.")))

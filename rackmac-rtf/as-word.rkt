@@ -419,6 +419,8 @@
     (define (width a b) (- (vector-ref edges b) (vector-ref edges a)))
     (x 'w:tbl '()
        (list* (x 'w:tblPr '() (list (x 'w:tblW '((w:w . "0") (w:type . "auto")) '())
+                                    (item 'w:jc (let ([entries (table-row-entries (first rows))]) (cond [(entry-named entries 'trqc) "center"] [(entry-named entries 'trqr) "right"] [else "left"])))
+                                    (x 'w:tblInd (list (cons 'w:w (digits (vector-ref edges 0))) '(w:type . "dxa")) '())
                                     (x 'w:tblCellMar '() (row-margins (first rows)))))
               (x 'w:tblGrid '() (for/list ([i (in-range (sub1 (vector-length edges)))]) (x 'w:gridCol (list (cons 'w:w (digits (width i (add1 i))))) '())))
               (for/list ([w (in-list rows)])
@@ -435,7 +437,9 @@
                 (define after (- (sub1 (vector-length edges)) last-column))
                 (define properties
                   (append (if (positive? before) (list (item 'w:gridBefore (digits before))) '()) (if (positive? after) (list (item 'w:gridAfter (digits after))) '())
-                          (if (entry-named (table-row-entries w) 'trhdr) (list (x 'w:tblHeader '() '())) '())))
+                          (if (entry-named (table-row-entries w) 'trhdr) (list (x 'w:tblHeader '() '())) '())
+                          (let ([high (number-of (table-row-entries w) 'trrh)])
+                            (if (and high (not (zero? high))) (list (x 'w:trHeight (list (cons 'w:val (digits (abs high))) (cons 'w:hRule (if (< high 0) "exact" "atLeast"))) '())) '()))))
                 (define made-cells
                   (for/list ([g (in-list groups)])
                     (define-values (c from to) (apply values g))
@@ -451,7 +455,8 @@
                                                     (cond [goes-on? (list (x 'w:vMerge '() '()))] [(says? c 'clvmgf) (list (item 'w:vMerge "restart"))] [else '()])
                                                     (cell-borders d)
                                                     (if fill (list (x 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill fill)) '())) '())
-                                                    (cell-margins d)))
+                                                    (cell-margins d)
+                                                    (cond [(says? c 'clvertalc) (list (item 'w:vAlign "center"))] [(says? c 'clvertalb) (list (item 'w:vAlign "bottom"))] [else '()])))
                              (blocks (table-cell-blocks c) locked?)))))
                 (x 'w:tr (if locked? '() (list (n w))) (append (if (null? properties) '() (list (x 'w:trPr '() properties))) made-cells))))))
   ;; The margins in the cells of a row, in twips: half of the gap between two cells, or for each side its own where the row says that these are in twips.
@@ -479,7 +484,7 @@
         (define (say key v) (if side (hash-update all side (lambda (h) (hash-set h key v)) (hasheq)) all))
         (cond [(border-of w) (values all (case w [(clbrdrt) 'top] [(clbrdrl) 'left] [(clbrdrb) 'bottom] [(clbrdrr) 'right] [else #f]))]
               [(eq? w 'brdrw) (values (say 'width (or (entry-number e) 15)) side)] [(eq? w 'brdrcf) (values (say 'color (color-at r (entry-number e))) side)]
-              [(memq w '(brdrnone brdrnil brsp brdrtbl)) (values all side)] [(border-word? w) (values (say 'style (if (eq? w 'brdrdb) "double" "single")) side)] [else (values all side)])))
+              [(memq w '(brdrnone brdrnil brsp brdrtbl)) (values all side)] [(border-word? w) (values (say 'style (case w [(brdrdb) "double"] [(brdrtriple) "triple"] [(brdrdot) "dotted"] [(brdrdash brdrdashsm brdrdashd brdrdashdd) "dashed"] [else "single"])) side)] [else (values all side)])))
     (define made
       (for*/list ([side (in-list '(top left bottom right))] [h (in-value (hash-ref all side #f))] #:when (and h (hash-ref h 'style #f)))
         (x (string->symbol (format "w:~a" side)) (list (cons 'w:val (hash-ref h 'style)) (cons 'w:sz (digits (max 2 (min 96 (round (* 2/5 (hash-ref h 'width 15))))))) '(w:space . "0") (cons 'w:color (or (hash-ref h 'color #f) "auto"))) '())))
@@ -547,7 +552,9 @@
                                                                   (if protection (list (x 'w:documentProtection (list (cons 'w:edit protection) '(w:enforcement . "1")) '())) '())
                                                                   (if facing? (list (x 'w:evenAndOddHeaders '() '())) '())
                                                                   ;; without the word both the space after a paragraph and the one before the next are left between them
-                                                                  (if (hash-has-key? words 'htmautsp) '() (list (x 'w:compat '() (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '()))))))))
+                                                                  (list (x 'w:compat '() (append (if (hash-has-key? words 'htmautsp) '() (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '())))
+                                                                                                 ;; where a table starts is said of its edge, not of the words in it
+                                                                                                 (list (x 'w:compatSetting '((w:name . "compatibilityMode") (w:val . "15")) '()))))))))
                    (reverse story-parts))))
   (define all-relations
     (for/fold ([all (map (lambda (l) (list* (first l) (regexp-replace #rx"^(header|footer)[0-9]+$" (second l) "\\1") (cddr l))) (unbox document-relations))])

@@ -283,13 +283,16 @@
 
 ;; ---- a new table --------------------------------------------------------------------------------------
 
-(define (new-table w fresh)
+(define cell-margin 108)      ; twips, at both sides
+;; Its edge is in line with the words around it, also in a file that would have it out by the margin of its cells.
+(define (new-table w fresh out-by-margin?)
   (define (line side) (x side '((w:val . "single") (w:sz . "4") (w:space . "0") (w:color . "auto")) '()))
   (define widths (wanted-widths w))
   (tbl '() (append
             (list (x 'w:tblPr '() (list (x 'w:tblW '((w:w . "0") (w:type . "auto")) '())
+                                        (twips 'w:tblInd (if out-by-margin? cell-margin 0))
                                         (x 'w:tblBorders '() (map line '(w:top w:left w:bottom w:right w:insideH w:insideV)))
-                                        (x 'w:tblCellMar '() (list (twips 'w:left 108) (twips 'w:right 108)))))
+                                        (x 'w:tblCellMar '() (list (twips 'w:left cell-margin) (twips 'w:right cell-margin)))))
                   (x 'w:tblGrid '() (for/list ([w (in-list widths)]) (x 'w:gridCol (list (cons 'w:w (number->string w))) '()))))
             (for/list ([pieces (in-list (pieces-of (map cdr (wanted-rows w))))])
               (row '() (for/list ([p (in-list pieces)])
@@ -304,6 +307,7 @@
   (define length (string-length s))
   (define ends ((places t) 'ends))
   (define used (used-paragraph-ids d))
+  (define out-by-margin? (tables-out-by-margin? d))
   (define-values (body ids)
     (for/fold ([body (docx-body d)] [ids ((places t) 'word-paragraph)]) ([w (in-list new)])
       ;; the breaks of the lines at one side: those that are new, nearest first, and the one after them, or #f
@@ -325,7 +329,7 @@
       (define-values (over names) (made (reverse above)))
       (define-values (under more-names) (made (if after? below '())))
       (define-values (first-part last-part) (split-at body (if after? (add1 at) at)))
-      (values (append first-part over (list (new-table w fresh)) under last-part)
+      (values (append first-part over (list (new-table w fresh out-by-margin?)) under last-part)
               (for/fold ([ids ids]) ([n (in-list (append names more-names))]) (hash-set ids (car n) (cdr n))))))
   (values (docx-with-body d body)
           (word-text s (append (for/list ([(at id) (in-hash ids)]) (list at (add1 at) 'word-paragraph id))

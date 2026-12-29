@@ -67,10 +67,11 @@
   ;; What an entry of the kind `text-pages` gives for a document, to have it shown on paper (paper.rkt).
   [struct paper-look
     ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
-     [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)] [paragraph-space (or/c 'both 'larger)])]
+     [first-number (or/c #f exact-nonnegative-integer?)] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [paragraph-space (or/c 'both 'larger)]
+     [sections (hash/c exact-nonnegative-integer? paper-look? #:immutable #t)])]
   [struct paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]
   [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (or/c 'page 'pages)))]
-                      [distance (or/c #f (>=/c 0))] [height (or/c #f (>=/c 0))])]
+                      [distance (or/c #f (>=/c 0))])]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
@@ -267,15 +268,17 @@
 ;; key-did!: a key moved the caret or deleted something, by the name of the text command, and whether it selected; for a recording.
 ;; Opaque, so that what is in it goes to the part as it is.
 ;; The pages of a text, as plain data and in pixels at the usual size, 96 to the inch. margins: at the top, the right, the bottom and the left. first-number: the
-;; number of the first page. first-page?, even-pages?: whether the first page and the even ones have edges of their own, or none. note: what the status line says beside the page.
+;; number of the first page, or #f, for 1, and in a section for the one after the page before. first-page?, even-pages?: whether the first page and the even ones have edges of their own, or none.
 ;; paragraph-space: whether both the space after a paragraph and the one before the next are left between them, or the larger one alone, also where the text is not on pages.
-(struct paper-look (width height margins line-spacing first-number first-page? even-pages? edges note paragraph-space) #:transparent)
+;; sections: the pages of the parts that differ, by number. One starts a page with the paragraph whose break has its number as the property 'section, and goes on to the next one
+;; that does; a number that is not here starts nothing. Their own line-spacing, paragraph-space and sections have no say.
+(struct paper-look (width height margins line-spacing first-number first-page? even-pages? edges paragraph-space sections) #:transparent)
 ;; For print (printing.rkt), where each part of a text can have paper of its own: from..to is on this one. start: on the next page, or the next with an even or an odd number.
 ;; number: what its first page has, #f where they go on.
 (struct paper-section (from to start number look) #:transparent)
 ;; A header or a footer. on: which pages it is on, 'default for all the others. text: a document. numbers: which of its words are the page's number or how many pages there are, (list from to which)
-;; each. distance: how far it is from the edge of the paper, #f for the middle of the margin. height: about how high it is, so that one that its margin has no room for moves the text away.
-(struct page-edge (side on text numbers distance height) #:transparent)
+;; each. distance: how far it is from the edge of the paper, and one that needs more than its margin then moves the text of its page away; #f for the middle of the margin.
+(struct page-edge (side on text numbers distance) #:transparent)
 ;; name: what the status line says, or a procedure of the view's modes that gives it. several: such documents, where settings can be for them alone. new: the title of the File
 ;; menu's entry that makes an empty one, or #f; order: its place among those.
 (struct kind-words (name several new order) #:transparent)

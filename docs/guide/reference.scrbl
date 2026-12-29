@@ -1030,8 +1030,9 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
 (list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
-(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48 16))
-(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f 'both))
+(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48))
+(define annex (paper-look 1123 794 '(96 96 96 96) 1 #f #f #f '() 'both (hash)))
+(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) 'both (hash 1 annex)))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
 (list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-numbers foot))
 (register! 'edge-decorations 'log (lambda (document) '()) #:scope (in-kind 'log))
@@ -1057,11 +1058,13 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 }|
 
 @defstruct*[paper-look ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
-                                          [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)]
-                                          [paragraph-space (or/c 'both 'larger)])]{
+                                          [first-number (or/c #f exact-nonnegative-integer?)] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)]
+                                          [paragraph-space (or/c 'both 'larger)] [sections (hash/c exact-nonnegative-integer? paper-look? #:immutable #t)])]{
 The pages that a document is shown on, for @tt{text-pages}. Sizes are in pixels at the usual size of the text, 96 to the inch, and @tt{margins} are those at the top, the right, the bottom and the left.
-@tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.
-@tt{paragraph-space} is @racket['both] where the space after a paragraph and the one before the next are both left between them, and @racket['larger] where the larger one is, as in Word. It counts on one long page too.}
+@tt{first-number} is the number of the first page, or @tt{#f} for 1, and in a section for the one after the page before. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none.
+@tt{paragraph-space} is @racket['both] where the space after a paragraph and the one before the next are both left between them, and @racket['larger] where the larger one is, as in Word. It counts on one long page too.
+@tt{sections} are the pages of parts that differ, such as an annex on its side. A part starts a page with the paragraph whose break has its number as the property @tt{section}, and goes on to the next one that does;
+a number that is not in the hash starts nothing. The first part needs none.}
 @defstruct*[paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]{
 A part of a document that is printed on paper of its own, for @tt{paper-sections}. It starts on the next page, or on the next that has an even or an odd number; @tt{number} is what its first page has, or @tt{#f} where the numbers go on.}
 
@@ -1070,9 +1073,10 @@ What the window says of a kind of document, for @tt{kind-words}. @tt{name} is wh
 documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
 that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
 
-@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))] [height (or/c #f (>=/c 0))])]{
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))])]{
 A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places
-and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin. @tt{height} is about how high it is: one that its margin has no room for moves the text away.}
+and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin.
+One with a distance that needs more than its margin moves the text of its page away.}
 
 @bold{For the services}
 
