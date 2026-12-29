@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
-         "../approvals.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../own-command.rkt" "../parts.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
+         "../approvals.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../own-command.rkt" "../parts.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../printing.rkt") (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (define seen #f)
 (define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
@@ -44,9 +44,9 @@
   (close-all!))
 
 (test-case "a file that asks readers not to copy says so and is copied from all the same, and the line can be closed"
-  (define asks #rx"^The author of this file asks readers not to ")
+  (define asks #rx"^The author of this file asks readers not to .*Rackmac leaves that to you[.]$")
   (void (opened "asks.pdf" '(restricted "print" "copy" "fill") '(page 200 300 (words "Hello world" 15 30))))
-  (until-says #rx"^The author of this file asks readers not to copy from it or print it[.] Rackmac leaves that to you[.]$")
+  (until-says #rx"^The author of this file asks readers not to copy from it, print it or fill it in[.] Rackmac leaves that to you[.] Rackmac cannot change this protected file yet[.]$")
   (define (copied) (define got #f) (request-clipboard-text (lambda (t) (set! got t))) (turns) got)
   (set-clipboard-text! "before")
   ;; the pages get it just after they show
@@ -57,6 +57,17 @@
   (check-true (copy-offered?))
   (press! shell (list (shortcut-mod) #\c))
   (until "the copy" (lambda () (frame!) (equal? (copied) "Hello world")))
+  ;; not when the person wants the author's word followed
+  (set-setting! 'documents.follow-restrictions #t)
+  (set-clipboard-text! "before")
+  (until-says #rx"Rackmac follows that, as you chose in Settings[.]")
+  (press! shell (list (shortcut-mod) #\c))
+  (define (told? rx) (until rx (lambda () (frame!) (ormap (lambda (m) (regexp-match? rx m)) (messages)))))
+  (told? #rx"^The author of this file asks readers not to copy from it, and Rackmac follows that")
+  (check-equal? (copied) "before")
+  (check-exn #rx"asks readers not to print it, and Rackmac follows that" (lambda () (run! (first (open-views)) 'print-document)))
+  (set-setting! 'documents.follow-restrictions #f)
+  (check-exn #rx"This file has no pages .7" (lambda () (run! (first (open-views)) 'print-pdf-pages "7")))
   (click! (find shell #:role 'button #:name "Close Note"))
   (check-false (says? asks))
   (close-all!)
@@ -145,6 +156,7 @@
   (type-text! shell "tea")
   (click! (find shell #:role 'button #:name "Open"))
   (until-says #rx"^Page 1 of 1$")
+  (check-true (says? #rx"^Rackmac cannot change this protected file yet[.]$"))
   (until "the headings" (lambda () (pair? (headings-in (current-workspace) view))))
   (close-all!))
 
