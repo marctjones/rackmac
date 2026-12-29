@@ -1,0 +1,14 @@
+Rally 0.55 and 0.57 under the same Rackmac (5c635e9), 2026-12-29. The packaged application on one Linux machine in the cloud with 4 processors, started without a
+file by studies/office-comparison/run.sh, each with the home folder that a first start of its own had left. Five starts of each, in turn. Compared, with no limit.
+
+                                         0.55                             0.57
+until the window has its content, ms     1910 1970 2230 2316 1765         2260 1702 1618 1755 1633
+  median                                 1970                             1702
+processor time until then, ms            2030 2300 2550 2640 2010         2540 1940 1920 2000 1870
+  median                                 2300                             1940
+memory of its own when open (PSS), MB    407 416 414 421 412              404 408 384 402 389
+  median                                 414                              402
+the application on disk, MB              270                              271
+
+The first of 0.57's five was the slowest of its own; the runs differ by up to a third. Rally 0.57 no longer packs a program's modules into its executable (rally #652). Rackmac
+had only its starter in there, so it gains less than a small program does.
