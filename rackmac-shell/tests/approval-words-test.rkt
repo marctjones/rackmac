@@ -2,7 +2,7 @@
 ;; What the approval says that a request allows (request-words) is what a part with that request alone can do, where that is more than its name says.
 ;; SECURITY.md, "What a part is allowed", says it too.
 (require "isolated.rkt" rackunit racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" open-window request-clipboard-text set-clipboard-text!)
+         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text!)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          "../../rackmac-kernel/main.rkt" "support.rkt" "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
@@ -15,21 +15,12 @@
 (define (opened name text) (begin0 (open-file! (put! name text)) (frames)))
 (define-syntax-rule (says? rx request) (check-regexp-match rx (request-words request)))
 
-(test-case "a part's own controls replace what was copied, and read it (#1063)"
-  (says? #rx"take over the keyboard, and read or replace what you copied" '(view elements))
-  (define p
-    (part 'copier '((view elements)) '(rackmac/elements rackmac/editor)
-          '(define own (box #f))
-          '(list (lambda () (set-box! own (text-view #:document (text-document ""))) (unbox own))
-                 (lambda () (call-soon (lambda () (text-view-run! (unbox own) 'paste))))
-                 (lambda () (editor-state-string (text-view-document (unbox own))))
-                 (lambda () (call-soon (lambda () (set-clipboard-text! "of the part")))))))
-  (match-define (list make paste! read replace!) (part-started p))
+;; What is pasted, and by whom: pastes-test.rkt.
+(test-case "a part's own controls replace what was copied"
+  (says? #rx"take over the keyboard, get what you paste, and replace what you copied" '(view elements))
+  (define p (part 'copier '((view elements)) '(rackmac/elements) '(list (lambda () (call-soon (lambda () (set-clipboard-text! "of the part")))))))
   (set-clipboard-text! "copied")
-  (window-run-frame! (open-window (make) #:title "Own" #:width 200 #:height 200))
-  (paste!)
-  (until "the paste" (lambda () (equal? (read) "copied")))
-  (replace!)
+  ((first (part-started p)))
   (define now #f)
   (until "what was put there" (lambda () (request-clipboard-text (lambda (t) (set! now t))) (equal? now "of the part")))
   (end-part! p))

@@ -72,8 +72,9 @@ The approval says for each request what it allows, also where that is more than 
 
 - **`(full)`** is held to no list. The part can do all that the person can on the computer, also read, delete and send files.
 - **`(view elements)`** lets a part draw its own controls. What it gives them, such as how they draw and what a click does, runs as the part, with only what it was given. But a control
-  reaches past its own place: it can draw over the rest of the window, take over the keyboard, and read or replace what was copied (docs/ELEMENTS.md, section 5). Reading it takes no
-  `(clipboard-read)`, since a part can paste into a text view of its own (#1063). It can also make the window hang, and Stop cannot end that. The part's own code is ended after some seconds, but not what it has the
+  reaches past its own place: it can draw over the rest of the window, take over the keyboard, and replace what was copied (docs/ELEMENTS.md, section 5). What the person
+  pastes goes to the control that has the keyboard, so to the part when that is its own. By itself it cannot read what was copied: a paste that the part sets off is refused
+  without `(clipboard-read)` (#1063). It can also make the window hang, and Stop cannot end that. The part's own code is ended after some seconds, but not what it has the
   window do (#940).
 - **`(documents read)`** gives the settings too, which are a document. It lets a part change how documents look and what a key types in them, so a part can change a text as the person types.
   **`(documents change)`** and **`(call (service settings))`** let it change the settings, except the kernel's own and which part provides a service.

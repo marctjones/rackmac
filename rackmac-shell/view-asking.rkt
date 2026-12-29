@@ -3,9 +3,9 @@
 ;; The answer is the question, so that the command can be run again and the note keeps words that are read without Rackmac.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" button choice column fr grid px row signal signal-map signal-observe! signal-peek signal-set! signal-view text text-field)
-         (only-in "../rally/rally/element.rkt" while-attached!)
+         (only-in "../rally/rally/element.rkt")
          "../rackmac-kernel/main.rkt" (except-in "../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../rackmac-notes/view-query.rkt" row-record row-cells)) "../rackmac-notes/view-form.rkt"
-         "note-views.rkt" "picker.rkt" "workspace.rkt")
+         "note-views.rkt" "picker.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 (provide view-question-type
          (contract-out
           ;; finish: is given the question, or #f. back: as for pick!.

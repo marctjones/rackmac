@@ -2,11 +2,11 @@
 ;; `(require rackmac/note-questions)` in a part with (notes tasks): what a question, such as that of a view in a note, finds in all the notes of the person's folders, and what is done with
 ;; what was found. The notes are read and written here, so the part opens no file (docs/OUTLINE-FORMAT.md, section 14).
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" call-soon format-date signal-map signal-observe! signal-peek while-attached!)
+         (only-in "../rally/rally/main.rkt" call-soon format-date signal-map signal-observe! signal-peek)
          (only-in "../rally/rally/element.rkt" element?) (only-in "../rally/rally/editor.rkt" selection-cursor)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/outline.rkt" date-add-months date/c parse-date) (only-in "../rackmac-markdown/tables.rkt" blocks-in)
          "../rackmac-notes/view-query.rkt" (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak)
-         (only-in "../rackmac-elements/handed.rkt" hand)
+         (only-in "../rackmac-elements/handed.rkt" hand) (only-in "../rackmac-elements/owners.rkt" while-attached!)
          (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "../rackmac-kernel/window.rkt" call-window handed-over-ended? kernels-own)
          "date-words.rkt" (only-in "files.rkt" open-file!) "link-layer.rkt" "markdown-parse.rkt" (only-in "note-blocks.rkt" view-block?) "note-tasks.rkt" "note-views.rkt" "on-paper.rkt" "workspace.rkt")
 (provide answer? answer-layout answer-columns answer-grouped-by answer-groups answer-found answer-totals group group-name group-rows group-totals day? value-words

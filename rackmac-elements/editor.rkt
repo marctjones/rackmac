@@ -7,7 +7,7 @@
 (void (html->styled-text "") (rtf->styled-text ""))
 (provide-through with-office-font text-style)
 (provide font-there?)
-(provide-handed
+(provide-owned
  text-view text-view-dispatch! text-view-run! text-view-scroll-to! text-view-select! text-view-set-selection! text-document
  make-editor-state state-field state-filter state-reconfigure effect-type decoration-provider decoration-set-filter
  at-each-caret completion completions line-number-source search-source styled-text-source styled-text->clip inline-image

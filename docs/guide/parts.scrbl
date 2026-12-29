@@ -352,7 +352,7 @@ works on it.
 
 @bold{A view of elements} is drawn by your part, with Rally, the toolkit that Rackmac is built on. It can do anything a
 window can: move the caret in a list while you type in a field, or draw a chart. It needs the request @tt{(view elements)}, and the window that asks you says why that matters: its
-controls can cover the rest of the window, take over the keyboard, and read or replace what you copied, and they can make the window hang, which Stop cannot end. Rackmac's own picker is one:
+controls can cover the rest of the window, take over the keyboard, get what you paste, and replace what you copied, and they can make the window hang, which Stop cannot end. Rackmac's own picker is one:
 
 @program["rackmac-parts/picker/main.rkt"]
 

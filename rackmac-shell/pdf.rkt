@@ -7,7 +7,7 @@
 (require racket/contract/base racket/match
          (only-in "../rally/rally/draw.rkt" pixels->picture) (only-in "../rally/rally/main.rkt" call-soon)
          (only-in "../rally/rally/element.rkt" claim-press! element-root-of root-add-frame-hook! root-remove-frame-hook! semantics)
-         (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" handed-over-ended? kernels-own)
+         (only-in "../rackmac-elements/handed.rkt" handed provide-handed) (only-in "../rackmac-kernel/window.rkt" handed-over-ended? kernels-own)
          "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt")
 (define count/c exact-nonnegative-integer?)
 (provide
@@ -101,5 +101,5 @@
   (define root (element-root-of el))
   (define (hook _root) (proc))
   (root-add-frame-hook! root hook)
-  (lambda () (root-remove-frame-hook! root hook)))
+  (handed (lambda () (root-remove-frame-hook! root hook))))
 (provide-handed pdf-unlock! shown-pdf-read-page! shown-pdf-draw! pdf-claim-press! pdf-each-frame! pdf-page-semantics)

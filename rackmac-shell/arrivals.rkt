@@ -22,7 +22,7 @@
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-position-rect text-view-run! text-view-state-of
                   editor-state-properties editor-state-text empty-property-set html->styled-text property-set-paste rich-text rope->string rope-length rope-line-count rope-char-ref rope-ref-string
                   state-styled-text string->rope styled-text->html styled-text->rtf styled-text-plain? styled-text-properties styled-text-string rtf->styled-text text-view-document text-view-state-selection text-view?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text document?) (only-in "brought-in.rkt" nearest taker-in) "inside.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text document?) (only-in "../rackmac-elements/pastes.rkt" paste-for-the-person!) (only-in "brought-in.rkt" nearest taker-in) "inside.rkt" "workspace.rkt")
 (provide text-copies-kind styled-paste-kind arrival-layer
          (contract-out ;; Puts words with their formatting where the selection of that view is, or gives #f where its kind has no way for it. from, to: in the document.
                        [paste-styled! (-> view-id? document? exact-nonnegative-integer? exact-nonnegative-integer? any/c)]
@@ -148,7 +148,7 @@
   (define view (property el 'view))
   (define one? (null? (rest (selection-ranges (selected text)))))
   (define (still-there?) (and (eq? (writable el) text) (element-root-of text)))      ; the clipboard's owner can take its time
-  (define (plainly!) (void (text-view-run! text 'paste)))
+  (define (plainly!) (void (paste-for-the-person! text)))
   (define (as-usual!)
     (if (and view one? (taker-in view))
         (request-clipboard in-order
