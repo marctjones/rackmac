@@ -288,10 +288,11 @@ SWIFT
    (lambda () (run "sudo" "-n" "killall" "fs_usage") (sync/timeout 10 tracing)))
   (define its (filter (lambda (line) (regexp-match? #rx" Rackmac[.][0-9]+ *$" line)) (file->lines asked)))
   (define (with words) (filter (lambda (line) (string-contains? line words)) its))
-  (define libraries (with "librally_"))
-  (say "~a lines of ~a are of Rackmac, ~a of them of Rally's libraries" (length its) (length (file->lines asked)) (length libraries))
-  (check-pred pair? (filter (lambda (line) (string-contains? line "Rackmac.app/")) libraries))
-  (check-equal? (filter (lambda (line) (not (string-contains? line "Rackmac.app/"))) libraries) '())
+  (define libraries (filter (lambda (line) (regexp-match? #rx"lib[^ /]*[.]dylib" line)) its))
+  (say "~a lines of ~a are of Rackmac, ~a of them of libraries" (length its) (length (file->lines asked)) (length libraries))
+  (check-pred pair? (filter (lambda (line) (regexp-match? #rx"Rackmac[.]app/.*librally_" line)) libraries))
+  ;; its own, or the system's: neither in the folder it was started in, nor in Racket's
+  (check-equal? (filter (lambda (line) (not (regexp-match? #rx"Rackmac[.]app/|/usr/lib/|/System/" line))) libraries) '())
   (check-equal? (append (with "rackmac-package") (with (path->string (simple-form-path repository)))) '()))
 
 ;; The assistant and the connection for Claude Code (rackmac #969), in the application as a person has it. The model is a server of the test's on this machine, which speaks
