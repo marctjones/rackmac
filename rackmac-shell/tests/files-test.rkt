@@ -315,8 +315,17 @@
   (check-equal? (file->string (file "prices-2.csv")) "a,b\n1,2\n")
   (define plain (new-file!))
   (type! plain "all:")
-  (save-as plain "rules.mk")   ; "Makefile" would become Makefile.txt (#1066)
-  (check-equal? (file->string (file "rules.mk")) "all:")
+  (for ([name '("Makefile" "LICENSE" ".gitignore" "rules.mk")])      ; #1066
+    (save-as plain name)
+    (check-equal? (file->string (file name)) "all:" name))
+  (define report (new-file!))
+  (type! report "all:")
+  (save-as report "Report")
+  (check-equal? (file->string (file "Report.txt")) "all:")
+  (define tea (new-file! 'markdown))
+  (type! tea "# Tea")
+  (save-as tea "TEA")
+  (check-true (file-exists? (file "TEA.md")) "a note has its ending, whatever it is called")
   (close-all!))
 
 (test-case "the mark that Excel puts before a text in UTF-8 stays before it"

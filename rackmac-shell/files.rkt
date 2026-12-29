@@ -466,6 +466,7 @@
             #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
+            #:add-ending? (lambda (typed) (not (and (eq? (document-record-kind (view-record (current-workspace) view)) 'text) (whole-name? typed))))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
 ;; Rally's document takes another file only by opening it, and then what it shows is what was saved (rally #482, rackmac #983). So it is told to open
 ;; the file while nothing is read or shown, and the content it sees is the state that was saved: (cons view (list number version)).
@@ -477,6 +478,10 @@
    thunk
    (lambda () (signal-set! stand-in #f)))
   (void))
+;; A name that a plain text has without an ending: Makefile, .gitignore, LICENSE and others in capitals. Any other gets the document's, so "Report" becomes Report.txt.
+(define (whole-name? typed)
+  (or (regexp-match? #px"^([.].+|[A-Z][A-Z_-]+)$" typed)
+      (and (member (string-downcase typed) '("makefile" "gnumakefile" "dockerfile" "containerfile" "jenkinsfile" "vagrantfile" "gemfile" "rakefile" "procfile" "brewfile" "justfile" "pipfile")) #t)))
 ;; What a new document's name ends in: the first of the kind's patterns that is one ending, as *.md is.
 (define (extension-of kind)
   (or (for/first ([pattern (in-list (document-kind-files kind))] #:when (regexp-match? #rx"^[*][.][^*?]+$" pattern)) (substring pattern 1)) ""))
