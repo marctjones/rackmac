@@ -9,7 +9,7 @@
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-comments sheet-frozen-rows sheet-hidden-rows sheet-merges sheet-name sheet-rows sheet-widths merges-in)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt" why-to-read) "../files.rkt" (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../commands.rkt" why-to-read) "../files.rkt" (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 (define seen #f)
@@ -35,14 +35,14 @@
   (frame!))
 ;; What the file has, read again as another program would.
 (define (saved view) (save! (file-of view)) (for/list ([s (in-list (read-sheets (open-workbook (file->bytes (document-path view)))))]) (for/list ([r (in-range (sheet-rows s))]) (for/list ([c (in-range (sheet-columns s))]) (cell-text s r c)))))
-;; The sheet whose table shows, as the window has it.
+;; The sheet whose table shows, as the workbook has it now, as the window takes it. What was computed in the background may still be of the workbook before.
 (define (selected-sheet)
   (until "the sheet"
          (lambda ()
            (frame!)
            (define w (current-workspace))
-           (define read (hash-ref (document-record-derived (view-record w (active-view w))) 'xlsx-sheets #f))
-           (findf (lambda (s) (pair? (find-all shell #:role 'grid #:name (sheet-name s)))) (if (list? read) read '())))))
+           (define its (read-sheets (kind-value-data (document-record-value (view-record w (active-view w))))))
+           (findf (lambda (s) (pair? (find-all shell #:role 'grid #:name (sheet-name s)))) its))))
 (define (document-path view) (file (hash-ref names view)))
 (define names (make-hasheqv))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
