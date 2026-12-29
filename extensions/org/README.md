@@ -18,6 +18,10 @@ A formula in Emacs Lisp, or with something else that is not known, leaves its ce
 **Tasks in Today:** the `.org` files in your folders of notes are listed there, and the panel Today has their open tasks among those of your notes. There a task can be done, started, cancelled or given another day. A deadline is the day
 that it is due, or else the scheduled day. Under one that says `COMMENT`, or has the tag `ARCHIVE`, nothing is a task.
 
+**The agenda** is the panel Org Agenda, over all `.org` files in your folders of notes. In the menu View, Org Agenda shows what the next seven days have, and Org Agenda from a Day those from another day on. A day has deadlines, scheduled days and other dates in `<>`, with their
+repeats and ranges; today also has what is overdue and what is due soon, within 14 days or as the deadline says (`-3d`). Open Org Tasks lists every heading that is not done, and Search Org Headings finds headings as Org's own searches do: `+work-later`, `boss|urgent`,
+`PRIORITY="A"`, `EFFORT>2`, `DEADLINE<="<+1w>"`, `Owner={^J}`, `+work/WAIT|NEXT`, `/!`. A click goes to the heading. The menu of a row gives it its next state, a scheduled day or a deadline, in a file that is open or not.
+
 **Moving a heading:** Move Heading To, in the menu Edit, moves the heading at the caret with all under it to the end of another heading, in this file or in another `.org` file in your folders of notes, or to the end of a file. Its levels
 change with it. A state that the other file does not know is said, and then nothing moves. Links to the heading are not changed. In Emacs this is `org-refile`.
 
@@ -35,7 +39,7 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 
 **Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
 
-**What it does not do:** algebra in a table's formulas; show an agenda of its own; run code; export; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
+**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; run code; export; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|
@@ -44,9 +48,11 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 | `formulas.rkt`, `calculate.rkt`, `numbers.rkt` | What the formulas of a table come to: which cells they are about, what an expression is worth, and how a number is written |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
 | `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
+| `agenda.rkt`, `match.rkt` | What each day has, and what a search finds |
+| `agenda-panel.rkt` | The panel Org Agenda and its commands |
 | `sections.rkt` | What a heading has under it, how it reads under another one, and what an archive has |
 | `clocks.rkt` | What is being timed, how long headings took, and tables of that |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 
-**Tests** are in `extensions/tests/org/`, for `raco test`. They open no window and need no Emacs: what Emacs answered is kept in `trees/`, and for formulas in `formulas.rktd`. `run.sh trees` asks an installed Emacs again.
+**Tests** are in `extensions/tests/org/`, for `raco test`. They open no window and need no Emacs: what Emacs answered is kept in `trees/`, for formulas in `formulas.rktd` and for the agenda in `agenda.rktd`. `run.sh trees` asks an installed Emacs again.

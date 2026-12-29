@@ -1,9 +1,9 @@
 #lang rackmac/part
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
-;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
+;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, agenda-panel.rkt shows the days and tasks of all files, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
 (require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/characters rackmac/editor rackmac/days
-         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt")
+         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt" "agenda-panel.rkt")
 (provide start)
 
 (define here (in-kind 'org))
@@ -154,6 +154,7 @@
 ;; ---- tasks --------------------------------------------------------------------------------------------
 
 (define (in-states d place word) (state-changed d place word (today) (clock-time)))
+(define (to-next-state d place) (define word (next-state d place)) (if (eq? word 'nowhere) #f (in-states d place word)))
 (define priorities '("A" "B" "C" "None"))
 (define (day-edit word)
   (lambda (d place words)
@@ -162,7 +163,7 @@
 (define day-prompt "(tomorrow, Friday, in 2 weeks, Dec 21, none)")
 (define (add-task-commands!)
   (add-edit! 'org-next-state "Ne&xt State" "Gives the task at the caret its next state. One that repeats goes to its next date when it is done." no-heading '(org-format 30 10)
-             (lambda (d place) (define word (next-state d place)) (if (eq? word 'nowhere) #f (in-states d place word))) #:key "Mod+Shift+U")
+             to-next-state #:key "Mod+Shift+U")
   (add-edit! 'org-set-state "St&ate\u2026" "Gives the task at the caret the state that you choose." no-heading '(org-format 30 20)
              (lambda (d place word) (in-states d place (if (string=? word "None") #f word)))
              (make-argument 'state (one-of-type "state" (lambda (context) (append (settings-todo (org-text-settings (reading (text-of (context-value context))))) '("None")))) #:prompt "State"))
@@ -302,4 +303,5 @@
   (add-task-commands!)
   (add-time-commands!)
   (add-list-commands!)
-  (add-table-commands!))
+  (add-table-commands!)
+  (add-agenda! (lambda (s) (read-document s with-characters)) to-next-state (day-edit "SCHEDULED") (day-edit "DEADLINE")))
