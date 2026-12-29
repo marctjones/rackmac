@@ -3,9 +3,9 @@
 ;; keys, by pressing them (rackmac #965, #461). What is chosen is kept by own-keys.rkt.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" action? action-keys action-title button call-soon column computed open-window row shortcut->string signal signal-map
-                  signal-peek signal-ref signal-set! text while-attached! window-close! window-closed? window-to-front! window?)
+                  signal-peek signal-ref signal-set! text window-close! window-closed? window-to-front! window?)
          (only-in "../rally/rally/element.rkt" element-root-of menu-label-text root-add-key-hook! root-remove-key-hook!)
-         "../rackmac-kernel/main.rkt" "asker.rkt" "entries.rkt" "keys.rkt" "look.rkt" "own-keys.rkt" "palette.rkt" "panel.rkt" "settings.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "asker.rkt" "entries.rkt" "keys.rkt" "look.rkt" "own-keys.rkt" "palette.rkt" "panel.rkt" "settings.rkt" "stop.rkt" "window.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 (provide change-shortcut usual-shortcuts
          (contract-out
           [shortcut-rows (-> (listof named-command?))]

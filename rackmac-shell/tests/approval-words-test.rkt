@@ -2,7 +2,7 @@
 ;; What the approval says that a request allows (request-words) is what a part with that request alone can do, where that is more than its name says.
 ;; SECURITY.md, "What a part is allowed", says it too.
 (require "isolated.rkt" rackunit racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" open-window request-clipboard-text set-clipboard-text!)
+         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text!)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          "../../rackmac-kernel/main.rkt" "support.rkt" "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
@@ -15,24 +15,38 @@
 (define (opened name text) (begin0 (open-file! (put! name text)) (frames)))
 (define-syntax-rule (says? rx request) (check-regexp-match rx (request-words request)))
 
-(test-case "a part's own controls replace what was copied, and read it (#1063)"
-  (says? #rx"take over the keyboard, and read or replace what you copied" '(view elements))
-  (define p
-    (part 'copier '((view elements)) '(rackmac/elements rackmac/editor)
-          '(define own (box #f))
-          '(list (lambda () (set-box! own (text-view #:document (text-document ""))) (unbox own))
-                 (lambda () (call-soon (lambda () (text-view-run! (unbox own) 'paste))))
-                 (lambda () (editor-state-string (text-view-document (unbox own))))
-                 (lambda () (call-soon (lambda () (set-clipboard-text! "of the part")))))))
-  (match-define (list make paste! read replace!) (part-started p))
+;; What is pasted, and by whom: pastes-test.rkt.
+(test-case "a part's own controls replace what was copied"
+  (says? #rx"take over the keyboard, get what you paste, and replace what you copied" '(view elements))
+  (define p (part 'copier '((view elements)) '(rackmac/elements) '(list (lambda () (call-soon (lambda () (set-clipboard-text! "of the part")))))))
   (set-clipboard-text! "copied")
-  (window-run-frame! (open-window (make) #:title "Own" #:width 200 #:height 200))
-  (paste!)
-  (until "the paste" (lambda () (equal? (read) "copied")))
-  (replace!)
+  ((first (part-started p)))
   (define now #f)
   (until "what was put there" (lambda () (request-clipboard-text (lambda (t) (set! now t))) (equal? now "of the part")))
   (end-part! p))
+
+(test-case "who may run a command that pastes with formatting gets what was copied, through a document that its own command was used in"
+  (define (check-gets command arguments needs view)
+    (says? #rx"^Paste what you copied in any program into your document, at any time, and read it there$" `(call (command ,command)))
+    (define p
+      (part command `((call (command ,command)) ,@needs) '(rackmac/shell rackmac/documents rackmac/text)
+            '(define context (box #f))
+            '(define document (box #f))
+            `(begin
+               (register! 'command 'keep-it (make-command 'keep-it (lambda (ctx d) (set-box! context ctx) (set-box! document d) (void)) #:title "Keep" #:help "Keeps it."
+                                                          #:arguments (list (make-argument 'document document-handle-type))))
+               (list (lambda () (run-named-command ',command (unbox context) ,@arguments) (void))
+                     (lambda () (rope->string (document-text (snapshot-value (call-service 'documents 'read (unbox document))))))))))
+    (match-define (list paste! read) (part-started p))
+    (check-equal? (run! view 'keep-it) 'done)
+    (set-clipboard-text! "secret")
+    (paste!)
+    (until "the paste" (lambda () (frames) (regexp-match? #rx"secret" (read))))
+    (end-part! p)
+    (close-all!))
+  (check-gets 'paste-as-markdown '('(text)) '((documents read)) (opened "one.md" "one\n"))
+  (check-gets 'paste-formatted '() '() (opened "two.md" "two\n"))
+  (check-gets 'paste-with-formatting '() '() (begin0 (new-file! 'docx) (frames))))
 
 (test-case "who reads the documents reads the settings, and has a say in what a key types"
   (says? #rx"your settings, and change how documents look and what keys type" '(documents read))

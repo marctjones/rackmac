@@ -11,12 +11,12 @@
 ;; what they stand for, so whatever it draws, every panel can be copied and searched as text.
 (require racket/contract/base racket/list racket/set racket/string racket/treelist
          (only-in "../rally/rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source list-view-row-rect list-view-rows list-view-scroll-to! list-view? popup set-property! signal signal-map
-                  signal-observe! signal-peek signal-ref signal-set! signal-view text text-field text-field-select-all! tree-source while-attached!)
+                  signal-observe! signal-peek signal-ref signal-set! signal-view text text-field text-field-select-all! tree-source)
          (only-in "../rally/rally/draw.rkt" rect rect-h rect-w rect-x rect-y)
-         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of perform rows-index)
+         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-descendants element-focusable? element-root-of perform rows-index)
          (only-in "../rackmac-elements/kinds.rkt" view?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
+         "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout! while-attached!))
 (provide show-panel
          (contract-out
           [panel-pane (-> symbol? #:on-open (-> view-id? any) any/c)]

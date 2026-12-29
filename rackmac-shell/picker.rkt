@@ -4,10 +4,10 @@
 ;; is typed is said here (matching.rkt), and so is what else can be done with the one that is highlighted: the commands that take what it stands for.
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" button call-soon column element? focus! list-view-rows list-view? menu popup signal signal-peek signal-set! signal-view text-field-select-all! text-field-text text-field?)
-         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform property root-add-key-hook! root-focused root-height root-open-overlay! root-overlays root-remove-key-hook! root-width rows-index theme-color)
+         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-descendants element-focusable? element-root-of element-theme perform property root-add-key-hook! root-focused root-height root-open-overlay! root-overlays root-remove-key-hook! root-width rows-index theme-color)
          (only-in "../rally/rally/draw.rkt" fill-rounded-rect! rect rect-bottom rect-x rect-y shadow stroke-rounded-rect!)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "matching.rkt" "menus.rkt" "surface-text.rkt" "views.rkt" "workspace.rkt")
+         "entries.rkt" "matching.rkt" "menus.rkt" "surface-text.rkt" "views.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout!))
 
 (define answer/c (or/c #f candidate? string?))
 (provide

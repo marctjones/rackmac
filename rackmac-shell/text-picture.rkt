@@ -10,11 +10,10 @@
          (only-in "../rally/rally/main.rkt" call-soon signal signal-map signal-observe! signal-peek signal-set!)
          (only-in "../rally/rally/draw.rkt" fill-rect! size size-h size-w stroke-rounded-rect! text-size)
          (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data draw-text! element-look element-type? event-type
-                  invalidate! look-properties look-ref pointer-event-button pointer-event-clicks pointer-event? properties property semantics
-                  while-attached!)
+                  invalidate! look-properties look-ref pointer-event-button pointer-event-clicks pointer-event? properties property semantics)
          (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
          (only-in "../rackmac-kernel/main.rkt" document-record-source) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "elsewhere.rkt" "files.rkt" "link-layer.rkt" "links.rkt" "on-paper.rkt" "shown-picture.rkt" "workspace.rkt")
+         "elsewhere.rkt" "files.rkt" "link-layer.rkt" "links.rkt" "on-paper.rkt" "shown-picture.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" as-rackmacs while-attached!))
 (provide (contract-out
           [picture-in-text-type element-type?]
           [picture-in-text? (-> any/c boolean?)]
@@ -165,5 +164,5 @@
              (size wide (if (its el 'extent) (* h (/ wide w)) h)))
   #:paint paint
   #:hit (lambda (_el _x _y) #t)
-  #:on-event on-event
+  #:on-event (as-rackmacs on-event)
   #:semantics (lambda (el) (semantics #:role 'image #:name (words-of el) #:value (let ([s (its el 'state)]) (and (string? s) s)))))

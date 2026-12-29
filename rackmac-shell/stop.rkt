@@ -6,9 +6,9 @@
 ;; The window hears keys while it does not wait for a command itself: a key or a menu lets it go on after a moment
 ;; (run-from-window!), and so does typing (typing.rkt).
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" action action? bar-menu element? while-attached!)
+         (only-in "../rally/rally/main.rkt" action action? bar-menu element?)
          (only-in "../rally/rally/element.rkt" element-root-of root-add-key-hook! root-remove-key-hook! shortcut-matches?)
-         "../rackmac-kernel/main.rkt" "pattern-search.rkt")
+         "../rackmac-kernel/main.rkt" "pattern-search.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 (provide
  (contract-out
   [stop-chord? (-> key-chord? boolean?)]

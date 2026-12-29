@@ -11,7 +11,8 @@
   [hand-over (-> any/c (-> procedure? any/c) any/c)]
   [handed-over? (-> any/c boolean?)]
   [handed-over-ended? (-> any/c boolean?)]
-  [call-window (-> (-> any) any)]
+  [call-window (->* ((-> any)) (#:within (-> (-> any) any)) any)]
+  [run-outside-in! (-> (-> (-> any) any) void?)]     ; what goes round the kernel's and the program's code while a part has called it
   [kernels-own (-> procedure? procedure?)]
   [parts-own (-> procedure? procedure?)]
   [call-view (-> procedure? any)]))

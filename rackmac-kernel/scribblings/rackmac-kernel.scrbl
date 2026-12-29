@@ -1916,12 +1916,20 @@ Racket's, which is loaded for this and not run. The result is @racket[#f] when i
 (file-that-defines 'rackmac/part 'cons)
 ]}
 
-@defproc[(call-window [thunk (-> any)]) any]{
+@defproc[(call-window [thunk (-> any)] [#:within within (-> (-> any) any)]) any]{
 For a library that parts use: does the window's own work for the running part, with the kernel's settings and on the same thread. It is refused when the part
-has no grant for views of elements.
+has no grant for views of elements. @racket[within] is given the thunk and runs it; without it, what @racket[run-outside-in!] was given does.
 
 @examples[#:eval ev
 (call-window (lambda () (+ 1 2)))
+]}
+
+@defproc[(run-outside-in! [around (-> (-> any) any)]) void?]{
+For the program: what goes round the kernel's and the program's own code whenever a part has called it. A toolkit that keeps for itself whose code runs is told
+there that it is not the part's. @racket[around] runs the thunk that it is given, and gives its results.
+
+@examples[#:eval ev
+(run-outside-in! (lambda (thunk) (thunk)))
 ]}
 
 @defproc[(kernels-own [proc procedure?]) procedure?]{
