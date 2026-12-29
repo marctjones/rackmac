@@ -494,6 +494,8 @@ END
   (until "the text as it was" (lambda () (equal? (text-in note) "one two\n")))
   (ask! "First" (change-calls (cons "one" "1")) (says "Done."))
   (ask! "Second" (change-calls (cons "two" "2")) (says "Done."))
+  (until "the list's button" (lambda () (there? "Requests")))
+  (click! (find shell #:role 'button #:name "Requests"))
   (until "the list" (lambda () (there? "Undo Back to Here")))
   (click! (find shell #:role 'button #:name "Undo Back to Here"))
   (until "the text as it was" (lambda () (equal? (text-in note) "one two\n")))

@@ -43,10 +43,10 @@
 (define (requests-in now state) (filter (lambda (r) (eq? (hash-ref r 'state) state)) (hash-ref now 'requests)))
 (define (any-in? state) (lambda (now) (pair? (requests-in now state))))
 
-;; The requests of this conversation that changed something, newest first, each with a button that goes back to before it or on to after it. One alone needs no
-;; list: the buttons above do the same.
-(define most-listed 6)
-(define (requests-list shown go!)
+;; The requests of this conversation that changed something, newest first, each with a button that goes back to before it or on to after it. It takes the
+;; place of the conversation, since a panel has no room for both. One alone needs no list: Undo Changes and Redo do the same.
+(define (several-requests? now) (let ([all (hash-ref now 'requests)]) (and (pair? all) (pair? (rest all)))))
+(define (requests-list shown listing? go!)
   (define listed (signal-map (lambda (now) (hash-ref now 'requests)) shown))
   (define (row-of r newest)
     (define n (hash-ref r 'number))
@@ -60,16 +60,12 @@
               [(done) (wrap-row (button (if (eqv? n newest) "Undo This" "Undo Back to Here") #:action (go! 'undo-from n)))]
               [(undone) (wrap-row (button "Redo to Here" #:action (go! 'redo-to n)))]
               [else (row)])))
-  (signal-view listed
-               (lambda (all)
-                 (define newest (for/first ([r (in-list all)] #:when (eq? (hash-ref r 'state) 'done)) (hash-ref r 'number)))
-                 (define more (- (length all) most-listed))
-                 (if (or (null? all) (null? (rest all)))
-                     (column)
-                     (scroll-area #:height 150
-                                  (apply column #:role 'group #:name "What You Asked the Assistant to Change" #:gap 8 #:align 'stretch
-                                         (append (for/list ([r (in-list (if (positive? more) (take all most-listed) all))]) (row-of r newest))
-                                                 (if (positive? more) (list (text (format "And ~a before these." more) #:font 'caption #:foreground 'text-2)) '()))))))))
+  (scroll-area #:grow 1 #:visible? listing?
+    (signal-view listed
+                 (lambda (all)
+                   (define newest (for/first ([r (in-list all)] #:when (eq? (hash-ref r 'state) 'done)) (hash-ref r 'number)))
+                   (apply column #:role 'group #:name "What You Asked the Assistant to Change" #:gap 8 #:align 'stretch
+                          (for/list ([r (in-list all)]) (row-of r newest)))))))
 (define most-letters 60)
 (define (shortened words)
   (define line (string-normalize-spaces words))
@@ -85,7 +81,9 @@
   ;; The end stays in view as the answer comes, until the person scrolls away from it.
   (define said "")
   (define conversation (signal (text-document said)))
-  (define conversation-view (text-view conversation #:grow 1 #:name "Conversation" #:read-only? #t))
+  (define asked-to-list? (signal #f))
+  (define listing? (signal-map (lambda (asked? now) (and asked? (several-requests? now))) asked-to-list? shown))
+  (define conversation-view (text-view conversation #:grow 1 #:visible? (signal-map not listing?) #:name "Conversation" #:read-only? #t))
   (define (show-words! now)
     (define words (as-text now))
     (unless (equal? words said)
@@ -99,21 +97,24 @@
   (while-attached! question (lambda ()
                               (when (unbox asked-for?) (set-box! asked-for? #f) (call-soon (lambda () (focus! question))))
                               void))
+  (define marked? (signal-map (lambda (now) (pair? (hash-ref now 'changes))) shown))
   (define (line of) (text (signal-map of shown) #:font 'caption #:foreground 'text-2 #:wrap? #t))
   (column #:grow 1 #:padding 10 #:gap 8 #:align 'stretch
           (text (signal-map (lambda (now) (string-append "May use: " (hash-ref now 'level-title))) shown) #:wrap? #t)
           (line (part-of 'where))
           (line documents-in-words)
-          (wrap-row #:gap 8 #:line-gap 8 (button "New" #:action (run 'assistant-new)) (button "Programming\u2026" #:action (run 'assistant-programming)))
-          (wrap-row #:gap 8 #:line-gap 8 (button "Give This Document" #:action (run 'assistant-add-document)) (button "What Was Sent" #:action (run 'assistant-show-sent)))
+          (wrap-row #:gap 8 #:line-gap 8 (button "New" #:action (run 'assistant-new)) (button "What Was Sent" #:action (run 'assistant-show-sent))
+                    (button "Give This Document" #:action (run 'assistant-add-document)))
           conversation-view
-          (column #:gap 6 #:align 'stretch #:visible? (signal-map (lambda (now) (pair? (hash-ref now 'changes))) shown)
-                  (text (signal-map changes-in-words shown) #:live 'polite #:font 'caption #:wrap? #t)
-                  (wrap-row #:gap 8 #:line-gap 8 (button "Next" #:action (run 'assistant-next-change)) (button "Keep" #:action (run 'assistant-keep-changes))))
-          (wrap-row #:gap 8 #:line-gap 8 #:visible? (signal-map (lambda (now) (or ((any-in? 'done) now) ((any-in? 'undone) now))) shown)
+          (requests-list shown listing? (lambda (operation n) (lambda () (try (lambda () (call-service 'assistant operation n))))))
+          (text (signal-map changes-in-words shown) #:visible? marked? #:live 'polite #:font 'caption #:wrap? #t)
+          (wrap-row #:gap 8 #:line-gap 8 #:visible? (signal-map (lambda (now) (or (pair? (hash-ref now 'changes)) ((any-in? 'done) now) ((any-in? 'undone) now))) shown)
                     (button "Undo Changes" #:enabled? (signal-map (any-in? 'done) shown) #:action (run 'assistant-undo-changes))
-                    (button "Redo Changes" #:enabled? (signal-map (any-in? 'undone) shown) #:action (run 'assistant-redo-changes)))
-          (requests-list shown (lambda (operation n) (lambda () (try (lambda () (call-service 'assistant operation n))))))
+                    (button "Redo" #:enabled? (signal-map (any-in? 'undone) shown) #:action (run 'assistant-redo-changes))
+                    (button "Next" #:visible? marked? #:action (run 'assistant-next-change))
+                    (button "Keep" #:visible? marked? #:action (run 'assistant-keep-changes))
+                    (button (signal-map (lambda (on?) (if on? "Conversation" "Requests")) listing?) #:visible? (signal-map several-requests? shown)
+                            #:action (lambda () (signal-update! asked-to-list? not))))
           (text (signal-map (lambda (wrong now) (if (string=? wrong "") (state-in-words now) wrong)) problem shown) #:live 'polite #:font 'caption #:wrap? #t)
           question
           (row #:gap 8

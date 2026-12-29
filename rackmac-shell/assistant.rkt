@@ -98,7 +98,7 @@
    about
    (case level
      [(read) "In this conversation you can read the documents that the person gave you, and change nothing."]
-     [(content) (string-append "In this conversation you can read the documents that the person gave you and change them. " (how-to-change) " You cannot change Rackmac itself. If the person wants that, tell them to begin a conversation that may, with the button Programming.")]
+     [(content) (string-append "In this conversation you can read the documents that the person gave you and change them. " (how-to-change) " You cannot change Rackmac itself. If the person wants that, tell them to begin a conversation that may, with New Conversation with Programming in the Assistant menu.")]
      [else (string-append
             "In this conversation you can also look at how Rackmac works and offer changes to it while it runs. " about-parts)])))
 
