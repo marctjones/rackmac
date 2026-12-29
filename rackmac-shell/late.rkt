@@ -1,0 +1,51 @@
+#lang racket/base
+;; What reads a file format, loaded when a file of that format first needs it and not when Rackmac starts (#1077):
+;;
+;;   (require-late "../rackmac-odf/main.rkt" odt->word word->odt)
+;;
+;; Each name is a procedure here, which loads the module when it is first called. A name that is no
+;; procedure cannot be had this way, and what requires this may not call one while it is itself being loaded.
+;;
+;; A module whose loading is cut off, or is done by two threads at once, can stay half made (#923). So it is loaded by a thread that nobody ends, with the lock of
+;; Racket's module registry, as Rally does it (its private/base/late.rkt), and whoever needs it waits, on whatever thread. That thread has what held when this
+;; module was loaded: a part that calls such a procedure may not read files itself.
+(require (for-syntax racket/base))
+(provide require-late)
+
+(define-syntax (require-late stx)
+  (syntax-case stx ()
+    [(_ file name ...)
+     (and (string? (syntax-e #'file)) (andmap identifier? (syntax->list #'(name ...))))
+     ;; The names are in a vector, which is a plain variable. To look up a name with a contract, Racket loads the compile-time part of every module there is.
+     (with-syntax ([within (datum->syntax #'file (string->symbol (string-append "late " (syntax-e #'file))))]
+                   [(at ...) (for/list ([i (in-range (length (syntax->list #'(name ...))))]) i)])
+       #'(begin
+           (module within racket/base
+             (require (only-in file name ...))
+             (provide procedures)
+             (define procedures (vector name ...)))
+           (define its (late-procedures (module-path-index-join '(submod "." within) (variable-reference->module-path-index (#%variable-reference)))))
+           (define name (late-procedure its at 'name)) ...))]))
+
+(define (late-procedure its at name)
+  (procedure-rename (make-keyword-procedure (lambda (keys values . arguments) (keyword-apply (vector-ref (its) at) keys values arguments))
+                                            (lambda arguments (apply (vector-ref (its) at) arguments)))
+                    name))
+(define as-it-was (current-parameterization))
+(define here (variable-reference->empty-namespace (#%variable-reference)))
+;; Gives a procedure that gives the vector. Of two threads that need it at once, both ask for the module, and the second finds it loaded.
+(define (late-procedures module)
+  (define loaded #f)
+  (lambda ()
+    (or loaded
+        (let ([result (loaded-outside module)])
+          (when (exn? result) (raise result))
+          (set! loaded result)
+          result))))
+(define (loaded-outside module)
+  (define result (box #f))
+  (define (load) (namespace-call-with-registry-lock here (lambda () (dynamic-require module 'procedures))))
+  (sync (thread-dead-evt
+         (call-with-parameterization as-it-was
+           (lambda () (thread (lambda () (parameterize ([current-namespace here]) (set-box! result (with-handlers ([exn? values]) (load))))))))))
+  (unbox result))

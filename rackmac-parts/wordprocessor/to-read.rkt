@@ -12,8 +12,8 @@
       (if (string? read) read (make-document (string->rope (car read)) (cdr read))))
     (register! 'document-kind name
                (make-text-kind name #:files (format-to-read-files f) #:doc (format-to-read-doc f) #:read-only? #t
-                               #:empty (decode (format-to-read-empty f)) #:decode decode
-                               #:encode (lambda (_document file) (or file (format-to-read-empty f)))))
+                               #:empty (lambda () (decode ((format-to-read-empty f)))) #:decode decode
+                               #:encode (lambda (_document file) (or file ((format-to-read-empty f))))))
     (define (its what record) (hash-ref (document-record-derived record) what #f))
     (define (computed! what compute help) (register! 'derived what (derived compute 40) #:scope here #:doc help))
     (computed! 'wordprocessor-look wordprocessor-look "How the document looks: fonts, sizes, colours.")

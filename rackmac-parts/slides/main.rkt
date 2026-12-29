@@ -16,7 +16,7 @@
   (register! 'document-kind kind
              (make-document-kind kind #:files files #:doc doc
                                  #:keeps-file? #t #:round-trip 'lossy
-                                 #:empty (empty-slide-file format)
+                                 #:empty (lambda () (empty-slide-file format))
                                  #:present (lambda (p) (let ([n (slide-file-count p)]) (string-append (number->string n) (if (= n 1) " slide" " slides"))))
                                  #:apply slide-file-apply
                                  #:decode (lambda (bytes) (bytes->slide-file bytes format))

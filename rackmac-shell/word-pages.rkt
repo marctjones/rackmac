@@ -3,9 +3,10 @@
 ;;
 ;; Each section has a paper-look of its own. It is worked out as the file is read, so typing never waits for it: a command that changes sections or pages makes a new file, which is read again.
 (require racket/contract/base racket/list
-         (only-in "../rackmac-docx/main.rkt" page-bottom page-height page-left page-right page-top page-width story-distance story-kind story-part story-text story-type word-text? word-text-settings word-text-string)
+         "../rackmac-docx/page-setup.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document property-set->list rope-length string->rope)
-         (only-in racket/string string-split) "entries.rkt" "word-places.rkt")
+         (only-in racket/string string-split) "entries.rkt" "late.rkt" "word-places.rkt")
+(require-late "../rackmac-docx/main.rkt" story-distance story-kind story-part story-text story-type word-text? word-text-settings word-text-string)
 (provide (contract-out
           [note-pages! (-> bytes? word-text? void?)]          ; of a file that was noted (word-places.rkt), for as long as somebody has these very bytes
           [paper-sections-in (-> any/c list?)]                 ; its paper-sections, for print; '() when they cannot be told

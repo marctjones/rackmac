@@ -3,12 +3,9 @@
 ;; that ends there: in the last paragraph of each, and of the last one at the end of the body. Which kind of break there is before a section stands in its own
 ;; w:sectPr, and so behind the break. Sections are counted from 0. Places are those of the text that text.rkt gives. What is not named here stays in the file as it was.
 (require racket/contract/base racket/list racket/string
-         "model.rkt" "package.rkt" "references.rkt" "revision-changes.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source paragraph-length))
-(define section-start/c (or/c 'next-page 'continuous 'even-page 'odd-page 'column))
-(provide section-start/c
+         "model.rkt" "package.rkt" "page-setup.rkt" "references.rkt" "revision-changes.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source paragraph-length))
+(provide section-start/c (struct-out page)
          (contract-out
-          ;; In twips. start: how it begins.
-          [struct page ([start section-start/c] [width real?] [height real?] [top real?] [bottom real?] [left real?] [right real?])]
           [docx-pages (-> docx? (listof page?))]
           ;; change: what the page of each of these sections becomes. Its start stays.
           [with-pages (-> docx? (listof exact-nonnegative-integer?) (-> page? page?) docx?)]
@@ -89,8 +86,6 @@
   (reverse all))
 
 ;; ---- the page ---------------------------------------------------------------------------------------------
-
-(struct page (start width height top bottom left right) #:transparent)
 
 (define starts '(("nextPage" . next-page) ("continuous" . continuous) ("evenPage" . even-page) ("oddPage" . odd-page) ("nextColumn" . column)))
 (define (start-of e) (cond [(assoc (let ([k (x-kid e 'w:type)]) (and k (x-attr k 'w:val))) starts) => cdr] [else 'next-page]))

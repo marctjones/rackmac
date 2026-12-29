@@ -27,7 +27,7 @@
   (register! 'document-kind 'xlsx
              (make-document-kind 'xlsx #:files '("*.xlsx" "*.xlsm") #:doc "A .xlsx workbook: sheets of cells."
                                  #:keeps-file? #t #:round-trip 'lossy
-                                 #:empty (empty-workbook)
+                                 #:empty empty-workbook
                                  #:present (lambda (w) (string-join (workbook-names w) "\n"))
                                  ;; a change is the workbook of before and the one of after
                                  #:apply (lambda (change _now) (values (cdr change) (cons (cdr change) (car change))))

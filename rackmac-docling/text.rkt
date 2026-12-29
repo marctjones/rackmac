@@ -12,26 +12,15 @@
 ;;                  docling-cell, which of the table's cells ends here, also one that cannot be changed
 ;;   word-one-piece Enter makes a new line in it and no paragraph, for the file has no place for one there
 ;;   word-plain     its letters cannot be formatted
-(require racket/contract/base racket/list racket/string net/base64 "json.rkt" "tree.rkt")
+(require racket/contract/base racket/list racket/string net/base64 "json.rkt" "properties.rkt" "tree.rkt")
 (provide (contract-out
           ;; (cons string settings), each setting a (list from to key value) with from < to
-          [document->text (-> jobj? (cons/c string? list?))]
-          [plain-paragraph (listof pair?)])       ; what the break of an ordinary paragraph says
-         no-line-breaks heading-number outline-pairs)
+          [document->text (-> jobj? (cons/c string? list?))])
+         no-line-breaks)
 
-(define plain-paragraph '((docling-item . ("text" #f))))
 (define most-cells 100000)                  ; of one table that is shown; what a file says of its size can be anything
 (define most-picture-bytes (* 24 1024 1024))
 (define most-depth 100)
-
-;; A document's title is the first level and a section's heading of level 1 the second, as in what Docling makes of it.
-(define (heading-number label level)
-  (cond [(string=? label "title") 1]
-        [(member label '("section_header" "field_heading")) (max 2 (min 6 (add1 (or level 1))))]
-        [else #f]))
-(define (outline-pairs label level)
-  (define n (heading-number label level))
-  (if n (list (cons 'word-outline n) (cons 'word-next plain-paragraph)) '()))
 
 ;; Letters that a text here cannot have, each as another one: so that a place in what is shown is that place in the file's words.
 (define (no-line-breaks s) (regexp-replace* #px"[\u0001-\u0008\u000B-\u001F\uFFFC\uFFFE\uFFFF]|\u0000" s " "))

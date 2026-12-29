@@ -18,7 +18,8 @@
          (only-in "../rally/rally/text.rkt" property-set-map)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text rope-length [document? text?])
-         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf-refuses? shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "registry-changes.rkt" chain-at) (only-in "slide-reading.rkt" slides-read? slides-read-slides) "slides-paper.rkt" (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "late.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf-refuses? shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "registry-changes.rkt" chain-at) (only-in "slides-read.rkt" slides-read? slides-read-slides) (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
+(require-late "slides-paper.rkt" slides-on-paper)
 (provide print-document export-as-pdf
          (contract-out
           [prints? (-> context? boolean?)]

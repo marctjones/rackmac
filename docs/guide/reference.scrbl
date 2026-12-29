@@ -221,12 +221,12 @@ A setting, for @racket[register!]. @tt{contract} says which values it may have, 
            (make-setting-spec 'example.loud boolean? #f #:doc "Whether Shout uses capitals."))
 }|
 @defproc[(make-text-kind [name symbol?] [#:doc doc string?] [#:parent parent symbol? 'text] [#:files files (listof string?) '()]
-                                           [#:examples examples (listof string?) '()] [#:empty empty (or/c string? document?) ""]
+                                           [#:examples examples (listof string?) '()] [#:empty empty (or/c string? document? (-> (or/c string? document?))) ""]
                                            [#:decode decode (or/c #f (-> bytes? (or/c document? string?))) #f]
                                            [#:encode encode (or/c #f (-> document? (or/c #f bytes?) bytes?)) #f]
                                            [#:read-only? read-only? boolean? #f]) document-kind?]{
 A kind of text file. Its documents are texts, so editing, undo and every command for text work in them. @tt{files} are patterns such as @tt{"*.log"}.
-@tt{empty} is what a new one has in it. Files are read and written as UTF-8; one in Windows-1252 or UTF-16 keeps its encoding, which the kind does not see.
+@tt{empty} is what a new one has in it, or a procedure that makes that when it is first needed. Files are read and written as UTF-8; one in Windows-1252 or UTF-16 keeps its encoding, which the kind does not see.
 
 With @tt{decode} and @tt{encode}, which go together, the file is something else that is shown as a text. @tt{decode} gives the document, or a string that says why the
 file cannot be shown. @tt{encode} is given the document and the bytes that were read, or @tt{#f} when it is in no file yet. A document that was not changed is written as it was.
@@ -253,7 +253,7 @@ it on in the view that it is run in, or off again. A part calls that one with th
 }|
 
 @defproc[(make-document-kind [name symbol?]
-           [#:empty empty any/c]
+           [#:empty empty (or/c any/c (-> any/c))]
            [#:apply apply (-> any/c any/c (values any/c any/c))]
            [#:present present (-> any/c string?)]
            [#:encode encode (-> any/c bytes?)]
@@ -273,7 +273,8 @@ A kind of document whose value is the part's own plain data. It has other argume
  @item{@tt{rebase} is given two changes made to the same value, and gives the first as it is after the second, or @tt{#f} when they cannot both be made.}
  @item{@tt{compose} is given a change and the one made after it, and gives one that does both, or @tt{#f}. With it the changes of one command, or of one group, are one step of undo.}
  @item{The empty value and every example are shown, written and read again when the kind is made. What comes back has to be the same, unless
-       @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}
+       @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.
+       When @tt{empty} is a procedure, it is called and its value checked when a new document is asked for, and not when the kind is made: for a kind whose reader takes long to load.}
  @item{With @tt{keeps-file?} the bytes of the file are kept: @tt{encode} is given the data and those bytes, or @tt{#f} for a document in no file yet, and
        both procedures may give a string that says why it cannot be done.}
  @item{With @tt{read-only?} the document can be looked at and not changed.}]}

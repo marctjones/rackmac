@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/editor.rkt" selection-single sel-range-head selection-main)
          (only-in "../../rally/rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/rally/test.rkt" click! find headless-window-key! window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../full-screen.rkt" (only-in "../printing.rkt") (only-in "../markdown-slides.rkt" deck-edit) "../window.rkt" "../workspace.rkt"
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../full-screen.rkt" (only-in "../printing.rkt") (only-in "../note-decks.rkt" deck-edit) "../window.rkt" "../workspace.rkt"
          (only-in "../../rackmac-pptx/main.rkt" open-presentation presentation-count))
 
 (start-shell!)

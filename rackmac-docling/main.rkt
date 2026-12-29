@@ -6,14 +6,7 @@
           [docling->text (-> bytes? (cons/c string? list?))]                 ; the text and what is said of its places (text.rkt)
           [docling-with-text (-> bytes? string? list? bytes?)]               ; the document with its text changed to this one
           [docling-changeable? (-> bytes? boolean?)]                         ; whether its version is one that can be written
-          [docling-mark byte-regexp?]                                        ; what the bytes of every such document have in them
-          [plain-paragraph (listof pair?)]
-          [heading-number (-> string? (or/c #f exact-integer?) (or/c #f exact-positive-integer?))]
-          [outline-pairs (-> string? (or/c #f exact-integer?) list?)]
           [empty-docling (-> bytes?)]))
-
-;; It can be anywhere, for the keys can be sorted.
-(define docling-mark #px#"\"schema_name\"\\s*:\\s*\"DoclingDocument\"")
 
 (define (read-document bytes)
   (define d (bytes->jdoc bytes))

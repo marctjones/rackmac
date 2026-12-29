@@ -13,12 +13,12 @@
   [root? (-> any/c boolean?)]
   [struct document-kind
     ([name symbol?] [parent (or/c #f symbol?)] [value/c flat-contract?] [decode procedure?] [encode procedure?] [empty (-> any/c)]
-     [files (listof string?)] [examples (non-empty-listof any/c)] [doc string?] [round-trip (or/c 'exact 'lossy)] [methods (or/c #f hash?)]
+     [files (listof string?)] [examples list?] [doc string?] [round-trip (or/c 'exact 'lossy)] [methods (or/c #f hash?)]
      [keeps-file? boolean?] [read-only? boolean?])
     #:omit-constructor]
   [make-document-kind
-   (->* (symbol? #:value/c flat-contract? #:decode decoder/c #:encode procedure? #:empty (-> any/c) #:examples (non-empty-listof any/c) #:doc string?)
-        (#:parent (or/c #f symbol?) #:files (listof string?) #:round-trip (or/c 'exact 'lossy) #:keeps-file? boolean? #:read-only? boolean?)
+   (->* (symbol? #:value/c flat-contract? #:decode decoder/c #:encode procedure? #:empty (-> any/c) #:examples list? #:doc string?)
+        (#:parent (or/c #f symbol?) #:files (listof string?) #:round-trip (or/c 'exact 'lossy) #:keeps-file? boolean? #:read-only? boolean? #:late? boolean?)
         document-kind?)]
   [struct document-record
     ([ref document-number?] [kind symbol?] [value any/c] [version count/c] [source (or/c #f path?)] [content-version count/c]

@@ -9,7 +9,7 @@
 (define (add-docling!)
   (register! 'kind-words 'docling (kind-words "Docling" #f #f 0))
   (register! 'document-kind 'docling
-             (make-text-kind 'docling #:empty (decode (new-docling)) #:doc "A Docling document: what Docling read from a file, with its headings, lists, tables and pictures."
+             (make-text-kind 'docling #:empty (lambda () (decode (new-docling))) #:doc "A Docling document: what Docling read from a file, with its headings, lists, tables and pictures."
                              #:decode decode #:encode (lambda (document _file) (encode document))))
   ;; its files are .json as many others are
   (register! 'kind-by-words 'docling (list "*.json" docling-mark))

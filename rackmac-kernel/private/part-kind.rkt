@@ -49,6 +49,7 @@
 ;; apply: (change-data data) -> (values data inverse-change-data). present: data -> string. encode: data -> bytes; decode:
 ;; bytes -> data. With keeps-file? they are as a text kind's below: encode is (data bytes) -> bytes, and either may give a string that says why
 ;; not. rebase: (change-data over-data) -> change-data or #f. compose: (change-data later-data) -> both as one, or #f. empty, examples: data.
+;; empty may also be a procedure that makes it, called when one is first needed: then the start of the program does not wait for the kind's reader.
 (define (make-part-kind name #:empty empty #:apply apply #:present present #:encode encode #:decode decode #:doc doc
                         #:rebase [rebase (lambda (_c _over) #f)]
                         #:compose [compose (lambda (_c _later) #f)]
@@ -66,12 +67,13 @@
                           #:encode (if keeps-file?
                                         (lambda (v file) ((method name 'encode) (kind-value-data v) file))
                                         (lambda (v) ((method name 'encode) (kind-value-data v))))
-                          #:empty (lambda () (made empty))
-                          #:examples (map made (if (null? examples) (list empty) examples))
+                          #:late? (procedure? empty)
+                          #:empty (lambda () (made (if (procedure? empty) (empty) empty)))
+                          #:examples (map made (if (and (null? examples) (not (procedure? empty))) (list empty) examples))
                           #:doc doc #:files files #:round-trip round-trip #:keeps-file? keeps-file? #:read-only? read-only?)))
   (struct-copy document-kind kind [methods methods]))
 ;; A kind whose values are texts, as Rackmac's own notes are: the documents and history parts, the text view and every command for a
-;; text work with it. examples: strings. empty: a string, or a document.
+;; text work with it. examples: strings. empty: a string, or a document, or a procedure that makes one, as above.
 ;;
 ;; Without decode and encode it is all data and its files are UTF-8, so none of the part's code stands between a text and its file. With
 ;; them the file is something else and its bytes are kept (value.rkt). decode: bytes -> document, or a string that says why the
@@ -89,6 +91,7 @@
                                    (lambda (bytes #:source [_source #f]) (decode bytes))
                                    (kernels (lambda (bytes #:source [_source #f]) (make-document (bytes->rope bytes)))))
                       #:encode (or encode (kernels (lambda (v) (rope->bytes (document-text v)))))
-                      #:empty (kernels (lambda () (text empty)))
-                      #:examples (map text (cons empty examples))
+                      #:late? (procedure? empty)
+                      #:empty (if (procedure? empty) (lambda () (text (empty))) (kernels (lambda () (text empty))))
+                      #:examples (map text (if (procedure? empty) examples (cons empty examples)))
                       #:round-trip (if decode 'lossy 'exact) #:keeps-file? (and decode #t) #:read-only? read-only?))

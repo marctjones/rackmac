@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Docling documents: read, changed and written. The samples are Docling's own, under its MIT license (tests/data/docling). More of them are used when
 ;; DOCLING_SAMPLES names a folder.
-(require rackunit racket/file racket/list racket/runtime-path racket/string "../json.rkt" "../main.rkt" "editor.rkt" "sound.rkt")
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../json.rkt" "../main.rkt" "../properties.rkt" "editor.rkt" "sound.rkt")
 (define-runtime-path samples "../../tests/data/docling")
 (define files
   (for*/list ([folder (in-list (cons samples (let ([more (getenv "DOCLING_SAMPLES")]) (if more (list more) '()))))]

@@ -5,8 +5,7 @@
 ;; What stands on the slide itself is meant here, a group as a whole.
 (require racket/contract/base racket/list racket/match
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-docx/drawing-colors.rkt" number-in)
-         "body.rkt" "change.rkt" "file.rkt" (only-in "main.rkt" thing-id) (only-in "objects.rkt" with-picture-part))
-(define most-cells 75)       ; rows or columns, as in PowerPoint
+         "body.rkt" "change.rkt" "file.rkt" "table-size.rkt" (only-in "main.rkt" thing-id) (only-in "objects.rkt" with-picture-part))
 (define size/c (integer-in 1 most-cells))
 (define shapes '("rect" "roundRect" "ellipse" "triangle" "rightArrow" "leftArrow" "star5" "wedgeRoundRectCallout"))
 (define new-thing/c
@@ -16,9 +15,9 @@
 ;; Where it is among the elements of the spTree, and its id there, by which it is found when others have come or gone since.
 (define thing/c (cons/c exact-nonnegative-integer? (or/c #f string?)))
 (provide
+ most-cells
  (contract-out
   [new-thing/c flat-contract?] [thing/c contract?]
-  [most-cells exact-positive-integer?]
   [with-slide-thing (-> presentation? string? new-thing/c presentation?)]                         ; in the middle of the slide, on top of all
   [last-thing-place (-> presentation? string? (list/c exact-nonnegative-integer?))]              ; of the one on top
   ;; For paste.rkt: a slide's spTree, the thing in it, all ids in an element, and a corner where nothing else has its own, in the file's units.

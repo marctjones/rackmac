@@ -10,7 +10,7 @@
   ;; The message as a document, or in words for the person why it cannot be shown. All of its text has the property 'mail-file, the bytes, and the name of each
   ;; attachment the property 'mail-attachment.
   [read-mail-document (-> bytes? (or/c string? text?))]
-  [empty-mail-document text?]
+  [empty-mail-document (-> text?)]
   [mail-document-file (-> text? bytes?)]                              ; the bytes it was made from
   [struct attachment ([place exact-nonnegative-integer?] [name string?] [size exact-nonnegative-integer?])]   ; place: which one it is, from 0
   [attachment-type any/c]
@@ -117,7 +117,7 @@
 (define (mail-document-file document)
   (or (for/first ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'mail-file)) (fourth p))
       (raise-user-error "This text is not a saved message.")))
-(define empty-mail-document (read-mail-document #"Subject:\r\n\r\n"))
+(define (empty-mail-document) (read-mail-document #"Subject:\r\n\r\n"))
 
 ;; ---- attachments ------------------------------------------------------------------------------------
 

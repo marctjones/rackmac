@@ -7,10 +7,14 @@
          (only-in "../rally/rally/platform/paper.rkt" default-paper-size paper-size-height paper-size-width)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-images)
-         "../rackmac-notes/from-word.rkt" (only-in "../rackmac-notes/view-query.rkt" answer?) "../rackmac-notes/web.rkt" "../rackmac-notes/word.rkt"
-         (only-in "../rackmac-docx/main.rkt" docx? open-docx) (only-in "docx.rkt" chart-shown drawing-shown format-of-file other-format->docx)
-         "elsewhere.rkt" "entries.rkt" "exporting.rkt" "note-picture.rkt" (only-in "brought-in.rkt" assets-folder path->target) (only-in "note-views.rkt" ask-notes!) (only-in "old-office.rkt" old-doc->docx)
+         (only-in "../rackmac-notes/view-query.rkt" answer?) (only-in "docx.rkt" chart-shown drawing-shown format-of-file other-format->docx)
+         "elsewhere.rkt" "entries.rkt" "exporting.rkt" "late.rkt" (only-in "brought-in.rkt" assets-folder path->target) (only-in "note-views.rkt" ask-notes!) (only-in "old-office.rkt" old-doc->docx)
          (only-in "settings.rkt" set-setting! setting-now) "shown-picture.rkt")
+(require-late "../rackmac-docx/main.rkt" docx? open-docx)
+(require-late "../rackmac-notes/from-word.rkt" docx->note)
+(require-late "../rackmac-notes/web.rkt" note->web-page)
+(require-late "../rackmac-notes/word.rkt" note->docx template-refused word-picture word-picture?)
+(require-late "note-picture.rkt" note-picture)
 (provide word-picture word-picture?       ; bytes of a PNG, JPEG, GIF or BMP, and how wide and high it is shown
          (contract-out
           [note-name (-> context? (or/c #f string?))]                ; of the note of a context, as its file is called, without the ending; #f for one that is in no file

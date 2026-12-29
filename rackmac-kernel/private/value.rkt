@@ -21,13 +21,16 @@
 ;; and encode is (value bytes) -> bytes, with #f for a document that is in no file yet. read-only?: it is shown and cannot be changed.
 (struct document-kind (name parent value/c decode encode empty files examples doc round-trip methods keeps-file? read-only?) #:transparent)
 
+;; late?: the empty value is made and checked each time one is asked for, and not here, as for a kind whose reader is loaded when it is first used.
 (define (make-document-kind name #:value/c value/c #:decode decode #:encode encode #:empty empty #:examples examples #:doc doc
                             #:parent [parent #f] #:files [files '()] #:round-trip [round-trip 'exact]
-                            #:keeps-file? [keeps-file? #f] #:read-only? [read-only? #f])
-  (define kind (document-kind name parent value/c decode encode empty files examples doc round-trip #f keeps-file? read-only?))
-  (for ([e (in-list (cons (empty) examples))])
-    (define problem (document-kind-problem kind e))
-    (when problem (raise-arguments-error 'make-document-kind problem "kind" name "example" e)))
+                            #:keeps-file? [keeps-file? #f] #:read-only? [read-only? #f] #:late? [late? #f])
+  (define (checked v)
+    (define problem (document-kind-problem kind v))
+    (when problem (raise-arguments-error 'make-document-kind problem "kind" name "example" v))
+    v)
+  (define kind (document-kind name parent value/c decode encode (if late? (lambda () (checked (empty))) empty) files examples doc round-trip #f keeps-file? read-only?))
+  (for-each checked (if late? examples (cons (empty) examples)))
   kind)
 
 ;; What is wrong with a value of the kind, or #f: it must be the kind's, presentable, and survive its file.

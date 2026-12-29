@@ -4,13 +4,21 @@
 ;; (docs/SVG.md). What is done to a picture is a picture-change, beside the file's bytes. All of it takes bytes and values and gives others, and draws where it is told to. How a
 ;; picture shows, what is chosen in it and what a command does to it are the pictures part's (rackmac-parts/pictures), whose code runs as that part.
 (require racket/contract/base
-         (only-in "../rackmac-svg/main.rkt" drawing-ending drawing-width looks-like-drawing?)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" provide-handed)
-         "box-grips.rkt" "color-choice.rkt" "drawing-file.rkt" "elsewhere.rkt" "picture-change.rkt" "picture-made.rkt" "shown-picture.rkt"
-         (only-in "svg-paint.rkt" svg-picture-drawing)
-         (only-in "../rackmac-svg/edit.rkt" thing-at thing-box thing-ends thing-movable? thing-form? thing-to-attach drawing-page))
+         "box-grips.rkt" "color-choice.rkt" "elsewhere.rkt" "late.rkt" "picture-change.rkt" "picture-made.rkt" "shown-picture.rkt")
+(require-late "../rackmac-svg/main.rkt" drawing-ending drawing-width)
+(require-late "svg-paint.rkt" svg-picture-drawing)
+(require-late "../rackmac-svg/edit.rkt" thing-at thing-box thing-ends thing-movable? thing-form? thing-to-attach drawing-page)
+(require-late "drawing-file.rkt"
+              things? same-things? things-places thing-kind thing-words things-with-color things-with-words things-without-all things-with-added thing-holds-words?
+              thing-size things-with-size things-with-alignment things-with-order things-grouped things-ungrouped thing-group? things-connected things-with-pasted
+              things-with-moves things-with-page-fitted things-bytes empty-drawing bytes-difference bytes-with-difference drawing-things
+              drawing-picture)
 (provide
- (except-out (all-from-out "drawing-file.rkt") drawing-picture) (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code])
+ things? same-things? things-places thing-kind thing-words things-with-color things-with-words things-without-all things-with-added thing-holds-words?
+ thing-size things-with-size things-with-alignment things-with-order things-grouped things-ungrouped thing-group? things-connected things-with-pasted
+ things-with-moves things-with-page-fitted things-bytes empty-drawing bytes-difference bytes-with-difference drawing-things
+ (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code])
  shown-picture? shown-picture-things? shown-picture-drawing shown-picture-width shown-picture-height most-pixels
  shown-picture-missing      ; what of a picture does not show, in words for the person
  svg-picture-drawing drawing-width
@@ -43,7 +51,7 @@
   (kernels-own (lambda (bytes [change no-change])
                  (elsewhere 'read-picture #:parallel? #f (lambda ()
                                                              (picture-extent bytes)      ; so that no command has to look
-                                                             (if (looks-like-drawing? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change) #:missing (if (cut-off? bytes) '("the rest of it, as the file is cut off") '()))))))))
+                                                             (if (drawing-file? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change) #:missing (if (cut-off? bytes) '("the rest of it, as the file is cut off") '()))))))))
 ;; What was written last for each file that is open, with its change: a large PNG takes seconds, and Save comes after the copy of the unsaved work, which is the same.
 (define written (make-weak-hasheq))
 (define write-changed-picture

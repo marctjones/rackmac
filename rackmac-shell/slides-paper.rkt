@@ -3,7 +3,7 @@
 ;; drawn as such, so they are sharp at any size, and words can be found and copied in the PDF.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-soon) (only-in "../rally/rally/draw.rkt" picture-size) (only-in "../rally/rally/print.rkt" print-page print-page?)
-         "../rackmac-slides/main.rkt" "elsewhere.rkt" "shown-picture.rkt" "slide-paint.rkt" "slide-reading.rkt")
+         "../rackmac-slides/main.rkt" "elsewhere.rkt" "shown-picture.rkt" "slide-paint.rkt" "slides-read.rkt")
 (provide
  (contract-out
   ;; Gives what stops it: then neither is called. done and failed are called on the window's thread.

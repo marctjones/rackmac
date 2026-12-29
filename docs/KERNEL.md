@@ -136,7 +136,8 @@ A document kind is a registry entry of the built-in kind `document-kind` (§6.4)
 | `methods` | for a kind that a part defines: its functions by name (§9.4) |
 
 `make-document-kind` checks the empty value and each example: it satisfies `value/c`, it can be shown, and what is decoded from its
-bytes shows the same text and, unless the kind is lossy, encodes to the same bytes. Registering the kind is what makes it exist.
+bytes shows the same text and, unless the kind is lossy, encodes to the same bytes. With `late?`, for a kind
+whose reader is loaded when first used, the empty value is made and checked when one is asked for. Registering the kind is what makes it exist.
 `kind-ancestors` gives the kind and its parents, nearest first (`'(markdown text)`). The scope chain uses it (§8.2).
 
 ### 3.4 What is known of an open document

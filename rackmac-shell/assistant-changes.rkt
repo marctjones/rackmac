@@ -14,8 +14,9 @@
          (only-in "../rally/rally/text.rkt" change-compose sel-range-to selection-main selection-single)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt" "../rackmac-kernel/part/undo.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?] change-places change-rebase document-change? document-change-edits document-text rope-ref-string)
-         (only-in "../rackmac-kernel/private/part-kind.rkt" kind-change? kind-change-data) (only-in "../rackmac-sheets/main.rkt" workbook? workbook-cells-between)
-         "commands.rkt" (only-in "document-pane.rkt" show-place!) "entries.rkt" "menus.rkt" (except-in "workspace.rkt" kind-change))
+         (only-in "../rackmac-kernel/private/part-kind.rkt" kind-change? kind-change-data)
+         "commands.rkt" (only-in "document-pane.rkt" show-place!) "entries.rkt" "late.rkt" "menus.rkt" (except-in "workspace.rkt" kind-change))
+(require-late "../rackmac-sheets/main.rkt" workbook? workbook-cells-between)
 (provide assistant-change assistant-undo-changes assistant-redo-changes assistant-undo-from assistant-redo-to assistant-keep-changes assistant-next-change
  asked-number asked-words asked-documents asked-state
  (contract-out
