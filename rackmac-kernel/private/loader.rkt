@@ -3,7 +3,7 @@
 ;; is anything of it compiled or run.
 (require racket/match
          "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt")
-(provide load-part! load-source! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
+(provide load-part! load-source! compile-shipped! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
 
 ;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
 ;; owned, and runs as the part whoever calls it; call-part gives it another deadline.
@@ -63,7 +63,9 @@
   (define lines? (not (eq? from 'shipped)))   ; an error of a part that somebody writes here names its line
   (add-owner! o)
   (with-handlers ([(lambda (_) #t) (lambda (e) (unload! o) (raise e))])   ; stopped or failed half-way: nothing of it stays
-    (define kept (and folder (not ordinary?) (kept-part folder written libraries #:lines? lines?)))
+    (define kept (and (not ordinary?)
+                      (or (and (current-home) (eq? from 'shipped) (kept-part (compiled-folder (home-shipped (current-home))) written libraries))
+                          (and folder (kept-part folder written libraries #:lines? lines?)))))
     (cond
       [ordinary? (void)]
       [kept (declare-part! kept (compartment-space c))]
@@ -72,6 +74,15 @@
        (when folder (keep-or-say! folder written libraries forms lines?))])
     (define (start) ((if ordinary? (start-of-ordinary written path #:lines? lines?) (start-of written)) (owner-grants o)))
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
+
+;; For the package that people install: compiles these parts, which are folders in `shipped`, and keeps them there, so that no start on the person's machine
+;; has to. Nothing of them runs.
+(define (compile-shipped! shipped paths)
+  (for ([path (in-list paths)])
+    (define written (read-part-source path))
+    (define libraries (part-libraries written (requests-of (part-source-manifest written))))
+    (keep-part! (compiled-folder shipped) written libraries (compile-part written (part-space libraries)))))
+(define (compiled-folder shipped) (build-path shipped "compiled"))
 
 ;; What an owner may do goes by its id, so nobody else's part takes the name of a shipped one, or of one from another place that is loaded.
 ;; The person's copy of a shipped part is that part for all others, when the person allowed it to take its place.

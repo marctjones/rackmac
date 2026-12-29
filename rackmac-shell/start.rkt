@@ -10,6 +10,7 @@
   [start-parts! (->* (#:file path-string? #:kept-in (or/c #f path-string?))
                      (#:person (listof path-string?) #:never (listof path-string?) #:safe? boolean?)
                      (listof question?))]
+  [compile-parts! (-> void?)]      ; for the package (tools/package/main.rkt)
   [shipped-folder path?]
   [parts-in (-> path-string? (listof path?))]))
 
@@ -29,13 +30,16 @@
 (define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
   (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)
   (define-values (parts questions)
-    (load-parts! (for/list ([name (in-list (append needed others))]) (build-path shipped (symbol->string name))) #:person person))
+    (load-parts! (map folder-of (append needed others)) #:person person))
   (define loaded (for/list ([p (in-list parts)]) (part-manifest-id (part-declaration p))))
   (define missing (remove* loaded needed))
   (unless (null? missing)
     (error 'rackmac "its own parts did not load: ~a: ~a" missing (map report-message (recent-reports (length missing)))))
   (start-kernel!)
   questions)
+
+(define (folder-of name) (build-path shipped-folder (symbol->string name)))
+(define (compile-parts!) (compile-shipped! shipped-folder (map folder-of (append needed others))))
 
 ;; The folders in this one that hold a part.
 (define (parts-in folder)

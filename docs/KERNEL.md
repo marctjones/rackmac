@@ -900,6 +900,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.r
   that expands to itself never ends, and neither does reading a number of a hundred million digits.
 - **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket. It names no
   place on disk, except that of a part whose lines are marked. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
+  A shipped part is looked for first in the folder `compiled` beside the shipped parts, where the package that people install has them (`compile-shipped!`, #1074).
 - **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
   modules start.
 - **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
