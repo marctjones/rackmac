@@ -37,6 +37,17 @@
   (caret-in! "After")
   (check-exn #rx"no code to run" (lambda () (run! view 'org-run-code)))
   (check-equal? (length ran) 1))
+(test-case "Write Code to Files writes them in the folder that is chosen, and runs nothing"
+  (define other (open-file! (put! "tool.org" "#+begin_src python :tangle yes\nprint(1)\n#+end_src\n#+begin_src sh :tangle src/a.sh\nls\n#+end_src\n")))
+  (define out (file "tangled"))
+  (make-directory* out)
+  (define before (length ran))
+  (answering "Cancel" (choosing out (run! other 'org-tangle)))
+  (check-equal? asked '())
+  (check-equal? (file->string (build-path out "tool.py")) "print(1)\n")
+  (check-equal? (file->string (build-path out "src" "a.sh")) "ls\n")
+  (check-equal? (length ran) before)
+  (check-exn #rx"which file it goes into" (lambda () (run! view 'org-tangle))))
 (if (sandbox-problem)
     (printf "not tried, since there is no sandbox here: ~a\n" (sandbox-problem))
     (test-case "the real one"

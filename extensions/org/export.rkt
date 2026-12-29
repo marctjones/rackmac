@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; An Org file as Markdown, for somebody without Org, and from that as a Word file or a web page (exports.rkt). What goes along and what stays out is as in Emacs's own export, by
-;; `#+OPTIONS:`, the tags `noexport` and `export`, and `:exports` of a block. Nothing is run, and no other file is read. It knows nothing of Rackmac.
-(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt")
+;; `#+OPTIONS:`, the tags `noexport` and `export`, and `:exports` of a block. Nothing is run. The files that `#+INCLUDE:` names it is given (include.rkt). It knows nothing of Rackmac.
+(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "include.rkt")
 (provide (struct-out exported) org->markdown)
 
 ;; text: the Markdown. title: what `#+TITLE:` says, or #f. pictures: the files that are shown. missing: what could not go along, each a few words such as "2 results of code that is not run here".
@@ -9,14 +9,17 @@
 
 ;; What the writing of one file goes by. for: 'markdown, or 'pages for what becomes a Word file or a web page, where a reader never sees the marks. options: of `#+OPTIONS:`, name -> words.
 ;; deeper: how much deeper headings are than in Org. notes: a box of the labels of the footnotes met so far, the latest first. left: a box of what is left out. header: what the header of a block of code says.
-(struct job (s d tree for options character deeper notes left header))
-(define (with-text j s d) (job s d (org-text-tree d) (job-for j) (job-options j) (job-character j) (job-deeper j) (job-notes j) (job-left j) (job-header j)))
+;; code: the lines of a block, with those of other blocks that it takes into it.
+(struct job (s d tree for options character deeper notes left header code))
+(define (with-text j s d) (job s d (org-text-tree d) (job-for j) (job-options j) (job-character j) (job-deeper j) (job-notes j) (job-left j) (job-header j) (job-code j)))
 (define (option j name usual) (hash-ref (job-options j) name usual))
 (define (on? j name) (not (equal? (option j name "t") "nil")))
 (define (asked? j name) (not (equal? (option j name "nil") "nil")))
 
-;; character: name -> string or #f. for: 'markdown or 'pages.
-(define (org->markdown d character #:for [for 'markdown])
+;; character: name -> string or #f. for: 'markdown or 'pages. file: what gives the files that this one includes (include.rkt).
+(define (org->markdown d0 character #:for [for 'markdown] #:file [file (lambda (_name _from) "is not read here")])
+  (define-values (with-files not-there) (with-includes d0 file))
+  (define d (if (string? with-files) (read-as d0 with-files) d0))
   (define filled (with-macros d))
   (define s (org-text-text filled))
   (define title (let ([t (keyword-words s "title")]) (and t (not (string=? t "")) t)))
@@ -26,7 +29,10 @@
   (define out? (left-out-headings s filled tree options))
   ;; The highest heading that goes along counts as the first level
   (define highest (apply min 99 (for/list ([h (in-list (headings tree))] #:unless (out? h #f)) (first (node-facts h)))))
-  (define j (job s filled tree for options character (- (if titled? 2 1) highest) (box '()) (box '()) (headers-of s tree)))
+  (define header (headers-of s tree))
+  (define references (references-of s (nodes-of tree 'src-block) header))
+  (define (code n) (let-values ([(lines _unknown) (references (block-lines s n) n 'export)]) lines))
+  (define j (job s filled tree for options character (- (if titled? 2 1) highest) (box '()) (box '()) header code))
   (define (shown key usual) (and (not (equal? (hash-ref options key usual) "nil")) (keyword-words s key)))
   (define about (filter (lambda (w) (and w (not (string=? w "")))) (list (shown "author" "t") (shown "email" "nil") (shown "date" "t"))))
   (define subtitle (keyword-words s "subtitle"))
@@ -37,7 +43,7 @@
   (define body (sections j out?))
   (define notes (footnotes j))
   (define all (apart (append top body notes)))
-  (exported (string-append (string-join all "\n") (if (null? all) "" "\n")) (and title (plain-words j title)) (counted (reverse (unbox (job-left j))))))
+  (exported (string-append (string-join all "\n") (if (null? all) "" "\n")) (and title (plain-words j title)) (append (remove-duplicates not-there) (counted (reverse (unbox (job-left j)))))))
 
 (define (counted all)
   (for/list ([w (in-list (remove-duplicates all))])
@@ -65,9 +71,7 @@
                 [new (in-value (words-of-macro (substring s (node-begin m) end)))] #:when new)
       (list (node-begin m) end new)))
   (cond [(or (null? changes) (zero? times)) d]
-        [else (with-macros (read-document (apply-changes s changes)
-                                          (settings-with-entities default-settings (settings-entity? (org-text-settings d))))
-                           (sub1 times))]))
+        [else (with-macros (read-as d (apply-changes s changes)) (sub1 times))]))
 ;; -> a procedure from a macro as it is written to what it stands for, or #f
 (define (macros-of s)
   (define own (for/hash ([x (in-list (regexp-match* #px"(?mi:^[ \t]*#\\+macro:[ \t]+(\\S+)[ \t]*([^\r\n]*?)[ \t]*\r?$)" s #:match-select rest))]) (values (string-downcase (first x)) (second x))))
@@ -193,7 +197,7 @@
      (if (cond [(equal? wish "nil") #f] [(equal? wish "t") #t] [(equal? (first named) "not") (not (member name (rest named)))] [else (member name named)]) (blocks j kids) '())]
     [(src-block)
      (define exports (exports-of j n))
-     (if (member exports '("results" "none")) '() (with-caption j n (list (fenced (block-lines s n) (or (and (pair? (node-facts n)) (first (node-facts n))) "")))))]
+     (if (member exports '("results" "none")) '() (with-caption j n (list (fenced ((job-code j) n) (or (and (pair? (node-facts n)) (first (node-facts n))) "")))))]
     [(example-block) (list (fenced (block-lines s n) ""))]
     [(fixed-width)
      (if (on? j ":")

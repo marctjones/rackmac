@@ -14,9 +14,11 @@
 (define (go! view at) (update-view! view #:selection (selection-cursor at)) (frame!))
 ;; Words that are said again have a space at their end.
 (define (heard? words) (frame!) (pair? (find-all shell #:role 'label #:name (regexp (string-append "^" (regexp-quote words) "\u00A0?$")))))
+;; On macOS it is said a moment later.
+(define (is-heard! words) (until words (lambda () (heard? words))))
 ;; It is found out in the background, so the caret comes from the first line until it is.
 (define (hears! view at words)
-  (until words (lambda () (go! view 0) (go! view at) (heard? words))))
+  (until words (lambda () (go! view 0) (go! view at) (when (eq? (system-type) 'macosx) (sleep 0.7)) (heard? words))))
 
 (define (p . inside) (string-append "<w:p>" (string-append* inside) "</w:p>"))
 (define (r s) (string-append "<w:r><w:t xml:space=\"preserve\">" s "</w:t></w:r>"))
@@ -39,21 +41,21 @@
   (on! "Regards" 'wordprocessor-bullets)
   (hears! view (place view "Regards") "Bullet")
   (go! view (place view "The office"))
-  (check-true (heard? "Heading 1. 1 comment"))
+  (is-heard! "Heading 1. 1 comment")
   (go! view (place view "closes"))
-  (check-true (heard? "Comment by Author: Is this so?"))
+  (is-heard! "Comment by Author: Is this so?")
   ;; the same kind of line again is said again
   (go! view (place view "at noon"))
   (go! view (place view "To all"))
-  (check-true (heard? "Heading 1"))
+  (is-heard! "Heading 1")
   (go! view (place view "Second"))
-  (check-true (heard? "2."))
+  (is-heard! "2.")
   (go! view (place view "Pay"))
-  (check-true (heard? "2 tracked changes"))
+  (is-heard! "2 tracked changes")
   (go! view (place view "ten "))
-  (check-true (heard? "Deleted by Bo"))
+  (is-heard! "Deleted by Bo")
   (go! view (place view "twenty "))
-  (check-true (heard? "Inserted by Bo"))
+  (is-heard! "Inserted by Bo")
   (close-all!))
 
 (test-case "typing says nothing, and what is said takes no room"
@@ -61,7 +63,7 @@
   (hears! view (place view "Pay") "2 tracked changes")
   (check-equal? (rect-h (element-bounds (handle-element (car (find-all shell #:role 'label #:name #rx"^2 tracked changes"))))) 0)
   (type! view "x" (place view "Pay"))
-  (check-true (heard? "2 tracked changes")))
+  (is-heard! "2 tracked changes"))
 
 (test-case "a text has the name of its file, also while it has unsaved changes"
   (define view (open-file! (put! "named.md" "words")))
