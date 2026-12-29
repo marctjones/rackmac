@@ -777,7 +777,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Nothing |
 | 8 Library and ports | All of it, printing too | Nothing of Rally's. Previews that run a document are not in the plan, and need the process compartment (#911) |
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Nothing. A formula is edited in its cell since Rally 0.12 (rally #481) |
-| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28). Footnotes at the foot of the page (rally #520) |
+| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28), and footnotes at the foot of the page (2026-12-29) |
 | 11 Rarer formats | All of it | Nothing |
 | PDF | Reading, finding, copying and printing (2026-12-29, [PDF.md](PDF.md)) | Marking up and filling in (#961) |
 | Other people's parts | Asking at first use, a record of where a part came from | Nothing of Rally's: owners (rally #411, #412) and the sandbox (rally #414) are there. The work is #1063 and #911 |

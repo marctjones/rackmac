@@ -2,7 +2,7 @@
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "page-breaks.rkt" "table-changes.rkt")
-(provide wordprocessor-look comment-marks edge-pictures break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper link-of heading-of-entry shows-picture? picture-words title-of commented small)
+(provide wordprocessor-look comment-marks edge-pictures break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper feet link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -131,11 +131,12 @@
     (define said
       (case what
         [(footnote endnote) (hash-ref numbers at)]
+        [(note-mark) (or detail "")]
         [(image) (picture-words value detail)]
         [(form-checkbox) (if (eq? detail 'checked) "\u2612" "\u2610")]
         [(equation ruby) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
         [else (bracketed (second value))]))
-    (define note? (memq what '(footnote endnote)))
+    (define note? (memq what '(footnote endnote note-mark)))
     (list (replace-range at (add1 at) (one-line said) #:style (if note? (text-style #:color 'accent #:size (* small (size-factor (or (at-size at) 10)))) 'dim))))
   (define (at-size place) (at place 'word-size))
 
@@ -359,10 +360,33 @@
                   (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
                 (append* pages) notes changes formatted reformatted rows columns)
         < #:key third))
-;; The mark and the words of each footnote and endnote, in the order of the text.
+;; The footnotes that stand at the foot of the page with their mark: what the mark has as 'foot -> the document of the note, which shows the number that it has now. One that
+;; is as it was is the same document again, so that it is not laid out anew.
+(define feet-before (hasheq))         ; the text of a note, as 'word-note has it -> (cons label document), of the last document that was looked at
+(define (feet document)
+  (define properties (document-properties document))
+  (define marks (sort (filter (lambda (p) (eq? (third p) 'word-note)) (property-set->list properties)) < #:key first))
+  (define numbers (if (null? marks) (hasheqv) (note-numbers document)))
+  (define file (and (pair? marks) (hash-ref (property-set-at properties (first (first marks))) 'word-file #f)))
+  (define-values (its kept)
+    (for*/fold ([its (hash)] [kept (hasheq)]) ([p (in-list marks)] [name (in-value (hash-ref (property-set-at properties (first p)) 'foot #f))] #:when (and name (not (hash-has-key? its name))))
+      (define-values (text label) (values (fourth p) (hash-ref numbers (first p) "")))
+      (define before (hash-ref feet-before text #f))
+      (define made (if (and before (equal? (car before) label)) before (cons label (note-document text label file))))
+      (values (hash-set its name (cdr made)) (hash-set kept text made))))
+  (set! feet-before kept)
+  its)
+(define (note-document text label file)
+  (make-document (string->rope (car text))
+                 (append (if file (list (list 0 (string-length (car text)) 'word-file file)) '())
+                         (for/list ([s (in-list (cdr text))])
+                           (if (and (eq? (third s) 'word-object) (eq? (first (fourth s)) 'note-mark)) (list (first s) (second s) 'word-object (list 'note-mark (second (fourth s)) label)) s)))))
+
+;; The mark and the words of each footnote and endnote that is not at the foot of a page, in the order of the text.
 (define (notes-for-paper document)
   (define numbers (note-numbers document))
-  (for*/list ([p (in-list (sort (property-set->list (document-properties document)) < #:key first))] #:when (and (eq? (third p) 'word-object) (memq (first (fourth p)) '(footnote endnote))))
+  (for*/list ([p (in-list (sort (property-set->list (document-properties document)) < #:key first))] #:when (and (eq? (third p) 'word-object) (memq (first (fourth p)) '(footnote endnote))
+                                                                                                                  (not (hash-ref (property-set-at (document-properties document) (first p)) 'foot #f))))
     (cons (hash-ref numbers (first p)) (second (third (fourth p))))))
 
 ;; Such as "A4, landscape".

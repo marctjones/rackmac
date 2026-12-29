@@ -78,7 +78,7 @@
     (define (made pages) (unless (find-answers! paper (lambda () (next again))) (done pages)))
     (define (on-paper paging then) (paginated paper paging then))
     (if word?
-        (word-pages value looks (paper-of record w view) (sections-for record w view) (notes-for record w view) (paragraph-space-in record w view) (edge-looks-for record w view) on-paper made)
+        (word-pages value looks (paper-of record w view) (sections-for record w view) (notes-for record w view) (paragraph-space-in record w view) (edge-looks-for record w view) (feet-for record w view) on-paper made)
         (on-paper
          (lambda (take)
            (paginate-text-soon (make-editor-state (document-text value) #:properties (document-properties value))
@@ -93,9 +93,10 @@
 ;; ---- a word processor's document ------------------------------------------------------------------------
 
 ;; Each section is a text by itself here, unlike in the window: one that starts on an odd page can need an empty page before it, which counts in the numbers after it, and Rally has none.
-;; A note cannot be at the foot of its page yet (rally #520): all are after the text.
+;; Footnotes are at the foot of their pages (paper.rkt), and what is in `notes`, such as endnotes, is after the text.
 ;; on-paper: has the pages of one text made, and gives them on. made: is given all of them.
-(define (word-pages value looks look sections notes paragraph-space edge-looks on-paper made)
+(define (word-pages value looks look sections notes paragraph-space edge-looks feet on-paper made)
+  (define-values (foot separator) (foot-of feet edge-looks))
   (define end (rope-length (document-text value)))
   (define all (if (pair? sections) sections (list (paper-section 0 end 'next #f look))))
   (define texts
@@ -107,7 +108,7 @@
     (on-paper
      (lambda (take)
        (paginate-text-soon state
-                           (if look (setup-of (struct-copy paper-look look [first-number number] [sections (hash)]) word-font #:print? #t #:count count #:looks edge-looks) (page-setup #:scale 4/3 #:margins usual-margin #:footer numbered))
+                           (if look (setup-of (struct-copy paper-look look [first-number number] [sections (hash)]) word-font #:print? #t #:count count #:looks edge-looks #:feet feet) (page-setup #:scale 4/3 #:margins usual-margin #:footer numbered #:foot foot #:foot-separator separator))
                            take
                            #:font (font-with word-font #:size (* (font-size word-font) (paper-text-size word-font)))
                            #:line-spacing (if look (paper-look-line-spacing look) 1) #:paragraph-space paragraph-space #:decorations its-looks #:theme word-theme))
@@ -202,7 +203,7 @@
              (lambda (record pages)
                (write-export! path "PDF" (pages->pdf pages #:title (title-of record))
                               (string-append (if (null? (cdr pages)) ", with one page" (format ", with ~a pages" (length pages)))
-                                             (if (notes-after? record ctx) ". Its footnotes are after the text" "")))))))))))
+                                             (if (notes-after? record ctx) ". Its endnotes are after the text" "")))))))))))
 
 (define-command (print-document)
   #:title "&Print\u2026" #:help "Prints the document. The system's own dialog has the printers, the copies and the pages." #:repeatable? #f #:applies (lambda (ctx) (or (prints? ctx) (and (pdf-in ctx) #t)))
@@ -212,7 +213,7 @@
       (with-pages ctx
         (lambda (record pages)
           (when (and (to-printer! record pages "Choose Export as PDF, and print that file.") (notes-after? record ctx))
-            (tell-export! "On paper the footnotes are after the text." #:level 'info))))))
+            (tell-export! "On paper the endnotes are after the text." #:level 'info))))))
 (define (to-printer! record pages instead)
   (or (print-pages! (open-shell!) pages #:title (title-of record))
       (begin (tell-export! (string-append "This system has no print dialog for Rackmac. " instead)) #f)))

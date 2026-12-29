@@ -163,7 +163,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   Picture Width makes the one that is selected or beside the caret larger or smaller, and it keeps its shape. Picture Description gives it words for people who do not see it. Neither can be
   tracked. Logo Width and Logo Description do the same for the picture in the first line of the header.
 - Footnotes (#450): put in at the caret, and changed, also those that a file came with and endnotes, whose formatting stays (`rackmac-docx/footnotes.rkt`). Deleting the mark deletes one. Their
-  words are in the panel Comments; under the page they come with Rally's pages. A note of several paragraphs is changed in Word.
+  words are in the panel Comments, and a footnote stands at the foot of the page that has its mark, also in .odt and .rtf files. A note of several paragraphs is changed in Word.
 - Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be
   taken out. It has no page numbers, as nothing here knows the pages: the field is marked so that Word fills them in when it opens the file, and a number that Word wrote for a heading is
   kept. One that Word made from its gallery is in a content control and is only shown. While tracking is on it cannot be put in or taken out, and updating it is no tracked change.
@@ -230,7 +230,10 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Between two paragraphs is the larger of their two spaces**, as in Word, on pages and on one long page. A file can ask for both (`w:doNotUseHTMLParagraphAutoSpacing`): `docx-adds-spaces?` says so, and `paragraph-space` of the
   `paper-look` has it. An .odt file has both unless its settings say otherwise (`AddParaTableSpacing`), and an .rtf file unless it has `\htmautsp`.
 - **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
-- **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
+- **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's.
+- **Footnotes are at the foot of the page that has their mark** (rally #520), with their own fonts, under a short line, and on paper and in a PDF too. `docx-footnotes` reads their texts,
+  `'word-note` on the mark keeps them, and the word processor numbers them (`feet` in `look.rkt`, the registry kind `page-feet`). Each counts anew when one before it comes or goes.
+  Numbers are 1, 2, 3 throughout: other kinds of number and a new start on each page or section are not followed. Without pages in the view they are in the panel Comments only.
 - **Tables have the file's lines, margins and fills**, by what the cell, the row, the table and its style say, with the parts that a style tells apart, such as the first row and the bands (`rackmac-docx/table-looks.rkt`,
   #1025). Rows that the file marks as a heading stand on every page that the table goes on to. A line that is automatic or nearly black is as dark as the text. A person who edits sees faintly where the cells are of a table without lines.
   Rows are as high as the file says, words stand at the top, in the middle or at the bottom of a cell, a cell can have margins of its own, and a table is indented, in the middle or at the end as in the file. Before Word 2013 a table's words
@@ -239,6 +242,6 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
   whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word. The pages are made a piece at a time, so the window goes on and Stop is reached (#1061).
 - **On paper too each section has its own paper, headers and footers.** Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
-  the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Footnotes and endnotes are after the text**, since Rally has no place for them at the foot of a page (rally #520), and a
+  the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Endnotes are after the text**, and a
   message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in ten.
-- Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.
+- Speed: `studies/redesign/results/word-pages-2026-12-25.txt`, and with footnotes `page-feet-2026-12-29.txt`. Small gaps are on #1025.

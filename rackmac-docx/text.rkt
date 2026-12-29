@@ -27,6 +27,8 @@
 ;;                                    description bytes), the bytes its file's, in whatever format that is; a chart's the same and two more, the bytes of the
 ;;                                    theme and of the colours that the chart brought with it, each #f for none; a note's (list number words). Of shapes and
 ;;                                    text boxes that can be drawn it is (list name width height name drawing 'drawing), a drawing of drawings.rkt as data
+;;   foot                             on the mark of a footnote: which one of the file's it is, as Rally has it for what stands at a page's foot. docx-footnotes has
+;;                                    the texts, in which the note's own number is a 'word-object that is a note-mark, without a detail
 ;;   word-break                       'page, on one U+000C
 ;; On all of a document whose changes are to be tracked: word-tracking, #t, or 'always when its author restricted it to that.
 ;; On all of one that is to be read and not changed until the person says so: only-to-read, as protection-only-to-read gives it. The program that shows it keeps
@@ -62,7 +64,7 @@
 ;;   cell-inserted cell-deleted       (list author time), where the cell is so as a tracked change, as every cell of a column is
 ;; On a row's:
 ;;   word-row                         (list table row), with 'new at the end for one made since beside that one; '(new) in a new table
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/match racket/string
          "xml.rkt" "package.rkt" "model.rkt" "grid.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "drawings.rkt" drawing->data drawing-height drawing-width drawings-of) (only-in "ops.rkt" paragraph-length)
          "table-looks.rkt" "protection.rkt")
 (provide (contract-out
@@ -70,6 +72,8 @@
           [struct word-text ([string string?] [settings (listof list?)])]
           ;; part: the one that the body is from, whose references name its pictures and links, when that is another part of the file, such as a header.
           [docx->text (->* (docx?) (#:part (or/c #f string?)) word-text?)]
+          ;; The texts of the footnotes, by what 'foot says on their marks.
+          [docx-footnotes (-> docx? (hash/c string? word-text? #:immutable #t))]
           ;; Whether the space after a paragraph and the one before the next are both left between them, Word's older way, which a document can ask for. Else the larger one is.
           [docx-adds-spaces? (-> docx? boolean?)]
           ;; Whether a table's words are in line with those around it, so that its edge is out by the margin of its cells, as before Word 2013. Else its edge is.
@@ -483,7 +487,12 @@
          (define id (x-attr e 'w:id))
          (define said? (hash-has-key? (builder-open b) (cons 'comment id)))
          (unless (or said? (= (builder-at b) line-from)) (comment! id (hash-ref comment-starts id (sub1 (builder-at b)))))]
-        [(w:footnoteReference) (object! '(footnote . #f) (note-detail 'footnote (x-attr e 'w:id)) properties around)]
+        [(w:footnoteReference)
+         (define at (builder-at b))
+         (define id (x-attr e 'w:id))
+         (object! '(footnote . #f) (note-detail 'footnote id) properties around)
+         (when id (put! b at (builder-at b) 'foot id))]
+        [(w:footnoteRef w:endnoteRef) (object! '(note-mark . #f) #f properties around)]
         [(w:endnoteReference) (object! '(endnote . #f) (note-detail 'endnote (x-attr e 'w:id)) properties around)]
         [else
          (define c (classify-run-item e))
@@ -652,6 +661,37 @@
   (define root (part-root d part))
   (for/hash ([n (in-list (if root (x-elements root) '()))])
     (values (x-attr n 'w:id) (string-trim (blocks-text (x->blocks (x-kids n)))))))
+
+;; All are read as one text, since each reading looks at all styles, with a line between two of them that no file can have.
+(define between-notes "\uFDD0")
+(define (docx-footnotes d)
+  (define name (related-name (docx-pkg d) (docx-main d) "footnotes"))
+  (define root (part-root d "footnotes"))
+  (define notes      ; (cons id blocks)
+    (for*/list ([n (in-list (if (and root name) (x-elements root) '()))]
+                [id (in-value (x-attr n 'w:id))] #:when (and id (not (member (x-attr n 'w:type) '("separator" "continuationSeparator" "continuationNotice")))))
+      (cons id (note-blocks name id n))))
+  (define line (para "between" '() #f (list (run '() #f (list (x 'w:t '() (list between-notes)))))))
+  (cond
+    [(null? notes) (hash)]
+    [else
+     (define t (docx->text (docx-with-body d (append* (for/list ([n (in-list notes)]) (append (if (null? (cdr n)) (list no-paragraph) (cdr n)) (list line))))) #:part name))
+     (define ends (map car (regexp-match-positions* (string-append between-notes "\n") (word-text-string t))))
+     (define starts (cons 0 (map (lambda (e) (+ e 2)) (drop-right ends 1))))
+     (for/hash ([n (in-list notes)] [text (in-list (stretches-of-text t (map cons starts ends)))]) (values (car n) text))]))
+(define (note-blocks name id e) (read-story-blocks (x-kids e) (format "~a:~a:" name id)))
+;; These stretches of a text, (from . to) each and in order, as texts of their own, without what is said of all of a document.
+(define (stretches-of-text t stretches)
+  (define-values (texts _left)
+    (for/fold ([texts '()] [left (filter (lambda (s) (not (memq (third s) '(word-tracking only-to-read)))) (word-text-settings t))]) ([s (in-list stretches)])
+      (match-define (cons from to) s)
+      (define-values (its others) (splitf-at (dropf left (lambda (s) (<= (second s) from))) (lambda (s) (< (first s) to))))
+      (values (cons (word-text (string->immutable-string (substring (word-text-string t) from to))
+                               (for/list ([s (in-list its)] #:when (> (second s) from)) (list* (max 0 (- (first s) from)) (- (min (second s) to) from) (cddr s))))
+                    texts)
+              ;; one that goes on into the next stretch counts there too
+              (append (filter (lambda (s) (> (second s) to)) its) others))))
+  (reverse texts))
 
 ;; A form's check box: as somebody left it, or as it was at first
 (define (checked-box? box)

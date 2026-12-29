@@ -9,8 +9,8 @@
 ;; Larger and smaller text makes the pages larger and smaller with all that is on them, by the text view's #:zoom, so every page ends where it did.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-after signal signal-peek signal-ref signal-set!)
-         (only-in "../rally/rally/draw.rkt" font-size font-with font?)
-         (only-in "../rally/rally/editor.rkt" page-info-section-page page-setup decoration-provider decoration-source/c make-editor-state sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
+         (only-in "../rally/rally/draw.rkt" fill-rect! font-size font-with font? render-picture)
+         (only-in "../rally/rally/editor.rkt" page-info-section-page page-setup decoration-provider decoration-set decoration-source/c inline-image replace-range make-editor-state sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text document? make-document property-set->list rope->string string->rope)
          "../rackmac-kernel/main.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt" "workspace.rkt")
 (provide show-pages show-continuous
@@ -20,11 +20,14 @@
            [paragraph-space-in (-> document-record? workspace? view-id? (or/c 'both 'larger))]   ; what is left between two paragraphs, on pages or not
            ;; Its page-setup, with letters in this font. For the screen a pixel of the paper is a pixel of the window. #:print? is for paper of the true size.
            ;; count: how many pages there are of all, for one section of several. looks: what gives the decorations of a header or footer.
-           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?) #:looks (or/c #f procedure?)) any/c)]
+           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?) #:looks (or/c #f procedure?) #:feet hash?) any/c)]
+           [feet-for (-> document-record? workspace? view-id? hash?)]                         ; what stands at the foot of its pages, by name
+           ;; That for a page-setup, with what separates it from the text; #f and #f for none.
+           [foot-of (-> hash? (or/c #f procedure?) (values (or/c #f procedure?) (or/c #f procedure?)))]
            [edge-looks-for (-> document-record? workspace? view-id? (or/c #f procedure?))]    ; those that its kind has; the same one each time
            [paper-text-size (-> font? (>/c 0))]                                              ; the size of a text view's letters on it, as a multiple of that font's
            [sections-for (-> document-record? workspace? view-id? (listof paper-section?))]     ; the parts that are printed on paper of their own; '() for one that has none
-           [notes-for (-> document-record? workspace? view-id? list?)]                          ; the mark and the words of each footnote and endnote
+           [notes-for (-> document-record? workspace? view-id? list?)]                          ; the mark and the words of each note that is printed after the text
           [note-page! (-> view-id? any/c (or/c #f paper-look?) void?)]                      ; the element that shows the text; #f when it is not on pages
           [page-words (-> any/c (or/c #f string?))]))                                       ; what the status line says of a view
 
@@ -75,10 +78,11 @@
 (define usual-size 13)
 (define (paper-text-size letters) (/ usual-size (font-size letters)))
 
-(define (setup-of p letters #:print? [print? #f] #:count [count #f] #:looks [looks #f])
+(define (setup-of p letters #:print? [print? #f] #:count [count #f] #:looks [looks #f] #:feet [feet nothing-at-foot])
+  (define-values (foot separator) (foot-of feet looks))
   (define per-point (if print? 4/3 1))        ; pixels of the text to a point: it is laid out at 96 to the inch, and a point is a 72nd
   (define (scaled n) (/ n per-point))
-  (define (setup p sections)
+  (define (setup p sections foot separator)      ; the pages of a section have no foot of their own
     (define (distance side) (for/or ([e (in-list (paper-look-edges p))]) (and (eq? (page-edge-side e) side) (page-edge-distance e) (scaled (page-edge-distance e)))))
     (page-setup #:scale per-point
                 #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
@@ -86,8 +90,9 @@
                 #:header (edge-of p 'header count looks) #:footer (edge-of p 'footer count looks)
                 #:header-distance (distance 'header) #:footer-distance (distance 'footer)
                 #:first-number (paper-look-first-number p)
+                #:foot foot #:foot-separator separator
                 #:sections sections))
-  (setup p (for/hash ([(number its) (in-hash (paper-look-sections p))]) (values number (setup its (hash))))))
+  (setup p (for/hash ([(number its) (in-hash (paper-look-sections p))]) (values number (setup its (hash) #f #f))) foot separator))
 
 ;; What stands in a margin of the page with this number, of so many. The text view lays each out once for as long as it is given the same one, so they are kept, and pages that say the
 ;; same have the same one.
@@ -112,6 +117,25 @@
   (define sources (if looks (with-handlers ([exn:fail? (lambda (_e) '())]) (looks document)) '()))
   (make-editor-state (document-text document) #:properties (document-properties document)
                      #:extensions (for/list ([s (in-list sources)]) (decoration-provider 'edge (lambda (_state) s)))))
+
+;; ---- at the foot -----------------------------------------------------------------------------------------
+
+(define (foot-of feet looks)
+  (if (hash-empty? feet)
+      (values #f #f)
+      (values (lambda (name) (let ([d (hash-ref feet name #f)]) (and d (foot-state d looks)))) (lambda (_goes-on?) line-above))))
+;; The same one for as long as the document is, also in another page-setup, so that a note that is as it was is laid out once.
+(define foot-states (make-ephemeron-hasheq))      ; document -> (cons looks state)
+(define (foot-state document looks)
+  (define before (hash-ref foot-states document #f))
+  (cond [(and before (eq? (car before) looks)) (cdr before)]
+        [else (define made (edge-state document looks))
+              (hash-set! foot-states document (cons looks made))
+              made]))
+;; A short line, as word processors have it: two inches.
+(define line-above
+  (let ([line (inline-image (render-picture 384 14 (lambda (g) (fill-rect! g "#808080" 0 6 384 2))) #:width 192 #:description "")])
+    (make-editor-state "\uFFFC\n" #:extensions (list (decoration-provider 'line-above (let ([shown (decoration-set (list (replace-range 0 1 line)))]) (lambda (_state) shown)))))))
 
 ;; The document of an edge with the numbers of a page in it, each with the properties of the words that stood there.
 (define (with-numbers e said)
@@ -139,10 +163,13 @@
   #:doc "The parts of a document that are printed on paper of their own, in order.")
 (define-registry-kind paper-notes
   #:key symbol? #:value (-> document-record? (listof (cons/c string? string?))) #:combine 'all #:access '(documents read)
-  #:doc "The footnotes and endnotes of a document, which are printed after its text: the mark and the words of each.")
+  #:doc "The notes of a document that are printed after its text, such as endnotes: the mark and the words of each.")
+(define-registry-kind page-feet
+  #:key symbol? #:value (-> document-record? (hash/c any/c document? #:immutable #t)) #:combine 'all #:access '(documents read)
+  #:doc "What stands at the foot of the page with a place in the text, such as a footnote: a document for each value that the property foot has on a letter there.")
 (define-registry-kind edge-decorations
   #:key symbol? #:value (-> document? (listof decoration-source/c)) #:combine 'all #:access '(documents read)
-  #:doc "How a header or a footer looks: a procedure of its document, as page-edge has it, that gives a list of decorations.")
+  #:doc "How a header, a footer or what is at the foot of a page looks: a procedure of its document that gives a list of decorations.")
 (define (edge-looks-for _record w view)
   (define all (resolve-every 'edge-decorations (scope-chain w (current-registry) view)))
   (and (pair? all) (entry-value (first all))))
@@ -151,6 +178,8 @@
   (if e (with-handlers ([exn:fail? (lambda (_e) '())]) ((entry-value e) record)) '()))
 (define sections-for (asked 'paper-sections))
 (define notes-for (asked 'paper-notes))
+(define nothing-at-foot (hash))
+(define (feet-for record w view) (let ([its ((asked 'page-feet) record w view)]) (if (hash? its) its nothing-at-foot)))
 
 ;; ---- which page it is ---------------------------------------------------------------------------------
 

@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to sel-range-from selection-main selection-single)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
-         (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-protection protection-edit docx-story-picture docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
+         (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-footnotes docx-protection protection-edit docx-story-picture docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list text-table-at text-table-cell-at text-table-cell-break text-table-cell-from text-table-cell-properties text-table-cell-ref
                   text-table-column-count text-table-row-cells text-table-rows)
          (only-in "../docx.rkt" sections-in style-looks) (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../settings.rkt" "../version-store.rkt" "../versions.rkt" "../workspace.rkt" (only-in "../window.rkt"))
@@ -46,7 +46,7 @@
 ;; follows from the rest (paper-test.rkt).
 (define (says text settings)
   (define by-place (make-vector (string-length text) (hash)))
-  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before page-break section word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
+  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before page-break section word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-note word-restored word-paragraph-restored))
          [i (in-range (first s) (second s))])
     (define value
       (case (third s)
@@ -63,6 +63,11 @@
   (define read (docx->text (open-docx (file->bytes (file name)))))
   (check-equal? (file-faults (file->bytes (file name))) '())
   (check-equal? (word-text-string read) (text-in view))
+  (define notes (docx-footnotes (open-docx (file->bytes (file name)))))
+  (define its-notes (sort (filter (lambda (s) (memq (third s) '(foot word-note))) (property-set->list (document-properties shown))) < #:key first))
+  (for ([mark (in-list its-notes)] #:when (eq? (third mark) 'foot))
+    (define note (findf (lambda (s) (and (eq? (third s) 'word-note) (= (first s) (first mark)))) its-notes))
+    (check-equal? (and note (car (fourth note))) (word-text-string (hash-ref notes (fourth mark))) "a footnote on the screen and in the file"))
   (define-values (a b) (values (says (text-in view) (property-set->list (document-properties shown))) (says (word-text-string read) (word-text-settings read))))
   (for ([on-screen (in-vector a)] [in-file (in-vector b)] [i (in-naturals)] #:unless (equal? on-screen in-file))
     (define keys (remove-duplicates (append (hash-keys on-screen) (hash-keys in-file))))

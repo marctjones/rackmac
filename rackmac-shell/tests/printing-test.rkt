@@ -188,15 +188,22 @@
   (check-equal? (second its) (second (heads "words.docx" "<w:p><w:r><w:t>2 of 2</w:t></w:r></w:p>")))
   (check-equal? (first its) (first (heads "words1.docx" "<w:p><w:r><w:t>1 of 2</w:t></w:r></w:p>"))))
 
-(test-case "footnotes are on the paper, after the text, and the person is told so"
+(test-case "footnotes are on the paper, and so are endnotes, after the text, of which the person is told"
   (define view (docx "notes.docx" (string-append (p "Held") (section 11906 16838 1440))))
   (define without (inked (first (pages view))))
+  (define (exported view name)
+    (choosing (file name) (run! view 'export-as-pdf) (until "the message" (lambda () (findf (lambda (m) (string-prefix? m (format "“~a” is written" name))) (messages))))))
   (update-view! view #:selection (selection-cursor 4))
   (check-equal? (run! view 'wordprocessor-footnote "As the court said in the case of the lost umbrella") 'done)
   (check-true (> (inked (first (pages view))) (+ without 1500)))
-  (choosing (file "notes.pdf")
-    (run! view 'export-as-pdf)
-    (void (until "the message" (lambda () (ormap (lambda (m) (regexp-match? #rx"with one page. Its footnotes are after the text" m)) (messages)))))))
+  (check-false (regexp-match? #rx"notes are after" (exported view "notes.pdf")))
+  (define (cited name words)
+    (docx name (string-append "<w:p><w:r><w:t>Held</w:t></w:r><w:r><w:endnoteReference w:id=\"2\"/></w:r></w:p>" (section 11906 16838 1440))
+          #:parts (list (cons "word/endnotes.xml" (format "<w:endnotes ~a><w:endnote w:id=\"2\"><w:p><w:r><w:t>~a</w:t></w:r></w:p></w:endnote></w:endnotes>" wml-namespaces words)))))
+  (define short (inked (first (pages (cited "short.docx" "As")))))
+  (define at-the-end (cited "ends.docx" "As the court said in the case of the lost umbrella"))
+  (check-true (> (inked (first (pages at-the-end))) (+ short 1000)))
+  (check-regexp-match #rx"with one page. Its endnotes are after the text" (exported at-the-end "ends.pdf")))
 
 (test-case "what only concerns whoever writes the text is not on the paper"
   (define (said name before after) (inked (first (pages (docx name (string-append "<w:p>" before "<w:r><w:t>Held words</w:t></w:r>" after "</w:p>" (section 11906 16838 1440))

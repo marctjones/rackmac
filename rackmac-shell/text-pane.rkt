@@ -106,7 +106,15 @@
                 (define r (view-record w view))
                 (and r (edge-looks-for r w view)))
               #:equal? eq?))
-  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters) #:looks (signal-ref edge-looks))))) #:equal? eq?))
+  ;; What stands at the foot of the pages. While it is the same, so is the setup of the pages, and typing lays nothing out for it.
+  (define feet
+    (computed (lambda ()
+                (signal-ref changes)
+                (define w (signal-ref shown-signal))
+                (define r (view-record w view))
+                (if (and r (signal-ref paper)) (feet-for r w view) (hash)))
+              #:equal? equal?))
+  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters) #:looks (signal-ref edge-looks) #:feet (signal-ref feet))))) #:equal? eq?))
   (define zoom (computed (lambda () (if (signal-ref paper) (text-look-larger (signal-ref look)) 1))))
   (define paragraph-space
     (computed (lambda ()

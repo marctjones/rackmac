@@ -2,7 +2,7 @@
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
-(require racket/contract/base (only-in racket/list fourth third) (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
+(require racket/contract/base (only-in racket/list first fourth second third) (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-properties [document-text document-rope] property-set->list rope->string) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt"
          (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "chosen.rkt" [tell-person! say-what-is-left!]) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
@@ -18,6 +18,7 @@
   ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown. The part keeps these very bytes with the
   ;; text, immutable ones: what is asked of the file later, such as style-looks and sections-in, is answered from this reading.
   [read-docx (-> bytes? (or/c string? (cons/c string? list?)))]
+  ;; Of the settings, 'word-note is on the mark of a footnote and has its text, as (cons string settings).
   ;; The document of these bytes, or a new one for #f, with its text changed to this one; or, in words for the person, why it cannot be.
   [write-docx (-> (or/c #f bytes?) string? list? (or/c string? bytes?))]
   ;; The picture in these bytes, drawn anew at this size with so many pixels to a logical one, so that what is kept is no larger than what
@@ -183,7 +184,12 @@
   (define t (docx->text d))
   (note-file! bytes d)
   (note-pages! bytes t)
-  (cons (word-text-string t) (word-text-settings t)))
+  (cons (word-text-string t) (with-footnotes (word-text-settings t) (lambda () (docx-footnotes d)))))
+;; The mark of a footnote has its text too, as 'word-note: (cons string settings).
+(define (with-footnotes settings read)
+  (define marks (filter (lambda (s) (eq? (third s) 'foot)) settings))
+  (define notes (if (null? marks) (hash) (read)))
+  (append (for*/list ([m (in-list marks)] [t (in-value (hash-ref notes (fourth m) #f))] #:when t) (list (first m) (second m) 'word-note (cons (word-text-string t) (word-text-settings t)))) settings))
 
 ;; Changes that either of them has tracked count as accepted.
 (define (docx-compared earlier later author)
