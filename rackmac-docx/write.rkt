@@ -482,20 +482,21 @@
                 [says (in-value (for/list ([h (in-list was)]) (hash-ref h (line-at l) #f)))]
                 [change (in-value (cdr (hash-ref new-changes (line-at l) '(#f . #f))))]
                 #:unless (and (not change) (equal? (first said) (first says)) (equal? (number-of (second said)) (number-of (second says)))
-                              (equal? (third said) (third says)) (not (fourth said))))
+                              (equal? (third said) (third says)) (not (fourth said)) (equal? (fifth said) (fifth says))))
       (define (made p said)
         ;; another style may bring a number or take one away, so with one the number is looked at too
         (define same-style? (equal? (first said) (first says)))
         (define p1 (if same-style? p (styled p (first said))))
         (define p2 (if (and same-style? (equal? (number-of (second said)) (number-of (second says)))) p1 (numbered f p1 (number-of (second said)) lists)))
-        (spaced (aligned f p2 (third said)) (fourth said)))
+        (define p3 (spaced (aligned f p2 (third said)) (fourth said)))
+        (if (and same-style? (equal? (fifth said) (fifth says))) p3 (lined f p3 (fifth said))))
       (values (line-id l)
               (lambda (p)
                 (define new (made p said))
                 (cond [change (define old (for/list ([v (in-list said)] [key (in-list paragraph-properties)]) (let ([was (assq key (third change))]) (if was (cdr was) v))))
                               (changed-paragraph new (para-ppr (made p old)) (take change 2))]
                       [else new]))))))
-(define paragraph-properties '(word-style word-number align word-spacing))
+(define paragraph-properties '(word-style word-number align word-spacing word-line-spacing))
 
 (define (with-property p name value) (struct-copy para p [ppr (set-ppr-property (para-ppr p) name value)]))
 (define (styled p id) (with-property p 'w:pStyle id))
@@ -521,6 +522,16 @@
   (cond [wanted (with-property p 'w:spacing (with (with (if element (x-attrs element) '()) 'w:before 'w:beforeAutospacing (first wanted))
                                                   'w:after 'w:afterAutospacing (second wanted)))]
         [else p]))
+;; How far apart its lines are, (list number rule) as the text has it. The space round the paragraph is in the same element, and stays.
+(define (lined f p wanted)
+  (define (its p) (let ([format (paragraph-format f p)]) (and (hash-ref format 'line #f) (list (hash-ref format 'line) (hash-ref format 'line-rule "auto")))))
+  (define element (and (para-ppr p) (x-kid (para-ppr p) 'w:spacing)))
+  (define others (if element (filter (lambda (a) (not (memq (car a) '(w:line w:lineRule)))) (x-attrs element)) '()))
+  (define bare (with-property p 'w:spacing (and (pair? others) others)))
+  (cond [(equal? (its p) wanted) p]
+        [(equal? (its bare) wanted) bare]
+        [else (define-values (line rule) (if wanted (values (first wanted) (second wanted)) (values 240 "auto")))
+              (with-property p 'w:spacing (append others (list (cons 'w:line (number->string line)) (cons 'w:lineRule rule))))]))
 (define (aligned f p wanted)
   (define (its p) (alignment (hash-ref (paragraph-format f p) 'jc #f)))
   (define bare (with-property p 'w:jc #f))

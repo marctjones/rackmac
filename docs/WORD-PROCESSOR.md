@@ -108,11 +108,18 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
 - Step 4, first half: typing, Save, bold, italic, underline, strikethrough and alignment (`typing.rkt`, `format.rkt` in the part). A save reads the file again two to four times, on
   the thread that writes the copies of unsaved work too. For a long file that is to be measured.
-- Step 4, second half: Normal Text, Title and three levels of headings, bulleted and numbered lists with their levels, and numbers counted anew after each change
+- Step 4, second half: Normal Text, Title and six levels of headings, bulleted and numbered lists with their levels, and numbers counted anew after each change
   (`rackmac-docx/looks.rkt`, `paragraphs.rkt` in the part). A style or list that the file lacks is put in it at the save. Enter after a heading gives the style that the heading asks for next.
 - What a .docx was before Rackmac first wrote it is kept for good among its earlier versions (`keep-original!` in `rackmac-shell/versions.rkt`; PRODUCT.md, "earlier versions"), unless its versions are off. After the tests of Save
   it can become a version like the others; pictures keep it (PICTURES.md). Nothing is saved when it cannot be kept.
-- Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
+- Lists are typed as in Word (`list-typing.rkt` in the part): Tab at the start of an item, or over several, moves them a level in and Shift+Tab a level out. Enter in an empty item moves it a
+  level out, and at the first level ends the list. Elsewhere Tab types a tab, and in a table it goes to the next cell.
+- Everyday formatting (`everyday-commands.rkt` in the part): font, text size, text color, highlighting and line spacing, on the selected words or paragraphs. Written to .docx, .odt and .rtf
+  files, and tracked in .docx files.
+- What a format has no place for, and what cannot be tracked, is said in `limits.rkt` of the part, one line for a command: it is grey there, with the reason.
+- What office work seldom needs is in no menu, only in Find a Command (`#:menu #f`; PRODUCT.md, "what gets a place"): Language, the section breaks, Logo Width and Description, Start Page
+  Numbers At, the headers and footers of first and even pages, Separate Header and Footer from Here, Remove Table of Contents and Remove Restriction.
+- Not there yet: with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
   by typing or by Replace, look like the first of them. New .docx Document in the File menu (`kind-words` in the part's `main.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
@@ -155,7 +162,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   date, or whose paragraph is gone, is red with a wavy line under it, and the panel Comments says what it would say now. That is found in the background in the document as it would be saved
   (`old-references-in` in `rackmac-shell/docx.rkt`), so the mark and the command never differ; for 390,000 characters it takes 0.2 s in the cloud container (2026-12-28). One that is itself a tracked insertion
   is looked at once it is accepted. A bookmark of Word's round a heading stays round that one paragraph when a new one is made after or before it. A tracked change inside a field can be accepted and rejected.
-- The language of text (#1014): Language in the Format menu says which one the selected words are in, or the whole document when nothing is selected, and None leaves them out of the
+- The language of text (#1014): Language, in Find a Command, says which one the selected words are in, or the whole document when nothing is selected, and None leaves them out of the
   spelling check (`language-commands.rkt` in the part, `rackmac-docx/languages.rkt` for the names and numbers). The ones that the document has come first in the list. It is never a tracked
   change, and rejecting a change of formatting does not take a chosen language back. It is written to .docx, .odt and .rtf files.
 - Pictures (#997): Insert Picture in the Layout menu puts one from a file at the caret, in a .docx or an .odt document (`rackmac-docx/pictures.rkt`): PNG, JPEG, GIF or BMP, in the line as a letter is.
@@ -164,7 +171,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   tracked. Logo Width and Logo Description do the same for the picture in the first line of the header.
 - Footnotes (#450): put in at the caret, and changed, also those that a file came with and endnotes, whose formatting stays (`rackmac-docx/footnotes.rkt`). Deleting the mark deletes one. Their
   words are in the panel Comments, and a footnote stands at the foot of the page that has its mark, also in .odt and .rtf files. A click on a footnote edits it there (section 7), also one of several paragraphs, which Edit Footnote cannot.
-- Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be
+- Table of contents (#956): headings with their numbers, down to the level that is chosen, usually the third, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be
   taken out. It has no page numbers, as nothing here knows the pages: the field is marked so that Word fills them in when it opens the file, and a number that Word wrote for a heading is
   kept. One that Word made from its gallery is in a content control and is only shown. While tracking is on it cannot be put in or taken out, and updating it is no tracked change.
 - Defined terms (#956): found from the words alone each time they are asked for, in English: what stands in quotation marks and is said to mean something, or is named in brackets

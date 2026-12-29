@@ -1,14 +1,15 @@
 #lang racket/base
 ;; Commands (docs/KERNEL.md §7): declaring one, its context, filling its arguments and describing it. Running one is the
 ;; loop's (loop.rkt).
-(require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/string
+(require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/promise racket/string
          "ambient.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "presentation-type.rkt" "presented.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "value.rkt" "workspace.rkt")
 (provide (struct-out command) make-command access-to-run (struct-out argument) make-argument define-command call-command command-of
          command-asks-for
          make-context context-value context-record context-setting context-argument-address context-refresh context-is
          make-invocation check-may-run cancelled cancelled? call-with-answers next-answer have-answers? current-answers
-         fill-arguments complete-arguments (struct-out filled) commands-for command-condition call-invocation)
+         fill-arguments complete-arguments (struct-out filled) commands-for command-condition call-invocation
+         (struct-out command-limit) make-command-limit limits-at not-here)
 
 ;; repeatable?: whether Repeat may take a run of it. open?: whether any part may run it, because it touches nothing but its
 ;; arguments; another command takes a grant.
@@ -47,6 +48,18 @@
     (define applies (command-applies c))
     (struct-copy command c [applies (if (owned? applies) (owned-as applies 'callback) applies)]))
   #:doc "Something a person can do.")
+
+;; That a command which is there for documents of several kinds can do nothing in some of them, such as those whose file has no place for what it makes. It is
+;; then grey, and whoever chooses it all the same is told why. note: the same in a word or two, for a menu, or #f. when: whether it is so now, of a
+;; context; #f when it always is.
+(struct command-limit (why note when)
+  #:transparent
+  #:guard (struct-guard/c string? (or/c #f string?) (or/c #f procedure?)))
+(define (make-command-limit why #:note [note #f] #:when [when #f]) (command-limit why note when))
+(define-registry-kind command-limit
+  #:key symbol? #:value command-limit? #:combine 'all #:role 'callback
+  #:access (lambda (r e) (if (own-name? r 'command (entry-key e) (entry-owner e)) 'anyone (name-request 'replace 'command (entry-key e))))
+  #:doc "Why a command can do nothing in a scope.")
 
 (define-registry-kind key-binding
   #:key key-chord? #:value invocation-template?
@@ -292,6 +305,7 @@
   (define ctx (context-refresh (invocation-context inv)))
   (define c (entry-value (command-of name (context-scope ctx))))
   (define (cannot why) (raise-refused "\u201c~a\u201d ~a" (regexp-replace* #rx"&(.)" (command-title c) "\\1") why))
+  (cond [((limits-at ctx) name) => (lambda (l) (raise-refused "~a" (not-here c l)))])
   (unless (applies? c ctx) (cannot "does not apply here"))
   (match-define (filled slots missing) (fill-arguments c (invocation-arguments inv) ctx))
   (unless (null? missing) (cannot (format "needs ~a" (argument-prompt (car missing)))))
@@ -330,8 +344,19 @@
     (and e (or (presentation-type-default (entry-value e)) (loop (presentation-type-parent (entry-value e)) (cons type seen))))))
 ;; A predicate that fails has been reported, and its command does not apply.
 (define (applies? c ctx)
-  (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
+  (and (not ((limits-at ctx) (command-name c))) (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t))))
 (provide applies?)
+;; Which limit a command has in this context, by its name, or #f. A question that several limits have is asked once.
+(define (limits-at ctx)
+  (define chain (context-scope ctx))
+  (define (holds? when) (with-handlers ([exn:fail? (lambda (_) #f)]) (and (when ctx) #t)))
+  (define answers     ; condition -> promise of a boolean
+    (delay (for*/hash ([e (in-list (resolve-every 'command-limit chain))] [when (in-value (command-limit-when (entry-value e)))] #:when when)
+             (values (condition when) (delay (holds? when))))))
+  (define (so? l) (let ([when (command-limit-when l)]) (or (not when) (force (hash-ref (force answers) (condition when))))))
+  (lambda (name) (for/or ([e (in-list (resolve-all 'command-limit name chain))]) (and (so? (entry-value e)) (entry-value e)))))
+;; What the person is told. Without the mark of the letter that a menu underlines.
+(define (not-here c limit) (format "~a: ~a" (regexp-replace* #rx"&(.)|\u2026" (command-title c) (lambda (_ letter) (or letter ""))) (command-limit-why limit)))
 ;; What a command's condition is known by: the same for those that have the same procedure for it, whose answers in one context are the same.
 (struct condition (asks)
   #:property prop:equal+hash (list (lambda (a b _) (equal? (asked a) (asked b))) (lambda (a _) (equal-hash-code (asked a))) (lambda (a _) 1)))

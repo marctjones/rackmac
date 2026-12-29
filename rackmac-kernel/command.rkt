@@ -31,6 +31,9 @@
   [access-to-run (-> registry? (listof symbol?) owner? (or/c 'anyone known-request?))]
   [commands-for (-> context? (listof presented?) (listof command?))]
   [command-condition (-> command? any/c)]
+  [struct command-limit ([why string?] [note (or/c #f string?)] [when (or/c #f procedure?)]) #:omit-constructor]
+  [make-command-limit (->* (string?) (#:note (or/c #f string?) #:when (or/c #f (-> context? any))) command-limit?)]
+  [limits-at (-> context? (-> symbol? (or/c #f command-limit?)))]
   [struct context
     ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f document-number?)] [subject subject?] [scope scope-chain?]
      [source source/c] [extend? boolean?] [caller symbol?] [run (or/c #f run-id/c)] [addresses hash?])

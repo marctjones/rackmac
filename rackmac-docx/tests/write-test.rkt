@@ -141,6 +141,12 @@
   (check-equal? (its after 3 'space-before) 16)
   (check-equal? (its after 3 'word-line-spacing) '(360 "auto")))
 
+(test-case "line spacing chosen by hand is written, and the space beside it stays"
+  (define d (opened (p "<w:pPr><w:spacing w:before=\"100\" w:line=\"360\"/></w:pPr>" (r "One"))))
+  (define after (said-of d 3 '(word-line-spacing . (480 "auto"))))
+  (check-equal? (its after 3 'word-line-spacing) '(480 "auto"))
+  (check-equal? (its after 3 'space-before) (its d 3 'space-before)))
+
 (test-case "a body with nothing in it can be typed in"
   (define d (opened "<w:sectPr/>"))
   (check-equal? (words d) "\n")

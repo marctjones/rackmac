@@ -16,7 +16,7 @@
 (define libraries
   (list->set
    '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
-     "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/tcp" "racket/treelist"
+     "racket/match" "racket/path" "racket/place" "racket/port" "racket/promise" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/tcp" "racket/treelist"
      "openssl"   ; loaded by doors.rkt when a part first makes a connection with TLS
      "setup/dirs" "syntax/kerncase" "syntax/parse")))
 

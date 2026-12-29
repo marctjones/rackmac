@@ -371,6 +371,7 @@ The kernel registers these kinds at start. Services and extensions add more.
 | `document-kind` | symbol | `document-kind?` | resolve |
 | `presentation-type` | symbol | `presentation-type?` (PRESENTATIONS.md) | resolve |
 | `command` | symbol | `command?` (§7) | resolve |
+| `command-limit` | symbol (the command's name) | `command-limit?` (§7.5) | all |
 | `setting` | symbol | `setting-spec?` (§8.4) | resolve |
 | `setting-value` | symbol | any, checked against the setting's contract | resolve |
 | `key-binding` | key chord (`key-chord?`, §8.5) | `invocation-template?` (§7.7) | resolve |
@@ -542,6 +543,11 @@ left for Line". A test never opens anything.
 It sees no arguments (it is asked before any). `run-command` checks it too: a command that does not apply in its
 context is not run, and the reporter says "Go to Line does not apply here". A region's key whose command does not
 apply does nothing; the key does not pass to a lower layer (§12.3).
+
+A `command-limit` says that a command can do nothing in a scope, and why: `(register! 'command-limit 'insert-contents (make-command-limit "An .rtf file cannot store this." #:note "not in .rtf")
+#:scope (in-kind 'rtf))`. It is for what a file format has no place for. So a format says itself what it cannot store, and the command does not have to know the formats. The command does not apply
+there, menus and the toolbar dim it, and running it all the same fails with the reason, which the window shows. With `#:when` it depends on the context too. `(limits-at ctx)` gives a procedure from
+a command's name to its limit there, or `#f`.
 
 ### 7.6 The three services the kernel calls
 

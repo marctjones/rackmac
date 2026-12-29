@@ -93,7 +93,7 @@
   (when (tracking-forced? document) (error "This cannot be tracked, and the author of this document wants every change to be tracked."))
   (when (tracking? document) (error "This cannot be tracked. Turn off Track Changes to do it.")))
 (define (unforced! document)
-  (when (tracking-forced? document) (error "The author of this document wants every change to be tracked. Remove Restriction in the Review menu makes a copy without that.")))
+  (when (tracking-forced? document) (error "The author of this document wants every change to be tracked. Remove Restriction, in Find a Command, makes a copy without that.")))
 
 (define (tracked ctx) (and (tracking? (context-value ctx)) (stamp ctx)))
 

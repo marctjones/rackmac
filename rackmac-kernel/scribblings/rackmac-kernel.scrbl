@@ -1101,6 +1101,21 @@ asks many commands at once whether they apply, as the menus do after each key, a
 (equal? (condition-of 'finish) (condition-of 'drop))
 ]}
 
+@deftogether[(
+@defproc[(make-command-limit [why string?] [#:note note (or/c #f string?) #f] [#:when when (or/c #f (-> context? any)) #f]) command-limit?]
+@defstruct*[command-limit ([why string?] [note (or/c #f string?)] [when (or/c #f procedure?)]) #:omit-constructor]
+@defproc[(limits-at [ctx context?]) (-> symbol? (or/c #f command-limit?))]
+)]{
+Why a command can do nothing in a scope, such as in documents whose file has no place for what it makes. Registered as a @racket['command-limit] under the command's name, it makes the
+command one that does not apply there. @racket[note] is for a menu, and @racket[why] is what the person is told. With @racket[when], it is so only where that gives a true value.
+@racket[limits-at] gives the limit of any command, by its name, in one context.
+
+@examples[#:eval ev
+(register! 'command-limit 'drop (make-command-limit "Nothing can be dropped here." #:note "not here"))
+(command-limit-why ((limits-at (here)) 'drop))
+(map command-title (commands-for (here) (list row)))
+]}
+
 @subsection{Contexts}
 
 @deftogether[(

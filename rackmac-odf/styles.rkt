@@ -41,11 +41,12 @@
 
 (define (styles-with st e common?)
   (define root (styles-root st))
-  (define kids (and root (x-kids root)))
-  (define new-root
-    (if (and common? root)
-        (struct-copy x root [kids (for/list ([k (in-list kids)]) (if (and (x? k) (eq? (x-name k) 'office:styles)) (struct-copy x k [kids (append (x-kids k) (list e))]) k))])
-        root))
+  ;; a file need not have common styles, nor styles.xml: a new one has neither
+  (define (with-common root)
+    (define its (element root 'office:styles))
+    (define more (if its (struct-copy x its [kids (append (x-kids its) (list e))]) (x 'office:styles '() (list e))))
+    (struct-copy x root [kids (if its (map (lambda (k) (if (eq? k its) more k)) (x-kids root)) (cons more (x-kids root)))]))
+  (define new-root (if common? (with-common (or root (x 'office:document-styles '() '()))) root))
   (struct-copy styles st [root new-root] [named (hash-set (styles-named st) (cons (x-attr e 'style:family "") (x-attr e 'style:name "")) e)] [looks (make-hash)]))
 
 (define (index all e)

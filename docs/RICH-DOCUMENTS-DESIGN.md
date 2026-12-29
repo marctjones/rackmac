@@ -150,7 +150,7 @@ and read again has the property.
 4. **Lists.** Bulleted and Numbered toggle: an existing `w:num` whose first level is the wanted kind is reused,
    else an `abstractNum` and a `num` are added to `numbering.xml` (the part, its relationship and its content type
    are made when the file has none). Taking a paragraph out of a list renumbers the later ones, in the patched view
-   too (tested). Tab and Shift-Tab to change a list level while typing are not built; ⌘] and ⌘[ do it.
+   too (tested). Tab and Shift-Tab change a list level while typing, and so do ⌘] and ⌘[.
 5. **Links.** `set-hyperlink` wraps whole runs of one paragraph in `w:hyperlink` with an external relationship (one
    per address), changes the address of a link the selection is exactly, or removes it with an empty address. Runs
    get the document's "Hyperlink" character style, or blue and underlined when it has none. It refuses a range
@@ -176,7 +176,7 @@ and read again has the property.
    menu and toolbar). The kind goldens (`menu-kinds-test`, `toolbar-kinds-test`) and the README shortcut table
    changed for the new Format menu and keys.
 
-**Left:** Tab and Shift-Tab in a list; a style picker; pending (caret) formatting; font, size and colour (not in
+**Left:** pending (caret) formatting; font, size and colour (not in
 this issue); the toolbar buttons do not show their on state (the Bold button does not light for bold text; ⌘B
 state needs `#:checked` on Markdown's commands); links in track mode; Inline Code, Horizontal Rule and Table in a
 `.docx`'s Format menu (see 7).
