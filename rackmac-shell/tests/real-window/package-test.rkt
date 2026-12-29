@@ -5,7 +5,7 @@
 ;; title, which is that of the document in front, is asked of the system.
 (require "only-on-github.rkt" rackunit racket/file racket/list racket/path racket/port racket/string
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths) "documents.rkt" "screen.rkt" (only-in "within-package.rkt" add-tests!)
-         json (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-string) (only-in "../../../rackmac-llm/tests/server.rkt" events with-server)
+         json (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) (only-in "../../../rackmac-llm/tests/server.rkt" events with-server)
          (only-in "../../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets)
          (only-in "../../../rally/rally/platform/private/native-set.rkt" native-set) (only-in pkg/lib pkg-directory) racket/runtime-path)
 
@@ -143,6 +143,33 @@ SWIFT
     (say "~a shows" name)
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))))
+
+(test-case "a note that says that it is slides shows them beside its text"
+  (define path (build-path documents "Talk.md"))
+  (display-to-file "---\nslides: true\n---\n\n# Garden Open Day\n\nCome and see\n\n# What to bring\n\n- A hat\n- Water\n" path)
+  (run! "open" "-a" (path->string application) (path->string path))
+  (until "the note in the window" (lambda () (equal? (window-title) "Talk.md")))
+  (until "its first slide" (lambda () (regexp-match? #rx"Slide 1 of 2" (words-on-screen))))
+  (look! "slides-of-a-note"))
+
+(test-case "a word of a Word document gets another font, and the file has it"
+  (define path (build-path documents "Agreement.docx"))
+  (run! "open" "-a" (path->string application) (path->string path))
+  (until "the document in front" (lambda () (equal? (window-title) "Agreement.docx")))
+  (sleep 1)
+  (system-events "set frontmost to true" "key code 124 using {option down, shift down}")     ; the first word
+  (sleep 1)
+  (choose! "Format" "Font\u2026")
+  (sleep 2)
+  (system-events "keystroke \"Georgia\"" "delay 1" "keystroke return")
+  (sleep 1)
+  (press! "s" "command down")
+  (until "the font in the file"
+         (lambda ()
+           (define text (docx->text (open-docx (file->bytes path))))
+           (for/or ([said (in-list (word-text-settings text))])
+             (and (eq? (third said) 'word-font) (equal? (fourth said) "Georgia") (equal? (substring (word-text-string text) (first said) (second said)) "Room")))))
+  (look! "font"))
 
 ;; What the console and the rest do is in the tests below, with the package's files and no window. This is that a person gets there.
 (test-case "the Racket Console opens from the menu, and gives what is typed"
@@ -288,7 +315,8 @@ SWIFT
 (test-case "a copy of it can have the tests"
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
-(for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"))])
+(for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"
+                          "note-slides" "open-slides" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)
