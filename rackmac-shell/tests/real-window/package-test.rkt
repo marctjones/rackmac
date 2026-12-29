@@ -47,6 +47,24 @@
 (define (press! character . modifiers)
   (void (system-events "set frontmost to true" (format "keystroke ~s using {~a}" character (string-join modifiers ", ")))))
 
+;; What a person can read on the screen, a line for each run of text: macOS reads a picture of it.
+(define reading #<<SWIFT
+import AppKit
+import Vision
+let picture = NSImage(contentsOfFile: CommandLine.arguments[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+let request = VNRecognizeTextRequest()
+request.usesLanguageCorrection = false
+try VNImageRequestHandler(cgImage: picture, options: [:]).perform([request])
+for found in request.results ?? [] { print(found.topCandidates(1).first?.string ?? "") }
+SWIFT
+  )
+(define (words-on-screen)
+  (define folder (make-temporary-directory "words-~a"))
+  (define-values (script picture) (values (build-path folder "read.swift") (build-path folder "screen.png")))
+  (display-to-file reading script)
+  (picture! picture)
+  (begin0 (run! "swift" (path->string script) (path->string picture)) (delete-directory/files folder)))
+
 ;; Rackmac says itself when a start is over (launch.rkt): its mark goes two seconds after the window opened.
 (define mark (build-path (app-dirs-data (app-paths "Rackmac")) "starting"))
 (define (start! . arguments)
@@ -119,15 +137,13 @@
   (until "the console" (lambda () (equal? (window-title) "Racket Console")))
   (sleep 5)
   (system-events "keystroke \"(string-append \\\"six \\\" (number->string (* 6 7)))\"" "key code 36")
-  ;; what a screen reader finds in the window: each thing's role and value
-  (define (words)
-    (system-events "set all to \"\"" "repeat with e in (entire contents of window \"Racket Console\")" "try" "set all to all & (role of e) & \": \" & (value of e) & linefeed" "end try" "end repeat" "return all"))
-  (define heard "")
-  (with-handlers ([exn:fail? (lambda (e) (say "in the console: ~a" heard) (raise e))])
-    (until "the result" (lambda () (set! heard (words)) (string-contains? heard "\"six 42\""))))
-  (look! "console")
-  (system-events "click (first button of window \"Racket Console\" whose subrole is \"AXCloseButton\")")
-  (until "the console to close" (lambda () (not (equal? (window-title) "Racket Console")))))
+  (dynamic-wind
+   void
+   (lambda () (until "the result" (lambda () (string-contains? (words-on-screen) "six 42"))) (look! "console"))
+   ;; closed also after a failure, so that the next case has its own window in front
+   (lambda ()
+     (system-events "click (first button of window \"Racket Console\" whose subrole is \"AXCloseButton\")")
+     (until "the console to close" (lambda () (not (equal? (window-title) "Racket Console")))))))
 
 (test-case "it uses nothing of Racket or of Rackmac's source on this machine"
   (define open-files (string-split (run! "lsof" "-Fn" "-p" (its-process)) "\n"))
