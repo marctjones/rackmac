@@ -63,4 +63,17 @@ Where ours differ on purpose:
 - A formula in Emacs Lisp, or with a function that ours does not know, changes nothing in its cells.
 - Formulas that need each other are worked out up to ten times and then stop.
 
+**The agenda and searches** were compared with the same Emacs (`org-agenda-list`, `org-todo-list` and `org-map-entries`, by `agenda.el`) on 320 random files and about 3,700 searches. Emacs was asked with its cache (`org-element-use-cache`) and without, since each way leaves out
+some lines that the other has: with it now and then all of today's deadlines of a file, and without it some headings under one that is commented out show. What Emacs does, and ours too:
+
+- Something overdue, or due soon, shows today only. What is done shows on its own day, and does not come again when it repeats. A repeat before today is not shown.
+- `SCHEDULED: <2027-01-08 Fri -2d>` shows two days later, `DEADLINE: <2027-01-08 Fri -2d>` from two days before.
+- A time in the title counts when the date has none.
+
+Where ours differ on purpose:
+
+- With `<>` and a day, as in `DEADLINE<>"<today>"`, Emacs finds nothing; ours finds what has another day.
+- When the title has a date with a time, Emacs gives that time to the heading's other dates as well; ours does not.
+- The agenda begins today and not on Monday, and has only days on which there is something. Its lines are in ours' own order: by time, then what is overdue or due, planned, only happens, and is due later.
+
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.

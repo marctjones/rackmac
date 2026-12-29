@@ -170,12 +170,12 @@
               (note-items #f)])
   (void))
 (define (listed-notes) (signal-ref items) notes)
-(define (listed-task-files) (signal-ref items) with-tasks)
+(define (listed-task-files) (list-from-now-on!) (signal-ref items) with-tasks)       ; asked by what shows them, which has to know when a part brings another kind
 (define (any-notes-folder?) (pair? (signal-peek kept)))
 (define (all-notes-folders) (map string->path (signal-peek kept)))
 (define (first-notes-folder) (and (any-notes-folder?) (string->path (first (signal-peek kept)))))
 
-;; They are listed when the panel first shows, and again when another part provides the service, when something in them was added or deleted,
+;; They are listed when the panel first shows, or another that has what is in them, and again when another part provides the service, when something in them was added or deleted,
 ;; and, as not every disk says so, when a note that is not among them has been saved.
 ;; Also when a part that knows the tasks of a kind of file came or went.
 (define provider (following (lambda (chain) (cons (provider-of 'folders chain) (task-formats))) active-view))
@@ -209,14 +209,16 @@
   (for/list ([p (in-list (signal-ref recent-files))]
              #:when (hash-has-key? notes (path->string p)))
     (panel-item (list 'recent (path->string p)) (list (name-of p) "Recent") (hash-ref notes (path->string p)) '() #f)))
-(define (note-items _ctx)
+(define (list-from-now-on!)
   (unless listing?
     (set! listing? #t)
     (call-soon (lambda ()
                  (list-them!)
                  (void (signal-observe! provider (lambda (_) (call-soon list-them!)))
                        (signal-observe! open-files (lambda (paths) (when (ormap missing? paths) (call-soon list-them!))))
-                       (signal-observe! writes (lambda (_) (call-soon read-tags!)))))))
+                       (signal-observe! writes (lambda (_) (call-soon read-tags!))))))))
+(define (note-items _ctx)
+  (list-from-now-on!)
   (define folders (signal-ref items))
   (cond [(null? folders) folders]
         [else

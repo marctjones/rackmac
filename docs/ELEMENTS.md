@@ -205,6 +205,10 @@ back to it, `round-focused?` and `hear-round!` say that it has it, `show-in-roun
 the next one when the notes change, while the element is in the window. An `answer` has `group`s of rows, each with its `found-kind`, `found-fields`, `found-cells` and `found-days`; `cell-words` says a value as a person reads it. `go-to-found!` shows
 one in its note, `finish-found!` ticks a task there, and `change-question!` asks the person for another question. The part opens no file and is given no path.
 
+The same library has all files of the part's own kind in those folders (`rackmac-shell/text-readers.rkt`), for a panel over them such as an agenda. The part registers a `text-readers` entry under the name of the kind, a procedure of a file's name and text, beside
+its `text-tasks` entry. `(texts-read ctx kind)`, asked in what a panel shows, gives a `read-text` for each file with what the procedure made of it, or `#f` while they are read, and the panel is asked again when a file changes. A row's value can be a
+`found-in-text`, a place in one, with the panel's type `found-in-text`: a click goes there (`open-found-in-text`), and a command of the part's takes it as its argument (`found-in-text-type`, `found-in-text-in`). `change-read-text!` changes such a file, open or not. `extensions/org/agenda-panel.rkt` does all of this.
+
 `rackmac/notes` (`rackmac-shell/note-names.rkt`) needs `(notes names)`. For a view of a document it gives `note-names`, which `[[ ]]` can name, `note-headings` of one of them, `file-target`, what a link to a file beside the
 document says, and `link-refusal`, why Rackmac would not open a link. It gives names and never a path.
 
