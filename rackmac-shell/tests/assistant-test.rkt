@@ -2,18 +2,21 @@
 ;; The assistant (rackmac #969, docs/ASSISTANT.md), with a stand-in for the model that says what each test has it say: no network, and no key but in a store in memory.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
          (only-in "../../rally/rally/main.rkt" window-close!)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-to sel-range-from sel-range-to selection-main)
          (only-in "../../rally/rally/test.rkt" click! current-choice-answer find find-all window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../approvals.rkt" "../assistant.rkt" "../assistant-access.rkt" "../assistant-model.rkt" "../assistant-review.rkt" "../assistant-tools.rkt"
+         "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../approvals.rkt" "../assistant.rkt" "../assistant-access.rkt" "../assistant-model.rkt" "../assistant-review.rkt" "../assistant-sent.rkt" (only-in "../../rackmac-kernel/part/text.rkt" text-change) "../assistant-tools.rkt"
          "../files.rkt" "../parts.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
+(define between void)         ; what happens after each call has come
 (define heard '())            ; what the model was asked: (list turns tools), the newest first
 (define script '())           ; what it says, in order: a reply, or a procedure that makes one
-(ask-with! (lambda (_m turns #:system _system #:tools tools #:on-text on-text)
+(ask-with! (lambda (_m turns #:system _system #:tools tools #:on-text on-text #:on-call on-call)
              (set! heard (cons (list turns (map tool-description-name tools)) heard))
              (define next (if (null? script) (says "Done.") (first script)))
              (unless (null? script) (set! script (rest script)))
              (define r (if (procedure? next) (next) next))
              (on-text (reply-text r))
+             (for ([c (in-list (reply-calls r))]) (on-call c) (between))      ; as a stream gives them
              r))
 (define (says words) (reply words '() 'end (hasheq)))
 (define (calls name . fields) (reply "" (list (tool-call "c1" name (apply hasheq fields))) 'tools (hasheq)))
@@ -23,6 +26,7 @@
 (for ([m (in-list (recent-reports 5))]) (displayln (report-message m)))
 (set-setting! 'assistant.service 'openai)
 (set-setting! 'assistant.model "a-model")
+(set-setting! 'assistant.ask-first #t)
 (define shell (open-shell!))
 (define (level) (hash-ref (assistant-now) 'level))
 (define (lines) (hash-ref (assistant-now) 'lines))
@@ -179,6 +183,116 @@
   (ask! "Go on")
   (check-equal? (map (lambda (t) (cond [(said? t) 'said] [(reply? t) 'reply] [else 'results])) (first (first heard))) '(said reply results said)))
 
+;; ---- changes made at once ----------------------------------------------------------------------------------
+
+(define (change-calls . pairs)
+  (reply "On it." (for/list ([p (in-list pairs)] [n (in-naturals)]) (tool-call (format "c~a" n) "change_document" (hasheq 'document number 'changes (list (hasheq 'old_text (car p) 'new_text (cdr p)))))) 'tools (hasheq)))
+(define (changed) (hash-ref (assistant-now) 'changes))
+(define (its-marks)
+  (define set (hash-ref (document-record-derived (view-record (current-workspace) note)) 'assistant-changes #f))
+  (if set (for/list ([d (in-list (decoration-set->list set))]) (list (decoration-kind d) (decoration-from d) (decoration-to d))) '()))
+(define (start-over! text)
+  (run! note 'assistant-keep-changes) (turns)
+  (run! note 'replace-text (list (list 0 (string-length (text-in note)) text))) (turns)
+  (run! note 'select-range 0 0) (turns)
+  (new!))
+
+(test-case "each change is in the text, marked, before the answer is complete, and nothing asks"
+  (change-workspace! (focus-change note)) (turns)
+  (set-setting! 'assistant.ask-first #f)
+  (start-over! "Buy milk today.\nCall Ann.\n")
+  (define seen '())
+  (set! between (lambda () (set! seen (cons (text-in note) seen))))
+  (ask! "Change it" (change-calls (cons "Buy milk today." "Buy bread today.") (cons "Call Ann." "Call Bob and Eve.")) (says "Done."))
+  (set! between void)
+  (check-equal? (reverse seen) '("Buy bread today.\nCall Ann.\n" "Buy bread today.\nCall Bob and Eve.\n"))
+  (check-false (review-window))
+  (check-equal? (changed) '(("plan.md" . 2)))
+  (check-equal? (length (results-all (last (first (first heard))))) 2)
+  (check-false (tool-result-error? (given-back)))
+  (until "the marks" (lambda () (pair? (its-marks))))
+  (check-equal? (its-marks) '((widget 4 4) (mark 4 9) (widget 22 22) (mark 22 33)) "the words alone, not the sentences"))
+
+(test-case "the request is one step of Undo, and one of Redo"
+  (run! note 'undo) (turns)
+  (check-equal? (text-in note) "Buy milk today.\nCall Ann.\n")
+  (check-equal? (changed) '())
+  (until "no marks" (lambda () (null? (its-marks))))
+  (run! note 'redo) (turns)
+  (check-equal? (text-in note) "Buy bread today.\nCall Bob and Eve.\n"))
+
+(test-case "Undo Changes leaves what the person typed, during the answer and after it"
+  (start-over! "Buy milk today.\nCall Ann.\n")
+  (define typed? #f)
+  (set! between (lambda () (unless typed? (set! typed? #t) (void (sync (run-command-evt 'assistant-test-type (make-context (current-workspace) #:view note)))))))
+  (define typing (register! 'command 'assistant-test-type
+                            (make-command 'assistant-test-type (lambda (_) (call-service 'documents 'commit-one number (document-record-version (view-record (current-workspace) note))
+                                                                                         (text-change (document-record-value (view-record (current-workspace) note)) '((0 0 "First. "))) (hasheq 'label "Typing")) (void))
+                                          #:title "T" #:help "T.")))
+  (ask! "Change it" (change-calls (cons "milk" "bread") (cons "Ann" "Bob")) (says "Done."))
+  (set! between void) (unregister! typing) (turns)
+  (check-equal? (text-in note) "First. Buy bread today.\nCall Bob.\n")
+  (run! note 'replace-text '((13 13 "good ") (16 16 " and butter"))) (turns)
+  (check-equal? (text-in note) "First. Buy brgood ead and butter today.\nCall Bob.\n")
+  (run! note 'assistant-undo-changes) (turns)
+  (check-equal? (text-in note) "First. Buy milkgood  and butter today.\nCall Ann.\n")
+  (check-equal? (changed) '())
+  (run! note 'undo) (turns)
+  (check-equal? (text-in note) "First. Buy brgood ead and butter today.\nCall Bob.\n" "and that is one step of Undo too"))
+
+(test-case "Keep, the next request, and closing the document end the marks and leave the text"
+  (start-over! "one two\n")
+  (ask! "x" (change-calls (cons "one" "1")) (says "Done."))
+  (run! note 'assistant-keep-changes) (turns)
+  (check-equal? (list (text-in note) (changed)) '("1 two\n" ()))
+  (ask! "x" (change-calls (cons "two" "2")) (says "Done."))
+  (check-equal? (changed) '(("plan.md" . 1)))
+  (ask! "Thanks" (says "Welcome."))
+  (check-equal? (list (text-in note) (changed)) '("1 2\n" ())))
+
+(test-case "Next goes from place to place, and Undo Changes stops an answer that is being written"
+  (start-over! "a1 b2 c3\n")
+  (define waits (make-semaphore))
+  (set! between (lambda () (semaphore-wait waits)))
+  (set! script (list (change-calls (cons "a1" "a9") (cons "c3" "c9"))))
+  (send! "x")
+  (until "the first change" (lambda () (pair? (changed))))
+  (check-equal? (text-in note) "a9 b2 c3\n")
+  (run! note 'assistant-next-change) (turns)
+  (check-equal? (let ([m (selection-main (view-state-selection (view-of (current-workspace) note)))]) (list (sel-range-from m) (sel-range-to m))) '(0 2))
+  (run! note 'assistant-undo-changes) (settle!) (turns)
+  (set! between void)
+  (check-equal? (text-in note) "a1 b2 c3\n")
+  (check-equal? (last (lines)) '(note . "Stopped."))
+  (ask! "Go on")
+  (check-regexp-match #rx"cut off after some of its changes" (said-text (last (first (first heard))))))
+
+(test-case "the model is told where the person is and what they changed, and not the words"
+  (start-over! "alpha beta\ngamma\n")
+  (run! note 'select-range 6 10) (turns)
+  (ask! "Shorter")
+  (define words (said-text (last (first (first heard)))))
+  (check-regexp-match #rx"Selected in document [0-9]+: from line 1, column 7 to line 1, column 11" words)
+  (check-false (string-contains? words "beta"))
+  (type! note "x") (turns)
+  (ask! "Again")
+  (check-regexp-match #rx"Changed since you answered" (said-text (last (first (first heard))))))
+
+(test-case "a file of a part is a program, so its change is shown first all the same"
+  (define source (open-file! (build-path its-folder "main.rkt")))
+  (define its-number (view-state-ref (view-of (current-workspace) source)))
+  (new!)
+  (ask-and-answer! "Louder" "Don\u2019t Allow" (calls "change_document" 'document its-number 'changes (list (hasheq 'old_text "\"Greets loudly.\"" 'new_text "\"Shouts.\""))))
+  (check-regexp-match #rx"did not allow" (tool-result-text (given-back)))
+  (check-false (string-contains? (text-in source) "Shouts"))
+  (change-workspace! (focus-change note)) (turns))
+
+(test-case "all that was sent can be read, without the key"
+  (start-over! "secret plan\n")
+  (ask! "Look" (calls "read_document" 'document number) (says "Seen."))
+  (define words (sent-in-words "Be brief." '() (append (first (first heard)) (list (says "Seen.")))))
+  (for ([w (in-list '("Be brief." "Look" "calls read_document" "secret plan" "Seen."))]) (check-true (string-contains? words w) w)))
+
 (test-case "what goes wrong is told, and where it goes is always said"
   (ask! "Fail" (lambda () (raise-user-error "No program answered.")))
   (check-equal? (last (lines)) '(note . "No program answered."))
@@ -221,4 +335,11 @@
   (define (there? name) (window-run-frame! shell) (turns 2) (pair? (find-all shell #:name name)))
   (until "the panel" (lambda () (there? "Ask the Assistant")))
   (check-true (there? "May use: Content"))
-  (check-true (there? "It can read: plan.md")))
+  (check-true (there? "It can read: plan.md"))
+  (check-false (there? "Undo Changes"))
+  (start-over! "one two\n")
+  (ask! "x" (change-calls (cons "one" "1")) (says "Done."))
+  (until "the button" (lambda () (there? "Undo Changes")))
+  (check-true (there? "Changed: plan.md, 1 place"))
+  (click! (find shell #:role 'button #:name "Undo Changes"))
+  (until "the text as it was" (lambda () (equal? (text-in note) "one two\n"))))

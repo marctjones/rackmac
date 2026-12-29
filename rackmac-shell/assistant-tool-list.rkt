@@ -26,7 +26,7 @@
 
 ;; What is offered to the person has a reason for them to read.
 (define why '(why string "In one or two sentences for the person, what this does and why."))
-(define (listed-asks? t) (and (assq 'why (listed-fields t)) #t))
+(define (listed-asks? t) (and (assq 'why (listed-fields t)) #t))       ; for change_document only when the person wants it so
 
 (define looking
   (list
@@ -49,8 +49,8 @@
    (list
     (reading "The document's number." "Reads one of the documents that the person gave you, as it is now, by its number. A long one comes in parts.")
     (listed "change_document" 'content
-            "Offers changes to a document of plain text. The person sees what differs and allows it or not. Put all that belongs together into one call. Each old_text has to be in the document exactly once, word for word."
-            `((document integer "The document's number.") (changes changes "Each puts new_text in the place of old_text.") ,why)))
+            "Changes a document of plain text. Each old_text has to be in the document exactly once, word for word."
+            `((document integer "The document's number.") (changes changes "Each puts new_text in the place of old_text.") (why (string) "What this does and why, in a sentence for the person. Only when they are shown changes before they are made."))))
    looking
    (list
     (listed "change_setting" 'programming "Offers another value for a setting." `((setting string "The setting's name.") (value any "Its new value.") ,why))

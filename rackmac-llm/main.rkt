@@ -19,8 +19,9 @@
   [struct results ([all (non-empty-listof tool-result?)])]
   [struct model ([service (or/c 'anthropic 'openai)] [address string?] [name string?] [key (or/c #f key/c)])]
   [anthropic-address string?]
-  ;; on-text: is given each piece of the answer's text as it comes.
-  [ask (->* (model? (non-empty-listof (or/c said? reply? results?)) #:system string?) (#:tools (listof tool-description?) #:on-text (-> string? any)) reply?)]
+  ;; on-text: is given each piece of the answer's text as it comes. on-call: is given a call as soon as it is written, on the same thread, while the rest of the
+  ;; answer is still being written; not each of them, and one that it was given is not among the reply's calls when the answer was cut off after it or another model took over.
+  [ask (->* (model? (non-empty-listof (or/c said? reply? results?)) #:system string?) (#:tools (listof tool-description?) #:on-text (-> string? any) #:on-call (-> tool-call? any)) reply?)]
   [models-at (-> model? (listof string?))]                 ; the names of those that an 'openai one's address has
   [address-problem (-> string? (or/c #f string?))]         ; why nothing can be sent there, or #f
   ;; Whether what is said to the model stays on this computer. The program there may still send it on: Ollama does for a model whose name ends in cloud, which
@@ -28,7 +29,7 @@
   [stays-here? (-> model? boolean?)]))
 
 (define anthropic-address "https://api.anthropic.com/v1")
-(define (ask m turns #:system system #:tools [tools '()] #:on-text [on-text void])
-  ((case (model-service m) [(anthropic) ask-anthropic] [else ask-openai]) m system tools turns on-text))
+(define (ask m turns #:system system #:tools [tools '()] #:on-text [on-text void] #:on-call [on-call void])
+  ((case (model-service m) [(anthropic) ask-anthropic] [else ask-openai]) m system tools turns on-text on-call))
 (define (models-at m) (openai-models m))
 (define (stays-here? m) (and (on-this-computer? (model-address m)) (not (regexp-match? #rx"(?i:cloud)$" (model-name m)))))

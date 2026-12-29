@@ -14,8 +14,8 @@
              (make-command 'show-assistant (lambda (ctx) (run-named-command 'show-panel ctx 'assistant) (void))
                            #:title "&Show the Assistant" #:help "Opens the panel in which you ask the assistant." #:repeatable? #f))
   (register! 'menu 'assistant (menu-title "&Assistant" 65))
-  (for ([name (in-list '(show-assistant assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
-        [group (in-list '(10 20 20 30 30 30))] [order (in-naturals)])
+  (for ([name (in-list '(show-assistant assistant-undo-changes assistant-keep-changes assistant-next-change assistant-show-sent assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
+        [group (in-list '(10 15 15 15 18 20 20 30 30 30))] [order (in-naturals)])
     (register! 'menu-item name (menu-item name 'assistant group order))))
 
 (define (part-of key) (lambda (now) (hash-ref now key)))
@@ -31,8 +31,13 @@
 (define (state-in-words now)
   (define doing (hash-ref now 'doing))
   (cond [(not (hash-ref now 'busy?)) ""] [(not doing) "Answering\u2026"]
+        [(and (string=? doing "change_document") (not (hash-ref now 'asks-first?))) "Changing the document\u2026"]
         [(member doing '("change_document" "propose_part" "change_setting" "run_command")) "Waiting for you: a window asks whether to allow a change."]
         [else "Looking something up\u2026"]))
+
+(define (changes-in-words now)
+  (string-append "Changed: "
+                 (string-join (for/list ([c (in-list (hash-ref now 'changes))]) (format "~a, ~a" (car c) (if (= (cdr c) 1) "1 place" (format "~a places" (cdr c))))) "; ")))
 
 (define (assistant-panel shown)
   (define typed (signal ""))
@@ -47,8 +52,12 @@
           (line (part-of 'where))
           (line documents-in-words)
           (row #:gap 8 (button "New" #:action (run 'assistant-new)) (button "Programming\u2026" #:action (run 'assistant-programming)))
-          (row (button "Give This Document" #:action (run 'assistant-add-document)))
+          (row #:gap 8 (button "Give This Document" #:action (run 'assistant-add-document)) (button "What Was Sent" #:action (run 'assistant-show-sent)))
           (text-view (signal-map (lambda (words) (text-document words)) (signal-map as-text shown)) #:grow 1 #:name "Conversation" #:read-only? #t)
+          (column #:gap 6 #:align 'stretch #:visible? (signal-map (lambda (now) (pair? (hash-ref now 'changes))) shown)
+                  (text (signal-map changes-in-words shown) #:live 'polite #:font 'caption #:wrap? #t)
+                  (row #:gap 8 (button "Undo Changes" #:action (run 'assistant-undo-changes)) (button "Keep" #:action (run 'assistant-keep-changes))
+                       (button "Next" #:action (run 'assistant-next-change))))
           (text (signal-map (lambda (wrong now) (if (string=? wrong "") (state-in-words now) wrong)) problem shown) #:live 'polite #:font 'caption #:wrap? #t)
           (text-area typed #:name "Ask the Assistant" #:lines 3 #:on-change (lambda (s) (signal-set! typed s)))
           (row #:gap 8

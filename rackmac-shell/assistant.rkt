@@ -7,9 +7,11 @@
 ;; conversation about a stranger's document has. Nothing of it is on the disk, and the log has the names of the tools and no text.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon)
-         "../rackmac-kernel/main.rkt" "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-model.rkt" "assistant-review.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
+         (only-in "../rally/rally/text.rkt" sel-range-empty? sel-range-from sel-range-to selection-main)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?] document-text rope-length rope-line->offset rope-offset->line)
+         "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
          "stop.rkt" "workspace.rkt")
-(provide assistant-new assistant-read-only assistant-programming assistant-add-document assistant-remove-documents
+(provide assistant-show-sent assistant-new assistant-read-only assistant-programming assistant-add-document assistant-remove-documents
  (contract-out
   [send! (-> string? void?)]
   [stop-assistant! (-> void?)]
@@ -18,22 +20,23 @@
   [ask-with! (-> procedure? void?)]))
 
 (define (declare! name contract default doc) (void (register! 'setting name (make-setting-spec name contract default #:doc doc #:scopes '(everywhere)))))
-(declare! 'assistant.level (or/c 'read 'content) 'content "What a new conversation with the assistant may do: read documents, or also offer changes to them.")
-(declare! 'assistant.ask-first boolean? #t "Whether the assistant shows you each change to a document before it is made.")
+(declare! 'assistant.level (or/c 'read 'content) 'content "What a new conversation with the assistant may do: read documents, or also change them.")
+(declare! 'assistant.ask-first boolean? #f "Whether the assistant shows you each change to a document before it is made.")
 (void
  (register! 'settings-item 'assistant.level
             (settings-item "New conversations" "What the assistant may do when you begin. More than content, the programming of Rackmac, you allow for one conversation at a time, in the panel." "Assistant" 85
-                           '(choice (content . "Offer changes to documents") (read . "Read only"))))
+                           '(choice (content . "Change documents") (read . "Read only"))))
  (register! 'settings-item 'assistant.ask-first
-            (settings-item "Show each change first" "Without this, changes to the text of your documents are made at once, each one step of Undo. Programs, settings and commands are always shown first." "Assistant" 86 'switch)))
+            (settings-item "Show each change first" "Without this, changes to the text of your documents are made at once, marked in the text, and taken back with one button. Programs, settings and commands are always shown first." "Assistant" 86 'switch)))
 
 ;; ---- what is kept ---------------------------------------------------------------------------------------
 
 ;; turns: for the model, the newest first; only ever added to. lines: for the person, (cons who words), the newest first; who: 'person, 'assistant or 'note.
 ;; documents: the numbers of those that it may read, or 'front before the first question: then it is the one in front. told: those that the model knows of.
+;; seen: document -> its version when the last answer ended. untold: how many changes were made in an answer that was cut off, so that the model does not know of them.
 ;; model: the one that it is with, once something was sent. writing: what has come of an answer so far, or #f when none is awaited. doing: what it waits for.
-(struct talk (level documents told model turns lines writing doing) #:transparent)
-(define (new-talk level) (talk level (if (eq? level 'programming) '() 'front) '() #f '() '() #f #f))
+(struct talk (level documents told seen untold model turns lines writing doing) #:transparent)
+(define (new-talk level) (talk level (if (eq? level 'programming) '() 'front) '() (hasheqv) 0 #f '() '() #f #f))
 (define now (box #f))      ; #f until it is asked for, since the setting may not be there yet
 ;; box-cas! may fail on an ARM computer with nobody else at the box, so it is looked at again.
 (define (talk-now) (or (unbox now) (begin (box-cas! now #f (new-talk (setting-now 'assistant.level))) (talk-now))))
@@ -72,7 +75,8 @@
           'where (string->immutable-string (where-it-goes m))
           'documents (for/list ([d (in-list (documents-of t))]) (string->immutable-string (document-title d)))
           'lines (reverse (let ([w (talk-writing t)]) (if (and w (not (string=? w ""))) (cons (cons 'assistant w) (talk-lines t)) (talk-lines t))))
-          'busy? (busy? t) 'doing (talk-doing t)))
+          'busy? (busy? t) 'doing (talk-doing t) 'asks-first? (not (changes-at-once?))
+          'changes (for*/list ([c (in-list (changed-documents))] [title (in-value (document-title (car c)))] #:when title) (cons (string->immutable-string title) (cdr c)))))
 
 ;; ---- a question and its answer ----------------------------------------------------------------------------
 
@@ -90,9 +94,16 @@
    about
    (case level
      [(read) "In this conversation you can read the documents that the person gave you, and change nothing."]
-     [(content) "In this conversation you can read the documents that the person gave you and offer changes to them. You cannot change Rackmac itself. If the person wants that, tell them to begin a conversation that may, with the button Programming."]
+     [(content) (string-append "In this conversation you can read the documents that the person gave you and change them. " (how-to-change) " You cannot change Rackmac itself. If the person wants that, tell them to begin a conversation that may, with the button Programming.")]
      [else (string-append
             "In this conversation you can also look at how Rackmac works and offer changes to it while it runs. " about-parts)])))
+
+(define (how-to-change)
+  (string-append
+   "Read a document before you change it. When the person asks for a change, make it with change_document instead of writing the new text here, and change nothing that they did not ask for. "
+   (if (changes-at-once?)
+       "Your changes go into the document at once, where the person sees them marked and can take all of them back with one button. So call change_document once for each place, all in one answer, from the top of the document down, and afterwards say in one short sentence what you did."
+       "The person is shown each change and allows it or not. So put all that belongs together into one call.")))
 
 (define (send! words)
   (define said-words (string-trim words))
@@ -103,15 +114,39 @@
         [(and (talk-model t) (not (same-model? m (talk-model t)))) (raise-user-error "Another model was chosen since this conversation began. Begin a new one, so that it goes to that one only.")]
         [else
          (define documents (documents-of t))
-         (define its (string-append (if (equal? documents (talk-told t)) "" (documents-in-words documents)) said-words))
+         (define its (string-append (if (equal? documents (talk-told t)) "" (documents-in-words documents)) (news-in-words t documents) (place-in-words documents) said-words))
          (define asked
-           (add-line (struct-copy talk t [documents documents] [told documents] [model m] [writing ""] [doing #f] [turns (cons (said its) (talk-turns t))]) 'person said-words))
-         (cond [(box-cas! now t asked) (semaphore-post changed) (thread-send keeper (cons 'answer m)) (void)]
+           (add-line (struct-copy talk t [documents documents] [told documents] [untold 0] [model m] [writing ""] [doing #f] [turns (cons (said its) (talk-turns t))]) 'person said-words))
+         (cond [(box-cas! now t asked) (begin-request!) (semaphore-post changed) (thread-send keeper (cons 'answer m)) (void)]
                [else (send! words)])]))
 (define (documents-in-words documents)
   (if (null? documents)
       "[You may read no document.]\n\n"
       (format "[You may read these documents: ~a.]\n\n" (string-join (for/list ([d (in-list documents)]) (format "~a ~s" d (document-title d))) ", "))))
+
+;; What the model cannot know of the documents that it has read: a document of 3 lines or 3,000 is not sent again for it.
+(define (version-of number) (document-record-version (workspace-document (current-workspace) number)))
+(define (news-in-words t documents)
+  (define others (for/list ([d (in-list documents)] #:when (let ([v (hash-ref (talk-seen t) d #f)]) (and v (not (= v (version-of d)))))) d))
+  (string-append
+   (if (positive? (talk-untold t)) "[Your last answer was cut off after some of its changes were made. Read the document again.]\n\n" "")
+   (if (null? others) "" (format "[Changed since you answered: ~a. Read again what you need of it.]\n\n" (string-join (map number->string others) ", ")))))
+;; Where the person is in the document in front, for \u201cmake this shorter\u201d: the place and no text, since that is not theirs to say.
+(define (place-in-words documents)
+  (define w (current-workspace))
+  (define view (active-view w))
+  (define v (and view (view-of w view)))
+  (define record (and v (memv (view-state-ref v) documents) (workspace-document w (view-state-ref v))))
+  (define selection (and record (text? (document-record-value record)) (view-state-selection v)))
+  (cond
+    [(not selection) ""]
+    [else
+     (define text (document-text (document-record-value record)))
+     (define main (selection-main selection))
+     (define (place at) (let* ([at (min at (rope-length text))] [line (rope-offset->line text at)]) (format "line ~a, column ~a" line (add1 (- at (rope-line->offset text line))))))
+     (if (sel-range-empty? main)
+         (format "[The caret is in document ~a at ~a.]\n\n" (view-state-ref v) (place (sel-range-from main)))
+         (format "[Selected in document ~a: from ~a to ~a. \u201cThis\u201d may mean that.]\n\n" (view-state-ref v) (place (sel-range-from main)) (place (sel-range-to main))))]))
 
 ;; Runs until the model has no more to ask for. Whatever ends it, the turns stay ones that a next question can follow.
 (define (answer! m)
@@ -119,8 +154,20 @@
   (define documents (talk-documents (talk-now)))
   (define tools (tools-for level))
   (define with-its-key (with-key m))
+  (define (run! c)
+    (change! (lambda (t) (struct-copy talk t [doing (tool-call-name c)])))
+    (define its (run-tool c level documents))
+    (log-info "rackmac: the assistant used ~a~a" (tool-call-name c) (if (tool-result-error? its) ", which did not work or was not allowed" ""))
+    its)
   (let loop ([round 1])
-    (define r (asker with-its-key (reverse (talk-turns (talk-now))) #:system (system-for level) #:tools tools
+    ;; what was done while the answer was still being written: call -> result
+    (define done (make-hash))
+    (define (at-once! c)
+      (when (run-at-once? c)
+        (define its (run! c))
+        (hash-set! done (tool-call-id c) its)
+        (change! (lambda (t) (struct-copy talk t [doing #f] [untold (+ (talk-untold t) (if (tool-result-error? its) 0 1))])))))
+    (define r (asker with-its-key (reverse (talk-turns (talk-now))) #:system (system-for level) #:tools tools #:on-call at-once!
                      #:on-text (lambda (piece) (change! (lambda (t) (struct-copy talk t [writing (string-append (or (talk-writing t) "") piece)]))))))
     (change! (lambda (t)
                (define with-turn (struct-copy talk t [turns (cons r (talk-turns t))] [writing ""]))
@@ -129,11 +176,9 @@
       [(tools)
        (define given
          (for/list ([c (in-list (reply-calls r))])
-           (change! (lambda (t) (struct-copy talk t [doing (tool-call-name c)])))
-           (define its (run-tool c level documents))
-           (log-info "rackmac: the assistant used ~a~a" (tool-call-name c) (if (tool-result-error? its) ", which did not work or was not allowed" ""))
-           its))
-       (change! (lambda (t) (struct-copy talk t [doing #f] [turns (cons (results given) (talk-turns t))])))
+           (or (hash-ref done (tool-call-id c) #f) (run! c))))
+       (define told (for/sum ([its (in-list given)]) (if (and (hash-ref done (tool-result-id its) #f) (not (tool-result-error? its))) 1 0)))
+       (change! (lambda (t) (struct-copy talk t [doing #f] [untold (- (talk-untold t) told)] [turns (cons (results given) (talk-turns t))])))
        (if (< round most-rounds) (loop (add1 round)) (note! "The assistant did a lot in one go and was held. Say \u201cgo on\u201d if it is to continue."))]
       [(length) (note! "The answer was cut off, since it was too long for the model.")]
       [(refused) (note! "The model declined to answer this.")]
@@ -148,6 +193,7 @@
              (define begun (string-trim (or (talk-writing t) "")))
              (define ended
                (struct-copy talk t [writing #f] [doing #f]
+                            [seen (for/hasheqv ([d (in-list (documents-of t))]) (values d (version-of d)))]
                             [turns (if (null? open) turns (cons (results (for/list ([c (in-list open)]) (tool-result (tool-call-id c) "The person stopped this before it was done, or while it was." #t))) turns))]))
              (define with-begun (if (string=? begun "") ended (add-line ended 'assistant begun)))
              (if problem (add-line with-begun 'note problem) with-begun))))
@@ -173,12 +219,16 @@
        (loop)))))
 (define (stop-assistant!) (when (busy? (talk-now)) (void (thread-send keeper 'stop))))
 (also-stops! stop-assistant!)
+(define (stop-and-wait!)
+  (stop-assistant!)
+  (let wait ([n 100]) (when (and (busy? (talk-now)) (positive? n)) (sleep 0.02) (wait (sub1 n)))))
+(before-undo! stop-and-wait!)
+(on-marks-changed! (lambda () (semaphore-post changed)))
 
 ;; ---- the person's commands ----------------------------------------------------------------------------------
 
 (define (begin-anew! level)
-  (stop-assistant!)
-  (let wait ([n 100]) (when (and (busy? (talk-now)) (positive? n)) (sleep 0.02) (wait (sub1 n))))
+  (stop-and-wait!)
   (change! (lambda (_) (new-talk level))))
 
 (define-command (assistant-new)
@@ -205,6 +255,13 @@
   #:title "Take &Documents from the Assistant" #:help "Lets the assistant read no document from the next question on. What it has read stays in the conversation." #:repeatable? #f
   (change! (lambda (t) (struct-copy talk t [documents '()]))))
 
+(define-command (assistant-show-sent)
+  #:title "Show What Was &Sent" #:help "Shows all that went to the model in this conversation, word for word." #:repeatable? #f
+  (let* ([t (talk-now)] [level (talk-level t)] [turns (reverse (talk-turns t))])
+    (if (null? turns)
+        (show-sent! "Nothing was sent in this conversation yet." "")
+        (show-sent! (where-it-goes (talk-model t)) (sent-in-words (system-for level) (tools-for level) turns)))))
+
 ;; ---- the service --------------------------------------------------------------------------------------------
 
 (define slot-doc "The conversation with the assistant: how it stands, a question for it, stopping it, and beginning another.")
@@ -213,7 +270,7 @@
             (make-service-slot 'assistant
                                (hash/dc [operation ;; do: runs one of the commands above for the document in front, as the button of a panel does
                                          (or/c 'now 'send 'stop 'do)]
-                                        [_ (operation) (case operation [(now) (-> hash?)] [(send) (-> string? any)] [(do) (-> (or/c 'assistant-new 'assistant-programming 'assistant-add-document) any)] [else (-> any)])]
+                                        [_ (operation) (case operation [(now) (-> hash?)] [(send) (-> string? any)] [(do) (-> (or/c 'assistant-new 'assistant-programming 'assistant-add-document 'assistant-undo-changes 'assistant-keep-changes 'assistant-next-change 'assistant-show-sent) any)] [else (-> any)])]
                                         #:immutable #t #:kind 'impersonator)
                                (hasheq 'now assistant-now 'send send! 'stop stop-assistant!
                                        'do (lambda (name) (call-soon (lambda () (run-from-window! (active-view (current-workspace)) name))) (void))) #:deadline 5000 #:doc slot-doc)

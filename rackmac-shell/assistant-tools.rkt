@@ -4,14 +4,16 @@
 ;; and the model is told that.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document? document-properties document-text property-set-count rope->string)
-         "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
-         "versions.rkt" "what-does-this.rkt" "window.rkt" "workspace.rkt")
-(provide assistant-change
+         "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
+         "versions.rkt" "what-does-this.rkt" "window.rkt" "word-edits.rkt" "workspace.rkt")
+(provide
  (contract-out
   [tools-for (-> level? (listof tool-description?))]
   ;; The answer for the model. documents: the numbers of those that the person gave it. It waits while the person is asked.
   ;; from: the tools that there are.
   [run-tool (->* (tool-call? level? (listof exact-positive-integer?)) (#:from (listof listed?)) tool-result?)]
+  [changes-at-once? (-> boolean?)]                                     ; whether changes to documents are made without asking first
+  [run-at-once? (-> tool-call? boolean?)]                              ; one that can be done while the model still writes the rest of its answer
   [not-allowed string?]                                                ; what the model is told when the person says no
   [document-title (-> exact-positive-integer? (or/c #f string?))]))    ; #f when it is not open any more
 
@@ -45,7 +47,12 @@
         [(not input) (answer "The input was no valid JSON object. Call the tool again." #t)]
         [else (with-handlers ([exn:fail? (lambda (e) (answer (exn-message e) #t))])
                 ;; one question to the person at a time, whoever asks: none may take the place of another as they press a button
-                (answer (if (listed-asks? t) (in-turn run) (run)) #f))]))
+                (answer (if (and (listed-asks? t) (not (run-at-once? call))) (in-turn run) (run)) #f))]))
+(define (changes-at-once?) (not (setting-now 'assistant.ask-first)))
+(define (run-at-once? call)
+  (define r (and (equal? (tool-call-name call) "change_document") (changes-at-once?) (tool-call-input call)
+                 (let ([number (hash-ref (tool-call-input call) 'document #f)]) (and (exact-positive-integer? number) (record-of number)))))
+  (and r (not (program? r))))
 
 (define not-allowed "The person did not allow it. Nothing was changed. Ask what they want instead of trying the same again.")
 
@@ -105,11 +112,13 @@
     (for/fold ([pieces '()] [at 0]) ([e (in-list edits)]) (values (list* (third e) (substring text at (first e)) pieces) (second e))))
   (string-append* (reverse (cons (substring text at) pieces))))
 
-;; One step of Undo, with a name of its own there.
-(define-command (assistant-change [edits text-edits-type] [version number-type])
-  #:title "Assistant\u2019s Change" #:help "Makes a change to the text that the assistant offered."
-  #:applies (lambda (ctx) (document? (context-value ctx))) #:repeatable? #f
-  (edit-document! ctx edits #:base version #:label "Assistant\u2019s Change"))
+;; The words that are others, in place of whole sentences: so little is marked, and what the person types beside them stays theirs.
+(define (narrowed text edits)
+  (for*/list ([e (in-list edits)] [w (in-list (word-edits (substring text (first e) (second e)) (third e)))])
+    (list (+ (first e) (first w)) (+ (first e) (second w)) (string->immutable-string (third w)))))
+
+;; The text of a part of the person's is a program, and what a program becomes they always see first.
+(define (program? record) (let ([source (document-record-source record)]) (and (path? source) (part-of-file source) #t)))
 
 (define (change-document documents number changes why)
   (define (now)
@@ -123,15 +132,15 @@
   (define name (document-title number))
   (cond
     [(equal? text after) (fail "This would change nothing.")]
-    [(or (not (setting-now 'assistant.ask-first))
-         (allowed? (format "Change \u201c~a\u201d?" name) #:why why #:shows (difference text after) #:yes "Make the Change"))
+    [(or (and (changes-at-once?) (not (program? before)))
+         (allowed? (format "Change \u201c~a\u201d?" name) #:why (or why "") #:shows (difference text after) #:yes "Make the Change"))
      ;; the person may have typed meanwhile: the same words are looked for again, and not the places
      (define r (now))
      (define w (current-workspace))
      (define view (or (for/first ([(id v) (in-hash (workspace-views w))] #:when (eqv? (view-state-ref v) number)) id) (fail "The document was closed.")))
-     (define done (sync (run-command-evt 'assistant-change (make-context w #:view view) #:arguments (list (edits-for (text-of r) changes) (document-record-version r)))))
+     (define done (sync (run-command-evt 'assistant-change (make-context w #:view view) #:arguments (list (narrowed (text-of r) (edits-for (text-of r) changes)) (document-record-version r)))))
      (unless (eq? done 'done) (fail "The change was not made: ~a" done))
-     "The change is made. It is one step of Undo, and the file is not saved."]
+     "The change is made and marked in the text."]
     [else not-allowed]))
 
 ;; ---- how Rackmac works -----------------------------------------------------------------------------------

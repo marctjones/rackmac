@@ -5,13 +5,18 @@
 
 (define (key-header m) (if (model-key m) (list (string-append "Authorization: Bearer " (model-key m))) '()))
 
-(define (ask-openai m system tools turns on-text)
+(define (ask-openai m system tools turns on-text on-call)
   (define body
     (let ([b (hasheq 'model (model-name m) 'stream #t 'messages (cons (hasheq 'role "system" 'content system) (append-map turn->json turns)))])
       (if (null? tools) b (hash-set b 'tools (map tool->json tools)))))
   (define text '())                 ; the newest first
   (define calls (make-hasheqv))     ; index -> (list id name pieces of its arguments), the newest first
   (define finish #f)
+  (define (id-of id index) (or id (format "call-~a-~a" (length turns) index)))
+  (define (call-of its index)
+    (match-define (list id name pieces) its)
+    (define written (string-append* (reverse pieces)))
+    (tool-call (id-of id index) (or name "") (if (string=? written "") (hasheq) (read-object written))))
   (define (heard e)
     (when (hash-has-key? e 'error)
       (define x (hash-ref e 'error))
@@ -24,7 +29,13 @@
        (for ([call (in-list (let ([l (hash-ref d 'tool_calls '())]) (if (list? l) l '())))] [n (in-naturals)])
          (define f (or-empty (hash-ref call 'function (hasheq))))
          (define (or-before v before) (if (and (string? v) (non-empty-string? v)) v before))
-         (hash-update! calls (hash-ref call 'index n)
+         (define index (hash-ref call 'index n))
+         ;; one is written whole when the next begins
+         (unless (hash-has-key? calls index)
+           (define before (for/fold ([before #f]) ([i (in-hash-keys calls)]) (if before (max before i) i)))
+           (define c (and before (call-of (hash-ref calls before) before)))
+           (when (and c (tool-call-input c)) (on-call c)))
+         (hash-update! calls index
                        (match-lambda [(list id name pieces) (list (or-before (hash-ref call 'id #f) id) (or-before (hash-ref f 'name #f) name) (cons (or-before (hash-ref f 'arguments #f) "") pieces))])
                        (list #f #f '())))
        (define why (hash-ref c 'finish_reason #f))
@@ -34,9 +45,9 @@
   (unless finish (raise-user-error "The connection to the model was cut off before the answer was complete."))
   (define whole (string-append* (reverse text)))
   (define made
-    (for/list ([i (in-list (sort (hash-keys calls) <))] [n (in-naturals)])
+    (for/list ([i (in-list (sort (hash-keys calls) <))])
       (match-define (list id name pieces) (hash-ref calls i))
-      (list (or id (format "call-~a-~a" (length turns) n)) (or name "") (string-append* (reverse pieces)))))
+      (list (id-of id i) (or name "") (string-append* (reverse pieces)))))
   (define cut? (equal? finish "length"))
   (define raw
     (let ([r (hasheq 'role "assistant" 'content whole)])
