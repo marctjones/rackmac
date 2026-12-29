@@ -2,7 +2,7 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/file racket/list racket/match racket/path
-         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-marks.rkt" mark-lines) "part-forms.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
+         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "part-forms.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
          part-libraries names-for-parts every-name-for-parts file-that-defines part-namespace compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
@@ -246,17 +246,12 @@
 
 ;; Under a weaker code inspector, so source that names an unsafe or protected operation is refused. The libraries the
 ;; expander loads for its macros are loaded under the kernel's own: Racket refuses them otherwise. language: only the tests
-;; name another, to see what holds when the part language has a hole.
+;; name another, to see what holds when the part language has a hole; it has to require line-begin.rkt too.
 (define (compile-module name forms namespace #:lines? [lines? #f] #:language [language `(file ,(path->string language-name))])
   (define strong (current-code-inspector))
   (parameterize ([current-namespace namespace] [current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
-    (define its (datum->syntax #f (list* #'module (string->symbol name) language forms)))
-    (define plain (compile its))
-    ;; What is expanded under the weaker inspector cannot be changed. So the same source, which has passed, is expanded again.
-    (if lines? (parameterize ([current-code-inspector strong]) (compile (mark-lines (expand its) file-of-part))) plain)))
-
-;; The source of what was read from a file of the part's, also from one with changed definitions, is the file's name. What a macro of the language brought has a path.
-(define (file-of-part source) (and (string? source) source))
+    (define body (if lines? (list (cons #'module-begin-with-lines forms)) forms))
+    (compile (datum->syntax #f (list* #'module (string->symbol name) language body)))))
 
 ;; An expression or a definition that is tried in a module of a part that is loaded (trying.rkt). It can name what the part language and that module have,
 ;; as the part's own code can. It is compiled under the kernel's own inspector, since what a contract lifts out of an expression becomes a
