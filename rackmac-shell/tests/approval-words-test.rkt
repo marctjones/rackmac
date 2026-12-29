@@ -25,6 +25,29 @@
   (until "what was put there" (lambda () (request-clipboard-text (lambda (t) (set! now t))) (equal? now "of the part")))
   (end-part! p))
 
+(test-case "who may run a command that pastes with formatting gets what was copied, through a document that its own command was used in"
+  (define (check-gets command arguments needs view)
+    (says? #rx"^Paste what you copied in any program into your document, at any time, and read it there$" `(call (command ,command)))
+    (define p
+      (part command `((call (command ,command)) ,@needs) '(rackmac/shell rackmac/documents rackmac/text)
+            '(define context (box #f))
+            '(define document (box #f))
+            `(begin
+               (register! 'command 'keep-it (make-command 'keep-it (lambda (ctx d) (set-box! context ctx) (set-box! document d) (void)) #:title "Keep" #:help "Keeps it."
+                                                          #:arguments (list (make-argument 'document document-handle-type))))
+               (list (lambda () (run-named-command ',command (unbox context) ,@arguments) (void))
+                     (lambda () (rope->string (document-text (snapshot-value (call-service 'documents 'read (unbox document))))))))))
+    (match-define (list paste! read) (part-started p))
+    (check-equal? (run! view 'keep-it) 'done)
+    (set-clipboard-text! "secret")
+    (paste!)
+    (until "the paste" (lambda () (frames) (regexp-match? #rx"secret" (read))))
+    (end-part! p)
+    (close-all!))
+  (check-gets 'paste-as-markdown '('(text)) '((documents read)) (opened "one.md" "one\n"))
+  (check-gets 'paste-formatted '() '() (opened "two.md" "two\n"))
+  (check-gets 'paste-with-formatting '() '() (begin0 (new-file! 'docx) (frames))))
+
 (test-case "who reads the documents reads the settings, and has a say in what a key types"
   (says? #rx"your settings, and change how documents look and what keys type" '(documents read))
   (set-setting! 'editor.font-size 17)

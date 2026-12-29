@@ -155,6 +155,9 @@
     ['(call (service settings)) "Read and change your settings"]
     ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]
     ['(call (service assistant)) "Read your conversation with the assistant, and ask its model anything, also with what is in your documents. The model may be on another computer"]
+    ;; they paste from code too, and a part reads the document that its own command was used in
+    [(list 'call (list 'command (or 'paste-as-markdown 'paste-formatted 'paste-with-formatting)))
+     "Paste what you copied in any program into your document, at any time, and read it there"]
     [(list 'call (list 'setting name)) (format "Read the setting ~a" name)]
     [(list 'call n) (format "Use the ~a" (named n))]
     ['(view data) "Show a panel of its own"]
