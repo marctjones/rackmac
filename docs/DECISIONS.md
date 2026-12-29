@@ -638,6 +638,17 @@ a request as one step; the files of the person's own parts are still shown first
 
 **Where.** Marc, 2026-12-29: "Add Claude Code too", on a decision card, and: "For rack.sv use of Claude code we only want it to have the option to configure it to use alu keys or option on Ally use an already logged in Claude code instance", typed on a phone and read as: API keys, or optionally an already logged in Claude Code. And: "Rackmac should once configured to use Claude code automatically use the Claude connection as it was configured".
 
+## 43. The assistant edits Word documents and spreadsheets themselves (2026-12-29)
+
+**Decision.** In an open Word document and in a `.xlsx` file, too, the assistant changes the document itself. It does not offer suggestions or a corrected version in the conversation.
+
+**Reason.** The owner wants this to be what sets Rackmac apart from Word and other editors with AI.
+
+**Replaces or amends.** Issue #500 and [RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md), where the assistant's edits in a `.docx` were always tracked changes. The rest is the builder's choice: its changes are tracked, by the author "Assistant", only while
+the person has Track Changes on. What it can and cannot change is in [ASSISTANT.md](ASSISTANT.md).
+
+**Where.** Marc, 2026-12-29: "Unlike word or other ai exurirs, rackmac shoulder be directly exiting the text of open documents not merely offering suggestions or  showing the corrected version in the chat conversations.", typed on a phone and read as: other AI editors; should be directly editing.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

@@ -53,7 +53,7 @@
   (check-equal? (level) 'content)
   (check-equal? (hash-ref (assistant-now) 'documents) '("plan.md"))
   (ask! "What is in it?" (calls "read_document" 'document number) (says "Milk and a call."))
-  (check-equal? (second (first heard)) '("read_document" "change_document"))
+  (check-equal? (second (first heard)) '("read_document" "change_document" "change_cells"))
   (check-true (string-contains? (tool-result-text (given-back)) "Buy milk."))
   (check-equal? (lines) '((person . "What is in it?") (assistant . "Milk and a call."))))
 

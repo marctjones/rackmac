@@ -1,10 +1,15 @@
 #lang racket/base
 ;; The assistant in .xlsx files (rackmac #969, docs/ASSISTANT.md): it reads the cells by name and changes them in the open workbook, one request is one step of Undo, and
 ;; what the person did in other cells meanwhile stays. The model is a stand-in.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save!)
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets sheet-name workbook-cells-between workbook-changed workbook-moved) (only-in "../../rackmac-sheets/tests/build.rkt" workbook-of)
          "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../assistant.rkt" "../files.rkt" "../settings.rkt" "../workspace.rkt")
+
+(define-runtime-path budget.ods "../../rackmac-odf/tests/data/budget.ods")
+(define-runtime-path slides.odp "../../rackmac-odf/tests/data/slides.odp")
+(define-runtime-path formulas.xls "../../rackmac-old-office/tests/files/formulas.xls")
+(define-runtime-path deck.pptx "../../rackmac-old-office/tests/files/deck.pptx")
 
 (define heard '())
 (define script '())
@@ -79,6 +84,17 @@
   (ask! (calls (cells-of (number-of note) #f "A1" "x")))
   (check-regexp-match #rx"no spreadsheet" (tool-result-text (first (given-back))))
   (close-all!))
+
+(test-case "other spreadsheets and slides it can read, and not change"
+  (for ([path (in-list (list budget.ods formulas.xls slides.odp deck.pptx))] [sheets? (in-list '(#t #t #f #f))])
+    (define name (path->string (file-name-from-path path)))
+    (define view (opened name (file->bytes path)))
+    (define told (until name (lambda () (let ([told (read! view)]) (and (not (tool-result-error? (first (given-back)))) told)))))
+    (check-true (string-contains? (first (string-split told "\n")) "not changed") told)
+    (check-true (string-contains? told (if sheets? "\nA1: " "Slide 1: ")) told)
+    (ask! (calls (cells-of (number-of view) #f "A1" "x")))
+    (check-true (tool-result-error? (first (given-back))) name)
+    (close-all!)))
 
 (test-case "a change is taken back past what was done in other cells, and not past one of the same cell"
   (define w0 (open-workbook book))
