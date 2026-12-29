@@ -11,6 +11,10 @@
   ;; Waits for the answer: #t for yes. For a thread that is not the window's. When that thread ends first, close-review! takes the question away.
   [allowed? (-> string? #:why string? #:shows string? #:yes string? boolean?)]
   [close-review! (-> void?)]
+  ;; Who asks, for the person to read: “The assistant” unless another program does.
+  [asked-by (parameter/c string?)]
+  ;; Runs thunk while nobody else asks the person something here. When the thread that called it ends first, what it asks goes away with it.
+  [in-turn (-> (-> any) any)]
   ;; What thunk gives on the interface thread, for a thread that is not that one. What it opens stays when the thread that asked is ended.
   [in-window (-> (-> any/c) any)]
   [review-window (-> (or/c #f window?))]
@@ -30,8 +34,25 @@
 (define (review-window) (and shown (not (window-closed? shown)) shown))
 (define (close-review!) (soon! (lambda () (when (review-window) (window-close! shown)))) (void))
 
+(define asked-by (make-parameter "The assistant"))
+
+(define turn (make-semaphore 1))
+(define (in-turn thunk)
+  (define asker (current-thread))
+  (define-values (mine done) (values (make-semaphore) (make-semaphore)))
+  ;; a thread that is ended gives nothing back, so another one, the program's own, has the turn for it
+  (parameterize ([current-custodian home])
+    (thread (lambda ()
+              (semaphore-wait turn)
+              (semaphore-post mine)
+              (unless (eq? (sync done (thread-dead-evt asker)) done) (close-review!))
+              (semaphore-post turn))))
+  (semaphore-wait mine)
+  (dynamic-wind void thunk (lambda () (semaphore-post done))))
+
 (define (allowed? title #:why why #:shows content #:yes yes)
   (define answer (make-async-channel))
+  (define who (asked-by))
   (define (say! v) (async-channel-put answer v))      ; only the first is heard
   (soon!
    (lambda ()
@@ -41,7 +62,7 @@
         (hear-stop!
          (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
                  (text title #:style-class 'heading #:wrap? #t)
-                 (and (not (string=? why "")) (text (string-append "The assistant says: " (with-hidden-shown why)) #:wrap? #t))
+                 (and (not (string=? why "")) (text (string-append who " says: " (with-hidden-shown why)) #:wrap? #t))
                  (text-view (text-document (with-hidden-shown content)) #:grow 1 #:name "What it would change" #:read-only? #t #:font (text-style #:family 'code))
                  (row #:gap 8 (column #:grow 1)
                       (button "Don\u2019t Allow" #:action (lambda () (say! #f) (window-close! window)))

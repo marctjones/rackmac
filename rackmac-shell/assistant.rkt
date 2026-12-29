@@ -7,7 +7,7 @@
 ;; conversation about a stranger's document has. Nothing of it is on the disk, and the log has the names of the tools and no text.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon)
-         "../rackmac-kernel/main.rkt" "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-tools.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
+         "../rackmac-kernel/main.rkt" "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-model.rkt" "assistant-review.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
          "stop.rkt" "workspace.rkt")
 (provide assistant-new assistant-read-only assistant-programming assistant-add-document assistant-remove-documents
  (contract-out
@@ -92,11 +92,7 @@
      [(read) "In this conversation you can read the documents that the person gave you, and change nothing."]
      [(content) "In this conversation you can read the documents that the person gave you and offer changes to them. You cannot change Rackmac itself. If the person wants that, tell them to begin a conversation that may, with the button Programming."]
      [else (string-append
-            "In this conversation you can also look at how Rackmac works and offer changes to it while it runs. All in it are parts: a folder with part.rktd, which is data, and modules in #lang rackmac/part, a small Racket without files, network or eval. "
-            "The main module provides start, which is called with the grants and registers what the part adds, such as (register! 'command 'name (make-command 'name run #:title \"Title\" #:help \"One sentence.\")). "
-            "part.rktd is (part 1 (id my-part) (needs (documents read))); leave needs out, or ask for as little as you can, since the person reads the list. "
-            "Before you write a part, read one of Rackmac's own that does something alike with read_part, and look up names with search_rackmac and list_parts. Text-tools is a good first example. "
-            "When a part does not load, read recent_problems and offer it again, corrected.")])))
+            "In this conversation you can also look at how Rackmac works and offer changes to it while it runs. " about-parts)])))
 
 (define (send! words)
   (define said-words (string-trim words))

@@ -812,7 +812,7 @@ parts and Marc's own code draw their own controls. Question 4: Rally's undo is t
 | RALLY-REVIEW §7, 3 | PRODUCT.md's words for tables in notes | As written there |
 | 5 | Do settings pages, Explain and recording wait to be services? | Each is a part from the start, since a part costs only a manifest. A service's contract still waits for a second provider |
 | 6 | An editor in a part's panel: who, is it a document, which keys | As proposed there |
-| 7 | May scripts reach Rackmac through Rally's door? | Off until the person turns it on, read-only first, and a grant of its own |
+| 7 | May scripts reach Rackmac through Rally's door? | Off until the person turns it on, read-only first, and a grant of its own. Built for Claude Code without any request that acts: [CLAUDE-CODE.md](CLAUDE-CODE.md) |
 
 ## 13. What was checked in the Racket 9.3 reference
 

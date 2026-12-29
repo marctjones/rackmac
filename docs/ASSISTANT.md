@@ -55,7 +55,7 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 ## How it is built
 
 - `rackmac-llm` asks a model over HTTP, Claude's Messages API or OpenAI's chat completions, in Racket alone. It knows nothing of the editor.
-- `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tools.rkt` the tools; `assistant-review.rkt` the window that asks; `assistant-model.rkt` the choice of model and the key. This is
+- `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tool-list.rkt` the tools as the model is told of them, and `assistant-tools.rkt` what they do; `assistant-review.rkt` the window that asks; `assistant-model.rkt` the choice of model and the key. This is
   the shell's, because it decides what may be reached: a part that drew its own questions could answer them.
 - `rackmac-parts/assistant` draws the panel and has the menu, over the service `assistant`. It can be copied and changed like any part. **A part with `(call (service assistant))` can read the conversation and ask the model with what is in
   your documents**, so give that grant with care. It cannot raise the level or answer a question that is put to you.
@@ -63,4 +63,4 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 
 ## Not built
 
-Changes to Word files (they wait for tracked changes, #500), to spreadsheets and slides; suggestions beside the text; saved prompts; several conversations at once; pictures; a door for other programs such as Claude Code. #969 has the list.
+Changes to Word files (they wait for tracked changes, #500), to spreadsheets and slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).

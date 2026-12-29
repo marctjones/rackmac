@@ -4,32 +4,22 @@
 ;; and the model is told that.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document? document-properties document-text property-set-count rope->string)
-         "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-review.rkt" "commands.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
+         "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
          "versions.rkt" "what-does-this.rkt" "window.rkt" "workspace.rkt")
 (provide assistant-change
  (contract-out
   [tools-for (-> level? (listof tool-description?))]
   ;; The answer for the model. documents: the numbers of those that the person gave it. It waits while the person is asked.
-  [run-tool (-> tool-call? level? (listof exact-positive-integer?) tool-result?)]
+  ;; from: the tools that there are.
+  [run-tool (->* (tool-call? level? (listof exact-positive-integer?)) (#:from (listof listed?)) tool-result?)]
+  [not-allowed string?]                                                ; what the model is told when the person says no
   [document-title (-> exact-positive-integer? (or/c #f string?))]))    ; #f when it is not open any more
 
 (define (fail text . arguments) (raise-user-error (apply format text arguments)))
 
-;; ---- how a tool is written ----------------------------------------------------------------------------
+;; ---- how a tool is called ----------------------------------------------------------------------------
 
-;; fields: (list name type what) each, all of them needed but those whose type is in a list. type: 'string, 'integer, or 'changes or 'files, lists of two strings.
-;; run: is given the documents, and the fields' values in order, #f for one that is left out.
-(struct tool (name needs help fields run))
-(define (pair-schema a b) (hasheq 'type "array" 'items (hasheq 'type "object" 'properties (hasheq a (hasheq 'type "string") b (hasheq 'type "string")) 'required (list (symbol->string a) (symbol->string b)))))
-(define (field-schema f)
-  (define type (if (pair? (second f)) (first (second f)) (second f)))
-  (hash-set (case type [(string) (hasheq 'type "string")] [(integer) (hasheq 'type "integer")] [(changes) (pair-schema 'old_text 'new_text)] [(files) (pair-schema 'name 'text)] [else (hasheq)])
-            'description (third f)))
-(define (described t)
-  (tool-description (tool-name t) (tool-help t)
-                    (hasheq 'type "object" 'properties (for/hasheq ([f (in-list (tool-fields t))]) (values (first f) (field-schema f)))
-                            'required (for/list ([f (in-list (tool-fields t))] #:unless (pair? (second f))) (symbol->string (first f))))))
-
+(define (described t) (tool-description (listed-name t) (listed-help t) (listed-schema t)))
 (define (field-value f input)
   (define v (hash-ref input (first f) #f))
   (define left-out? (pair? (second f)))
@@ -45,15 +35,17 @@
                     [else (if (hash-has-key? input (first f)) (box v) #f)])       ; anything: a value that may be #f
                   (fail "~a is missing, or is not what it has to be: ~a" (first f) (third f)))]))
 
-(define (tools-for level) (for/list ([t (in-list tools)] #:when (level-allows? level (tool-needs t))) (described t)))
-(define (run-tool call level documents)
-  (define t (findf (lambda (t) (equal? (tool-name t) (tool-call-name call))) tools))
+(define (tools-for level) (for/list ([t (in-list assistant-list)] #:when (level-allows? level (listed-needs t))) (described t)))
+(define (run-tool call level documents #:from [its assistant-list])
+  (define t (findf (lambda (t) (equal? (listed-name t) (tool-call-name call))) its))
   (define input (tool-call-input call))
   (define (answer text error?) (tool-result (tool-call-id call) text error?))
-  (cond [(not (and t (level-allows? level (tool-needs t)))) (answer "There is no such tool in this conversation." #t)]
+  (define (run) (apply (hash-ref runs (listed-name t)) documents (for/list ([f (in-list (listed-fields t))]) (field-value f input))))
+  (cond [(not (and t (level-allows? level (listed-needs t)))) (answer "There is no such tool in this conversation." #t)]
         [(not input) (answer "The input was no valid JSON object. Call the tool again." #t)]
         [else (with-handlers ([exn:fail? (lambda (e) (answer (exn-message e) #t))])
-                (answer (apply (tool-run t) documents (for/list ([f (in-list (tool-fields t))]) (field-value f input))) #f))]))
+                ;; one question to the person at a time, whoever asks: none may take the place of another as they press a button
+                (answer (if (listed-asks? t) (in-turn run) (run)) #f))]))
 
 (define not-allowed "The person did not allow it. Nothing was changed. Ask what they want instead of trying the same again.")
 
@@ -68,6 +60,16 @@
   (if (document? v) (rope->string (document-text v)) (present-text v)))
 ;; A text without properties: a note, code, any file of plain text. What else a text says, such as tracked changes, a change of the words alone would lose.
 (define (plain? record) (let ([v (document-record-value record)]) (and (document? v) (zero? (property-set-count (document-properties v))))))
+
+;; For who may read all that is open: each with its file, since a program from outside can have use for that.
+(define (list-documents documents)
+  (define front (let* ([w (current-workspace)] [view (active-view w)]) (and view (view-state-ref (view-of w view)))))
+  (define lines
+    (for*/list ([number (in-list documents)] [r (in-value (record-of number))] #:when r)
+      (define source (document-record-source r))
+      (format "~a ~s~a~a~a" number (document-title number) (if (path? source) (format ", ~a" source) ", in no file yet")
+              (if (document-modified? r) ", with changes that are not saved" "") (if (eqv? number front) ", in front" ""))))
+  (if (null? lines) "No document is open." (string-join lines "\n")))
 
 (define most-lines 1500)
 (define most-characters 150000)
@@ -271,24 +273,8 @@
 
 ;; ---- all of them -------------------------------------------------------------------------------------------
 
-(define why '(why string "In one or two sentences for the person, what this does and why."))
-(define tools
-  (list
-   (tool "read_document" 'read "Reads one of the documents that the person gave you, as it is now, by its number. A long one comes in parts."
-         '((document integer "The document's number.") (from_line (integer) "The first line to read, from 1. Leave it out to begin at the start.")) read-document)
-   (tool "change_document" 'content
-         "Offers changes to a document of plain text. The person sees what differs and allows it or not. Put all that belongs together into one call. Each old_text has to be in the document exactly once, word for word."
-         `((document integer "The document's number.") (changes changes "Each puts new_text in the place of old_text.") ,why) change-document)
-   (tool "search_rackmac" 'programming "Finds commands, keys, settings, parts, panels, services and names for parts by words in their title, name or description."
-         '((words string "Words that all have to be in it.")) search-rackmac)
-   (tool "describe" 'programming "Says of one thing that search_rackmac found what it does, which part made it, and which others change it."
-         '((kind string "Its kind, such as command.") (key string "Its name, as search_rackmac gave it.")) describe-thing)
-   (tool "list_parts" 'programming "Lists all parts, how each of the person's own is doing, and the libraries that a part can require with the names in them." '() list-parts)
-   (tool "read_part" 'programming "Reads a file of a part, the person's own or one of Rackmac's, which are good examples. Without a file it lists the files."
-         '((part string "The part's name.") (file (string) "The name of the file, such as main.rkt.")) read-part)
-   (tool "recent_problems" 'programming "Lists what went wrong in parts lately, such as why one did not load." '() recent-problems)
-   (tool "propose_part" 'programming
-         "Offers a new part, a new version of one of the person's, or a changed copy of one of Rackmac's own (use that part's name). Give only the files that are new or that differ, each whole. The person sees the code, and is then asked what the part may reach."
-         `((part string "The part's name.") (files files "The files, by name.") ,why) propose-part)
-   (tool "change_setting" 'programming "Offers another value for a setting." `((setting string "The setting's name.") (value any "Its new value.") ,why) propose-setting)
-   (tool "run_command" 'programming "Offers to run a command of Rackmac's as if the person had chosen it." `((command string "The command's name.") ,why) propose-command)))
+;; Each is given the documents, and the values of the tool's fields in order, #f for one that is left out.
+(define runs
+  (hash "list_documents" list-documents "read_document" read-document "change_document" change-document
+        "search_rackmac" search-rackmac "describe" describe-thing "list_parts" list-parts "read_part" read-part "recent_problems" recent-problems
+        "propose_part" propose-part "change_setting" propose-setting "run_command" propose-command))

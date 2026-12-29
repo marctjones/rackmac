@@ -607,6 +607,16 @@ loosened later.
 
 **Where.** Marc, 2026-12-25: "Can you build in deeply integrated llm integration that can have access to the entire dynamic and program able system with permissions controls to determine if an ai session is limited by default to content or if it has access to adjust programming".
 
+## 40. Claude Code connects to Rackmac from outside, and can only read and offer (2026-12-29)
+
+**Decision.** Claude Code can connect to Rackmac. It is off by default and reads only at first. It can offer extensions, which the person approves in Rackmac before they run. There is no tool that runs any code.
+
+**Reason.** A tool that runs any code would go round the permissions.
+
+**Replaces or amends.** REDESIGN.md §12, question 7. How it is built is in [CLAUDE-CODE.md](CLAUDE-CODE.md); the rest there is the builder's choice: it reads all that is open, it is off again at each start, and it offers no changes to documents.
+
+**Where.** Marc, 2026-12-29: "Yes", to this as it was recommended.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

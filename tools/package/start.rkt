@@ -19,5 +19,7 @@
   (define fresh (make-empty-namespace))
   (namespace-attach-module (current-namespace) ''#%builtin fresh)   ; which has all that are Racket itself
   (current-namespace fresh)
+  ;; what Claude Code starts to reach the Rackmac that runs (docs/CLAUDE-CODE.md): a program without a window, and no second Rackmac
+  (define for-claude-code? (equal? (current-command-line-arguments) (vector (dynamic-require (file "program.rkt") 'mcp-argument))))
   ((dynamic-require (file "program.rkt") 'run-by!) program)
-  (dynamic-require `(submod ,(file "main.rkt") main) #f))
+  (dynamic-require `(submod ,(file (if for-claude-code? "mcp.rkt" "main.rkt")) main) #f))
