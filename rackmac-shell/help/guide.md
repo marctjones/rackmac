@@ -87,7 +87,8 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - **Print** prints it all, and **Print Pages** only the pages you name, such as 2, 5-8.
 - To mark words, select them and choose **Review > Highlight**. **Review > Add Note** puts a note at the words, or, when nothing is selected, where you clicked last. Your name goes into the file only when you gave one in Settings.
 - Click a note or a highlight to read it, change it or remove it. **Undo** takes back each step, and the file on the disk changes only when you save. When saving would break a signature in the file, Rackmac says so before.
-- Where Highlight and Add Note are gray, this file, or the program in this copy of Rackmac that reads PDF files, does not allow it yet.
+- **Review > Remove Restriction** opens a copy without what the author restricted, such as copying or printing. The file itself stays as it is.
+- Where one of these commands is gray, this file, or the program in this copy of Rackmac that reads PDF files, does not allow it yet.
 
 ## Print, or send a PDF or a Word file
 

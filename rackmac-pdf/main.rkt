@@ -28,6 +28,8 @@
   [pdf-file-change (-> pdf-file? (listof pdf-change?) (or/c pdf-changed? pdf-refused? trouble/c))]
   ;; Waits. The file with these changes, whatever it is shown with.
   [pdf-file-save (-> pdf-file? (listof pdf-change?) (or/c pdf-saved? pdf-refused? trouble/c))]
+  ;; The same without the author's restrictions and without encryption, for a file whose pdf-opened-unrestrict? is true.
+  [pdf-file-unrestricted (-> pdf-file? (listof pdf-change?) (or/c pdf-saved? pdf-refused? trouble/c))]
   [pdf-file-outline (-> pdf-file? (or/c #f (listof pdf-heading?)))]
   ;; Part of a page, in pixels of the page drawn at scale, 1 for one a point.
   [pdf-area (->* (count/c (>/c 0) count/c count/c exact-positive-integer? exact-positive-integer?) (turn/c) pdf-area?)]
@@ -60,7 +62,7 @@
   (pdf-file (thread (lambda () (serve (job bytes start idle patience))))))
 
 ;; A message to the thread. reply: called with what came of it.
-(struct ask (what page reply))      ; what: 'open, with the password for page, 'words or 'links, with (cons page turn), 'marks as these, 'picture, with an area, 'change or 'save, with the changes, or 'outline
+(struct ask (what page reply))      ; what: 'open, with the password for page, 'words or 'links, with (cons page turn), 'marks as these, 'picture, with an area, 'change, 'save or 'unrestricted, with the changes, or 'outline
 (struct draw (areas drawn))
 (define (wait-for f what page)
   (define-values (answer there) (values (box #f) (make-semaphore)))
@@ -73,6 +75,7 @@
 (define (pdf-file-marks f page [turn 0]) (wait-for f 'marks (cons page turn)))
 (define (pdf-file-change f changes) (or (wait-for f 'change changes) 'failed))
 (define (pdf-file-save f changes) (or (wait-for f 'save changes) 'failed))
+(define (pdf-file-unrestricted f changes) (or (wait-for f 'unrestricted changes) 'failed))
 (define (pdf-file-picture f area) (wait-for f 'picture area))
 (define (pdf-file-outline f) (wait-for f 'outline #f))
 (define (pdf-file-draw! f areas drawn) (void (thread-send (pdf-file-thread f) (draw areas drawn) void)))
@@ -130,9 +133,11 @@
       [(links) (asked j rest-of (cons what page) (turned (hasheq 'ask "links" 'page (car page)) (cdr page)) (lambda (a _rest) (answer->links a (state-pages s))))]
       [(marks) (asked j rest-of (cons what page) (turned (hasheq 'ask "marks" 'page (car page)) (cdr page)) (lambda (a _rest) (answer->marks a)))]
       [(change) (change-to j rest-of page)]
-      [(save) (asked j rest-of (cons what page) (hasheq 'ask "save") answer->saved #:changes page #:patience (max save-patience (job-patience j)) #:most-rest most-saved)]
+      [(save unrestricted)
+       (define-values (question check) (if (eq? what 'save) (values (hasheq 'ask "save") answer->saved) (values (hasheq 'ask "save" 'unrestrict #t) answer->unrestricted)))
+       (asked j rest-of (cons what page) question check #:changes page #:patience (max save-patience (job-patience j)) #:most-rest most-saved)]
       [(outline) (asked j rest-of (cons what #f) (hasheq 'ask "outline") (lambda (a _rest) (answer->outline a (state-pages s))))]))
-  (reply (if (or (memq what '(open change save)) (not (or (symbol? answer) (pdf-refused? answer)))) answer #f))
+  (reply (if (or (memq what '(open change save unrestricted)) (not (or (symbol? answer) (pdf-refused? answer)))) answer #f))
   after)
 
 (define (open-with j s password)

@@ -2,7 +2,7 @@
 ;; PDF files, to read, and to mark and put notes on (docs/PDF.md). What reads and writes them is the library rackmac/pdf. This part draws the pages (view.rkt).
 ;;
 ;; A document's data is (list bytes changes): the file as it was read, and what was done to it since (changes.rkt). Changing it puts another list there.
-(require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/pdf rackmac/shell "changes.rkt" "view.rkt")
+(require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/old-office rackmac/pdf rackmac/shell "changes.rkt" "view.rkt")
 (provide start)
 
 (define here (in-kind 'pdf))
@@ -50,6 +50,7 @@
   (add-change! 'pdf-change-note "&Change Note\u2026" "Puts other words in the chosen note, or a note at the chosen highlight." change-note! on-mark? 20 10 #:context 30
                #:arguments (list at-mark (make-argument 'words string-type #:prompt "Note" #:default (lambda (ctx) (fourth (mark-in ctx))))))
   (add-change! 'pdf-remove-mark "&Remove Note or Highlight" "Takes the chosen note or highlight off the page, with the replies to it." remove-mark! on-mark? 20 20 #:context 40 #:arguments (list at-mark))
+  (add-change! 'pdf-remove-restriction "Remove Restri&ction\u2026" "Opens a copy that can be copied from, printed and changed freely. The document itself stays as it is, and the signatures in the copy no longer hold." remove-restriction! unrestrict? 40 10)
   (add-change! 'pdf-next-mark "Ne&xt Note or Highlight" "Goes to the next note or highlight in the file." (to-mark #f) read-here? 30 10)
   (add-change! 'pdf-previous-mark "&Previous Note or Highlight" "Goes to the note or highlight before." (to-mark #t) read-here? 30 20)
   (add-command! 'pdf-zoom-in "Zoom &In" "Shows the pages larger." (lambda (v) (pdf-view-zoom! v 'in)) 6 10 "Mod+=" "Mod+Plus")
@@ -112,11 +113,18 @@
 (define (mark-in ctx) (chosen-value-in ctx mark-data?))
 (define ((offers? what) ctx) (and (memq what (offered (context-value ctx))) #t))
 (define (on-mark? ctx) (and (pair? (offered (context-value ctx))) (mark-in ctx) #t))
+(define (unrestrict? ctx) (let ([s (and (read-here? ctx) (read-already (context-value ctx)))]) (and s (shown-pdf-unrestrict? s))))
+;; A copy without what its author restricted, in a tab of its own. The document itself keeps it.
+(define (remove-restriction! ctx)
+  (define made (apply unrestricted-pdf (kind-value-data (context-value ctx))))
+  (when (string? made) (error made))
+  (define words (string-append "This copy is without the restrictions." (if (second made) " The signatures in it no longer hold. Those in the file itself still do." "")))
+  (void (run-named-command 'open-copy ctx (copy-name ctx " without restriction.pdf") (first made) #f (string->immutable-string words))))
 (define (read-here? ctx) (and (kind-value? (context-value ctx)) (read-already (context-value ctx)) #t))
 (define (add-change! name title help run applies group order #:arguments [arguments '()] #:key [key #f] #:context [in-context #f])
   (define (run-unless-refused ctx . given)
     (define s (read-already (context-value ctx)))
-    (when (and (not (memq name '(pdf-next-mark pdf-previous-mark))) s (shown-pdf-refuses? s 'annotate)) (error (refused-words 'annotate)))
+    (when (and (not (memq name '(pdf-next-mark pdf-previous-mark pdf-remove-restriction))) s (shown-pdf-refuses? s 'annotate)) (error (refused-words 'annotate)))
     (apply run ctx given))
   (register! 'command name (make-command name run-unless-refused #:title title #:help help #:applies applies #:arguments arguments) #:scope here)
   (register! 'menu-item name (menu-item name 'pdf-review group order) #:scope here)
