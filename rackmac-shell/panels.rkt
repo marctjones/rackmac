@@ -63,7 +63,8 @@
 
 (define-command (show-panel [panel symbol-type])
   #:title "Show or Hide Panel" #:help "Shows a panel beside the documents, or hides it."
-  (let* ([w (context-workspace ctx)] [layout (shown-layout w)] [found (panel-named panel)])
+  ;; The layout is the window's, since a context that came through a part has only the part's document and no layout.
+  (let* ([layout (shown-layout (current-workspace))] [found (panel-named panel)])
     (unless found (raise-arguments-error 'show-panel "there is no such panel" "panel" panel))
     (define hide? (panel-in-front? layout panel))
     (arrange! (layout-change (if hide? (take-panel-away panel layout) (placed panel (panel-place found) layout (context-scope ctx)))))

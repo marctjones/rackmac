@@ -8,10 +8,11 @@
 (define (start _grants)
   (define (now) (call-service 'assistant 'now))
   (define shown (signal (now)))
+  (define asked-for? (box #f))      ; whether the person has just asked for the panel, which then has the keyboard where one types
   (register! 'assistant-listener 'assistant (lambda () (signal-post! shown (now))))
-  (register! 'panel 'assistant (panel "Assistant" 'right (element-view "Assistant" (lambda () (signal-set! shown (now)) (assistant-panel shown)))))
+  (register! 'panel 'assistant (panel "Assistant" 'right (element-view "Assistant" (lambda () (signal-set! shown (now)) (assistant-panel shown asked-for?)))))
   (register! 'command 'show-assistant
-             (make-command 'show-assistant (lambda (ctx) (run-named-command 'show-panel ctx 'assistant) (void))
+             (make-command 'show-assistant (lambda (ctx) (set-box! asked-for? #t) (run-named-command 'show-panel ctx 'assistant) (void))
                            #:title "&Show the Assistant" #:help "Opens the panel in which you ask the assistant." #:repeatable? #f))
   (register! 'menu 'assistant (menu-title "&Assistant" 65))
   (for ([name (in-list '(show-assistant assistant-undo-changes assistant-keep-changes assistant-next-change assistant-show-sent assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
@@ -39,27 +40,44 @@
   (string-append "Changed: "
                  (string-join (for/list ([c (in-list (hash-ref now 'changes))]) (format "~a, ~a" (car c) (if (= (cdr c) 1) "1 place" (format "~a places" (cdr c))))) "; ")))
 
-(define (assistant-panel shown)
+(define (assistant-panel shown asked-for?)
   (define typed (signal ""))
   (define problem (signal ""))
   (define (try thunk) (signal-set! problem (with-handlers ([exn:fail? exn-message]) (thunk) "")))
   (define (send!) (try (lambda () (call-service 'assistant 'send (string->immutable-string (signal-peek typed))) (signal-set! typed ""))))
   (define (run name) (lambda () (try (lambda () (call-service 'assistant 'do name)))))
   (define busy (signal-map (part-of 'busy?) shown))
+  ;; The end stays in view as the answer comes, until the person scrolls away from it.
+  (define said "")
+  (define conversation (signal (text-document said)))
+  (define conversation-view (text-view conversation #:grow 1 #:name "Conversation" #:read-only? #t))
+  (define (show-words! now)
+    (define words (as-text now))
+    (unless (equal? words said)
+      (define at-end? (text-view-position-rect conversation-view (string-length said)))
+      (set! said words)
+      (signal-set! conversation (text-document words))
+      (when at-end? (text-view-scroll-to! conversation-view (string-length words)))))
+  (while-attached! conversation-view (lambda () (show-words! (signal-peek shown)) (signal-observe! shown show-words!)))
+  (define question (text-area typed #:name "Ask the Assistant" #:lines 3 #:on-change (lambda (s) (signal-set! typed s))))
+  ;; After the window has put the keyboard in the panel, which is on the first button.
+  (while-attached! question (lambda ()
+                              (when (unbox asked-for?) (set-box! asked-for? #f) (call-soon (lambda () (focus! question))))
+                              void))
   (define (line of) (text (signal-map of shown) #:font 'caption #:foreground 'text-2 #:wrap? #t))
   (column #:grow 1 #:padding 10 #:gap 8 #:align 'stretch
           (text (signal-map (lambda (now) (string-append "May use: " (hash-ref now 'level-title))) shown) #:wrap? #t)
           (line (part-of 'where))
           (line documents-in-words)
-          (row #:gap 8 (button "New" #:action (run 'assistant-new)) (button "Programming\u2026" #:action (run 'assistant-programming)))
-          (row #:gap 8 (button "Give This Document" #:action (run 'assistant-add-document)) (button "What Was Sent" #:action (run 'assistant-show-sent)))
-          (text-view (signal-map (lambda (words) (text-document words)) (signal-map as-text shown)) #:grow 1 #:name "Conversation" #:read-only? #t)
+          (wrap-row #:gap 8 #:line-gap 8 (button "New" #:action (run 'assistant-new)) (button "Programming\u2026" #:action (run 'assistant-programming)))
+          (wrap-row #:gap 8 #:line-gap 8 (button "Give This Document" #:action (run 'assistant-add-document)) (button "What Was Sent" #:action (run 'assistant-show-sent)))
+          conversation-view
           (column #:gap 6 #:align 'stretch #:visible? (signal-map (lambda (now) (pair? (hash-ref now 'changes))) shown)
                   (text (signal-map changes-in-words shown) #:live 'polite #:font 'caption #:wrap? #t)
-                  (row #:gap 8 (button "Undo Changes" #:action (run 'assistant-undo-changes)) (button "Keep" #:action (run 'assistant-keep-changes))
-                       (button "Next" #:action (run 'assistant-next-change))))
+                  (wrap-row #:gap 8 #:line-gap 8 (button "Undo Changes" #:action (run 'assistant-undo-changes)) (button "Keep" #:action (run 'assistant-keep-changes))
+                            (button "Next" #:action (run 'assistant-next-change))))
           (text (signal-map (lambda (wrong now) (if (string=? wrong "") (state-in-words now) wrong)) problem shown) #:live 'polite #:font 'caption #:wrap? #t)
-          (text-area typed #:name "Ask the Assistant" #:lines 3 #:on-change (lambda (s) (signal-set! typed s)))
+          question
           (row #:gap 8
                (column #:grow 1)
                (button "Stop" #:enabled? busy #:action (lambda () (try (lambda () (call-service 'assistant 'stop)))))

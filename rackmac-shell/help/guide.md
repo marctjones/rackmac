@@ -81,6 +81,12 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 **File > Import Word Document as a Note** goes the other way: it makes a note of a `.docx`, `.odt`, `.rtf` or `.doc` file, and keeps its pictures in a folder beside the note. Tracked changes are accepted. Comments, page headers and other things a note has no place for are left out, and the message afterwards names them. The document stays as it is.
 
+## Have the assistant change a document
+
+Choose a model in Settings, under Assistant. Then choose Show the Assistant in the Assistant menu, type what you want, such as "make the second paragraph shorter", and press Send.
+
+The document changes as the answer comes. New words are green and underlined, and words that were taken out are struck through in red. **Undo Changes** takes all of it back and leaves what you typed yourself. **Keep** takes the marks away. **What Was Sent** shows what went to the model.
+
 ## Get something back
 
 - **Undo** is Cmd+Z, one step at a time.

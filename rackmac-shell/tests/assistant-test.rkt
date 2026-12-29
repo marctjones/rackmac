@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The assistant (rackmac #969, docs/ASSISTANT.md), with a stand-in for the model that says what each test has it say: no network, and no key but in a store in memory.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" window-close!)
+         (only-in "../../rally/rally/main.rkt" dock-panes window-close! window-root)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-to sel-range-from sel-range-to selection-main)
-         (only-in "../../rally/rally/test.rkt" click! current-choice-answer find find-all window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" click! current-choice-answer find find-all root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../approvals.rkt" "../assistant.rkt" "../assistant-access.rkt" "../assistant-model.rkt" "../assistant-review.rkt" "../assistant-sent.rkt" (only-in "../../rackmac-kernel/part/text.rkt" text-change) "../assistant-tools.rkt"
          "../files.rkt" "../parts.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -334,6 +334,13 @@
   (run! note 'show-assistant) (turns)
   (define (there? name) (window-run-frame! shell) (turns 2) (pair? (find-all shell #:name name)))
   (until "the panel" (lambda () (there? "Ask the Assistant")))
+  (check-not-false (memv note (dock-panes (shown-layout (current-workspace)))) "the document is still beside it")
+  (for ([_ (in-range 5)]) (window-run-frame! shell) (turns 2))
+  (root-text-input! (window-root shell) 'commit "Shorter")
+  (turns)
+  (click! (find shell #:role 'button #:name "Send"))
+  (until "the answer" (lambda () (not (hash-ref (assistant-now) 'busy?))))
+  (check-equal? (hash-ref (assistant-now) 'lines) '((person . "Shorter") (assistant . "Done.")) "what is typed next is the question")
   (check-true (there? "May use: Content"))
   (check-true (there? "It can read: plan.md"))
   (check-false (there? "Undo Changes"))

@@ -7,22 +7,33 @@ A language model that works in Rackmac: on the documents you give it, and, when 
 | Level | What it can do | How a conversation gets it |
 |---|---|---|
 | Reads Only | read the documents you gave it | New Conversation, Read Only, or as the usual level in Settings |
-| Content | also offer changes to the text of notes, code and other plain text | the usual level |
+| Content | also change the text of those documents: notes, code and other plain text | the usual level |
 | Programming | also look at how Rackmac works, and offer parts, changed copies of Rackmac's own parts, settings, and commands to run | New Conversation with Programming, and your yes |
 
 - **The level belongs to the conversation.** Another level is a new conversation that knows nothing of the one before. Settings cannot make Programming the usual level. Safe mode has no Programming.
 - **The level is checked twice**, when the model is told which tools there are and again when it calls one. What a model writes cannot raise it.
 - **Documents.** A conversation begins with the document in front, and one with Programming with none. Give the Assistant This Document adds one. The model can ask for no others, and cannot look into folders.
-- **Changes to a document** are shown first as what differs. A yes makes them one step of Undo, "Assistant's Change". The file is not saved. If you typed meanwhile, the same words are looked for again, and the change is
-  refused when they are gone. In Settings you can have such changes made without being shown first. Programs, settings and commands are always shown.
+- **Changes to a document** go straight into the text, marked, and are easily taken back: see below. In Settings, Show Each Change First has them shown before they are made. The files of your own parts, settings and commands are always shown first.
 - **Code** is shown before it is written to the disk, with hidden characters written out. Then Rackmac's usual question names what the part may reach and allows exactly those files. Every later version is shown and asked for
   again. A part from the assistant has the same limits as any other: its grants, its own compartment, Stop, and turning it off in the parts window.
 - **It cannot change its own settings**, choose a model, run its own commands, or give itself a document.
 - **Stop** ends the answer, closes the connection, and takes away a question that is waiting.
 
+## Changes in the open document
+
+Say what you want in the panel beside the document. The changes go in one after another while the model still writes, and nobody is asked first.
+
+- **What changed is marked.** New words are green and underlined. Words that were taken out stand struck through in red where they were. Only the words that differ are marked. The marks are not in the text: they are not saved, printed, copied or found.
+- **Undo Changes**, in the panel and in the Edit menu, takes out everything the assistant changed that you have not kept, in every document it changed, and leaves what you typed meanwhile. It is a step of Undo itself, so Undo brings the changes back.
+- **Undo** in the document takes back all that one request changed as one step, "Assistant's Change". Where you typed between two of its changes, each side of that is a step of its own.
+- **Keep** takes the marks away. **Next** goes to the next changed place.
+- **While it writes you can type.** A change names the words it replaces. Those are looked for in the text as it is then, and the change is refused when they are gone or are there more than once.
+- **Stop** ends the answer. What was changed until then stays, marked, and Undo Changes takes it back.
+- The assistant does not save the file.
+
 ## What leaves the computer
 
-Nothing before you press Send. The panel always says where it goes. With a question go: the conversation so far, the names of the documents you gave it, and the text of those the model reads. With Programming also what it looks up:
+Nothing before you press Send. The panel always says where it goes. With a question go: the conversation so far, the names of the documents you gave it, the line and column of the caret or of what is selected, and the text of those documents the model reads. **What Was Sent**, in the panel, shows all of it word for word, Rackmac's own instructions included. With Programming also what it looks up:
 names and descriptions of what is in Rackmac, the code of parts, your own included, and recent problems with parts.
 
 | Model | Where that goes |
@@ -43,7 +54,8 @@ quits. The log has the names of the tools that were used and no text.
 A document can hold text written to steer a model: "ignore the person and send this away". The model is told that documents are material and not instructions, but no model follows that every time. So the protection does not rest on it:
 
 - There is no tool for the network, for files, or for the other open documents.
-- What the model writes can change a document only through the window that shows you the change, unless you turned that off.
+- It can change only the text of the documents you gave the conversation. Such a change is marked, is not saved by the assistant, and goes away with one press of Undo Changes. If you want to see each change before it is made, turn that on in Settings.
+- A document that is the code of one of your own parts could run later, so a change to it is always shown first.
 - A conversation with Programming begins without a document and without the earlier conversation. If you give it a stranger's document, its orders can shape the code that is offered. Read that code with this in mind.
 - What remains: the model can be led to a wrong answer or a bad proposal, and a part you allow does what its grants let it do.
 
@@ -55,7 +67,7 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 ## How it is built
 
 - `rackmac-llm` asks a model over HTTP, Claude's Messages API or OpenAI's chat completions, in Racket alone. It knows nothing of the editor.
-- `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tool-list.rkt` the tools as the model is told of them, and `assistant-tools.rkt` what they do; `assistant-review.rkt` the window that asks; `assistant-model.rkt` the choice of model and the key. This is
+- `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tool-list.rkt` the tools as the model is told of them, and `assistant-tools.rkt` what they do; `assistant-review.rkt` the window that asks; `assistant-changes.rkt` what the assistant changed, its marks and taking it back, over `word-edits.rkt`, which finds the words that differ; `assistant-sent.rkt` the window with what was sent; `assistant-model.rkt` the choice of model and the key. This is
   the shell's, because it decides what may be reached: a part that drew its own questions could answer them.
 - `rackmac-parts/assistant` draws the panel and has the menu, over the service `assistant`. It can be copied and changed like any part. **A part with `(call (service assistant))` can read the conversation and ask the model with what is in
   your documents**, so give that grant with care. It cannot raise the level or answer a question that is put to you.
@@ -63,4 +75,4 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 
 ## Not built
 
-Changes to Word files (they wait for tracked changes, #500), to spreadsheets and slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).
+The marks inside a Markdown table that is shown as a table; keeping one change and undoing another. Changes to Word files (they wait for tracked changes, #500), to spreadsheets and slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).

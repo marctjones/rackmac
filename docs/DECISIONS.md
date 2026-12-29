@@ -617,6 +617,17 @@ loosened later.
 
 **Where.** Marc, 2026-12-29: "Yes", to this as it was recommended.
 
+## 41. The assistant changes the open document at once, with marks and one step back (2026-12-29)
+
+**Decision.** The assistant's changes go straight into the open document as the model writes them. They are marked in the text, and can be undone at once.
+
+**Reason.** The owner wants to talk with the assistant beside a document and see it change.
+
+**Replaces or amends.** Entry 39, where each change was shown before it was made. That is a setting now. The rest is the builder's choice: Undo Changes takes out all that was not kept and leaves what the person typed; Undo takes back
+a request as one step; the files of the person's own parts are still shown first. How it works is in [ASSISTANT.md](ASSISTANT.md). Whether an installed Claude Code may be a way to reach a model is open: the owner was asked.
+
+**Where.** Marc, 2026-12-29: "I love the idea of having a chat window next to a text document and telling it to make changes and having the AI make changes live to the text document instantly with some visual indication of the changes and a ln ability to undo the changes promptly".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
