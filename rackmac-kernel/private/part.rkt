@@ -2,7 +2,7 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/file racket/list racket/match racket/path
-         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
+         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "live.rkt" "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
          part-libraries names-for-parts every-name-for-parts file-that-defines part-space shared-space compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
@@ -244,8 +244,9 @@
     (syntax-e spec)))
 
 ;; Declares each module in the namespace as it goes, since one that requires it is compiled against it. Gives the compiled
-;; forms, each after those it requires. lines?: whether an error while it runs is to name its line (line-marks.rkt), which takes some time.
-(define (compile-part source space #:lines? [lines? #f])
+;; forms, each after those it requires. live?: whether it is a part that is being written: its definitions can be changed while it runs (live.rkt), and an error
+;; while it runs names its line (line-marks.rkt). Both take some time.
+(define (compile-part source space #:live? [live? #f])
   (define modules (part-source-modules source))
   (define (add name above done)
     (cond
@@ -257,7 +258,7 @@
                      (values its-name (read-forms (car file+content) (cdr file+content)))))
        (define forms (replace-definitions (read-forms name (hash-ref modules name)) new))
        (define before (for/fold ([done done]) ([r (in-list (own-requires forms))]) (add r (cons name above) done)))
-       (define form (compile-module name forms space #:lines? lines?))
+       (define form (compile-module name forms space #:live? live?))
        (declare-part! (list form) space)
        (cons (cons name form) before)]))
   (reverse (map cdr (add (part-manifest-main (part-source-manifest source)) '() '()))))
@@ -265,17 +266,19 @@
 ;; Under a weaker code inspector, so source that names an unsafe or protected operation is refused. The libraries the
 ;; expander loads for its macros are loaded under the kernel's own: Racket refuses them otherwise. language: only the tests
 ;; name another, to see what holds when the part language has a hole; it has to require line-begin.rkt too.
-(define (compile-module name forms space #:lines? [lines? #f] #:language [language ''rackmac/part])
+(define (compile-module name forms space #:live? [live? #f] #:language [language ''rackmac/part])
   (define strong (current-code-inspector))
-  (define body (if lines? (list (cons #'module-begin-with-lines forms)) forms))
-  (parameterize ([current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
+  (define body (if live? (list (cons #'module-begin-with-lines (for/list ([f (in-list forms)]) (live-form name f)))) forms))
+  (parameterize ([compile-enforce-module-constants (not live?)]
+                 [current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
     (in-space space (lambda () (compile (datum->syntax #f (list* #'module (string->symbol name) language body)))))))
 
 ;; An expression or a definition that is tried in a module of a part that is loaded (trying.rkt). It can name what the part language and that module have,
 ;; as the part's own code can. It is compiled under the kernel's own inspector, since what a contract lifts out of an expression becomes a
 ;; variable of the module that a weaker one may not name; it runs under the part's.
 (define (compile-tried form namespace)
-  (parameterize ([current-namespace namespace]) (compile (namespace-syntax-introduce form))))
+  (parameterize ([current-namespace namespace] [compile-enforce-module-constants #f])
+    (compile (mark-lines (expand (namespace-syntax-introduce form)) (lambda (source) (and (string? source) source))))))
 (define (loading-under strong)
   (define load (current-load/use-compiled))
   (lambda (path expected) (parameterize ([current-code-inspector strong]) (load path expected))))
@@ -312,7 +315,7 @@
 ;; Runs the part's modules, which go by their files' names so that they find each other and others as any module does: only for a
 ;; thunk that runs as the part. What is run is what was read and approved, and not what the files, or compiled ones beside them,
 ;; say by now. path: the part's, as for read-part-source.
-(define (start-of-ordinary source path #:lines? [lines? #f])
+(define (start-of-ordinary source path #:live? [live? #f])
   (define modules (part-source-modules source))
   (define main (part-manifest-main (part-source-manifest source)))
   (define folder (if (directory-exists? path) (path->directory-path path) (path-only path)))
@@ -334,18 +337,18 @@
        (unless (and pieces (> (length pieces) 2) (eq? (syntax-e (car pieces)) 'module)) (error 'part "~a is not a module" file))
        (parameterize ([current-load-relative-directory folder])
          (define its (datum->syntax #f (cons #'module (cdr pieces)) form))
-         (eval (if lines? (mark-lines (expand its) (lambda (source) (and (equal? source file) (path->string name)))) its)))]))
-  (parameterize ([current-load/use-compiled load-module])
+         (eval (if live? (mark-lines (expand its) (lambda (source) (and (equal? source file) (path->string name)))) its)))]))
+  (parameterize ([current-load/use-compiled load-module] [compile-enforce-module-constants (not live?)])
     (check-start main (dynamic-require (build-path folder main) 'start (lambda () #f)))))
 
 ;; ---- keeping compiled parts -----------------------------------------------------------------------
 
 ;; One file for each part, with the key on its first line. A kept form is trusted as the kernel's own code is, so the folder
 ;; must be one that no part can write. The libraries the part was given are in the key, since the form has their names. The form of a shipped part is
-;; good wherever Rackmac is put; one whose lines are marked names the module that marks them by its path, which is why that is in the key.
-(define (key-of source libraries lines?)
+;; good wherever Rackmac is put; one that can be changed names the modules that make it so by their paths, which is why that is in the key.
+(define (key-of source libraries live?)
   (string->bytes/utf-8
-   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) (part-source-on source) (and lines? (path->string language-name)) language-identity (library-identities libraries)
+   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) (part-source-on source) (and live? (path->string language-name)) language-identity (library-identities libraries)
                                                               (version) (system-type 'vm) (system-library-subpath #f))))))))
 ;; A copy of a shipped part and that part are both loaded at a start, so each has its file.
 (define (kept-file folder source)
@@ -353,22 +356,22 @@
   (build-path folder (format "~a~a.zo" (part-manifest-id m) (if (part-manifest-copy-of m) ".copy" ""))))
 
 ;; The compiled forms kept for this very source, or #f.
-(define (kept-part folder source libraries #:lines? [lines? #f])
+(define (kept-part folder source libraries #:live? [live? #f])
   (define file (kept-file folder source))
   (with-handlers ([exn:fail? (lambda (_) #f)])   ; missing, or damaged: it is compiled again
     (call-with-input-file file
       (lambda (in)
-        (and (equal? (read-bytes-line in) (key-of source libraries lines?))
+        (and (equal? (read-bytes-line in) (key-of source libraries live?))
              (parameterize ([read-accept-compiled #t]) (for/list ([form (in-port read in)]) form)))))))
 
 ;; Written beside its place and moved there, so that nobody reads half of one.
-(define (keep-part! folder source libraries forms #:lines? [lines? #f])
+(define (keep-part! folder source libraries forms #:live? [live? #f])
   (define file (kept-file folder source))
   (define fresh (path-add-extension file (string->bytes/utf-8 (format ".~a" (current-inexact-milliseconds))) #"."))
   (make-directory* folder)   ; the first start on a machine has none yet
   (call-with-output-file fresh
     (lambda (out)
-      (write-bytes (key-of source libraries lines?) out)
+      (write-bytes (key-of source libraries live?) out)
       (newline out)
       (for ([form (in-list forms)]) (write form out))))
   (rename-file-or-directory fresh file #t))

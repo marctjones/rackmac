@@ -2,7 +2,7 @@
 ;; What stands round the text of a part that is not one of Rackmac's own, so that an error while it runs names its line (line-marks.rkt). It marks the lines while the module is
 ;; expanded, so that compiling it expands it once more at the most, and in the same module: each new expansion of a module runs again what the macros of all the libraries
 ;; under it need, which takes longer than the part's own text. It grants nothing: what a mark is put round keeps the inspector that it was read under.
-(require (for-syntax racket/base "line-marks.rkt"))
+(require (for-syntax racket/base "line-marks.rkt") (only-in "live.rkt"))
 (provide module-begin-with-lines)
 
 (define-syntax (module-begin-with-lines stx)

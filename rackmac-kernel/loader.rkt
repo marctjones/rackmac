@@ -42,7 +42,13 @@
     #:omit-constructor]
   [load-part-again! (-> path-string? #:from (or/c 'person 'installed) #:approval approval? part?)]
   ;; What a person types to try it inside a part that is loaded. Gives #f, or what went wrong and the file and line of the part where, if any.
-  [try-in-part (-> owner? string? output-port? (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?)))))]
+  [try-in-part
+   (->* (owner? string? output-port?) (#:module (or/c #f string?) #:source (or/c #f string?) #:line exact-positive-integer?)
+        (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?)))))]
+  ;; What is other in a part since it was loaded, because a person ran it inside: the newest first.
+  [struct live-change ([module string?] [name (or/c #f symbol?)] [text string?] [before (or/c #f string?)] [entries list?]) #:omit-constructor]
+  [live-changes (-> owner? (listof live-change?))]
+  [take-back-change! (-> owner? live-change? (or/c #f (cons/c string? any/c)))]     ; gives what try-in-part gives
   [part-question (-> path-string? (or/c #f question?))]
   [request-words (-> (or/c known-request? approved-request?) string?)]
   [request-by-name? (-> known-request? boolean?)]     ; it asks for a program that the person has to point to
