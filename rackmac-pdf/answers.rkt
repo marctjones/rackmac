@@ -14,7 +14,8 @@
   [struct pdf-link ([boxes (listof (list/c real? real? real? real?))] [target (or/c place/c (list/c 'address string?) 'other)])]
   [struct pdf-heading ([level exact-positive-integer?] [title string?] [page count/c] [top (or/c #f real?)])]
   ;; sizes: of the pages. asks-not: what the file's author asks readers not to do. It protects nothing: whoever shows the file decides what to make of it.
-  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))])]
+  ;; labels: the names that the file gives its pages, such as iv, "" for one without; #f when it gives none. turns?: whether pages can be asked for turned.
+  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))] [labels (or/c #f (vectorof string? #:immutable #t))] [turns? boolean?])]
   [answer->opened (-> hash? (or/c #f pdf-opened?))]
   [answer->pages (-> hash? (or/c #f (vectorof size/c #:immutable #t)))]
   [answer->words (-> hash? bytes? (or/c #f pdf-words?))]
@@ -24,15 +25,15 @@
   [answer->outline (-> hash? count/c (or/c #f (listof pdf-heading?)))]
   [most-pages count/c]))
 
-(struct pdf-opened (sizes asks-not) #:transparent)
+(struct pdf-opened (sizes asks-not labels turns?) #:transparent)
 ;; places: of the letter number i of the text its left, top, right and bottom, at 4i.
 (struct pdf-words (text places) #:transparent)
 ;; target: a page, from 0, with how far down it, if the file says; an address as the file has it, which nothing has checked; or something that is not followed.
 (struct pdf-link (boxes target) #:transparent)
 (struct pdf-heading (level title page top) #:transparent)
 
-(define-values (most-pages most-side most-letters most-links most-headings most-address most-title)
-  (values 20000 200000 2000000 20000 50000 4000 500))
+(define-values (most-pages most-side most-letters most-links most-headings most-address most-title most-label)
+  (values 20000 200000 2000000 20000 50000 4000 500 100))
 
 ;; A list, no longer than that, of what `one` makes of each; #f where it makes #f of any.
 (define (all-of v most one)
@@ -52,7 +53,15 @@
   (define sizes (answer->pages a))
   (define said (hash-ref a 'restricted '()))
   (define names (if (eq? said (json-null)) '() (all-of said 100 (lambda (v) (and (string? v) v)))))
-  (and sizes names (pdf-opened sizes (for/list ([known (in-list '(copy print))] #:when (member (symbol->string known) names)) known))))
+  (define labels (if (none? (hash-ref a 'labels #f)) '() (labels-in (hash-ref a 'labels) (if sizes (vector-length sizes) 0))))
+  (and sizes names labels
+       (pdf-opened sizes (for/list ([known (in-list '(copy print))] #:when (member (symbol->string known) names)) known)
+                   (and (pair? labels) (vector->immutable-vector (list->vector labels)))
+                   (eq? (hash-ref a 'turns #f) #t))))
+(define (none? v) (or (not v) (eq? v (json-null))))
+(define (labels-in v pages)
+  (define all (all-of v most-pages (lambda (s) (and (string? s) (<= (string-length s) most-label) (string->immutable-string (string-normalize-spaces (without-marks s)))))))
+  (and all (= (length all) pages) all))
 
 (define (answer->words a rest)
   (define text (hash-ref a 'text #f))
@@ -107,6 +116,7 @@
               (define place (and (exact-positive-integer? level) (string? title) (or (place-in v pages) 'nowhere)))
               (and place (if (pair? place) (pdf-heading (min level 50) (one-line title) (second place) (third place)) 'nowhere)))))
   (and all (filter pdf-heading? all)))
+(define (without-marks s) (regexp-replace* #px"\\p{Cc}|\\p{Cf}" s " "))      ; what does not show, such as an end of a line
 (define (one-line s)
-  (define line (string-normalize-spaces (regexp-replace* #px"\\p{Cc}|\\p{Cf}" (substring s 0 (min most-title (string-length s))) " ")))
+  (define line (string-normalize-spaces (without-marks (substring s 0 (min most-title (string-length s))))))
   (if (string=? line "") "Untitled" line))

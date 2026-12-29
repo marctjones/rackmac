@@ -6,7 +6,7 @@ judgement: a web search found no figures for ordinary office files. Lines of cod
 
 ## The order
 
-_On 2026-12-25 every format here but PDF opens on `develop`. The last column says where each stands._
+_Every format here opens on `develop`, PDF since 2026-12-29. The last column says where each stands._
 
 | | Format | Why here | Where it stands |
 |---|---|---|---|
@@ -14,7 +14,7 @@ _On 2026-12-25 every format here but PDF opens on `develop`. The last column say
 | 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables was there. CSV put the grid in place that Excel needs | Built, to read and edit ([SHEETS.md](SHEETS.md)) |
 | 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and .docx files need them anyway | Built, with crop, turn and resize ([PICTURES.md](PICTURES.md)) |
 | 3 | **PowerPoint** (.pptx) | Common, and the largest to draw well | Built, to read and edit ([SLIDES.md](SLIDES.md)) |
-| 4 | **PDF** | Probably what office workers open most, but its reader has to run in the sandbox | Being built (#224, [PDF.md](PDF.md)), with Excise as the reader (entry 34) |
+| 4 | **PDF** | Probably what office workers open most, but its reader has to run in the sandbox | Built on 2026-12-29 (#224, [PDF.md](PDF.md)), with Excise as the reader (entry 34) |
 | – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing | Excel and PowerPoint built; PDF after its reader |
 | – | **Word, fuller** | After the other common formats. It does not wait for PDF (the plan) | Showing .docx in pages is being built (#981) |
 | 5 | **Rarer, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each | Built, sooner than the order asks. OpenDocument texts and RTF files can be edited too |
@@ -39,7 +39,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Left out:* changing a PDF's text, redaction, certificates for signing, reading scans (OCR).
 - *Needs:* a program made from Excise that draws pages and answers over its pipes, in a sandboxed process (rally #414), built for the three systems. Marc chose Excise in place of PDFium on 2026-12-25
   ([DECISIONS.md](DECISIONS.md), entry 34); the messages are in [PDF.md](PDF.md). Whether editing goes through it too is asked when that step comes (#961).
-- *Have:* writing PDF. Reading has begun (#224).
+- *Have:* writing PDF, and reading: pages, Find, copying, links, the outline, passwords, turning and printing.
 
 **Pictures.** #746, the light edits of #747.
 

@@ -2,6 +2,7 @@
 ;; Made-up documents, one of each format that Rackmac shows in a way of its own, for the tests that look at them in a real window.
 (require racket/contract/base racket/file racket/string
          (only-in "../../../rackmac-docx/tests/build.rkt" docx-bytes wml-namespaces) (only-in "../../../rackmac-odf/tests/build.rkt" sample)
+         (only-in "../../../rackmac-pdf/tests/sample.rkt" sample-pdf)
          (only-in "../../../rackmac-pptx/tests/build.rkt" deck-file shape sheet words)
          (only-in "../../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of))
 (provide (contract-out [write-documents! (-> path-string? (listof path?))]))   ; into the folder, in the order they are to be shown
@@ -122,7 +123,7 @@ END
 
 (define documents
   `(("Garden Open Day.md" . ,note) ("Agreement.docx" . ,letter) ("Fonts.docx" . ,in-fonts) ("Budget.xlsx" . ,budget) ("River path.pptx" . ,deck)
-    ("Report.odt" . ,(sample "report.odt")) ("Orders.svg" . ,drawing)))
+    ("Report.odt" . ,(sample "report.odt")) ("Orders.svg" . ,drawing) ("Leaflet.pdf" . ,(sample-pdf))))
 (define (write-documents! folder)
   (make-directory* folder)
   (for/list ([d (in-list documents)])

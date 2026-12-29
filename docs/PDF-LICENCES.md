@@ -1,7 +1,11 @@
 # What shipping Excise's PDF program asks of Rackmac
 
 Notes for Marc (#1022), read on 2026-12-25 from the licence folder of Excise's trial program for macOS, `excise-pages-3.31.0-trial1`. They quote and point; where a text leaves a question open, the question is
-listed and not answered, until someone does. The released program has to be read again, since its folder can differ.
+listed and not answered, until someone does.
+
+**The released program, 3.36.0, was read on 2026-12-29,** for macOS, Windows and Linux. Its folder has a text for each of the 19 packages that its `index.json` names, and Excise's own licence. The notices that were missing in the
+trial are there: Wuffs (its copyright line in `index.json`, with the Apache licence), Vulkan Memory Allocator, D3D12 Memory Allocator and SPIRV-Cross. New since the trial is Apache PDFBox's JBIG2 decoder, with its NOTICE and what was
+changed. The macOS library still has no FreeType in it. Nothing else asks for more than what section 4 does. `rackmac-shell/tests/real-window/package-test.rkt` looks for the texts in the application.
 
 Rackmac ships the program as a file of its own beside its own files, unchanged, starts it as a separate process and talks to it through pipes ([PDF.md](PDF.md)).
 

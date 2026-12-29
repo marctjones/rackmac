@@ -217,11 +217,12 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Breaks are words only where nothing else shows them.** On one long page a page break is "— page break —" and the end of a section says how the next one begins. On pages a page starts there, and the words are left out; the break is still a step for the caret,
   and Backspace and Delete take it out. A break that starts no page, such as one in a table's cell, keeps its words. `break-marks` in `look.rkt` makes both, and a `page-decorations` entry
   is told which of the two the view needs.
-- **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
+- **Each section is on its own paper**, with its headers, footers and page numbers, so an annex can lie on its side in the middle of a letter. `page-breaks.rkt` puts the section's number on its first paragraph, as Rally's
+  attribute `section`, and the `paper-look` has the pages of each. One that goes on on the same page is part of the one before it, and one on other paper starts a page, whatever the file says. In the window a section that is to
+  start on an odd or an even page starts on the next one; on paper an empty page comes before it where one is needed.
 - **A header is a small document of its own**, read as the text is (`rackmac-docx/story-text.rkt`): fonts, colours, tables, pictures and tabs as the file has them, with the numbers of the page. It stands as far from the edge of the paper as the
   file says. A picture that floats stands beside the words or in a line of its own, and one that is higher than a third of the page is left out, as one behind the whole page is. The words of a text box, as Word's own page numbers often are,
-  stand below the rest, and what a frame puts at the right is at the right. Shapes and lines are not drawn. Rally does not say how high a header is, so `edge-height.rkt` estimates it, and one that is higher than its margin pushes the text down on every page,
-  not only on its own (rally #629). Headers are changed with the commands of the menu Layout, not on the page, and the file keeps what does not show.
+  stand below the rest, and what a frame puts at the right is at the right. Shapes and lines are not drawn. One that is higher than its margin, such as a letterhead, moves the text of its own page down. Headers are changed with the commands of the menu Layout, not on the page, and the file keeps what does not show.
 - **Shapes, text boxes, groups and word art are pictures in the text**, each where it is anchored. `rackmac-docx/drawings.rkt` reads them, DrawingML and VML, as plain data, which the text's `word-object` has; `rackmac-shell/word-drawing.rkt` makes a slide
   of one and paints it with `slide-paint.rkt`. Rally shows things only in a line and not at a place on the page (rally #537), so one that floats takes room in the text. A floating one that is nothing but text boxes is only as high as its words. Nobody can type in
   them, and the file keeps them as they are. An embedded object shows its picture where that is in a format that Rackmac reads, and else its name.
@@ -232,11 +233,12 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
 - **Tables have the file's lines, margins and fills**, by what the cell, the row, the table and its style say, with the parts that a style tells apart, such as the first row and the bands (`rackmac-docx/table-looks.rkt`,
   #1025). Rows that the file marks as a heading stand on every page that the table goes on to. A line that is automatic or nearly black is as dark as the text. A person who edits sees faintly where the cells are of a table without lines.
-  Read only: saving leaves what the file says. All cells of a table have the same margins, those that most have; double, dashed and dotted lines are plain ones; and the height that a file gives a row, where words stand
-  in a high cell and how far a table is from the margin do not show (rally #628).
+  Rows are as high as the file says, words stand at the top, in the middle or at the bottom of a cell, a cell can have margins of its own, and a table is indented, in the middle or at the end as in the file. Before Word 2013 a table's words
+  are in line with those around it, so its edge is further out (`tables-out-by-margin?`). Lines are whole, double, dashed or dotted, and Word's rarer kinds are the nearest of these. So it is for RTF and OpenDocument files.
+  Read only: saving leaves what the file says.
 - **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
   whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word. The pages are made a piece at a time, so the window goes on and Stop is reached (#1061).
-- **On paper each section has its own paper, headers and footers**, which the window cannot show yet (rally #621). Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
+- **On paper too each section has its own paper, headers and footers.** Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
   the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Footnotes and endnotes are after the text**, since Rally has no place for them at the foot of a page (rally #520), and a
   message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in ten.
 - Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.

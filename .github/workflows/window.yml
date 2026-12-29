@@ -66,6 +66,12 @@ jobs:
         run: |
           mkdir logs pictures
           raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt 2>&1 | tee logs/compile.txt
+      # the released program that reads PDF files, in the system's own sandbox (rackmac #224); it opens no window
+      - name: PDF files
+        if: ${{ !cancelled() }}
+        run: |
+          racket tools/package/pdf-program.rkt
+          raco test rackmac-shell/tests/pdf-program-test.rkt rackmac-shell/tests/pdf-real-test.rkt 2>&1 | tee logs/pdf.txt
       # each system has a clock of its own for them (rackmac #941)
       - name: Time limits
         if: ${{ !cancelled() }}

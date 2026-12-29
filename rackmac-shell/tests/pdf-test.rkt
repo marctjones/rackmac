@@ -1,13 +1,12 @@
 #lang racket/base
 ;; The element that shows a PDF file, which the PDF part draws, in a window that is not on the screen, with the stand-in of rackmac-pdf for the program that reads PDF: its files are lists.
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" column request-clipboard-text scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels)
-         (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics shortcut-mod semantics-name semantics-text)
+         (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width column request-clipboard-text scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
+         (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics rect-w rect-x rect-y semantics-actions shortcut-mod semantics-name semantics-text semantics-text-bounds semantics-text-runs text-content-anchor text-content-caret text-content-runs text-run-text)
          (only-in "../../rally/rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-picture headless-root headless-up! make-headless press! root-element root-focus! root-focused)
          "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" "part-code.rkt")
 (start-shell!)
-(void (load-approved! (build-path shipped-folder "pdf")))
-(part-names 'pdf "view.rkt" pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected?)
+(part-names 'pdf "view.rkt" pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected? pdf-view-turn!)
 
 (define started 0)
 (define (start)
@@ -17,7 +16,8 @@
 (define (read-file . said) (read-shown-pdf (apply stand-in-file said)))
 
 (test-case "without a program that reads PDF, that is what is said"
-  (check-equal? (read-file '(page 10 10)) "Rackmac cannot show PDF files yet."))
+  (use-pdf-program! (shipped-pdf-program (find-system-path 'temp-dir)))
+  (check-equal? (read-file '(page 10 10)) "This copy of Rackmac came without the program that reads PDF files."))
 (use-pdf-program! start)
 
 (test-case "a damaged file, and one with a password"
@@ -47,6 +47,7 @@
   (define at (* 4 (+ x (* w y))))
   (for/list ([i 3]) (bytes-ref pixels (+ at i))))
 (define (until-color h x y c) (until (format "~a at ~a, ~a" c x y) (lambda () (equal? (color-at h x y) c))))
+(define (settle-turns!) (for ([_ 5]) (sleep 0.05) (turns 3)))
 (define (settle! h) (for ([_ 5]) (turns 3) (headless-frame! h)))
 (define-values (red green white) (values '(255 0 0) '(0 255 0) '(255 255 255)))
 (define (three) (read-file '(outline (1 "One" 0 #f) (2 "Two" 1 50))
@@ -191,4 +192,53 @@
   (until-color h 200 200 red)
   (define first-page (first (element-children (first (element-children (scroll-of v))))))
   (check-equal? (semantics-name (element-semantics first-page)) "Page 1 of 3")
-  (until "its text" (lambda () (headless-frame! h) (equal? (semantics-text (element-semantics first-page)) "Hello world\nClick me"))))
+  (until "its text" (lambda () (headless-frame! h) (equal? (semantics-text (element-semantics first-page)) "Hello world\nClick me")))
+  ;; it moves through it by lines and letters, knows where they are, and can select
+  (define now (element-semantics first-page))
+  (define (content) ((semantics-text-runs now)))
+  (check-equal? (map text-run-text (text-content-runs (content))) '("Hello world" "Click me"))
+  (define bounds (first ((semantics-text-bounds now) 0 5)))
+  (check-= (rect-x bounds) 20 1/10)      ; 15 points
+  (check-= (rect-w bounds) 40 1/10)
+  (check-= (rect-w (first ((semantics-text-bounds now) 3 3))) 0 0)
+  ((hash-ref (semantics-actions now) 'set-selection) '(6 . 11))
+  (check-equal? (list (text-content-anchor (content)) (text-content-caret (content))) '(6 11))
+  (check-true (pdf-view-selected? v)))
+
+(test-case "pages have the names that the file gives, and Go to Page knows both"
+  (define s (read-file '(labels "i" "II" "1" "") '(page 10 10) '(page 10 10) '(page 10 10) '(page 10 10)))
+  (check-equal? (for/list ([i 4]) (shown-pdf-page-words s i)) '("Page i, 1 of 4" "Page II, 2 of 4" "Page 1, 3 of 4" "Page 4 of 4"))
+  (check-equal? (map (lambda (w) (shown-pdf-page-named s w)) '("i" " ii " "1" "2" "4" "5" "0" "x")) '(0 1 2 1 3 #f #f #f)))
+
+(test-case "a page that is turned, its words, its links and what is found"
+  (define s (read-file '(turns) '(page 225 225 (part 255 0 0 0 0 225 112)) '(page 225 100 (color 0 255 0) (words "Hello world" 15 30) (link (15 60 75 75) 0 50))))
+  (define-values (v h) (window s))
+  (until-color h 200 60 red)
+  (check-equal? (color-at h 200 250) white)
+  (check-true (pdf-view-turn! v 90))
+  (until-color h 250 250 red)           ; its upper half is at the right now
+  (check-equal? (color-at h 60 60) white)
+  (check-true (pdf-view-turn! v 90))
+  (until-color h 60 250 red)
+  (check-true (pdf-view-turn! v -90))
+  (check-true (pdf-view-turn! v -90))
+  (until-color h 200 60 red)
+  (check-equal? (shown-pdf-turns s) (hasheqv))
+  ;; one that is wide becomes high, and another view of the same file follows
+  (define-values (other other-window) (window s #:height 700))
+  (pdf-view-go! v 1)
+  (settle! h)
+  (check-equal? (hash-ref said 'page) 1)
+  (define told #f)
+  (pdf-view-find! v "world" #f (lambda (which n _done?) (set! told (list which n))))
+  (until "the word" (lambda () (headless-frame! h) (equal? told '(1 1))))
+  (check-true (pdf-view-turn! v 90))
+  (check-equal? (shown-pdf-sizes s) #((225 . 225) (100 . 225)))
+  (check-equal? (list (shown-pdf-down s 0 50) (shown-pdf-down s 1 50)) '(50 0))
+  (settle! h)
+  (check-equal? told '(1 1))
+  (check-equal? (shown-pdf-text s 1) "Hello world")
+  (until-color other-window 170 600 green))
+(test-case "a program that cannot turn pages leaves them"
+  (define-values (v _h) (window (three)))
+  (check-false (pdf-view-turn! v 90)))
