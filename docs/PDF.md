@@ -192,14 +192,16 @@ question  {"ask":"links","page":0,"turn":90}
 - **`top` is the exception**, in a link and in `outline`: it is always how far down the page it leads to **without** a turn, since that page can be turned in another way than the one the link is on.
 - Another `turn` than these is answered with `{"error":"unsupported"}`.
 
-### 2.8 Proposed: changing a file
+### 2.8 Changing a file
 
-_Proposed on 2026-12-29 to the Excise project, after Marc chose Excise for editing too ([DECISIONS.md](DECISIONS.md), entry 45). Neither side is built. `version` stays 1._
+_Agreed with the Excise project on 2026-12-29, after Marc chose Excise for editing too ([DECISIONS.md](DECISIONS.md), entry 45). `version` stays 1. Excise builds highlights and notes first, for its 3.51.0, in files without a
+signature and without a password. Forms and pages have no release yet, so what is said of them here can still change._
 
 **The idea: the file stays as it was opened, and there is a list of changes.** Rackmac keeps the list and always sends the whole of it. The program shows the file with exactly these changes. So Undo is the same list without its
 last change, and when the program was ended, Rackmac opens the file again and sends the list. The program keeps nothing that Rackmac does not know.
 
-**What it can do** it says in the answer to `open`, and Rackmac offers only that: `"changes":["highlight","note","fill","pages","turn","insert"]`. Without `changes` the file is for reading only.
+**What it can do with this file** it says in the answer to `open`, and Rackmac offers only that: `"changes":["highlight","note","fill","pages","turn","insert"]`. It is about the one file and not about the program: a file with a
+signature or a password can have fewer. Without `changes`, or with none, the file is for reading only. Whoever has `highlight` or `note` has `set-mark` and `remove-mark` too.
 `restricted` can have three more names, for what the author asks readers not to do: `annotate`, `fill` and `arrange`.
 
 **`change`** puts this list in the place of the one before.
@@ -211,15 +213,17 @@ question  {"ask":"change","when":"2026-12-29T14:05:00Z","changes":[
              {"do":"fill","field":"tenant.name","value":"Willow Hall"},
              {"do":"turn","pages":[3],"turn":90},
              {"do":"pages","pages":[0,1,3]}]}
-answer    {"pages":[[612,792],[612,792],[792,612]],"labels":["1","2","4"],"changed":[0,1,2]}
+answer    {"pages":[[612,792],[612,792],[792,612]],"labels":["1","2","4"],"changed":[0,1,2],"signatures":"none"}
           {"error":"failed","change":2,"why":"too-long"}
 ```
 
 - The changes hold **in their order**, and `page` counts the pages as they are after the changes before it. An empty list gives the file as it was opened.
 - The answer has `pages` and `labels` as in `open`, and `changed`: the pages that no longer look, read or link as they did before this question, by their numbers now. Rackmac draws these anew. Without `changed` it draws all.
+- `signatures` is what would become of the signatures in the file if it were saved now, as in the answer to `save`. Rackmac warns the person **before** it saves a file whose signatures would be `broken`.
 - **All or nothing.** After an error the list from before still holds. `change` says which one is at fault, from 0, and `why` is one of `no-such-page`, `no-such-mark`, `no-such-field`, `no-such-file`, `read-only`, `too-long`,
-  `not-a-choice`, `no-page-left`, or is left out.
-- A list that begins with the whole list before it is by far the most common, so it is worth applying only what is new. The result has to be the same as from the start.
+  `not-a-choice`, `no-page-left`, `unsupported` for a change that this file or field does not allow, or is left out.
+- A list that begins with the whole list before it is by far the most common, so it is worth applying only what is new. The result has to be the same as from the start. For any other list the program opens the original again and
+  applies all of it to that.
 - `draw`, `words`, `links` and `outline` are about the changed file from then on. `when`, in UTC, is the time to write into the file where a time belongs. The program does not ask the clock.
 
 | `do` | What | More |
@@ -250,7 +254,8 @@ answer    {"marks":[{"mark":"12-0","kind":"highlight","boxes":[[72,100,180,114]]
                     {"mark":"new-2","kind":"note","boxes":[[300,96,318,114]],"text":"Is this the old address?"}]}
 ```
 
-- `mark` is a name of up to 100 characters. For the file's own marks the program chooses it, the same each time the same file is opened. Names that begin with `new-` are Rackmac's.
+- `mark` is a name of up to 100 characters. For the file's own marks the program chooses it, the same each time the same bytes are opened. Names that begin with `new-` are Rackmac's.
+  They hold until the file is saved: in the saved file, opened as a file, every mark has a name that the program chose.
 - `kind` is `highlight`, `note`, `underline`, `strike` or `other`. `other` can be read and taken out.
 - Links and form fields are not among them.
 
@@ -264,24 +269,29 @@ answer    {"fields":[{"field":"tenant.name","kind":"text","label":"Name of the t
                       "places":[{"page":0,"box":[72,250,84,262],"choice":"1"},{"page":0,"box":[120,250,132,262],"choice":"2"}]}]}
 ```
 
+- `field` is a name that no other field has. A PDF file can use one name twice, so the program makes it unique; where the file has no better words for a person, its own name is the `label`.
 - `kind` is `text`, `lines` (text of several lines), `tick`, `one` (one of the choices, as buttons or in a list), `several`, or `other`, which shows and cannot be filled in here, such as a signature.
 - `choices` has the value and the words of each. A place of a button has its `choice`; the places of a list have none. `free` is `true` where text that is not among the choices is allowed.
 - `label` is what the file says for a person, or `""`. `most` is how many characters fit. `read-only`, `required` and `secret`, for a password, are left out when they are not so.
-- `worked-out` is `true` for a field that a script in the file would compute. Nothing computes it here, and Rackmac tells the person.
+- The program works out totals and simple formulas itself, without running a script. `changed` then has the pages of those fields too. `worked-out` is `true` for a field that a script in the file would compute and the program
+  cannot. Rackmac tells the person.
 - A form that is only in XFA answers `{"error":"unsupported"}`, and Rackmac says that it cannot be filled in here. A file without fields gives `{"fields":[]}`.
 
 **`save`** gives the changed file.
 
 ```
 question  {"ask":"save"}
-answer    {"signatures":"kept"}                         rest: the file
+answer    {"signatures":"kept","old-content":true}      rest: the file
 ```
 
-- **What was not changed stays as it is**, best by adding to the end of the file. The exceptions are pages that were taken out: their content must not be in the file any more.
-- `signatures` is `none`, `kept` or `broken`: whether signatures that are in the file still hold after this. It is only told to the person.
-- A file with a password keeps its password and its restrictions.
+- **There are two ways to write it, and the program chooses.** A file without a signature is written anew, without what was removed or replaced. A file with signatures that allow every change has the changes added to its end, so
+  that the signatures still hold. When a signature forbids one of them, or pages are taken out, added, moved or turned, it is written anew and the signatures are broken.
+- `signatures` is `none`, `kept` or `broken`. `kept` says that these changes break none; it does not say that one was valid before.
+- `old-content` is `true` when text or an answer that was removed or replaced **can still be read in the file**, since something was only added to its end. It is left out otherwise. Rackmac says it to the person in plain words.
+- A file with a password stays protected with it, by AES-256 if it had something weaker. When it was opened with the password for readers, the one for its owner is lost, and with it what the restrictions rest on. Excise leaves
+  `changes` out for such files at first.
 - **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`. An author is written only if a change has `author`, which Rackmac sends when the person has set a name for it.
-- The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds.
+- The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Whether a file of several hundred MB can be changed within the 1500 MB of section 1 is to be measured; if not, the answer is `too-large`.
 
 **What Rackmac refuses** (2.5) goes for these too: up to 20,000 marks on a page and 20,000 fields, a text or value of up to 100,000 characters, and at most 10,000 changes in a list, of which each has to be as above.
 
