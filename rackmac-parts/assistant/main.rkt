@@ -9,11 +9,16 @@
   (define (now) (call-service 'assistant 'now))
   (define shown (signal (now)))
   (define asked-for? (box #f))      ; whether the person has just asked for the panel, which then has the keyboard where one types
+  (define in-front (box #f))        ; what gives the keyboard to the question of the panel that is shown, or #f
   (register! 'assistant-listener 'assistant (lambda () (signal-post! shown (now))))
-  (register! 'panel 'assistant (panel "Assistant" 'right (element-view "Assistant" (lambda () (signal-set! shown (now)) (assistant-panel shown asked-for?)))))
+  (register! 'panel 'assistant (panel "Assistant" 'right (element-view "Assistant" (lambda () (signal-set! shown (now)) (assistant-panel shown asked-for? in-front)))))
   (register! 'command 'show-assistant
-             (make-command 'show-assistant (lambda (ctx) (set-box! asked-for? #t) (run-named-command 'show-panel ctx 'assistant) (void))
-                           #:title "&Show the Assistant" #:help "Opens the panel in which you ask the assistant." #:repeatable? #f))
+             (make-command 'show-assistant (lambda (ctx)
+                                             (define ask-there! (unbox in-front))      ; the command show-panel would hide it
+                                             (cond [ask-there! (call-soon ask-there!)]
+                                                   [else (set-box! asked-for? #t) (run-named-command 'show-panel ctx 'assistant)])
+                                             (void))
+                           #:title "&Show the Assistant" #:help "Goes to where you ask the assistant, and opens its panel when it is not there." #:repeatable? #f))
   (register! 'menu 'assistant (menu-title "&Assistant" 65))
   (for ([name (in-list '(show-assistant assistant-undo-changes assistant-redo-changes assistant-keep-changes assistant-next-change assistant-show-sent assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
         [group (in-list '(10 15 15 15 15 18 20 20 30 30 30))] [order (in-naturals)])
@@ -24,7 +29,7 @@
 (define (as-text now)
   (define lines (hash-ref now 'lines))
   (if (null? lines)
-      (string-append (hash-ref now 'level-words) "\n\n" (hash-ref now 'where) "\n\nAsk something below.")
+      (string-append (hash-ref now 'level-words) "\n\n" (hash-ref now 'where) "\n\nAsk something below. " (hash-ref now 'return-key) " sends it, and Shift+" (hash-ref now 'return-key) " begins a new line.")
       (string-join (for/list ([l (in-list lines)]) (string-append (who->words (car l)) "\n" (cdr l))) "\n\n")))
 (define (documents-in-words now)
   (define names (hash-ref now 'documents))
@@ -71,7 +76,7 @@
   (define line (string-normalize-spaces words))
   (if (> (string-length line) most-letters) (string-append (substring line 0 most-letters) "\u2026") line))
 
-(define (assistant-panel shown asked-for?)
+(define (assistant-panel shown asked-for? in-front)
   (define typed (signal ""))
   (define problem (signal ""))
   (define (try thunk) (signal-set! problem (with-handlers ([exn:fail? exn-message]) (thunk) "")))
@@ -94,18 +99,26 @@
     ;; Again after the layout: the buttons that come with a change take some of its height.
     (when at-end? (to-the-end!) (element-after-layout! conversation-view to-the-end!)))
   (while-attached! conversation-view (lambda () (show-words! (signal-peek shown)) (signal-observe! shown show-words!)))
-  (define question (text-area typed #:name "Ask the Assistant" #:lines 2 #:on-change (lambda (s) (signal-set! typed s))))
-  ;; After the window has put the keyboard in the panel, which is on the first button.
+  ;; Return sends, as where people chat. While an input method composes, Return is its own and takes what it composed.
+  (define keys
+    (hash-set* (default-text-keymap)
+               'enter (lambda (c) (unless (text-view-state-preedit (view-context-state c)) (send!)) #t)
+               '(shift enter) 'new-line))
+  (define question (text-area typed #:name "Ask the Assistant" #:lines 2 #:keymap keys #:on-change (lambda (s) (signal-set! typed s))))
+  (define give-document (icon-button 'document-add #:name "Give This Document" #:action (run 'assistant-add-document)))
+  (define (ask-here!) (focus! question))
+  ;; After the window has put the keyboard in the panel, which is on its first button.
   (while-attached! question (lambda ()
-                              (when (unbox asked-for?) (set-box! asked-for? #f) (call-soon (lambda () (focus! question))))
-                              void))
+                              (set-box! in-front ask-here!)
+                              (call-soon (lambda () (when (or (unbox asked-for?) (focused? give-document)) (ask-here!)) (set-box! asked-for? #f)))
+                              (lambda () (when (eq? (unbox in-front) ask-here!) (set-box! in-front #f)))))
   (define marked? (signal-map (lambda (now) (pair? (hash-ref now 'changes))) shown))
   (define state (signal-map (lambda (wrong now) (if (string=? wrong "") (state-in-words now) wrong)) problem shown))
   (define (line of) (text (signal-map of shown) #:font 'caption #:foreground 'text-2 #:wrap? #t))
   (column #:grow 1 #:padding 10 #:gap 8 #:align 'stretch
           (row #:gap 2 #:align 'center
                (text (signal-map (lambda (now) (string-append "May use: " (hash-ref now 'level-title))) shown) #:grow 1 #:wrap? #t)
-               (icon-button 'document-add #:name "Give This Document" #:action (run 'assistant-add-document))
+               give-document
                (icon-button 'eye #:name "What Was Sent" #:action (run 'assistant-show-sent))
                (icon-button 'add #:name "New Conversation" #:action (run 'assistant-new)))
           (line (part-of 'where-in-short))
@@ -123,7 +136,7 @@
                     (icon-button 'chat #:name "Conversation Again" #:visible? listing? #:action (lambda () (signal-set! asked-to-list? #f))))
           (text state #:visible? (signal-map (lambda (words) (not (string=? words ""))) state) #:live 'polite #:font 'caption #:wrap? #t)
           question
-          (row #:gap 8
-               (column #:grow 1)
+          (row #:gap 8 #:align 'center
+               (text (signal-map (lambda (now) (string-append (hash-ref now 'return-key) " sends")) shown) #:grow 1 #:font 'caption #:foreground 'text-2 #:wrap? #t)
                (button "Stop" #:enabled? busy #:action (lambda () (try (lambda () (call-service 'assistant 'stop)))))
-               (button "Send" #:enabled? (signal-map not busy) #:action send!))))
+               (button "Send" #:enabled? (signal-map not busy) #:action (lambda () (send!) (ask-here!))))))

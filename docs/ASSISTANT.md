@@ -21,7 +21,7 @@ A language model that works in Rackmac: on the documents you give it, and, when 
 
 ## Changes in the open document
 
-Say what you want in the panel beside the document. The changes go in one after another while the model still writes, and nobody is asked first.
+Say what you want in the panel beside the document. Return sends it and Shift+Return begins a new line; while an input method is composing, as for Japanese, Return only takes what it composed. The cursor is there when the panel opens, and **Show the Assistant** goes back there when it is already open. The changes go in one after another while the model still writes, and nobody is asked first.
 
 - **The document is edited itself.** Every model is told to make what you ask for in the text, and not to answer with a corrected version or a suggestion. In the panel it says in a sentence what it did. It writes there when you ask a question.
 - **Which documents.** Markdown notes, code, `.csv` and other plain text; the text of `.docx`, `.odt` and `.rtf` files; and the cells of `.xlsx` files. Slides, PDF and the spreadsheets of other programs it can only read, and it says so.
@@ -53,7 +53,7 @@ This holds for `.docx`, `.odt` and `.rtf` files.
 
 ## What leaves the computer
 
-Nothing before you press Send. The panel always says in a few words whether it leaves the computer and where to, and in full before your first question and under What Was Sent. With a question go: the conversation so far, the names of the documents you gave it, the line and column of the caret or of what is selected, and the text of those documents the model reads. **What Was Sent**, in the panel, shows all of it word for word, Rackmac's own instructions included. With Programming also what it looks up:
+Nothing before you press Return or Send. The panel always says in a few words whether it leaves the computer and where to, and in full before your first question and under What Was Sent. With a question go: the conversation so far, the names of the documents you gave it, the line and column of the caret or of what is selected, and the text of those documents the model reads. **What Was Sent**, in the panel, shows all of it word for word, Rackmac's own instructions included. With Programming also what it looks up:
 names and descriptions of what is in Rackmac, the code of parts, your own included, and recent problems with parts.
 
 | Model | Where that goes |

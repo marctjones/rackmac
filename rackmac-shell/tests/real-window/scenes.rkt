@@ -422,7 +422,7 @@
   (check "the note is still beside it" (call-now (lambda () (shown 'tab #rx"^Terms"))))
   (type! "Make this better for the customer")
   (sleep 0.5)
-  (click-on! 'button #rx"^Send$")
+  (key! 'enter)
   (text-is! view half)
   (check "the answer is still being written" (call-now (lambda () (hash-ref (assistant-now) 'busy?))))
   (define (marked) (hash-ref (document-record-derived (view-record (signal-peek workspace-signal) view)) 'assistant-changes #f))
