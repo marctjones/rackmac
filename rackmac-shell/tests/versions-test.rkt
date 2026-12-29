@@ -31,7 +31,9 @@
   (first new))
 ;; Everything that Rackmac has on the disk for this person, but for the files themselves.
 (define (anywhere? words)
-  (for/or ([f (in-list (find-files file-exists? person))]) (and (regexp-match? (regexp-quote (string->bytes/utf-8 words)) (file->bytes f)) (path->string f))))
+  ;; again when a file went meanwhile: what is saved in the background has another name until it is whole
+  (with-handlers ([exn:fail:filesystem:errno? (lambda (_) (anywhere? words))])
+    (for/or ([f (in-list (find-files file-exists? person))]) (and (regexp-match? (regexp-quote (string->bytes/utf-8 words)) (file->bytes f)) (path->string f)))))
 
 (check-not-false (registry-lookup 'panel 'versions) (format "the part is loaded with what its manifest asks for: ~s" (map report-message (recent-reports 9))))
 
