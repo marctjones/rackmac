@@ -140,7 +140,7 @@
 (define-command (assistant-change [edits text-edits-type] [version number-type])
   #:title label #:help "Makes a change to the text that the assistant offered."
   #:applies (lambda (ctx) (text? (context-value ctx))) #:repeatable? #f
-  (edit-document! ctx edits #:base version #:label label #:group (group-of (state-request (unbox now)))))
+  (edit-document! ctx edits #:base version #:label label #:group (group-of (state-request (unbox now))) #:author "Assistant"))
 
 (define (any? _ctx) (pair? (hash-keys (state-all (unbox now)))))
 

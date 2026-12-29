@@ -3,9 +3,9 @@
 ;; file but those of parts; what changes something shows the person what it is and waits for the answer. A tool raises an exn:fail:user for what went wrong,
 ;; and the model is told that.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document? document-properties document-text property-set-count rope->string)
-         "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
-         "versions.rkt" "what-does-this.rkt" "window.rkt" "word-edits.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document?)
+         "../rackmac-kernel/part/documents.rkt" "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "document-words.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
+         "versions.rkt" "what-does-this.rkt" "window.rkt" "workspace.rkt")
 (provide
  (contract-out
   [tools-for (-> level? (listof tool-description?))]
@@ -62,11 +62,8 @@
 (define (document-title number) (let ([r (record-of number)]) (and r (or (document-name r) "Untitled"))))
 (define (given number documents)
   (or (and (memv number documents) (record-of number)) (fail "Document ~a is not one that the person gave you, or it is closed." number)))
-(define (text-of record)
-  (define v (document-record-value record))
-  (if (document? v) (rope->string (document-text v)) (present-text v)))
-;; A text without properties: a note, code, any file of plain text. What else a text says, such as tracked changes, a change of the words alone would lose.
-(define (plain? record) (let ([v (document-record-value record)]) (and (document? v) (zero? (property-set-count (document-properties v))))))
+;; As the model reads it (document-words.rkt), or #f for what is no text, such as a workbook.
+(define (reading-in record) (let ([v (document-record-value record)]) (and (document? v) (reading-of v))))
 
 ;; For who may read all that is open: each with its file, since a program from outside can have use for that.
 (define (list-documents documents)
@@ -82,15 +79,20 @@
 (define most-characters 150000)
 (define (read-document documents number from)
   (define r (given number documents))
-  (define lines (string-split (text-of r) "\n" #:trim? #f))
+  (define reading (reading-in r))
+  (define lines (string-split (if reading (reading-words reading) (present-text (document-record-value r))) "\n" #:trim? #f))
   (define start (max 1 (or from 1)))
   (define-values (taken _size)
     (for/fold ([taken '()] [size 0]) ([l (in-list (if (> start (length lines)) '() (drop lines (sub1 start))))] [_ (in-range most-lines)] #:break (> size most-characters))
       (values (cons l taken) (+ size (string-length l) 1))))
   (define end (+ start (length taken) -1))
+  (define (size-of lines) (for/sum ([l (in-list lines)]) (add1 (string-length l))))
+  (define begins (size-of (take lines (min (length lines) (sub1 start)))))
+  (define notes (if reading (reading-notes reading begins (+ begins (size-of taken))) '()))
   (string-append (format "~a, lines ~a to ~a of ~a~a\n\n" (document-title number) start end (length lines)
-                         (cond [(or (read-only-document? r) (not (plain? r))) "; it can be read and not changed"] [else ""]))
-                 (string-join (reverse taken) "\n")))
+                         (cond [(or (read-only-document? r) (not reading)) "; it can be read and not changed"] [else ""]))
+                 (string-join (reverse taken) "\n")
+                 (if (null? notes) "" (string-append "\n\n[What the notes on these lines say. It can be read and not changed.]\n" (string-join notes "\n")))))
 
 ;; Where each old text is, as edits. It has to be there once, so that nothing is changed that was not meant.
 (define (edits-for text changes)
@@ -101,22 +103,12 @@
       (define places (if (string=? old "") '((0 . 0)) (regexp-match-positions* (regexp-quote old) text)))
       (case (length places)
         [(0) (fail "This text is not in the document as it is now: ~s" (short old))]
-        [(1) (list (car (first places)) (cdr (first places)) (string->immutable-string (cdr c)))]
+        [(1) (list (car (first places)) (cdr (first places)) (string->immutable-string (regexp-replace* #rx"\r\n?" (cdr c) "\n")))]
         [else (fail "This text is in the document ~a times. Give more of the words round it: ~s" (length places) (short old))])))
   (define sorted (sort edits < #:key first))
   (for ([a (in-list sorted)] [b (in-list (if (null? sorted) '() (rest sorted)))]) (when (> (second a) (first b)) (fail "Two of the changes overlap.")))
   sorted)
 (define (short s) (if (> (string-length s) 80) (string-append (substring s 0 80) "\u2026") s))
-(define (with-edits text edits)
-  (define-values (pieces at)
-    (for/fold ([pieces '()] [at 0]) ([e (in-list edits)]) (values (list* (third e) (substring text at (first e)) pieces) (second e))))
-  (string-append* (reverse (cons (substring text at) pieces))))
-
-;; The words that are others, in place of whole sentences: so little is marked, and what the person types beside them stays theirs.
-(define (narrowed text edits)
-  (for*/list ([e (in-list edits)] [w (in-list (word-edits (substring text (first e) (second e)) (third e)))])
-    (list (+ (first e) (first w)) (+ (first e) (second w)) (string->immutable-string (third w)))))
-
 ;; The text of a part of the person's is a program, and what a program becomes they always see first.
 (define (program? record) (let ([source (document-record-source record)]) (and (path? source) (part-of-file source) #t)))
 
@@ -124,10 +116,10 @@
   (define (now)
     (define r (given number documents))
     (when (read-only-document? r) (fail "This document can be read here, and not changed."))
-    (unless (plain? r) (fail "The assistant can change notes, code and other plain text. This document it can only read."))
+    (unless (reading-in r) (fail "The assistant can change the text of notes, Word documents, code and other text. This document it can only read."))
     r)
   (define before (now))
-  (define text (text-of before))
+  (define text (reading-words (reading-in before)))
   (define after (with-edits text (edits-for text changes)))
   (define name (document-title number))
   (cond
@@ -138,10 +130,24 @@
      (define r (now))
      (define w (current-workspace))
      (define view (or (for/first ([(id v) (in-hash (workspace-views w))] #:when (eqv? (view-state-ref v) number)) id) (fail "The document was closed.")))
-     (define done (sync (run-command-evt 'assistant-change (make-context w #:view view) #:arguments (list (narrowed (text-of r) (edits-for (text-of r) changes)) (document-record-version r)))))
-     (unless (eq? done 'done) (fail "The change was not made: ~a" done))
-     "The change is made and marked in the text."]
+     (define reading (reading-in r))
+     (define edits (edits-for (reading-words reading) changes))
+     (define all?
+       (for/fold ([base (document-record-version r)] [made '()] #:result (as-asked? (reverse made) (with-edits (reading-words reading) edits)))
+                 ([step (in-list (reading-steps reading edits))])
+         (define done (sync (run-command-evt 'assistant-change (make-context w #:view view) #:arguments (list step base))))
+         (unless (eq? done 'done) (fail "~a: ~a" (if (null? made) "The change was not made" "Only a part of the change was made. Read the document again") done))
+         (define its (or (call-service 'documents 'since number base) '()))
+         (values (if (null? its) base (commit-version (last its))) (append (reverse its) made))))
+     (if all?
+         "The change is made and marked in the text."
+         (fail "Not all of this could be changed as you asked. Words such as those of a field, a table of contents or a protected part stay as they are. Read the document again to see how it is now."))]
     [else not-allowed]))
+
+;; Whether the document says now what it was to say. When the person did something to it meanwhile that is not known, and is taken to be so.
+(define (as-asked? commits words)
+  (or (null? commits) (ormap (lambda (c) (not (pair? (hash-ref (commit-note c) 'group #f)))) commits)
+      (equal? (reading-words (reading-of (commit-after (last commits)))) words)))
 
 ;; ---- how Rackmac works -----------------------------------------------------------------------------------
 

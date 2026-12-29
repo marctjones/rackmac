@@ -49,7 +49,7 @@
    (list
     (reading "The document's number." "Reads one of the documents that the person gave you, as it is now, by its number. A long one comes in parts.")
     (listed "change_document" 'content
-            "Changes a document of plain text. Each old_text has to be in the document exactly once, word for word."
+            "Changes the text of a document. Each old_text has to be in the document exactly once, word for word. In a Word document the letters that you leave as they are keep their formatting, and new ones look like those beside them."
             `((document integer "The document's number.") (changes changes "Each puts new_text in the place of old_text.") (why (string) "What this does and why, in a sentence for the person. Only when they are shown changes before they are made."))))
    looking
    (list

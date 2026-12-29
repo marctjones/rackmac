@@ -8,8 +8,8 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon)
          (only-in "../rally/rally/text.rkt" sel-range-empty? sel-range-from sel-range-to selection-main)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?] document-text rope-length rope-line->offset rope-offset->line)
-         "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
+         "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "document-words.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
          "stop.rkt" "workspace.rkt")
 (provide assistant-show-sent assistant-new assistant-read-only assistant-programming assistant-add-document assistant-remove-documents
  (contract-out
@@ -103,6 +103,8 @@
    "You work in the document itself, as somebody who sits at it, and not beside it as an adviser. Whatever the person wants done to its text, such as a correction, a rewrite, an addition, a deletion, a translation or a draft, do in the document with change_document. "
    "Do not put the corrected version or a list of suggestions here instead, and do not ask whether to go ahead: they see each change and can take it back. If what they want can be read in more than one way, make the most likely change. "
    "Write text here only when they ask a question about the document or ask to see something here. If a document can only be read, say so in one sentence. "
+   "In a Word document each line is a paragraph, and what stands in \u27e6 \u27e7 is a mark for something that is no text, such as a picture, a footnote or the end of a table's cell. Leave these marks as and where they are, and change the text beside them. "
+   "You can change words and paragraphs there, and not fonts, styles, pictures or the rows and columns of tables: if that is asked for, say so. "
    "Read a document before you change it, and change nothing that they did not ask for. "
    (if (changes-at-once?)
        "Your changes go into the document at once, where the person sees them marked and can take all of them back with one button. So call change_document once for each place, all in one answer, from the top of the document down, and afterwards say in one short sentence what you did."
@@ -144,9 +146,10 @@
   (cond
     [(not selection) ""]
     [else
-     (define text (document-text (document-record-value record)))
+     (define reading (reading-of (document-record-value record)))
+     (define text (reading-words reading))
      (define main (selection-main selection))
-     (define (place at) (let* ([at (min at (rope-length text))] [line (rope-offset->line text at)]) (format "line ~a, column ~a" line (add1 (- at (rope-line->offset text line))))))
+     (define (place at) (let ([lines (regexp-split #rx"\n" (substring text 0 (reading-place reading at)))]) (format "line ~a, column ~a" (length lines) (add1 (string-length (last lines))))))
      (if (sel-range-empty? main)
          (format "[The caret is in document ~a at ~a.]\n\n" (view-state-ref v) (place (sel-range-from main)))
          (format "[Selected in document ~a: from ~a to ~a. \u201cThis\u201d may mean that.]\n\n" (view-state-ref v) (place (sel-range-from main)) (place (sel-range-to main))))]))
