@@ -589,15 +589,17 @@
   (error 'scene "it did not end"))
 ;; For rally #664: notes with many misspelled words are opened and typed in, and it quits while the last one is being marked.
 (scene marked
-  (define words (apply string-append (for/list ([i 300]) (format "The gardn ~a opens at nyne, and the wrng gate is shutt.\n\n" i))))
+  ;; each word once: what is known of a word is kept
+  (define (letters i) (list->string (for/list ([p '(1 7 49 343)]) (string-ref "aeioust" (remainder (quotient i p) 7)))))
+  (define (words n) (apply string-append (for/list ([i 300]) (format "The gardn~a opens and the wrng~a is shut.\n\n" (letters (+ i (* 300 n))) (letters (+ i (* 300 n)))))))
   (for ([n 5])
-    (define-values (_path view) (open-text! (format "Marked ~a.md" n) words))
+    (define-values (_path view) (open-text! (format "Marked ~a.md" n) (words n)))
     (type! "teh ")
     (until "the misspelled words" (lambda () (>= (length (misspellings-of (view-record (current-workspace) view))) 100)))
     (type! "wrod ")
     (key! "s" #:mods '(command))
     (until "it to be saved" (lambda () (not (call-now (lambda () (unsaved? view)))))))
-  (open-text! "Last.md" words)
+  (open-text! "Last.md" (words 6))
   (sleep 0.45)
   (call-now (lambda () (quit-application!)))
   (sleep 30)
