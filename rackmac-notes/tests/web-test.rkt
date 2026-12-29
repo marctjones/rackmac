@@ -16,6 +16,8 @@
   (check-equal? (in-main "> quoted\n\n---\n") "<blockquote><p>quoted</p></blockquote><hr/>")
   (check-equal? (in-main "```\na < b\n  c\n```\n") "<pre><code>a &lt; b\n  c\n</code></pre>")
   (check-equal? (in-main "a  \nb") "<p>a<br/>b</p>"))
+(test-case "underlined, lowered and raised words, which Markdown writes in HTML; one that is not closed stays as it is written"
+  (check-equal? (in-main "<u>a **b**</u> H<sub>2</sub>O x<sup>y<sup>2</sup></sup> <sub>c <b>d</b>") "<p><u>a <strong>b</strong></u> H<sub>2</sub>O x<sup>y<sup>2</sup></sup> &lt;sub&gt;c &lt;b&gt;d&lt;/b&gt;</p>"))
 (test-case "lists: close or with room, where they start, and boxes beside the words"
   (check-equal? (in-main "- a\n- b\n") "<ul><li>a\n</li><li>b\n</li></ul>")
   (check-equal? (in-main "3. a\n\n4. b\n") "<ol start=\"3\"><li><p>a</p></li><li><p>b</p></li></ol>")

@@ -11,6 +11,7 @@
          (contract-out
           [window-theme (-> system-look? theme?)]              ; for a window's #:follow-appearance
           [letters signal?]                                    ; the font of the window's ordinary text, of whose size every other size is a multiple
+          [text-scale signal?]                                 ; how much larger than usual the system wants the window's text: 1 or more
           ;; a setting and its line in the Settings window
           [add-setting! (->* (symbol? contract? any/c string? settings-item?) (#:scopes list?) void?)]
           [struct text-look ([larger (>/c 0)] [font any/c] [wrap? boolean?] [line-spacing (>=/c 1)] [line-numbers? boolean?])]
@@ -31,7 +32,11 @@
 (define family (setting-signal 'window.theme))
 
 (define letters (signal (theme-font (system-theme (make-system-look))) #:equal? equal?))
+;; Set with it, for what has sizes of its own beside its text, such as the rows of a sheet.
+(define text-scale (signal 1))
 (define (window-theme look)
+  (define scale (system-look-text-scale look))
+  (unless (equal? scale (signal-peek text-scale)) (call-soon (lambda () (void (signal-set! text-scale scale)))))
   (define chosen (signal-ref appearance))
   (define theme (theme-refine (theme-refine (theme-for look chosen (find-theme-family (signal-ref family))) 'grid-view without-grid-lines) 'text-view lines-on-paper))
   (unless (equal? (theme-font theme) (signal-peek letters)) (call-soon (lambda () (void (signal-set! letters (theme-font theme))))))

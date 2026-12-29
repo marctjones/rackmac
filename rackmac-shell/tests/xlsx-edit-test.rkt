@@ -193,11 +193,14 @@
   (go! grid 1 1)
   (for ([_ (in-range 2)]) (press! shell '(shift down)))
   (check-true (says? #rx"^Sum: 19   Average: 6[.]33"))
+  (check-true (says? #rx"^B2 to B4 selected$") "who hears the table hears it too (#967)")
   (go! grid 4 1)
   (check-false (says? #rx"^Sum: "))
+  (check-true (says? #rx"^B5$") "an empty cell says where it is")
   (menu! view 'sheet-sum)
   (menu! view 'sheet-align-center)
   (check-equal? (list-ref (first (saved view)) 4) '("" "19" ""))
+  (until "the formula to be said" (lambda () (says? #rx"^B5, a formula$")))
   (close-all!))
 
 (test-case "a dragged edge of a column is saved, as one step of Undo"

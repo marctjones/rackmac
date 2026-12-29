@@ -1,9 +1,9 @@
 #lang rackmac/part
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
-;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, agenda-panel.rkt shows the days and tasks of all files, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
+;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, agenda-panel.rkt shows the days and tasks of all files, exports.rkt makes files of other kinds, code-commands.rkt runs a block when it is asked to, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
 (require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/characters rackmac/editor rackmac/days
-         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt" "agenda-panel.rkt")
+         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt" "agenda-panel.rkt" "exports.rkt" "code-commands.rkt")
 (provide start)
 
 (define here (in-kind 'org))
@@ -304,4 +304,6 @@
   (add-time-commands!)
   (add-list-commands!)
   (add-table-commands!)
-  (add-agenda! (lambda (s) (read-document s with-characters)) to-next-state (day-edit "SCHEDULED") (day-edit "DEADLINE")))
+  (add-agenda! (lambda (s) (read-document s with-characters)) to-next-state (day-edit "SCHEDULED") (day-edit "DEADLINE"))
+  (add-exports! (lambda (s) (read-document s with-characters)) here org?)
+  (add-code! reading change! here org?))

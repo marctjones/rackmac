@@ -46,7 +46,7 @@
           #:tab (lambda (id)
                   (cond [(eq? id start-pane) (dock-tab "Start" #:closable? #f)]
                         [(panel-pane? id) (dock-tab (panel-name id))]
-                        [else (dock-tab (file-title id))]))
+                        [else (dock-tab (file-name id) #:edited? (file-unsaved id))]))        ; a screen reader hears that it is unsaved
           #:pane (lambda (id)
                    (cond [(eq? id start-pane) (start-page new-markdown (document-action 'open) (get-started-action))]
                          [(panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! its view)))]

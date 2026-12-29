@@ -2,7 +2,7 @@
 ;; Loading the parts at a start (docs/REDESIGN.md §3.3, §3.7): the shipped ones, then those the person approved, with the
 ;; provider the person chose for each service. In safe mode the shipped ones, and nothing that the person approved or chose.
 (require racket/list
-         "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "grant.rkt" "loader.rkt" "part.rkt" "provide.rkt" "question.rkt"
+         "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "grant.rkt" "live.rkt" "loader.rkt" "part.rkt" "provide.rkt" "question.rkt"
          "register.rkt" "registry.rkt" "service.rkt")
 (provide load-parts! load-part-again!)
 
@@ -14,14 +14,15 @@
   (define-values (file problem) (if safe? (values empty-kernel-file #f) (read-kernel-file (home-file (current-home)))))
   (when problem (say! 'the-kernel-file (format "nothing that was approved is loaded: ~a" problem) #f))
   (collect-garbage 'minor)   ; memory is owed from loading the kernel, and a large collection would come in the middle
+  (define gone-round (if safe? '() (append-map (lambda (p) (goes-round p file)) (append installed person))))
   (define (outcomes paths from)
-    (for/list ([p (in-list paths)]) (load-or-ask p from file)))
+    (for/list ([p (in-list paths)]) (load-or-ask p from file gone-round)))
   (define all (append (outcomes shipped 'shipped)
                       (if safe? '() (append (outcomes installed 'installed) (outcomes person 'person)))))
   (values (filter part? all) (filter question? all)))
 
 ;; A part, a question, or #f when it failed or is turned off.
-(define (load-or-ask path from file)
+(define (load-or-ask path from file gone-round)
   (with-handlers ([exn:fail? (lambda (e) (say! path (exn-message e) e) #f)])
     (define full (simplify-path (path->complete-path path)))
     (define written (read-part-source full))
@@ -30,11 +31,32 @@
       [(and (not (eq? from 'shipped)) (kernel-file-off? file (part-manifest-id (part-source-manifest written)))) #f]
       [(or approval (eq? from 'shipped))
        (check-was-kept (part-source-manifest written) file)
-       (define p (load-source! full written #:from from #:approval (and (not (eq? from 'shipped)) approval)))
+       (define p (load-source! full written #:from from #:approval (and (not (eq? from 'shipped)) approval)
+                               #:changeable? (and (memq (part-manifest-id (part-source-manifest written)) gone-round) #t)))
        (appoint-for-services! p file)
        (for-each unload! (others-named p))
        p]
       [else (source-question file full written)])))
+
+;; Rackmac's own parts whose functions this one goes round, by what it asks for and the person allowed: they are loaded so that it can (live.rkt). A part that cannot be
+;; read is reported when its turn comes.
+(define (goes-round path file)
+  (with-handlers ([exn:fail? (lambda (_) '())])
+    (define written (read-part-source (simplify-path (path->complete-path path))))
+    (define approval (kernel-file-approval file (part-source-hash written)))
+    (if (and approval (not (kernel-file-off? file (part-manifest-id (part-source-manifest written))))) (parts-gone-round (approval-grants approval)) '())))
+;; The same for one that is loaded.
+(define (gone-round-by o) (if (held? o) (parts-gone-round (hash-keys (owner-grants o))) '()))
+;; Has Rackmac's own part of that name loaded again so that its functions can be gone round, unless they can be already. What it provided it goes on providing.
+(define (make-changeable! id)
+  (define old (findf (lambda (o) (and (eq? (owner-id o) id) (eq? (owner-from o) 'shipped))) (loaded-owners)))
+  (when (and old (null? (live-functions old)))
+    (define new (load-source! (owner-source old) (read-part-source (owner-source old)) #:from 'shipped #:changeable? #t))
+    (define o (part-owner new))
+    (with-handlers ([exn:fail? (lambda (e) (unload! o) (raise e))])
+      (for ([service (in-list (services-of new))] #:when (and (has-cell? service) (eq? (appointed-provider service) old)))
+        (appoint-provider! o service #:on-trial? #f)))
+    (unload! old)))
 
 ;; The copy of a shipped part that provides a service whose value the kernel keeps was on trial until the person kept it.
 (define (check-was-kept manifest file)
@@ -61,6 +83,8 @@
       (when (or (memq (appointed-provider service) old) (eq? (kernel-file-provider (home-kernel-file) service) (owner-id o)))
         (appoint-provider! o service))))
   (for-each unload! old)
+  (for ([id (in-list (remove-duplicates (gone-round-by o)))])
+    (with-handlers ([exn:fail? (lambda (e) (say! id (exn-message e) e))]) (make-changeable! id)))
   p)
 
 ;; The shipped part is the one that is brought when nobody provides a service. One with a cell has one provider: the person's
@@ -90,7 +114,8 @@
 ;; The shipped part as it is loaded now, or loaded again when it was ended.
 (define (shipped-owner o)
   (or (for/first ([x (in-list (loaded-owners))] #:when (and (same-owner? x o) (eq? (owner-from x) 'shipped))) x)
-      (part-owner (load-part! (owner-source o) #:from 'shipped))))
+      (part-owner (load-source! (owner-source o) (read-part-source (owner-source o)) #:from 'shipped
+                                #:changeable? (and (memq (owner-id o) (append-map gone-round-by (loaded-owners))) #t)))))
 (define (has-cell? service)
   (define e (newest-entry (current-registry) 'service-slot service))
   (and e (service-slot-cell (entry-value e)) #t))

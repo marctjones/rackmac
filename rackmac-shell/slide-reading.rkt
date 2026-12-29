@@ -15,5 +15,16 @@
   (slides-read (deck-width d) (deck-height d) slides
                (for/vector ([s (in-vector slides)])
                  (string-join (for*/list ([f (in-list (slide-frames s))] #:when (text-frame? f) [t (in-value (flow-text (frame-content f)))] #:unless (string=? t "")) t) "\n"))
+               (for/vector ([s (in-vector slides)]) (string-join (filter non-empty-string? (map frame-said (slide-frames s))) "\n"))
                (for/vector ([s (in-vector slides)]) (flow-text (slide-notes s)))
                missing (hash-ref (deck-meta d) 'pictures (hash))))
+
+;; What a thing on a slide says to who does not see it. A picture that nobody described is told only when it is the slide's own, and no logo of its design.
+(define (frame-said f)
+  (define its (frame-attrs f))
+  (define words (if (text-frame? f) (string-trim (flow-text (frame-content f))) ""))
+  (define alt (string-trim (hash-ref its 'alt "")))
+  (cond [(eq? (frame-kind f) 'image) (cond [(non-empty-string? alt) (string-append "Picture: " alt)] [(hash-ref its 'place #f) "Picture without a description"] [else ""])]
+        [(eq? (frame-kind f) 'table) (string-append "Table: " words)]
+        [(non-empty-string? words) words]
+        [else alt]))

@@ -2,7 +2,7 @@
 ;; Asking the person about a part (docs/REDESIGN.md §3.4, docs/TRUST.md §10): what a prompt has to say, as data, and the one
 ;; way for the answer into the kernel's file. The prompt itself is the window's. Nothing of the part runs for any of it.
 (require racket/list racket/match
-         "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
+         "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "live.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
 (provide (struct-out question) part-question source-question request-words answer-question! program-from-before
          approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! home-kernel-file)
 
@@ -151,6 +151,8 @@
     [(list 'replace (list 'setting name)) (format "Give the setting ~a another value" name)]
     [(list 'replace n) (format "Replace the ~a" (named n))]
     [(list 'wrap (list 'hook name)) (format "Hear all that the hook ~a is told" name)]
+    [(list 'wrap (list 'function (app function-key-parts (list part file name))))
+     (format "Step in before and after \u201c~a\u201d, in ~a of the part \u201c~a\u201d. It sees what that is given, and can change or stop it" name file part)]
     [(list 'wrap n) (format "Step in before and after the ~a. It sees what that is given, and can change or stop it" (named n))]
     ['(call (service settings)) "Read and change your settings"]
     ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]
