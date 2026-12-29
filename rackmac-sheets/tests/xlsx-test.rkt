@@ -169,3 +169,12 @@
 (test-case "a line that ends as in Windows has one line break"
   (define s (sheet-with #:texts "<si><t>Tea\r\nfor two</t></si>" "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>"))
   (check-equal? (cell-value (cell-at s 0 0)) "Tea\nfor two"))
+
+(test-case "a formula whose value is written as an empty one is worked out, as openpyxl writes them (#1076)"
+  (define s (sheet-with (string-append "<sheetData><row r=\"2\"><c r=\"A2\" t=\"n\"><v>2</v></c><c r=\"B2\" t=\"n\"><v>2.5</v></c><c r=\"C2\"><f>A2*B2</f><v></v></c><c r=\"D2\"><f>C2+1</f><v/></c>"
+                                       "<c r=\"E2\" t=\"str\"><f>IF(A2=2,\"\",\"no\")</f><v></v></c><c r=\"F2\"><f>NOSUCH(1)</f><v></v></c></row></sheetData>")))
+  (define (value column) (let ([c (cell-at s 1 column)]) (and c (cell-value c))))
+  (check-equal? (value 2) 5)
+  (check-equal? (value 3) 6)
+  (check-false (value 4) "a text that is empty stays so")
+  (check-eq? (value 5) '?))
