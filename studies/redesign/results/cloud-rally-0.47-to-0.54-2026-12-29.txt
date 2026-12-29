@@ -1,5 +1,5 @@
 Rackmac's start on Rally 0.47 and 0.54, 2026-12-29 (#1079)
-One Linux cloud machine with 4 processors, measured from outside by studies/office-comparison under Xvfb. Nothing open. 
+One Linux cloud machine with 4 processors, measured from outside by studies/office-comparison under Xvfb. Nothing open.
 Another, faster machine than that of cloud-start-2026-12-29.txt, so compare the columns here and not the two files.
 
 From source, six runs of each, in turn
@@ -15,5 +15,5 @@ Until the window stands still, ms     4296 (4173-4860)         -                
   processor time until then, ms       4720                     -                               3570
 Memory then, MB (PSS)                 479                      -                               482
 
-Medians. The packaged application gains from rally/startup too, although Rally's own issue did not expect it: its files are beside the program and read when it runs.
+Medians. The packaged application gains from the move too, which #1079 did not expect. What rally/startup alone gives there was not measured.
 Printing 60 pages of a PDF file to a file at 300 dots to the inch takes 23 s, and holds the window for half a second at most at a time. On 0.47 more than about 47 were refused.
