@@ -2,7 +2,7 @@
 ;; What a person types to try something inside a part (docs/KERNEL.md §9.8, rackmac #684). It is compiled and run as the part's own code is, in the
 ;; part's main module, so it has the names of that module, the part language with its list of libraries, and the part's grants, and no more. The
 ;; person who types it has approved it by that. No part gets here.
-(require racket/path "ambient.rkt" "errors.rkt" "part.rkt" "part-forms.rkt")
+(require racket/path "ambient.rkt" "errors.rkt" "part.rkt" "part-forms.rkt" "space.rkt")
 (provide try-in-part)
 
 ;; Runs the text's expressions and definitions one after the other. What they print goes to `out`, and so does each result, as `print` has it. Gives
@@ -18,19 +18,20 @@
   (port-count-lines! in)
   ;; Runs as the part, but for reading and compiling, which its guard would refuse the libraries of macros.
   (define (try-all)
-    (define its (current-namespace))
+    (define its (current-space))
     (define inside
       (call-in-kernel
        (lambda ()
-         (parameterize ([current-namespace its])
-           (unless (module-declared? main #f) (raise-refused "the files of ~a have changed: load it again" (owner-id o)))
-           (module->namespace main)))))
+         (in-space its
+           (lambda ()
+             (unless (module-declared? main #f) (raise-refused "the files of ~a have changed: load it again" (owner-id o)))
+             (module->namespace main))))))
     (let next ()
       (define compiled
         (call-in-kernel
          (lambda ()
            (define form (read-form 'console in))
-           (if (eof-object? form) form (compile-tried form inside)))))
+           (if (eof-object? form) form (in-space its (lambda () (compile-tried form inside)))))))
       (unless (eof-object? compiled)
         (parameterize ([current-namespace inside] [current-output-port out] [current-error-port out])
           (call-with-values (lambda () (eval compiled))

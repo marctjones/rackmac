@@ -57,7 +57,7 @@
   (define libraries (part-libraries written given))
   ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
   (define ordinary? (and (member '(full) given) (ordinary-part? written)))
-  (define c (make-compartment id path ((if ordinary? ordinary-namespace part-namespace) libraries) limits #:from from #:asked asked #:approved approved))
+  (define c (make-compartment id path ((if ordinary? ordinary-space part-space) libraries) limits #:from from #:asked asked #:approved approved))
   (define o (compartment-owner c))
   (define load-ms (limits-load-ms limits))
   (define lines? (not (eq? from 'shipped)))   ; an error of a part that somebody writes here names its line
@@ -66,9 +66,9 @@
     (define kept (and folder (not ordinary?) (kept-part folder written libraries #:lines? lines?)))
     (cond
       [ordinary? (void)]
-      [kept (declare-part! kept (compartment-namespace c))]
+      [kept (declare-part! kept (compartment-space c))]
       [else
-       (define forms (call-on-account c (lambda () (compile-part written (compartment-namespace c) #:lines? lines?)) #:deadline-ms load-ms #:subject 'compile))
+       (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:lines? lines?)) #:deadline-ms load-ms #:subject 'compile))
        (when folder (keep-or-say! folder written libraries forms lines?))])
     (define (start) ((if ordinary? (start-of-ordinary written path #:lines? lines?) (start-of written)) (owner-grants o)))
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))

@@ -2,11 +2,11 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/file racket/list racket/match racket/path
-         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "part-forms.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
+         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
-         part-libraries names-for-parts every-name-for-parts file-that-defines part-namespace compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
-         ordinary-part? ordinary-namespace start-of-ordinary)
+         part-libraries names-for-parts every-name-for-parts file-that-defines part-space compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
+         ordinary-part? ordinary-space start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
 
@@ -174,13 +174,15 @@
 (define language-name (own-module "../part/language.rkt"))
 (define ours (variable-reference->empty-namespace (#%variable-reference)))
 
-;; An empty namespace that has the part language, and the libraries it lists, from the running kernel: no part loads a
+;; An empty space that has the part language, and the libraries it lists, from the running kernel: no part loads a
 ;; copy of its own. libraries: those the window's program offers it (part-libraries).
-(define (part-namespace libraries)
+(define (part-space libraries) (space-with libraries kernels-modules))
+;; own: name -> file, the kernel's modules that it can name.
+(define (space-with libraries own)
   (define fresh (parameterize ([current-namespace ours]) (make-empty-namespace)))
-  (namespace-attach-module ours language-name fresh)
-  (attach-libraries! libraries fresh)
-  fresh)
+  (define given (attach-libraries! libraries fresh))
+  (for ([file (in-hash-values own)]) (namespace-attach-module ours (own-module file) fresh))
+  (make-space fresh (for/fold ([names given]) ([(name file) (in-hash own)]) (hash-set names name (own-module file)))))
 ;; What this part may require of what the window's program offers, given these requests.
 (define (part-libraries source requests)
   (offered-for (append (hash-values (part-source-modules source)) (for*/list ([its (in-hash-values (part-source-new source))] [new (in-hash-values its)]) (cdr new)))
@@ -204,6 +206,8 @@
     (values library (sort (filter written? names) symbol<?))))
 (define kernels-libraries
   (hasheq 'rackmac/part "../part/language.rkt" 'rackmac/text "../part/text.rkt" 'rackmac/undo "../part/undo.rkt" 'rackmac/documents "../part/documents.rkt" 'rackmac/data "../part/data.rkt"))
+;; With what stands in the place of Racket's own (part/language.rkt).
+(define kernels-modules (hash-set* kernels-libraries 'rackmac/match "../part/match.rkt" 'rackmac/set "../part/set.rkt"))
 ;; Where the name of a library is defined, as (cons file name), since it can have another name there; or #f for one that is in no file. The library is one
 ;; that parts may require, or one of Racket's, which is loaded to be asked, though not run.
 (define (file-that-defines library name)
@@ -227,7 +231,7 @@
 
 ;; Declares each module in the namespace as it goes, since one that requires it is compiled against it. Gives the compiled
 ;; forms, each after those it requires. lines?: whether an error while it runs is to name its line (line-marks.rkt), which takes some time.
-(define (compile-part source namespace #:lines? [lines? #f])
+(define (compile-part source space #:lines? [lines? #f])
   (define modules (part-source-modules source))
   (define (add name above done)
     (cond
@@ -239,19 +243,19 @@
                      (values its-name (read-forms (car file+content) (cdr file+content)))))
        (define forms (replace-definitions (read-forms name (hash-ref modules name)) new))
        (define before (for/fold ([done done]) ([r (in-list (own-requires forms))]) (add r (cons name above) done)))
-       (define form (compile-module name forms namespace #:lines? lines?))
-       (declare-part! (list form) namespace)
+       (define form (compile-module name forms space #:lines? lines?))
+       (declare-part! (list form) space)
        (cons (cons name form) before)]))
   (reverse (map cdr (add (part-manifest-main (part-source-manifest source)) '() '()))))
 
 ;; Under a weaker code inspector, so source that names an unsafe or protected operation is refused. The libraries the
 ;; expander loads for its macros are loaded under the kernel's own: Racket refuses them otherwise. language: only the tests
 ;; name another, to see what holds when the part language has a hole; it has to require line-begin.rkt too.
-(define (compile-module name forms namespace #:lines? [lines? #f] #:language [language `(file ,(path->string language-name))])
+(define (compile-module name forms space #:lines? [lines? #f] #:language [language ''rackmac/part])
   (define strong (current-code-inspector))
-  (parameterize ([current-namespace namespace] [current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
-    (define body (if lines? (list (cons #'module-begin-with-lines forms)) forms))
-    (compile (datum->syntax #f (list* #'module (string->symbol name) language body)))))
+  (define body (if lines? (list (cons #'module-begin-with-lines forms)) forms))
+  (parameterize ([current-code-inspector (make-inspector strong)] [current-load/use-compiled (loading-under strong)])
+    (in-space space (lambda () (compile (datum->syntax #f (list* #'module (string->symbol name) language body)))))))
 
 ;; An expression or a definition that is tried in a module of a part that is loaded (trying.rkt). It can name what the part language and that module have,
 ;; as the part's own code can. It is compiled under the kernel's own inspector, since what a contract lifts out of an expression becomes a
@@ -264,9 +268,8 @@
 
 ;; Declaring runs nothing of the part. It is done under the kernel's inspector: ordinary macros, such as `for`, expand to
 ;; unsafe operations, and what the source itself may name was checked when it was compiled.
-(define (declare-part! forms namespace)
-  (parameterize ([current-namespace namespace])
-    (for ([form (in-list forms)]) (eval form))))
+(define (declare-part! forms space)
+  (in-space space (lambda () (for-each eval forms))))
 
 ;; Runs the part's modules: only for a thunk that runs as the part.
 (define (start-of source)
@@ -287,13 +290,8 @@
 
 ;; It has the running kernel's racket/base, and what a part can name of the kernel as 'rackmac/kernel. Another library is loaded
 ;; for this part alone, unless it came with one of these.
-(define (ordinary-namespace libraries)
-  (define fresh (part-namespace libraries))
-  (namespace-attach-module ours kernel-name fresh)
-  (parameterize ([current-namespace fresh]) (eval (kernel-alias)))
-  fresh)
-(define kernel-name (own-module "../part/kernel.rkt"))
-(define (kernel-alias) (parameterize ([current-namespace ours]) (alias-module 'rackmac/kernel kernel-name)))
+(define (ordinary-space libraries)
+  (space-with libraries (hash-set kernels-modules 'rackmac/kernel "../part/kernel.rkt")))
 
 ;; Runs the part's modules, which go by their files' names so that they find each other and others as any module does: only for a
 ;; thunk that runs as the part. What is run is what was read and approved, and not what the files, or compiled ones beside them,
@@ -327,11 +325,11 @@
 ;; ---- keeping compiled parts -----------------------------------------------------------------------
 
 ;; One file for each part, with the key on its first line. A kept form is trusted as the kernel's own code is, so the folder
-;; must be one that no part can write. The language's path is in the key because it is in the compiled form, and so
-;; are the libraries the part was given: without one of them the form would load a copy of it.
+;; must be one that no part can write. The libraries the part was given are in the key, since the form has their names. The form of a shipped part is
+;; good wherever Rackmac is put; one whose lines are marked names the module that marks them by its path, which is why that is in the key.
 (define (key-of source libraries lines?)
   (string->bytes/utf-8
-   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) (part-source-on source) lines? language-identity (path->string language-name) (library-identities libraries)
+   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) (part-source-on source) (and lines? (path->string language-name)) language-identity (library-identities libraries)
                                                               (version) (system-type 'vm) (system-library-subpath #f))))))))
 ;; A copy of a shipped part and that part are both loaded at a start, so each has its file.
 (define (kept-file folder source)
