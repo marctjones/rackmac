@@ -11,7 +11,8 @@
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
          "../../../rackmac-kernel/main.rkt" "../../../rackmac-llm/main.rkt" "../../assistant.rkt" "../../files.rkt" (only-in "../../full-screen.rkt" full-screen-windows full-screens) "../../parts.rkt" "../../settings.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
-         (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
+         (only-in "../../../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list rope->string) (only-in "../../../rackmac-kernel/private/part-kind.rkt" kind-value-data)
+         (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-string) (only-in "../../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets) "documents.rkt" "hands.rkt" "screen.rkt")
 (provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
 
 (define pictures (string->path (or (getenv "RACKMAC_TEST_PICTURES") (error "RACKMAC_TEST_PICTURES names no folder"))))
@@ -462,6 +463,74 @@
   (until "the way forward" (lambda () (shown 'button #rx"^Redo to Here$")))
   (sleep 0.5)
   (look! "assistant-back-to-the-first"))
+
+;; The assistant in a Word document and in a sheet: the change is in the open document with its marks, Undo Changes takes it back with its formatting, and
+;; Redo Changes and Save put it into the file. name: of one of documents.rkt. call: given the document's number, what the model asks for. now: gives what the document
+;; says, for before and after. marked?: tells whether the marks that were computed are there. Gives the file's path.
+(define (ask-and-take-back! name words call now marked? picture)
+  (define path (findf (lambda (p) (equal? (path->string (file-name-from-path p)) name)) (write-documents! (build-path person "documents"))))
+  (the-shell!)
+  (define view (call-now (lambda () (open-file! path))))
+  (sleep 2)
+  (define (its) (now (document-record-value (view-record (current-workspace) view))))
+  (define before (call-now its))
+  (define answers (list (reply "" (list (call (call-now (lambda () (document-record-ref (view-record (current-workspace) view)))))) 'tools (hasheq))
+                        (reply "It is changed." '() 'end (hasheq))))
+  (ask-with! (lambda (_model _turns #:system _system #:tools _tools #:on-text on-text #:on-call on-call)
+               (define r (first answers))
+               (set! answers (rest answers))
+               (on-text (reply-text r))
+               (for ([c (in-list (reply-calls r))]) (on-call c))
+               r))
+  (call-now (lambda ()
+              (set-setting! 'assistant.service 'openai)
+              (set-setting! 'assistant.model "a-stand-in")
+              (void (run-from-window! view 'show-assistant))))
+  (until "the panel" (lambda () (shown 'button #rx"^Send$")))
+  (sleep 1)
+  (type! words)
+  (sleep 0.5)
+  (click-on! 'button #rx"^Send$")
+  (until "the change" (lambda () (not (equal? (its) before))))
+  (until "the answer to be over" (lambda () (not (hash-ref (assistant-now) 'busy?))))
+  (define after (call-now its))
+  (until "the window to have the marks" (lambda () (marked? (hash-ref (document-record-derived (view-record (signal-peek workspace-signal) view)) 'assistant-changes #f))))
+  (sleep 1)
+  (look! (string-append picture "-changed"))
+  (click-on! 'button #rx"^Undo Changes$")
+  (until "what was there before, with its formatting" (lambda () (equal? (its) before)))
+  (until "the marks to be gone" (lambda () (not (shown 'button #rx"^Keep$"))))
+  (sleep 1)
+  (look! (string-append picture "-taken-back"))
+  (click-on! 'button #rx"^Redo Changes$")
+  (until "the change again" (lambda () (equal? (its) after)))
+  (click-on! 'button #rx"^Save")
+  (until "the save" (lambda () (not (unsaved? view))))
+  path)
+
+(define (text-and-look value)
+  (list (rope->string (document-text value)) (for/hash ([p (in-list (property-set->list (document-properties value)))]) (values p #t))))
+(scene assistant-word
+  (define path
+    (ask-and-take-back! "Agreement.docx" "The rent goes up to 50, and make the notice six weeks"
+                        (lambda (number)
+                          (tool-call "1" "change_document"
+                                     (hasheq 'document number 'changes (list (hasheq 'old_text "45.00 an evening" 'new_text "50.00 an evening") (hasheq 'old_text "four weeks" 'new_text "six weeks")))))
+                        text-and-look (lambda (marks) (and (decoration-set? marks) (pair? (decoration-set->list marks)))) "assistant-word"))
+  (define saved (word-text-string (docx->text (open-docx (file->bytes path)))))
+  (check "the file has the change" (and (regexp-match? #rx"The rent is 50[.]00 an evening, paid" saved) (regexp-match? #rx"with six weeks of notice" saved))))
+
+(scene assistant-sheet
+  (define (cells sheets) (for/list ([row '(5 6)]) (for/list ([column '(0 1 2)]) (cell-text (first sheets) row column))))
+  (define path
+    (ask-and-take-back! "Budget.xlsx" "May cost 1200, and add June as the average"
+                        (lambda (number)
+                          (tool-call "1" "change_cells"
+                                     (hasheq 'document number 'sheet "Budget"
+                                             'cells (list (hasheq 'cell "C6" 'content "1200") (hasheq 'cell "A7" 'content "June") (hasheq 'cell "B7" 'content "=AVERAGE(B2:B6)")))))
+                        (lambda (value) (cells (read-sheets (kind-value-data value))))
+                        (lambda (marks) (and (list? marks) (= (length marks) 3))) "assistant-sheet"))
+  (check "the file has the change" (equal? (cells (read-sheets (open-workbook (file->bytes path)))) '(("May" "1620" "1200") ("June" "1388" "")))))
 
 ;; The Window menu has the open documents, and Control with Tab goes round them.
 (scene tabs
