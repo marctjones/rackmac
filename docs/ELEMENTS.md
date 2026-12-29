@@ -220,6 +220,8 @@ with the functions of all parts, and `view-question-type`, for an argument that 
 `put-answer` puts what a view finds now into the note as a table, and `open-or-make-note` opens a note in the first folder of notes, and makes it when it is not there.
 
 The commands for tasks, code, export and import need more that is Rackmac's, and `rackmac/markdown` has it as well. `task-on`, `line-edits` and the names beside them (`note-tasks.rkt`) find the task that a place is in and say what a change of it comes to.
+`named-texts` (`rackmac-shell/named-texts.rkt`) gives the texts of files that the document of a context names, such as those of `#+INCLUDE:`, when they are in its folder or in a folder of notes and are not hidden. The part gets no path.
+
 `note->word`, `note->web` and `document->note` (`rackmac-shell/note-copies.rkt`) turn a note into the bytes of a .docx file or a web page, and a word processor's document into a note. They are Rackmac's own work, in the background, and do not count
 against the part, since a long note takes longer and more memory than a callback may. What is given to them and comes back are texts, bytes and places: a tree of a note cannot leave the part, because it holds tables that can still change.
 
@@ -228,6 +230,7 @@ What a command of a part's cannot do itself, it calls, each with its grant `(cal
 | Command | What it does |
 |---|---|
 | `choose-new-file` | Asks where a new file goes, and then runs a command of the part's that is given a grant to write it, and one for the folder of its pictures if it asked for that (`rackmac-shell/exporting.rkt`) |
+| `write-files` | Asks for a folder and writes several files in it, each a `file-to-make` with its name, its text and whether it is a program. All stay in that folder, and the person is asked before one is replaced that Rackmac did not write (`rackmac-shell/written-files.rkt`) |
 | `open-new-file` | Shows the file that the part has just written in a tab |
 | `run-code-apart` | Runs a block of code in the system's sandbox, after the person's yes for exactly that text, and then the part's command with what it printed. `stop-code-block` ends it, and `forget-allowed-code` takes every yes back (`rackmac-shell/code-apart.rkt`) |
 | `show-explanation` | Shows a title and words in a window of their own, with a button for a command if it is given one (`rackmac-shell/explanation.rkt`) |

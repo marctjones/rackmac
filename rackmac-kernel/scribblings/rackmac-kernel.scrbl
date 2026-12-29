@@ -1945,6 +1945,22 @@ Whether a part may be handed the file at all. What is Rackmac's own, such as the
 (may-be-granted? (build-path (find-system-path 'temp-dir) "rackmac-note.txt"))
 ]}
 
+@defproc[(real-place [path path?]) path?]{
+The same place with no link in it, for a complete path. The file need not exist. Raises when a link on the way leads to something that is not there.
+
+@examples[#:eval ev
+(path? (real-place (build-path (find-system-path 'temp-dir) "not" "there")))
+]}
+
+@defproc[(below? [path path?] [folder path?]) boolean?]{
+Whether the path is the folder or in it, wherever links lead. A program that writes files whose names somebody else chose asks this first.
+
+@examples[#:eval ev
+(define temp (find-system-path 'temp-dir))
+(below? (build-path temp "a" "b.txt") temp)
+(below? (build-path temp 'up "b.txt") temp)
+]}
+
 @; ===================================================================================================
 @section[#:tag "window"]{A part and the window}
 

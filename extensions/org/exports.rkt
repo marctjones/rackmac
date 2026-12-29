@@ -20,9 +20,9 @@
                              #:title (string-append "Write a " kind) #:help "Makes the file that was chosen." #:repeatable? #f #:applies org? #:arguments (list (make-argument 'file file-to-write-type)))
                #:scope here))
   (define ((page-maker write) ctx text)
-    (define-values (name pictures-of) (values (or (note-name ctx) "Untitled") (note-pictures ctx)))
+    (define-values (name pictures-of file) (values (or (note-name ctx) "Untitled") (note-pictures ctx) (named-texts ctx)))
     (lambda ()
-      (define e (org->markdown (read-org text) named-character #:for 'pages))
+      (define e (org->markdown (read-org text) named-character #:for 'pages #:file file))
       (define made (write (exported-text e) (or (exported-title e) name) (pictures-of (exported-text e))))
       (if (string? made) made (cons (car made) (append (map in-quotes (cdr made)) (exported-missing e))))))
   (add! 'word "Export as &Word\u2026" "Saves the Org file as a Word document, for somebody who works in Word. The Org file stays as it is, and no code in it is run." "Word file" ".docx" 5
@@ -34,9 +34,10 @@
   (add! 'web-page "Export as Web Pa&ge\u2026" "Saves the Org file as one web page with its pictures in it, which any browser opens. The Org file stays as it is, and no code in it is run." "web page file" ".html" 6
         (page-maker (lambda (text title pictures) (note->web text #:title title #:pictures pictures))))
   (add! 'markdown "Export as &Markdown\u2026" "Saves the Org file as a Markdown note. The Org file stays as it is, and no code in it is run." "Markdown file" ".md" 7
-        (lambda (_ctx text)
+        (lambda (ctx text)
+          (define file (named-texts ctx))
           (lambda ()
-            (define e (org->markdown (read-org text) named-character))
+            (define e (org->markdown (read-org text) named-character #:file file))
             (cons (string->bytes/utf-8 (exported-text e)) (exported-missing e))))))
 
 (define (in-quotes target) (format "the picture \u201C~a\u201D, which cannot be read" target))
