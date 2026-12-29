@@ -124,4 +124,3 @@ A person changes a slide of a note where it shows, as one of a .pptx file: click
 4. **What a shape is made of** is recorded as the slides are made (`made-pptx-sources`), by the blocks of the slide, and `places.rkt` finds the letters of a block in the note.
 
 **What it does not do:** put anything at a place of its own, text boxes, shapes, fonts and colors of words, since Markdown has no words for them. The items have no bullets while they are typed in. A picture that stands among words stays there. The title slide that the top of the note makes can be typed in, and neither moved nor laid out. Pictures are not dropped or pasted on the slide; they are in the text.
-

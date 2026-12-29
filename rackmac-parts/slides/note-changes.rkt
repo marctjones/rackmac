@@ -58,7 +58,7 @@
   (add! 'note-slide-down "Move Slide Do&wn" "Puts this slide after the one below it." (lambda (ctx) (change! ctx "Move Slide" 'move-by 1)) #:in '(20 20))
   (add! 'note-slide-layout "&Layout\u2026" "Lays this slide out in another way." (lambda (ctx its) (change! ctx "Layout" 'layout ((named layout-names) its))) #:in '(30 10)
         #:arguments (list (make-argument 'layout (one-of-type "layout" offered) #:prompt "Layout")))
-  (add! 'note-slide-color "Background &Color\u2026" "Gives this slide the color you pick, or that of the others." 
+  (add! 'note-slide-color "Background &Color\u2026" "Gives this slide the color you pick, or that of the others."
         (lambda (ctx color) (change! ctx "Background Color" 'color (let ([its (slide-paint-code color)]) (and (string? its) its)))) #:in '(30 20)
         #:arguments (list (make-argument 'color slide-paint-type #:prompt "Color")))
   (add! 'note-slide-dark "Light on Dar&k" "Shows this slide with light words on a dark ground, or no longer."
