@@ -11,7 +11,7 @@
          (only-in "../rally/rally/main.rkt" ask-choice call-soon computed signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal?)
          (only-in "../rally/rally/dock.rkt" dock-apply dock-close-edit dock-find dock-first-group dock-insert dock-node-at dock-panes dock-tabs-panes dock-tabs? dock-select-edit dock-selected?)
-         (only-in "../rally/rally/documents.rkt" document document? document-moved! document-new! document-path document-open! document-recover! document-save! document-set document-set-ids document-set-new! document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-stamp document-unsaved recovery-path recovery?)
+         (only-in "../rally/rally/documents.rkt" document document? document-moved! document-path document-open! document-recover! document-save! document-set document-set-ids document-set-new! document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-stamp document-unsaved recovery-path recovery?)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
@@ -455,29 +455,14 @@
 (define new-to-read? (make-parameter #f))
 (define (make-file view)
   (define kind (new-kind))
-  (define (stood-in?) (let ([s (signal-peek stand-in)]) (and s (eqv? (car s) view))))
-  (document (computed (lambda ()
-                        (define record (view-record (signal-ref shown-signal) view))      ; the copy of unsaved work has what waits too
-                        (define s (signal-ref stand-in))
-                        (if (and s (eqv? (car s) view)) (cdr s) record))
-                      #:equal? eq?)
+  (document (computed (lambda () (view-record (signal-ref shown-signal) view)) #:equal? eq?)      ; the copy of unsaved work has what waits too
             #:read (lambda (path) (read-content view path))
             #:write write-record! #:same? same-content?
             #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
-            #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
+            #:show! (lambda (c) (show-content! view c))
             #:add-ending? (lambda (typed) (not (and (eq? (document-record-kind (view-record (current-workspace) view)) 'text) (whole-name? typed))))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
-;; Rally's set closes a document with unsaved work only after a question, and a document whose file was deleted gets none. So it is told to begin a new one while nothing is shown,
-;; and the content it sees is the state that was saved: (cons view (list number version)).
-(define stand-in (signal #f #:equal? eq?))
-(define (with-stand-in view thunk)
-  (define record (view-record (current-workspace) view))
-  (dynamic-wind
-   (lambda () (signal-set! stand-in (cons view (list (document-record-ref record) (document-record-saved-version record)))))
-   thunk
-   (lambda () (signal-set! stand-in #f)))
-  (void))
 ;; A name that a plain text has without an ending: Makefile, .gitignore, LICENSE and others in capitals. Any other gets the document's, so "Report" becomes Report.txt.
 (define (whole-name? typed)
   (or (regexp-match? #px"^([.].+|[A-Z][A-Z_-]+)$" typed)
@@ -569,11 +554,9 @@
 (define (file-renamed! view path)
   (document-moved! (document-set-ref files view) path)
   (tell-workspace! (signal-peek standings)))
+;; Closes one whose file is gone, or that the person has given up: nothing is asked.
 (define (give-up-file! view)
-  (with-stand-in view
-    (lambda ()
-      (document-new! (document-set-ref files view))   ; what it sees now has no file and is not unsaved, so closing asks nothing
-      (document-set-close! files view))))
+  (document-set-close! files view #:ask? #f))
 ;; A copy of unsaved work goes in the view its file has, unless there is unsaved work there too.
 (define (recover-file! recovery)
   (define path (recovery-path recovery))
@@ -605,8 +588,6 @@
 ;; The workspace's records say the same, for commands to read. Recovered work is a record nobody has edited, so it has to be
 ;; said that no disk has it.
 (define (tell-workspace! now)
-  (unless (signal-peek stand-in) (tell-of! now)))
-(define (tell-of! now)
   (define renamed
     (for*/list ([standing (in-list now)]
                 [record (in-value (view-record (signal-peek shown-signal) (first standing)))] #:when (and record (not (equal? (second standing) (document-record-source record)))))
