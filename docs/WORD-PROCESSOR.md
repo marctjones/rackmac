@@ -235,7 +235,7 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
   Read only: saving leaves what the file says. All cells of a table have the same margins, those that most have; double, dashed and dotted lines are plain ones; and the height that a file gives a row, where words stand
   in a high cell and how far a table is from the margin do not show (rally #628).
 - **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
-  whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word.
+  whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word. The pages are made a piece at a time, so the window goes on and Stop is reached (#1061).
 - **On paper each section has its own paper, headers and footers**, which the window cannot show yet (rally #621). Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
   the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Footnotes and endnotes are after the text**, since Rally has no place for them at the foot of a page (rally #520), and a
   message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in ten.

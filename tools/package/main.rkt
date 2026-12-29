@@ -102,27 +102,23 @@
   (for ([file (in-list (if lib (directory-list lib) '()))] #:when (regexp-match? #rx"^(libssl|libcrypto|ssleay|libeay)" (path->string file)))
     (copy! (build-path lib file) (build-path to file))))
 
-;; The licences of what goes in, which THIRD-PARTY-NOTICES.md describes. Racket keeps its own beside its packages. The folder licenses here has the texts of what is
-;; inside Racket's program and inside Skia, and that neither Racket nor Rally gives along. from-packages: the modules of Racket's packages that go in.
-(define (copy-licenses! rally app from-packages)
+;; The licences of what goes in, which THIRD-PARTY-NOTICES.md describes, but for those of Racket, of Rally and of the libraries: raco rally-bundle puts these into a folder of
+;; their own (rally-bundle/notices.rkt). It does not know rally-sandbox by the name it has here. from-packages: the modules of Racket's packages that go in.
+(define (copy-licenses! app from-packages)
   (define to (build-path app "licenses"))
   (define (copy-files! from folder #:named [named #rx""])
     (define files (if (and from (directory-exists? from)) (filter (lambda (f) (regexp-match? named (path->string f))) (directory-list from)) '()))
     (when (null? files) (error 'package "no licence texts for ~a in ~a" folder from))
     (for ([file (in-list files)] #:when (file-exists? (build-path from file))) (copy! (build-path from file) (build-path to folder file))))
   (for ([file (in-list '("LICENSE" "THIRD-PARTY-NOTICES.md"))])
-    (copy! (build-path root file) (build-path to file))
-    (copy! (build-path rally file) (build-path to "rally" file)))
-  (for ([library (in-list natives)]) (copy-directory/files (build-path (native-package library) "licenses") (build-path to library)))
-  (copy-files! (find-share-dir) "racket" #:named #rx"^LICENSE")
+    (copy! (build-path root file) (build-path to file)))
+  (when (member "rally-sandbox" natives) (copy-directory/files (build-path (native-package "rally-sandbox") "licenses") (build-path to "rally-sandbox")))
   (for ([package (in-list (remove-duplicates (for/list ([m (in-list from-packages)]) (path->string (car (explode-path (find-relative-path (find-pkgs-dir) m)))))))])
     (define its (build-path (find-pkgs-dir) package))
-    (for ([file (in-list (directory-list its))] #:when (regexp-match? #rx"^LICENSE" (path->string file))) (copy! (build-path its file) (build-path to "racket" package file))))
+    (for ([file (in-list (directory-list its))] #:when (regexp-match? #rx"^LICENSE" (path->string file))) (copy! (build-path its file) (build-path to package file))))
   (define fonts (build-path root "rackmac-elements" "fonts"))
   (for ([family (in-list (directory-list fonts))] #:when (directory-exists? (build-path fonts family)))
-    (copy-files! (build-path fonts family) (build-path "fonts" family) #:named #rx"^(OFL|LICENSE|AUTHORS)"))
-  (copy-files! (build-path rally "rally" "private" "drawing" "fonts") (build-path "fonts" "inter") #:named #rx"OFL")
-  (for ([folder (in-list '("chez-scheme" "skia-font"))]) (copy-directory/files (build-path root "tools" "package" "licenses" folder) (build-path to folder))))
+    (copy-files! (build-path fonts family) (build-path "fonts" family) #:named #rx"^(OFL|LICENSE|AUTHORS)")))
 
 ;; Compiled where they are now. The parts are data here: the kernel compiles each when it loads it, and keeps the result in the person's cache.
 (define (compile-all! folder)
@@ -156,7 +152,7 @@
     (copy! (build-path root folder file) (build-path app folder file)))
   (copy-native! (build-path app "rally"))
   (copy-tls! app)
-  (copy-licenses! rally app from-packages)
+  (copy-licenses! app from-packages)
   (unless (add-pdf-program! app #:licenses (build-path app "licenses"))
     (printf "No program that reads PDF files is released for this system, so there is none in it.\n"))
   (compile-all! app))

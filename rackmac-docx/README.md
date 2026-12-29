@@ -47,7 +47,7 @@ fields:
 racket rackmac-docx/report.rkt contract.docx
 ```
 
-`racket rackmac-docx/tests/bench.rkt` times a 10 MB `document.xml` through the model.
+`racket rackmac-docx/tests/bench.rkt` times a 10 MB `document.xml` through the model. The times are to compare with earlier ones on the same machine.
 
 Compare from the command line (the author defaults to your full name):
 

@@ -75,9 +75,7 @@
   (define (in-turn draw) (if turn (turned-in g x y w h draw (first turn) (second turn) (third turn)) (draw)))
   (cond
     [(not (or (null? steps) (upright-box? steps w h))) (call-with-clip-path g (path steps) x y (lambda () (in-turn its)))]
-    ;; Rally cuts at the upright box round a turned one (rally #624), so that is cut at its outline
-    [turn (in-turn (lambda () (call-with-clip-path g (path (box-steps w h)) x y its)))]
-    [else (call-with-clip g x y w h its)]))
+    [else (in-turn (lambda () (call-with-clip g x y w h its)))]))
 ;; What the slide has behind everything, where an outline is.
 (define (draw-ground! g ground! steps x y)
   (cond

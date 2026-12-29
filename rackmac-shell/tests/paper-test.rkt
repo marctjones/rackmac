@@ -277,7 +277,7 @@
   (check-equal? (sort (for/list ([m (in-list (marks))] #:when (eq? (decoration-kind m) 'replace)) (decoration-from m)) <) (list here (add1 here)))
   (close-all!))
 
-(test-case "bullets that would be shown as pictures in colour are the nearest text sign"
+(test-case "bullets are the signs that the file means, which Rally draws as text and not as pictures in colour"
   (define (level n sign) (format "<w:abstractNum w:abstractNumId=\"~a\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"~a\"/><w:rPr><w:rFonts w:ascii=\"Symbol\" w:hAnsi=\"Symbol\"/></w:rPr></w:lvl></w:abstractNum>" n sign))
   (define signs '("\uF0A8" "\uF0A9" "\uF0AA" "\uF0A7" "\uF0AB" "\uF0B7"))     ; diamond, heart, spade, club, an arrow both ways, and a usual bullet
   (define lists
@@ -292,7 +292,7 @@
                 [v (in-vector (struct->vector (decoration-spec m)))] #:when (and (string? v) (not (string=? v ""))))
       (string-trim v)))
   (until "the labels" (lambda () (turns) (= (length (labels)) (length signs))))
-  (check-equal? (labels) '("\u25C6" "\u2661" "\u2664" "\u2667" "\u27F7" "\u2022"))
+  (check-equal? (labels) '("\u2666" "\u2665" "\u2660" "\u2663" "\u2194" "\u2022"))
   (close-all!))
 
 (test-case "an OpenDocument text has pages too"

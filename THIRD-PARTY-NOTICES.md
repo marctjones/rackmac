@@ -4,36 +4,42 @@ Rackmac is MIT licensed ([LICENSE](LICENSE)). It includes the following material
 
 ## In the application
 
-`tools/package/main.rkt` puts the licence texts named here into the application, in the folder `licenses` beside Rackmac's files.
+The application has the licence texts in two folders:
+
+- `licenses` of the application, where `README.txt` says what is in it: the texts of Rally, of Racket and of the libraries. It is in `Contents/Resources` on macOS, in
+  `share/doc/cl.skpt.rackmac` on Linux and beside the program on Windows. Rally's own `raco rally-bundle` makes it.
+- `licenses` beside Rackmac's files, called `app/licenses` here: this page and the texts of all else. `tools/package/main.rkt` makes it.
 
 ### Rally
 
 The toolkit Rackmac is drawn with. MIT, Copyright (c) 2026 Marc Jones. What Rally includes, among it colours of Avalonia's Fluent theme, Microsoft's Fluent UI System Icons and the
-font Inter, is in its own notices: `licenses/rally/THIRD-PARTY-NOTICES.md` in the application, `rally/THIRD-PARTY-NOTICES.md` here. <https://github.com/marctjones/rally>
+font Inter (its licence is in `licenses/rally/Inter-OFL.txt`), is in its own notices: `licenses/rally/THIRD-PARTY-NOTICES.md` in the application, `rally/THIRD-PARTY-NOTICES.md` here. <https://github.com/marctjones/rally>
 
 Its native libraries hold code of others too, and the folder of each has the text of every Rust crate linked into it, of Rust's standard library, and a `README.txt` that lists them:
 
-- **librally_skia:** Skia (BSD-3-Clause, Google and others) through rust-skia (MIT), with Expat, HarfBuzz, ICU, libjpeg-turbo, libpng, Wuffs and zlib. The texts are in `licenses/rally-skia`.
-  This software is based in part on the work of the Independent JPEG Group. Skia also holds the font Spider Symbol (SIL Open Font License 1.1, Google), whose text is in
-  `licenses/skia-font`.
-- **librally_accesskit,** on Linux and Windows only: AccessKit (MIT or Apache-2.0, with parts of Chromium under BSD-3-Clause). The texts are in `licenses/rally-accesskit`.
-- **rally_sandbox**, a program, on Linux and Windows only: Rally's own, MIT, with the Rust crates libc and windows-sys (MIT or Apache-2.0). The text is in `licenses/rally-sandbox`.
+- **librally_skia:** Skia (BSD-3-Clause, Google and others) through rust-skia (MIT), with HarfBuzz, ICU, libjpeg-turbo, libpng, Wuffs and zlib, and on Windows Expat. The texts are in `licenses/skia`.
+  This software is based in part on the work of the Independent JPEG Group. On macOS Skia also holds the font Spider Symbol (SIL Open Font License 1.1, Google), whose text is
+  there too.
+- **librally_accesskit,** on Linux and Windows only: AccessKit (MIT or Apache-2.0, with parts of Chromium under BSD-3-Clause). The texts are in `licenses/accesskit`.
+- **rally_sandbox**, a program, on Linux and Windows only: Rally's own, MIT, with the Rust crates libc and windows-sys (MIT or Apache-2.0). The text is in `app/licenses/rally-sandbox`.
 
 ### Racket
 
 The runtime and its libraries, version 9.3. MIT or Apache-2.0, with Chez Scheme under Apache-2.0 and smaller parts under other licences, which `licenses/racket/LICENSE.txt` lists.
 Of Racket's packages, the modules of parser-tools, syntax-color and option-contract that Rackmac requires are among those libraries, as source. The licence file of parser-tools names
-the LGPL, and the package's own description MIT or Apache-2.0: `licenses/racket` has the texts of all three, and that file.
+the LGPL, and the package's own description MIT or Apache-2.0: `licenses/racket` has the texts of all three, and `app/licenses/parser-tools-lib` that file.
 <https://racket-lang.org>
 
 ### Chez Scheme
 
 What Racket's program is built on, version 10.5.0. Apache-2.0, Copyright 1984-2026 Cisco Systems, Inc., the text in `licenses/racket/LICENSE-APACHE.txt`. Its own `NOTICE` is in
-`licenses/chez-scheme`, with the texts of what is linked or built into it and is under other licences, which Racket's files don't have:
+`licenses/racket/chez-scheme`, with the texts of what is linked or built into it and is under other licences, which Racket's files don't have:
 
 - **LZ4:** BSD-2-Clause, Copyright (c) 2011-2020, Yann Collet, in `LICENSE.lz4`.
 - **The Nanopass Infrastructure:** MIT, Copyright (c) 2000-2015 Dipanwita Sarkar, Andrew W. Keep, R. Kent Dybvig, Oscar Waddell, in `LICENSE.nanopass`.
 - **zlib:** Copyright (C) 1995-2022 Jean-loup Gailly and Mark Adler, in `LICENSE.zlib`.
+- **DecInt:** two functions made from it, by Case Van Horsen, in `LICENSE.decint`.
+- **The Unicode Character Database:** Unicode License V3, Copyright (c) Unicode, Inc., in `LICENSE.unicode`.
 - **Code in single files,** by Cadence Research Systems, C. David Boyer, Abdulaziz Ghuloum, Olin Shivers, the CHICKEN Team, Gambit's authors and others, in `NOTICES-IN-FILES.txt`.
 
 <https://cisco.github.io/ChezScheme>
@@ -56,7 +62,7 @@ Copyright (c) the Racket documentation's authors. MIT or Apache-2.0, like Racket
 ### Fonts that stand in for Office's
 
 In `rackmac-elements/fonts`, unmodified, each family in a folder with its licence, and used only where the font that a document names is missing. SIL Open Font License 1.1.
-The application has the texts in `licenses/fonts` too, and that of Inter.
+The application has the texts in `app/licenses/fonts` too.
 
 - **Carlito:** Copyright 2013 The Carlito Project Authors, with Reserved Font Name "Carlito". The text is in `carlito/OFL.txt`. <https://github.com/googlefonts/carlito>
 - **Caladea:** Copyright 2012 The Caladea Project Authors. The text is in `caladea/OFL.txt`. <https://github.com/huertatipografica/Caladea>

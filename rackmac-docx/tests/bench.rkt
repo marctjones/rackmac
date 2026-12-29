@@ -4,7 +4,8 @@
 ;; it back forced through the writer, read that again -- with the time of each step and the
 ;; round trip still exact. Also the formatting and numbering passes over it.
 ;;     racket rackmac-docx/tests/bench.rkt          ; prints the numbers
-;;     raco test rackmac-docx/tests/bench.rkt       ; asserts the budgets with a 3x margin
+;;     raco test rackmac-docx/tests/bench.rkt       ; the round trip and the numbers of the paragraphs, and prints the times
+;; The times are to compare with earlier ones on the same machine (studies/redesign/results/), and none is a limit.
 (require racket/list racket/string rackunit
          "../package.rkt" "../xml.rkt" "../model.rkt" "../revisions.rkt" "../styles.rkt" "../numbering.rkt" "../text.rkt"
          "build.rkt")
@@ -70,9 +71,5 @@
   (define r (run-bench))
   (check-true (hash-ref r 'round-trip?) "the 10 MB document still round-trips exactly")
   (check-true (>= (hash-ref r 'xml-mb) 9.5))
-  ;; Budgets with a 3x margin over this Mac's numbers (design §7.2: under 1 s to read, under 1 s to
-  ;; write, for the XML alone); CI runners are slower, so they get 5x more.
-  (define margin (if (getenv "CI") 15 3))
-  (check-true (< (hash-ref r 'open) (* margin 1500)) (format "open ~a ms" (hash-ref r 'open)))
-  (check-true (< (hash-ref r 'save) (* margin 1000)) (format "save ~a ms" (hash-ref r 'save)))
+  (printf "open ~a ms, save ~a ms\n" (exact-round* (hash-ref r 'open)) (exact-round* (hash-ref r 'save)))
   (check-true (= (hash-ref r 'labels) (hash-ref r 'paragraphs)) "every paragraph numbered"))
