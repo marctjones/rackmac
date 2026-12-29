@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a .docx document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "margins.rkt" "tracked.rkt" "typing.rkt")
-(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! document-at selection-at author stamp chosen-words words-in letters-said! ends-in breaks-of)
+(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! document-at selection-at author stamp chosen-words words-in letters-said! ends-in breaks-of paragraphs-marked)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-letter-commands! here)

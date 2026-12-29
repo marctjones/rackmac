@@ -57,7 +57,7 @@
   [references-updated (-> bytes? track/c (or/c string? bytes?))]
   [footnote-added (-> bytes? exact-nonnegative-integer? string? track/c (or/c string? bytes?))]
   [note-changed (-> bytes? exact-nonnegative-integer? string? (or/c string? bytes?))]                       ; at: where the mark of the note is
-  [contents-added (-> bytes? exact-nonnegative-integer? (or/c string? bytes?))]
+  [contents-added (-> bytes? exact-nonnegative-integer? (integer-in 1 9) (or/c string? bytes?))]      ; with so many levels of headings
   [contents-removed (-> bytes? (or/c string? bytes?))]
   ;; The tracked changes in these stretches, (from . to) each and each in one paragraph, accepted or rejected.
   [changes-answered (-> bytes? list? boolean? (or/c string? bytes?))]
@@ -245,7 +245,7 @@
 (define (say-changes-left!) (say-what-is-left! "Some tracked changes are left that Rackmac cannot answer, such as of single cells in a table. The others are answered."))
 (define (footnote-added bytes at words track) (remade bytes (lambda (d) (with-footnote d at words track))))
 (define (note-changed bytes at words) (remade bytes (lambda (d) (with-note-changed d at words))))
-(define (contents-added bytes at) (remade bytes (lambda (d) (with-contents d at))))
+(define (contents-added bytes at depth) (remade bytes (lambda (d) (with-contents d at depth))))
 (define (contents-removed bytes) (remade bytes without-contents))
 (define (pages-changed bytes which change) (remade bytes (lambda (d) (with-pages d which change))))
 (define (section-break-added bytes at start) (remade bytes (lambda (d) (with-section-break d at start))))

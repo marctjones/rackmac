@@ -41,7 +41,8 @@
 (define styles-content-type "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml")
 
 ;; id, name, level, half points, space before in twips
-(define own-styles '(("Title" "Title" #f 56 0) ("Heading1" "heading 1" 0 32 240) ("Heading2" "heading 2" 1 26 160) ("Heading3" "heading 3" 2 24 160)))
+(define own-styles '(("Title" "Title" #f 56 0) ("Heading1" "heading 1" 0 32 240) ("Heading2" "heading 2" 1 26 160) ("Heading3" "heading 3" 2 24 160)
+                     ("Heading4" "heading 4" 3 22 120) ("Heading5" "heading 5" 4 21 120) ("Heading6" "heading 6" 5 20 120)))
 (define (style-element s normal)
   (define-values (id name level size before) (apply values s))
   (define halves (number->string size))

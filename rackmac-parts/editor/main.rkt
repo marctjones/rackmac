@@ -39,6 +39,11 @@
     result)
   (for/hash ([(key command) (in-hash keymap)])
     (values key (if (or (memq command moves) (memq command deletions)) (telling command) command))))
+;; What a kind of document has a key type goes first (typing-keys.rkt in the shell). Where that is #f, the key does what it does in any text.
+(define (with-typing-keys usual its)
+  (for/fold ([all usual]) ([(key types) (in-hash its)])
+    (define other (let ([command (hash-ref usual key #f)]) (if (symbol? command) (hash-ref text-commands command) command)))
+    (hash-set all key (if other (lambda (c) (or (types c) (other c))) types))))
 (define scroll-pause 200)   ; ms without scrolling before the place is recorded
 
 (define (editor p)
@@ -48,7 +53,7 @@
   (define marks (signal no-marks #:equal? eq?))      ; a signal: the finder's marks, once there is one
   (define forget-scroll! void)
   (define view
-    (text-view (pane-text p) #:grow 1 #:name "Document" #:style-class (signal-map (lambda (pages) (and pages 'on-paper)) (pane-pages p)) #:keymap (signal-map (lambda (its) (for/fold ([all own-keys]) ([(key command) (in-hash its)]) (hash-set all key command))) (pane-keys p))
+    (text-view (pane-text p) #:grow 1 #:name "Document" #:style-class (signal-map (lambda (pages) (and pages 'on-paper)) (pane-pages p)) #:keymap (signal-map (lambda (its) (with-typing-keys own-keys its)) (pane-keys p))
                #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:paragraph-space (pane-paragraph-space p) #:pages (pane-pages p) #:zoom (pane-zoom p) #:gutter (pane-gutter p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:on-margin (lambda (inner) ((pane-margin! p) inner)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))

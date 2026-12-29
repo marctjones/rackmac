@@ -355,7 +355,7 @@
     (or (not when) (hash-ref! answers (condition when) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and (when ctx) #t))))))
   (lambda (name) (for/or ([e (in-list (resolve-all 'command-limit name chain))]) (and (so? (entry-value e)) (entry-value e)))))
 ;; What the person is told. Without the mark of the letter that a menu underlines.
-(define (not-here c limit) (format "~a: ~a" (regexp-replace* #rx"&(.)" (command-title c) "\\1") (command-limit-why limit)))
+(define (not-here c limit) (format "~a: ~a" (regexp-replace* #rx"&(.)|\u2026" (command-title c) (lambda (_ letter) (or letter ""))) (command-limit-why limit)))
 ;; What a command's condition is known by: the same for those that have the same procedure for it, whose answers in one context are the same.
 (struct condition (asks)
   #:property prop:equal+hash (list (lambda (a b _) (equal? (asked a) (asked b))) (lambda (a _) (equal-hash-code (asked a))) (lambda (a _) 1)))

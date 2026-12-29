@@ -6,7 +6,7 @@
          "looks.rkt" "model.rkt" "numbering.rkt" "references.rkt" "revisions.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
 (provide (contract-out
           ;; In front of the paragraph that this place of the text is in.
-          [with-contents (-> docx? exact-nonnegative-integer? docx?)]
+          [with-contents (->* (docx? exact-nonnegative-integer?) ((integer-in 1 9)) docx?)]      ; and how many levels of headings are in it
           ;; -> the document, how many were changed, and how many are in a part of the document that is only shown
           [with-contents-updated (-> docx? (values docx? exact-nonnegative-integer? exact-nonnegative-integer?))]
           [without-contents (-> docx? docx?)]))
@@ -91,15 +91,15 @@
     w:mirrorIndents w:suppressOverlap w:jc w:textDirection w:textAlignment w:textboxTightWrap w:outlineLvl w:divId w:cnfStyle w:rPr w:sectPr w:pPrChange))
 (define ((plain-look ids) level) (x 'w:pPr '() (list (item 'w:pStyle (list-ref ids (sub1 level))))))
 
-(define (with-contents d0 at)
+(define (with-contents d0 at [depth 3])
   (call-with-id-source d0
     (lambda ()
       (define place (place-in d0 at))
-      (define its (headings d0 1 3))
-      (when (null? its) (cannot "There are no headings in this document yet. Give a paragraph the style of a heading first."))
+      (define its (headings d0 1 depth))
+      (when (null? its) (cannot (if (null? (headings d0 1 9)) "There are no headings in this document yet. Make a paragraph a heading first." "The headings of this document are all of deeper levels. Choose more levels.")))
       (unless (findf (lambda (b) (and (para? b) (equal? (para-id b) (car place)))) (docx-body d0)) (cannot "A table of contents cannot be put in a table."))
-      (define-values (d ids) (with-named-styles d0 (take (its-styles d0) 3)))
-      (define-values (marked lines) (entries d "TOC \\o \"1-3\" \\h \\z \\u" its (plain-look ids) (lambda (_name) #f)))
+      (define-values (d ids) (with-named-styles d0 (take (its-styles d0) depth)))
+      (define-values (marked lines) (entries d (format "TOC \\o \"1-~a\" \\h \\z \\u" depth) its (plain-look ids) (lambda (_name) #f)))
       (docx-with-body marked (append* (for/list ([b (in-list (docx-body marked))]) (if (and (para? b) (equal? (para-id b) (car place))) (append lines (list b)) (list b))))))))
 
 ;; ---- those that are there -----------------------------------------------------------------------------

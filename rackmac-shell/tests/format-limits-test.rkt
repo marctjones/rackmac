@@ -39,7 +39,7 @@
   (define view (write-in "a.odt" (new-in-format 'odt)))
   (until "its menus" (lambda () (titled "Cross-Reference… (not in .odt)")))
   (check-false (on? "Cross-Reference… (not in .odt)"))
-  (check-false (on? "Table of Contents (not in .odt)"))
+  (check-false (on? "Table of Contents… (not in .odt)"))
   (check-true (on? "Bold"))
   (check-true (on? "Insert Footnote…"))
   (check-equal? (run-from-window! view 'wordprocessor-contents) 'failed)
@@ -49,18 +49,19 @@
   (check-not-false (memf (lambda (r) (string-contains? r "Rackmac cannot put this in an .odt file")) rows) (format "~s" rows))
   (close-all!))
 
-(test-case "an .rtf document has the contents, and no answers to comments"
+(test-case "an .rtf document has no table of contents and no answers to comments"
   (void (write-in "a.rtf" (new-in-format 'rtf)))
   (until "its menus" (lambda () (titled "Reply to Comment… (not in .rtf)")))
   (check-false (on? "Resolve Comment (not in .rtf)"))
-  (check-true (on? "Table of Contents"))
+  (check-false (on? "Table of Contents… (not in .rtf)"))
+  (check-true (on? "Cross-Reference…"))
   (check-true (on? "New Comment…"))
   (close-all!))
 
 (test-case "a .docx document has all of them"
   (void (write-in "a.docx" (text->docx "")))
   (until "its menus" (lambda () (titled "Cross-Reference…")))
-  (for ([title (in-list '("Cross-Reference…" "Table of Contents" "Resolve Comment" "Portrait" "Bold" "Font…" "Text Size…" "Text Color…" "Highlight…" "Line Spacing…"))]) (check-true (on? title) title))
+  (for ([title (in-list '("Cross-Reference…" "Table of Contents…" "Resolve Comment" "Portrait" "Bold" "Font…" "Text Size…" "Text Color…" "Highlight…" "Line Spacing…"))]) (check-true (on? title) title))
   (check-false (for/or ([c (in-list (all-commands))]) (string-contains? (menu-label-text (menu-command*-label c)) "(not in")))
   (close-all!))
 

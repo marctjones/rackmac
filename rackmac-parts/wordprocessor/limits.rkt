@@ -12,7 +12,7 @@
   (define (not-in! kind file commands)
     (limit! (in-kind kind) commands #:note (string-append "not in " file)
             (format "Rackmac cannot put this in an ~a file. Open a Copy as .docx, in the File menu, makes a document that can have it." file)))
-  (not-in! 'rtf ".rtf" '(wordprocessor-reply wordprocessor-resolve))
+  (not-in! 'rtf ".rtf" '(wordprocessor-contents wordprocessor-reply wordprocessor-resolve))
   (not-in! 'open-text ".odt" '(wordprocessor-reference wordprocessor-contents wordprocessor-section-break wordprocessor-section-break-here wordprocessor-page-start))
   ;; while changes are tracked
   (for ([kind (in-list '(open-text rtf))] [file (in-list '("An .odt file" "An .rtf file"))])
@@ -26,7 +26,8 @@
 (define letter-commands
   '(wordprocessor-bold wordprocessor-italic wordprocessor-underline wordprocessor-strikethrough wordprocessor-font wordprocessor-text-size wordprocessor-text-color wordprocessor-highlight))
 (define paragraph-commands
-  '(wordprocessor-normal wordprocessor-title wordprocessor-heading-1 wordprocessor-heading-2 wordprocessor-heading-3 wordprocessor-align-left wordprocessor-align-center
+  '(wordprocessor-normal wordprocessor-title wordprocessor-heading-1 wordprocessor-heading-2 wordprocessor-heading-3 wordprocessor-heading-4
+    wordprocessor-heading-5 wordprocessor-heading-6 wordprocessor-align-left wordprocessor-align-center
     wordprocessor-align-right wordprocessor-justify wordprocessor-bullets wordprocessor-numbering wordprocessor-list-in wordprocessor-list-out wordprocessor-space-before
     wordprocessor-space-after wordprocessor-line-spacing))
 (define table-commands
