@@ -1,4 +1,4 @@
-Speed and memory of Rackmac on Rally 0.41.2 and on 0.47, 2026-12-29, 11:33 to 12:20 UTC, in a cloud container: Linux x86_64, 4 processors, 15 GB, Racket 9.3, no window.
+Speed and memory of Rackmac on Rally 0.41.2 and on 0.47, 2026-12-29, 11:26 to 12:10 UTC, in a cloud container: Linux x86_64, 4 processors, 15 GB, Racket 9.3, no window.
 These are to be compared with one another, and not with other files here. One thing ran at a time.
 
   before   6ca3701a (the same code as develop's 8a8ef350), on Rally 8f81b061 (0.41.2)
