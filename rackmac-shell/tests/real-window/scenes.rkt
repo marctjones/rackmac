@@ -436,9 +436,13 @@
   (look! "assistant-done")
   (click-on! 'button #rx"^Undo Changes$")
   (text-is! view before)
-  (until "the marks to be gone" (lambda () (not (shown 'button #rx"^Undo Changes$"))))
+  (until "the marks to be gone" (lambda () (not (shown 'button #rx"^Keep$"))))
   (sleep 0.5)
-  (look! "assistant-taken-back"))
+  (look! "assistant-taken-back")
+  (click-on! 'button #rx"^Redo Changes$")
+  (text-is! view whole)
+  (sleep 0.5)
+  (look! "assistant-done-again"))
 
 ;; The Window menu has the open documents, and Control with Tab goes round them.
 (scene tabs
