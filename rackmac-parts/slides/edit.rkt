@@ -25,7 +25,8 @@
 
 (define-values (least-w least-h) (values 160 44))
 (define-element stage
-  #:properties (properties [where #f measure])       ; of the slide, in its points: a list, or #f
+  #:properties (properties [where #f measure]        ; of the slide, in its points: a list, or #f
+                           [needs 0 measure])        ; how many pixels high the words are, about: on a small slide they are larger than its own
   #:intrinsic (lambda (_el) (size 60 60))
   #:layout (lambda (el c)
              (define-values (w h) (values (constraints-max-w c) (constraints-max-h c)))
@@ -37,7 +38,7 @@
              (cond
                [(and its fit)
                 (define box-w (min w (max least-w (* fit (third its)))))
-                (define box-h (min h (max least-h (* fit (fourth its)))))
+                (define box-h (min h (max least-h (property el 'needs) (* fit (fourth its)))))
                 (layout-child! box (tight box-w box-h))
                 (place-child! box (max 0 (min (- w box-w) (+ left (* fit (first its))))) (max 0 (min (- h box-h) (+ top (* fit (second its))))))]
                [else (layout-child! box (tight 0 0)) (place-child! box 0 0)])
@@ -55,11 +56,13 @@
     (define above (line-pushed-down before s (let-values ([(caret _to) (text-view-selection field)]) caret)))
     (signal-set! looks (looks-moved (signal-peek looks) before s))
     (set! before s)
+    (make-room! s)
     (on-change s above))
   (define field (text-area words #:name hint #:font its-font #:on-change typed #:decorations (signal-map looks->source looks) #:on-selection (lambda (_from _to) (on-selection)) #:keys (hash 'escape on-leave) #:grow 1))
   (define holder (leaving-element field #:visible? shown? #:on-leave on-leave #:on-enter (lambda () (unless (signal-peek shown?) (call-soon on-return))) #:on-tab on-tab))
   (define el (stage large holder #:grow grow))
   (hash-set! (element-data el) 'field field)
+  (define (make-room! s) (set-property! el 'needs (+ 16 (* 1.5 (font-size (signal-peek its-font)) (add1 (for/sum ([c (in-string s)]) (if (char=? c #\newline) 1 0)))))))
   ;; not while the words are others than on the slide that was read
   (define (relook! place)
     (define v (property large 'shown))
@@ -76,7 +79,8 @@
                           (when (and (not place) (slide-keyboard-in? holder)) (focus! large))
                           (when place
                             (signal-set! its-font (font-of large el place))
-                            (relook! place))
+                            (relook! place)
+                            (make-room! (signal-peek words)))
                           (signal-set! shown? (and place #t))
                           (set-property! el 'where (and place (shown-slide-shape-box (property large 'shown) (property large 'index) place)))
                           (when place

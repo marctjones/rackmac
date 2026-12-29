@@ -93,11 +93,35 @@ Where it is: `rackmac-pptx/` reads and changes files (`edit.rkt`, `objects.rkt`,
 
 A note that says so in the fields at its top is a deck, and its slides show beside its text. `slides: true` or pandoc's `slide-level` makes one in pandoc's way, `marp: true` in Marp's ([Marc's choice](FORMATS.md), 2026-12-21). A `---` alone never does. **Make Slides of This Note** in the View menu writes the line. The conventions are in the manual of `rackmac-mdslides`.
 
-- **Beside the text**: the slide that the caret is in, drawn again as a person types. Show Slides Beside, in the View menu, hides and shows them. The note stays a note, with its keys and its commands, and everything is changed in its text.
+- **Beside the text**: the slide that the caret is in, drawn again as a person types. Show Slides Beside, in the View menu, hides and shows them. The note stays a note, with its keys and its commands.
+- **In place of the text**: Hide Text shows the slides alone, with small ones to drag into order at the left and the notes below. Show Text brings the text back.
 - **The slide show** is the one of section 1, with the notes for the speaker, and with what comes step by step (`. . .`, and lists that build).
 - **Export Slides as PowerPoint** writes a .pptx file with a master, layouts, a theme, pictures, tables and notes. **Export Slides as PDF** and **Print Slides** make a page of each slide.
 - All of these are made from the same .pptx file, in memory (`rackmac-mdslides/pptx.rkt`), so they look alike. What does not fit on a slide is made smaller.
 
-**What does not come along:** what comes step by step in a show is all there at once in the exported .pptx file. Of several backgrounds of Marp only the first shows. Marp's `style` and `math` and filters on pictures do nothing. Charts and diagrams show as their code. Slidev's slides (#744) are not read. Slides are not reordered by dragging: the text is.
+**What does not come along:** what comes step by step in a show is all there at once in the exported .pptx file. Of several backgrounds of Marp only the first shows. Marp's `style` and `math` and filters on pictures do nothing. Charts and diagrams show as their code. Slidev's slides (#744) are not read.
 
-`rackmac-shell/markdown-slides.rkt` makes the slides of a note, `rackmac-parts/slides/note-slides.rkt` has the pane and the commands, and `rackmac-shell/slides-paper.rkt` the pages for a PDF. The tests are `rackmac-mdslides/tests/pptx-test.rkt` and `rackmac-shell/tests/note-slides-test.rkt`. **No exported file has been opened in PowerPoint or Keynote.**
+`rackmac-shell/markdown-slides.rkt` makes the slides of a note, `rackmac-parts/slides/note-slides.rkt` says what a note with slides has, `note-design.rkt` has the pane and `note-changes.rkt` the commands that change slides, and `rackmac-shell/slides-paper.rkt` the pages for a PDF. The tests are those of `rackmac-mdslides/tests/`, `rackmac-shell/tests/note-slides-test.rkt` and `note-design-test.rkt`. **No exported file has been opened in PowerPoint or Keynote.**
+
+### Changing a slide
+
+A person changes a slide of a note where it shows, as one of a .pptx file: click words and type, click a picture and drag it. The note is still all there is. **The slide is a second view of the text**, so each letter typed on it is in the note at once, what is chosen on it is chosen in the note, and there is one Undo. That is why Bold, lists, links and the rows of a table need no commands of their own: they are the note's.
+
+1. **What is changed is changed in the text, and nothing else is.** A change is an edit of the letters it is about. Then the note is read again: the change is only taken when the slide says what it should and every other slide is as it was. Otherwise it is refused in words (`rackmac-mdslides/words.rkt`, `change.rkt`). Signs that would be marks are written with a backslash.
+2. **A note has no places on a slide**, so there is a small choice. What Markdown has no words for is said as Marp says it, so that Marp shows it too, and other programs leave it alone:
+
+| What a person does | What the note says |
+|---|---|
+| Layout: Title Slide | `<!-- _class: lead -->` on that slide |
+| Layout: Two Columns | pandoc's `:::: columns` and `::: column`. Marp has none, so it is not offered there |
+| A picture on the left or right half, or behind the words | `![bg left …]`, `![bg right …]`, `![bg …]` |
+| A picture another size | `![w:300 …]`, in pixels |
+| Background Color, Light on Dark | `<!-- _backgroundColor: … -->`, `<!-- _class: invert -->` |
+| Look of All Slides, Slide Numbers, Footer | `theme`, `paginate` and `footer` at the top of the note |
+| Notes | `::: notes`, or a comment in Marp's way |
+
+3. **Daily things are buttons, monthly ones are in the Slide menu**, which is there only while a note's slides show.
+4. **What a shape is made of** is recorded as the slides are made (`made-pptx-sources`), by the blocks of the slide, and `places.rkt` finds the letters of a block in the note.
+
+**What it does not do:** put anything at a place of its own, text boxes, shapes, fonts and colors of words, since Markdown has no words for them. The items have no bullets while they are typed in. A picture that stands among words stays there. The title slide that the top of the note makes can be typed in, and neither moved nor laid out. Pictures are not dropped or pasted on the slide; they are in the text.
+

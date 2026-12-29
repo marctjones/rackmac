@@ -11,8 +11,8 @@
 @defmodule[rackmac-mdslides]
 
 A Markdown note read as a slide deck, in pandoc's and Marp's conventions, so the same file presents
-in Rackmac, in Marp and in pandoc's reveal.js output. The note stays an ordinary note: decks are
-edited as text. A note becomes a deck only when its front matter says so, with @tt{marp: true},
+in Rackmac, in Marp and in pandoc's reveal.js output. The note stays an ordinary note: a change
+of a slide is a change of its text. A note becomes a deck only when its front matter says so, with @tt{marp: true},
 @tt{slides: true} or a pandoc @tt{slide-level}; a @tt{---} alone never makes a deck.
 
 Both conventions cut slides at horizontal rules, and a slide's first heading is its title.
@@ -83,13 +83,25 @@ The file of the deck. @racket[picture] gives, for an address in the note, the by
 GIF or BMP file with its width and height in pixels, or @racket[#f].
 @examples[#:eval ev (made-pptx-missing (deck->pptx view))]}
 
-@defstruct*[made-pptx ([bytes bytes?] [steps list?] [missing (listof (listof string?))])]{
+@defstruct*[made-pptx ([bytes bytes?] [steps list?] [missing (listof (listof string?))]
+                       [sources list?])]{
 @racket[bytes] is the file. @racket[steps] says for each slide what comes later in a show, as pairs
 of a shape's place on the slide and its step, or the steps of its paragraphs. @racket[missing] has
-for each slide sentences about what is not on it.}
+for each slide sentences about what is not on it. @racket[sources] says for each slide what its shapes
+are made of, as pairs of a shape's place and the blocks of the note.}
 
 @defproc[(deck-picture-refs [d deck?]) (listof string?)]{The addresses of the pictures that the deck
 asks for.}
 
 @defproc[(css-color [v any/c]) (or/c #f string?)]{A color of CSS as six digits, or @racket[#f].
 @examples[#:eval ev (css-color "#fa0") (css-color "steelblue")]}
+
+@section{Changing a slide}
+@defmodule[rackmac-mdslides/design]
+
+For an editor in which a person changes the slides where they show. A change is an edit of the note's text,
+and it is only taken when the note, read again, has the slide that was wanted and every other slide as it was.
+What Markdown cannot say is refused with an @racket[exn:fail:user] in words for the person.
+@tt{docs/SLIDES.md}, "Changing a slide", has what a change writes. The parts of it are
+@tt{rackmac-mdslides/places} (where the words of a slide are in the note), @tt{rackmac-mdslides/words} (typing on it)
+and @tt{rackmac-mdslides/change} (layouts, pictures, colors, order and notes); their contracts say what each gives.

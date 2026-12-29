@@ -369,6 +369,7 @@ that there are when the person is asked.}
 @defproc[(context-derived [ctx context?] [name symbol?]) any/c]{What was last worked out from that document under this name, by an entry of the kind @tt{derived}, or @tt{#f}.}
 @defproc[(context-selection [ctx context?]) (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
 Where what is chosen begins and ends, the same twice when there is only a caret, and @tt{#f} without a text.}
+@defproc[(context-modes [ctx context?]) (listof symbol?)]{The ways of showing the document that are on in the view it was run in, such as @tt{'as-text}.}
 @defproc[(context-document [ctx context?]) (or/c #f exact-positive-integer?)]{
 The number of the document it was run in, or @tt{#f}. With a number, the services need the part's own grant. To change the document without one, give the command an argument of @tt{document-handle-type}.}
 @defproc[(context-view [ctx context?]) any/c]{The view it was run in, or @tt{#f}.}
@@ -406,7 +407,7 @@ Has it run after what is running now. This is how work that was started with @ra
            (make-command 'say-where
                          (lambda (context document)
                            (define told
-                             (list (context-selection context) (context-extend? context) (context-source context) (context-caller context)))
+                             (list (context-selection context) (context-modes context) (context-extend? context) (context-source context) (context-caller context)))
                            (append-words document (format "~s" told))
                            ;; the next command, when this one is done
                            (make-invocation 'append-words context #:arguments (list document ".")))
@@ -1057,9 +1058,9 @@ text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racke
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
 (list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
-(define counted (beside-view 'line-count 'without-count (lambda (p caret go!) (element-view "Line count" (lambda () (text "3 lines"))))))
+(define counted (beside-view 'line-count 'without-count #f (lambda (p caret go! alone?) (element-view "Line count" (lambda () (text "3 lines"))))))
 (register! 'text-beside 'log counted #:scope (in-kind 'log))
-(list (beside-view? counted) (beside-view-when counted) (beside-view-off counted) (procedure? (beside-view-make counted)))
+(list (beside-view? counted) (beside-view-when counted) (beside-view-off counted) (beside-view-alone counted) (procedure? (beside-view-make counted)))
 (define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48 #f))
 (define annex (paper-look 1123 794 '(96 96 96 96) 1 #f #f #f '() 'both (hash)))
 (define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) 'both (hash 1 annex)))
@@ -1103,9 +1104,11 @@ What the window says of a kind of document, for @tt{kind-words}. @tt{name} is wh
 documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
 that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
 
-@defstruct*[beside-view ([when symbol?] [off symbol?] [make (-> document-pane? any/c (-> exact-nonnegative-integer? any) any/c)])]{
+@defstruct*[beside-view ([when symbol?] [off symbol?] [alone (or/c #f symbol?)]
+                          [make (-> document-pane? any/c (->* (exact-nonnegative-integer?) (exact-nonnegative-integer?) any) boolean? any/c)])]{
 What stands beside the text of a document, for @tt{text-beside}, such as the slides that a note makes. @tt{when} is the name of an entry of @tt{derived}: it shows for a document of which that gives
-something. @tt{off} is a mode of the view in which it does not show. @tt{make} gives the view. It is given a @tt{document-pane}, a signal of where the caret is, and a procedure that puts the caret somewhere.}
+something. @tt{off} is a mode of the view in which it does not show, and @tt{alone} one in which it shows in place of the text, or @tt{#f}. @tt{make} gives the view. It is given a @tt{document-pane}, a signal of where the caret is, a procedure that puts the caret somewhere,
+or with a second place selects what is between the two, and whether it shows alone.}
 
 @defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))] [name (or/c #f string?)])]{
 A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places

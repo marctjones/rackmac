@@ -6,7 +6,7 @@
 ;; What a person types is an edit-text command. The view shows the document that the service has, whoever changed it, with what was typed and waits for its
 ;; turn (typing.rkt).
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal signal-map signal-peek signal-ref signal-set! signal-view signal-view-child text)
+         (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal signal-map signal-peek signal-ref signal-set! signal-view signal-view-child split-pane? text)
          (only-in "../rally/rally/element.rkt" element-descendants element-focusable? element-root-of root-focused)
          (only-in "../rally/rally/editor.rkt" line-number-source make-editor-state text-style)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
@@ -62,7 +62,7 @@
   (define root (element-root-of here))
   (when (and root (memq (root-focused root) (element-descendants here)))
     (element-after-layout! here (lambda ()
-                                  (define target (findf element-focusable? (element-descendants here)))
+                                  (define target (findf (lambda (el) (and (element-focusable? el) (not (split-pane? el)))) (element-descendants here)))      ; what divides the pane takes keys too
                                   (when target (focus! target))))))
 
 ;; A provider whose view cannot be made is passed over, and the next one asked.

@@ -51,6 +51,9 @@
 (define (part from [to #f]) (let* ([s (now)] [a (caar (regexp-match-positions (regexp-quote from) s))]) (substring s a (if to (caar (regexp-match-positions (regexp-quote to) s)) (string-length s)))))
 (define view (open-file! (put! "talk.md" note)))
 (ready! view)
+(test-case "the text has the keyboard when the slides have come"
+  (check-true (typing?))
+  (check-false (eq? (root-focused (window-root shell)) (large))))
 
 (test-case "words typed on the slide are in the note at once, and one Undo takes them back"
   (click-on! '(words 0))
@@ -70,6 +73,14 @@
   (check-equal? (now) (substring note (string-length head)))
   (ready! view)
   (check-equal? (shown-slide-words (shown) 0 (shown-slide-place-of (shown) 0 '(words 0))) "Plan"))
+
+(test-case "Undo by its key while the words are typed in"
+  (click-on! '(words 0))
+  (keys! 'end "s" (list #\z (if (eq? (system-type) 'macosx) 'command 'control)))
+  (check-equal? (now) (substring note (string-length head)))
+  (ready! view)
+  (check-equal? (shown-slide-title (shown) 0) "Plan")
+  (keys! 'escape))
 
 (test-case "Return makes an item, and Tab goes from the title to the items"
   (click-on! '(words 0))
