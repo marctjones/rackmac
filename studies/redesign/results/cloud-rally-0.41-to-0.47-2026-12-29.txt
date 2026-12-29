@@ -1,0 +1,348 @@
+Speed and memory of Rackmac on Rally 0.41.2 and on 0.47, 2026-12-29, 11:33 to 12:20 UTC, in a cloud container: Linux x86_64, 4 processors, 15 GB, Racket 9.3, no window.
+These are to be compared with one another, and not with other files here. One thing ran at a time.
+
+  before   6ca3701a (the same code as develop's 8a8ef350), on Rally 8f81b061 (0.41.2)
+  now      74b1ed79, on Rally 7607531e (0.47): the bare move
+
+  Order: before, now, before, now; then the memory of each. The first two rounds were less steady than the last two, so the last two are the ones to go by.
+
+WHAT STANDS OUT (medians in ms, before / now, of the last two rounds)
+- All is level: a key in a text of 200 pages 6.7 to 7.1 / 6.3 to 6.8, in a note of 100 KB 8.6 to 9.1 / 8.5 to 9.1, in a Word document of 200 pages 14.3 to 15.4 / 14.6 to 15.4. Scrolling, sheets and decks too.
+- Undo of a row put in at the top of a sheet took 49 to 55 / 21 in both rounds. It swings between runs of the same code too, see the file for 0.41.
+- Start: 4.7 to 5.1 s / 4.9 to 5.0 s.
+- Memory after 12 rounds of opening, changing, saving and closing four files: Racket 535 / 541 MB, the process 950 / 933 MB. Neither grows from round to round.
+- In all of these the start was without the parts for the assistant and the clipboard's history, as bench/start.rkt left out what they need. It loads them since.
+
+
+######## before
+-- before
+  modules, parts, window, all        (4453.473 15496.429 44.003 19993.905)
+  picker, first: open, key, Return   (49.119 16.302 4.146)
+  picker, median of 11               (17.52 6.167 2.485)
+  a key in the document: 50%, 99%    (4.594 6.888)
+  Undo or Redo by its key: 50%, 99%  (4.93 7.896)
+-- before
+  modules, parts, window, all        (4503.767 877.467 36.843 5418.076)
+  picker, first: open, key, Return   (102.509 9.499 2.941)
+  picker, median of 11               (18.047 6.104 2.39)
+  a key in the document: 50%, 99%    (4.762 9.158)
+  Undo or Redo by its key: 50%, 99%  (5.198 9.314)
+-- before
+  modules, parts, window, all        (4209.142 789.146 39.771 5038.059)
+  picker, first: open, key, Return   (144.528 13.924 3.595)
+  picker, median of 11               (27.86 8.875 3.339)
+  a key in the document: 50%, 99%    (4.805 8.033)
+  Undo or Redo by its key: 50%, 99%  (4.901 8.125)
+
+==== editor
+-- before
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.715  99% 7.018
+  an empty text         50% 5.785  99% 10.045
+  an empty text         50% 5.259  99% 8.639
+  a text of 200 pages   50% 7.966  99% 17.778
+  a text of 200 pages   50% 7.499  99% 24.716
+  a text of 200 pages   50% 7.011  99% 18.990
+  a note of 100 KB      50% 8.753  99% 21.099
+  a note of 100 KB      50% 9.677  99% 24.761
+  a note of 100 KB      50% 8.708  99% 24.836
+
+==== wordprocessor /tmp/bench-word.docx
+-- before
+Racket 9.3. Milliseconds.
+  opening the first 467.
+  opening another    lowest 315.064  50% 339.457  99% 528.873  of 5
+  432736 characters
+  a key in its middle lowest 12.719  50% 14.348  99% 94.188  of 200
+  a key in its middle lowest 13.825  50% 16.080  99% 81.958  of 200
+  a key in its middle lowest 13.421  50% 15.153  99% 97.587  of 200
+  a letter in Find   lowest 10.060  50% 14.989  99% 81.233  of 17
+  Save after a key   lowest 738.598  50% 828.250  99% 1135.470  of 7
+
+==== scrolling 20
+-- before
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 2.85  50% 3.79  99% 6.01  of 60
+  a note, Page Down                  lowest 8.10  50% 15.04  99% 23.74  of 20
+  a Word document, the wheel         lowest 4.61  50% 22.62  99% 58.74  of 60
+  a Word document, Page Down         lowest 24.39  50% 45.66  99% 96.20  of 20
+  a sheet, the wheel                 lowest 0.36  50% 0.63  99% 2.00  of 60
+  a sheet, Page Down                 lowest 10.98  50% 23.25  99% 31.88  of 20
+
+==== sheets
+-- before
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 2607.03  50% 2607.03  99% 2607.03  of 1
+  opening another                    lowest 2293.89  50% 2394.91  99% 2742.35  of 3
+  the first change                   lowest 1787.32  50% 1787.32  99% 1787.32  of 1
+  a later change                     lowest 231.06  50% 263.24  99% 790.97  of 10
+  Save                               lowest 966.83  50% 1013.31  99% 1671.69  of 5
+  a row put in at the top            lowest 3518.34  50% 3539.69  99% 3732.54  of 3
+  Undo of it                         lowest 40.31  50% 54.89  99% 62.03  of 3
+
+==== slides
+-- before
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1183.55  50% 1183.55  99% 1183.55  of 1
+  opening another                    lowest 1106.54  50% 1160.24  99% 1163.14  of 3
+  the next slide                     lowest 21.24  50% 34.98  99% 63.75  of 40
+  a letter in a title                lowest 5.82  50% 7.69  99% 41.15  of 21
+  until the slide has it             lowest 1919.05  50% 2052.95  99% 2419.39  of 21
+  Save                               lowest 124.32  50% 131.49  99% 178.01  of 5
+######## now
+-- now
+  modules, parts, window, all        (4993.741 16204.117 53.041 21250.899)
+  picker, first: open, key, Return   (61.458 10.751 3.69)
+  picker, median of 11               (26.407 8.895 3.09)
+  a key in the document: 50%, 99%    (4.956 9.285)
+  Undo or Redo by its key: 50%, 99%  (5.186 8.163)
+-- now
+  modules, parts, window, all        (5120.404 998.85 38.958 6158.212)
+  picker, first: open, key, Return   (144.719 14.448 3.516)
+  picker, median of 11               (18.592 6.257 2.472)
+  a key in the document: 50%, 99%    (6.604 9.924)
+  Undo or Redo by its key: 50%, 99%  (7.479 11.186)
+-- now
+  modules, parts, window, all        (4898.144 1022.607 40.5 5961.251)
+  picker, first: open, key, Return   (106.901 9.436 2.479)
+  picker, median of 11               (16.832 5.567 2.154)
+  a key in the document: 50%, 99%    (4.566 7.712)
+  Undo or Redo by its key: 50%, 99%  (5.073 8.396)
+
+==== editor
+-- now
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.813  99% 7.515
+  an empty text         50% 5.355  99% 9.004
+  an empty text         50% 5.490  99% 13.135
+  a text of 200 pages   50% 6.663  99% 12.248
+  a text of 200 pages   50% 7.709  99% 14.388
+  a text of 200 pages   50% 7.608  99% 16.410
+  a note of 100 KB      50% 10.492  99% 23.971
+  a note of 100 KB      50% 10.269  99% 27.292
+  a note of 100 KB      50% 9.036  99% 22.369
+
+==== wordprocessor /tmp/bench-word.docx
+-- now
+Racket 9.3. Milliseconds.
+  opening the first 361.
+  opening another    lowest 327.108  50% 411.256  99% 537.141  of 5
+  432736 characters
+  a key in its middle lowest 14.514  50% 16.464  99% 93.038  of 200
+  a key in its middle lowest 14.937  50% 19.133  99% 102.196  of 200
+  a key in its middle lowest 15.578  50% 17.543  99% 121.012  of 200
+  a letter in Find   lowest 10.267  50% 18.874  99% 125.852  of 17
+  Save after a key   lowest 725.984  50% 772.824  99% 1117.583  of 7
+
+==== scrolling 20
+-- now
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 3.00  50% 4.23  99% 8.01  of 60
+  a note, Page Down                  lowest 8.89  50% 15.80  99% 24.55  of 20
+  a Word document, the wheel         lowest 4.89  50% 24.54  99% 55.00  of 60
+  a Word document, Page Down         lowest 32.01  50% 50.86  99% 80.19  of 20
+  a sheet, the wheel                 lowest 0.35  50% 0.63  99% 1.37  of 60
+  a sheet, Page Down                 lowest 10.93  50% 23.11  99% 36.34  of 20
+
+==== sheets
+-- now
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 2786.51  50% 2786.51  99% 2786.51  of 1
+  opening another                    lowest 1499.21  50% 1661.56  99% 2219.01  of 3
+  the first change                   lowest 1401.72  50% 1401.72  99% 1401.72  of 1
+  a later change                     lowest 230.71  50% 245.78  99% 506.82  of 10
+  Save                               lowest 930.80  50% 944.14  99% 973.81  of 5
+  a row put in at the top            lowest 3209.40  50% 3221.94  99% 3337.67  of 3
+  Undo of it                         lowest 20.02  50% 20.63  99% 21.17  of 3
+
+==== slides
+-- now
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 968.52  50% 968.52  99% 968.52  of 1
+  opening another                    lowest 915.92  50% 995.58  99% 1017.78  of 3
+  the next slide                     lowest 24.30  50% 39.36  99% 64.36  of 40
+  a letter in a title                lowest 5.47  50% 6.01  99% 39.59  of 21
+  until the slide has it             lowest 1606.44  50% 1752.82  99% 1975.71  of 21
+  Save                               lowest 103.11  50% 104.14  99% 112.37  of 5
+######## before
+-- before
+  modules, parts, window, all        (4236.956 804.127 39.975 5081.058)
+  picker, first: open, key, Return   (111.513 13.019 2.719)
+  picker, median of 11               (16.236 5.326 2.146)
+  a key in the document: 50%, 99%    (4.598 7.333)
+  Undo or Redo by its key: 50%, 99%  (4.918 6.666)
+-- before
+  modules, parts, window, all        (3931.491 775.855 34.099 4741.446)
+  picker, first: open, key, Return   (109.932 11.743 2.725)
+  picker, median of 11               (16.494 5.906 2.167)
+  a key in the document: 50%, 99%    (4.587 7.333)
+  Undo or Redo by its key: 50%, 99%  (4.929 6.602)
+-- before
+  modules, parts, window, all        (3967.583 772.968 36.405 4776.956)
+  picker, first: open, key, Return   (104.966 9.865 2.735)
+  picker, median of 11               (19.435 6.185 2.393)
+  a key in the document: 50%, 99%    (4.572 8.781)
+  Undo or Redo by its key: 50%, 99%  (4.902 6.36)
+
+==== editor
+-- before
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.688  99% 6.759
+  an empty text         50% 5.313  99% 8.711
+  an empty text         50% 5.254  99% 7.931
+  a text of 200 pages   50% 6.715  99% 16.724
+  a text of 200 pages   50% 7.101  99% 21.340
+  a text of 200 pages   50% 6.996  99% 20.315
+  a note of 100 KB      50% 8.551  99% 14.844
+  a note of 100 KB      50% 9.117  99% 18.050
+  a note of 100 KB      50% 8.721  99% 25.309
+
+==== wordprocessor /tmp/bench-word.docx
+-- before
+Racket 9.3. Milliseconds.
+  opening the first 325.
+  opening another    lowest 312.091  50% 316.466  99% 848.719  of 5
+  432736 characters
+  a key in its middle lowest 12.898  50% 14.292  99% 95.119  of 200
+  a key in its middle lowest 13.200  50% 14.768  99% 89.605  of 200
+  a key in its middle lowest 14.197  50% 15.441  99% 100.631  of 200
+  a letter in Find   lowest 9.215  50% 14.183  99% 53.388  of 17
+  Save after a key   lowest 718.406  50% 727.462  99% 780.174  of 7
+
+==== scrolling 20
+-- before
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 3.08  50% 4.04  99% 5.60  of 60
+  a note, Page Down                  lowest 7.23  50% 13.02  99% 20.89  of 20
+  a Word document, the wheel         lowest 4.73  50% 20.20  99% 51.65  of 60
+  a Word document, Page Down         lowest 21.16  50% 38.88  99% 75.16  of 20
+  a sheet, the wheel                 lowest 0.35  50% 0.45  99% 0.79  of 60
+  a sheet, Page Down                 lowest 10.88  50% 19.77  99% 33.99  of 20
+
+==== sheets
+-- before
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 2436.94  50% 2436.94  99% 2436.94  of 1
+  opening another                    lowest 1458.26  50% 1492.77  99% 2505.55  of 3
+  the first change                   lowest 1273.97  50% 1273.97  99% 1273.97  of 1
+  a later change                     lowest 227.09  50% 239.68  99% 428.20  of 10
+  Save                               lowest 927.85  50% 930.18  99% 993.28  of 5
+  a row put in at the top            lowest 3237.49  50% 3382.24  99% 3507.32  of 3
+  Undo of it                         lowest 42.68  50% 48.93  99% 104.34  of 3
+
+==== slides
+-- before
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1100.43  50% 1100.43  99% 1100.43  of 1
+  opening another                    lowest 1092.77  50% 1137.13  99% 1171.47  of 3
+  the next slide                     lowest 23.09  50% 43.40  99% 77.24  of 40
+  a letter in a title                lowest 5.85  50% 7.64  99% 25.90  of 21
+  until the slide has it             lowest 1746.04  50% 1917.49  99% 2233.84  of 21
+  Save                               lowest 103.94  50% 109.10  99% 168.14  of 5
+######## now
+-- now
+  modules, parts, window, all        (4204.256 799.076 36.737 5040.07)
+  picker, first: open, key, Return   (145.777 14.217 3.738)
+  picker, median of 11               (28.707 9.071 3.427)
+  a key in the document: 50%, 99%    (4.623 10.234)
+  Undo or Redo by its key: 50%, 99%  (4.926 8.043)
+-- now
+  modules, parts, window, all        (4117.253 791.416 33.159 4941.827)
+  picker, first: open, key, Return   (106.668 9.768 2.771)
+  picker, median of 11               (17.14 5.604 2.173)
+  a key in the document: 50%, 99%    (4.533 7.975)
+  Undo or Redo by its key: 50%, 99%  (4.95 6.957)
+-- now
+  modules, parts, window, all        (4079.238 787.567 33.096 4899.901)
+  picker, first: open, key, Return   (111.239 9.598 2.69)
+  picker, median of 11               (16.686 5.524 2.153)
+  a key in the document: 50%, 99%    (4.594 8.14)
+  Undo or Redo by its key: 50%, 99%  (4.885 6.58)
+
+==== editor
+-- now
+Racket 9.3. Milliseconds, from the key to the end of the frame.
+  an empty text         50% 4.617  99% 6.702
+  an empty text         50% 5.250  99% 7.688
+  an empty text         50% 5.258  99% 9.056
+  a text of 200 pages   50% 6.302  99% 9.988
+  a text of 200 pages   50% 6.762  99% 10.413
+  a text of 200 pages   50% 6.803  99% 12.461
+  a note of 100 KB      50% 8.534  99% 17.501
+  a note of 100 KB      50% 9.056  99% 17.115
+  a note of 100 KB      50% 8.479  99% 16.440
+
+==== wordprocessor /tmp/bench-word.docx
+-- now
+Racket 9.3. Milliseconds.
+  opening the first 315.
+  opening another    lowest 303.969  50% 317.724  99% 324.260  of 5
+  432736 characters
+  a key in its middle lowest 13.184  50% 14.614  99% 88.271  of 200
+  a key in its middle lowest 13.647  50% 14.820  99% 85.151  of 200
+  a key in its middle lowest 13.747  50% 15.387  99% 85.598  of 200
+  a letter in Find   lowest 8.963  50% 13.426  99% 77.771  of 17
+  Save after a key   lowest 688.327  50% 697.588  99% 724.536  of 7
+
+==== scrolling 20
+-- now
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 2.84  50% 3.69  99% 5.93  of 60
+  a note, Page Down                  lowest 6.99  50% 16.57  99% 24.72  of 20
+  a Word document, the wheel         lowest 4.73  50% 20.76  99% 47.35  of 60
+  a Word document, Page Down         lowest 20.98  50% 41.76  99% 83.94  of 20
+  a sheet, the wheel                 lowest 0.36  50% 0.51  99% 1.08  of 60
+  a sheet, Page Down                 lowest 10.80  50% 21.84  99% 32.77  of 20
+
+==== sheets
+-- now
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 2430.73  50% 2430.73  99% 2430.73  of 1
+  opening another                    lowest 2252.89  50% 2361.63  99% 2792.72  of 3
+  the first change                   lowest 1666.11  50% 1666.11  99% 1666.11  of 1
+  a later change                     lowest 229.67  50% 256.08  99% 685.74  of 10
+  Save                               lowest 961.61  50% 994.83  99% 999.04  of 5
+  a row put in at the top            lowest 3426.29  50% 3678.33  99% 3833.91  of 3
+  Undo of it                         lowest 20.67  50% 21.31  99% 21.82  of 3
+
+==== slides
+-- now
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 1063.89  50% 1063.89  99% 1063.89  of 1
+  opening another                    lowest 984.44  50% 1045.07  99% 1064.60  of 3
+  the next slide                     lowest 22.08  50% 35.51  99% 65.52  of 40
+  a letter in a title                lowest 5.48  50% 7.44  99% 20.52  of 21
+  until the slide has it             lowest 1819.04  50% 1940.28  99% 2153.53  of 21
+  Save                               lowest 106.05  50% 109.44  99% 184.23  of 5
+==== memory
+-- before
+Racket 9.3. Megabytes after a collection.
+  at the start  Racket 426  the process 555
+  after round 1  Racket 533  the process 813
+  after round 2  Racket 535  the process 915
+  after round 3  Racket 535  the process 933
+  after round 4  Racket 537  the process 947
+  after round 5  Racket 537  the process 945
+  after round 6  Racket 512  the process 945
+  after round 7  Racket 534  the process 948
+  after round 8  Racket 536  the process 948
+  after round 9  Racket 536  the process 951
+  after round 10  Racket 528  the process 943
+  after round 11  Racket 528  the process 943
+  after round 12  Racket 535  the process 950
+-- now
+Racket 9.3. Megabytes after a collection.
+  at the start  Racket 431  the process 563
+  after round 1  Racket 528  the process 807
+  after round 2  Racket 533  the process 894
+  after round 3  Racket 517  the process 901
+  after round 4  Racket 522  the process 934
+  after round 5  Racket 541  the process 929
+  after round 6  Racket 544  the process 933
+  after round 7  Racket 541  the process 933
+  after round 8  Racket 532  the process 930
+  after round 9  Racket 528  the process 922
+  after round 10  Racket 541  the process 935
+  after round 11  Racket 541  the process 935
+  after round 12  Racket 541  the process 933
+DONE
