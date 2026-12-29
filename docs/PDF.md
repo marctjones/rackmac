@@ -296,8 +296,9 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 - `signatures` is `none`, `kept` or `broken`. `kept` says that these changes break none; it does not say that one was valid before.
 - `old-content` is `true` when text or an answer that was removed or replaced **can still be read in the file**, since something was only added to its end. It is left out otherwise. Rackmac says it to the person in plain words.
 - **A restricted file that opens without a password** keeps its restrictions, its encryption and the owner's password. Old RC4 encryption becomes AES-128, which keeps both passwords; with keys of 40 bits that cannot be done, and it stays as it is.
+  Only a file with such a key that asks for a password would lose the owner's, and those are for reading only.
   A file that needs a password to open is for reading only: it has no `changes` and no `unrestrict`.
-- **A copy without the restrictions:** `"unrestrict":true` in the answer to `open` says that the program can write one, also when `restricted` is empty, since some restrictions have no word. The question is then
+- **A copy without the restrictions:** `"unrestrict":true` in the answer to `open` says that the program can write one, also when `restricted` is empty, since some restrictions have no word, or since the owner's password was given. The question is then
 
   ```
   question  {"ask":"save","unrestrict":true}
@@ -306,7 +307,8 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 
   The copy has the changes that hold now, or none when nothing was ever changed, no restrictions and no encryption. It is always written anew, so `signatures` is `broken` for a signed file and `none` for any other, and `old-content` is never there.
   `change` goes on answering for the ordinary save. Rackmac takes the copy only with `"unrestricted":true`: an older program passes over the word and gives the restricted file. Without `unrestrict` in `open` the answer is `unsupported`.
-- What is written anew loses the earlier versions kept inside the file, what nothing in it uses any more, and the arrangement for fast showing on the web. The rest stays, attachments, answers, tags and scripts too (as Excise reads its code; to be checked on a real file).
+- What is written anew loses the earlier versions kept inside the file, what nothing in it uses any more, and the arrangement for fast showing on the web. The rest stays: Excise checked attachments, answers, tags, bookmarks, scripts and the pages' text with qpdf, and
+  layers and metadata only in its code.
 - **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`, no author but `author`. Rackmac sends an author only when the person has set a name for it.
 - The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Excise measured 1,040 MB of memory for saving a file of 490 MB with large pictures, of the 1500 MB of section 1; a large file of many small objects was not tried. Where it is not enough, the answer is `too-large`.
 
