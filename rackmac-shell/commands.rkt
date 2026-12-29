@@ -7,7 +7,8 @@
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type switch-mode
-         (contract-out [author (-> context? string?)]                          ; what stands at the changes that the person makes there, where they are tracked
+         (contract-out [said-author (-> context? (or/c #f string?))]           ; the same, or #f when the person never said a name: the one of the login is not told to others
+                       [author (-> context? string?)]                          ; what stands at the changes that the person makes there, where they are tracked
                        [read-only-here? (-> context? boolean?)]               ; the same of the document that a command was run in, for a part, whose context has no record
                        [document-to-change? (-> document-number? boolean?)]   ; whether it is open and may be changed, for what is done some time after a command
                        [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
@@ -44,12 +45,15 @@
 
 ;; Who the person is to others who get their documents: what stands at a comment or a tracked change that they make. Until they say it, the name that
 ;; they log in with.
+(define login-name (string->immutable-string (or (getenv "USER") (getenv "USERNAME") "Author")))
 (void (register! 'setting 'author.name
-                 (make-setting-spec 'author.name string? (string->immutable-string (or (getenv "USER") (getenv "USERNAME") "Author"))
+                 (make-setting-spec 'author.name string? login-name
                                     #:doc "The name that stands at your comments and tracked changes." #:scopes '(everywhere))))
 (define (author ctx)
   (define name (string-trim (context-setting ctx 'author.name)))
   (if (string=? name "") "Author" (string->immutable-string name)))
+
+(define (said-author ctx) (let ([name (author ctx)]) (and (not (member name (list login-name "Author"))) name)))
 
 (define edits/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
 

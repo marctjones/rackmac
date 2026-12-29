@@ -8,10 +8,12 @@
          (only-in "../rally/rally/draw.rkt" picture? pixels->picture) (only-in "../rally/rally/main.rkt" call-soon)
          (only-in "../rally/rally/element.rkt" claim-press! element-root-of rect root-add-frame-hook! root-remove-frame-hook! semantics text-content text-run)
          (only-in "../rackmac-elements/handed.rkt" handed provide-handed) (only-in "../rackmac-kernel/window.rkt" handed-over-ended? kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt")
+         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" (only-in "commands.rkt" said-author) "derive-again.rkt" "pdf-place.rkt" "pdf-program.rkt")
 (define count/c exact-nonnegative-integer?)
 (provide
+ said-author
  shown-pdf? pdf-heading-level pdf-heading-title pdf-heading-page pdf-heading-top
+ pdf-mark-name pdf-mark-kind pdf-mark-boxes pdf-mark-text pdf-mark-author
  pdf-words? pdf-words-text pdf-link? pdf-link-boxes pdf-link-target
  pdf-area pdf-area?
  words-place-at words-at? words-boxes words-word-at words-line-at words-find
@@ -20,6 +22,20 @@
  (contract-out
   ;; It takes its time: for a derived. A string says why the file cannot be shown.
   [read-shown-pdf (-> bytes? (or/c string? shown-pdf?))]
+  ;; What can be done to this file: some of highlight and note. Whoever can do either can change and remove a mark too.
+  [shown-pdf-changes (-> shown-pdf? (listof symbol?))]
+  ;; It takes its time: for a derived. The file is shown with these changes, as rackmac-pdf has them, and no others; '() is the file as it was read. #f while it is locked.
+  [shown-pdf-with (-> shown-pdf? list? (or/c #f pdf-state?))]
+  ;; number: another one each time that something else shows. signatures: what a save would do to those in the file. old-content?: what was removed can still be read in what was
+  ;; written last. trouble: why these changes do not show, in words for the person, or #f.
+  [struct pdf-state ([number count/c] [signatures (or/c 'none 'kept 'broken)] [old-content? boolean?] [trouble (or/c #f string?)])]
+  [shown-pdf-revision (-> shown-pdf? count/c count/c)]           ; of a page: another number once it shows something else
+  [shown-pdf-as-filed (-> shown-pdf? count/c list? list?)]       ; a box on the page as it is turned here, in the places of the page as the file has it
+  ;; It takes its time: for an encode. The file with its changes; or why it cannot be written.
+  [write-changed-pdf (-> bytes? list? (or/c string? bytes?))]
+  ;; It takes its time: for start-work. A page's words and its marks, both where the file has them, whatever turn it is shown with.
+  [shown-pdf-page-filed (-> shown-pdf? count/c (list/c (or/c #f pdf-words?) list?))]
+  [time-now (-> string?)]                                        ; as a change has it, in UTC
   [shown-pdf-read (-> bytes? (or/c #f shown-pdf?))]             ; what that gave for these very bytes, while somebody has them
   [shown-pdf-locked? (-> shown-pdf? boolean?)]                  ; it has a password, which nobody gave yet
   [shown-pdf-count (-> shown-pdf? count/c)]                      ; how many pages; 0 while it is locked
@@ -40,7 +56,7 @@
   [shown-pdf-outline (-> shown-pdf? (listof pdf-heading?))]))
 ;; (pdf-unlock! shown password answer): tries it, and calls answer with #t, with #f for a wrong one, or with why the file cannot be shown.
 ;; These answer on the window's thread:
-;; (shown-pdf-read-page! shown i turn answer): a page's words, and its links, (listof pdf-link?), where they are when it is turned so.
+;; (shown-pdf-read-page! shown i turn answer): a page's words, its links, (listof pdf-link?), and its marks, (listof pdf-mark?), where they are when it is turned so.
 ;; (shown-pdf-draw! shown areas drawn): these areas are wanted now, the first most, and none that was asked for before and has not begun. Calls drawn with each and its picture, or #f
 ;; when it cannot be drawn.
 ;; For an element of the part's own: (pdf-claim-press! el), (pdf-each-frame! el proc), which gives what stops it, (pdf-page-semantics ...), and
@@ -49,11 +65,13 @@
 ;; ---- reading ----------------------------------------------------------------------------------------
 
 ;; sizes: of the pages as the file has them, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
-(struct shown-pdf (file [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable]))
+;; changes: what can be done to it. now: the changes that it shows. revisions: page -> how often it changed. written: (cons changes pdf-saved) of what was written last, or #f.
+(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable]))
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
-    [(pdf-opened sizes asks-not labels turns?)
+    [(pdf-opened sizes asks-not labels turns? changes)
+     (set-shown-pdf-changes! s changes)
      (set-shown-pdf-asks-not! s asks-not)
      (set-shown-pdf-labels! s labels)
      (set-shown-pdf-turns?! s turns?)
@@ -73,10 +91,11 @@
   (kernels-own
    (lambda (bytes)
      (define start (pdf-program))
-     (cond [(string? start) start]
+     (cond [(shown-pdf-read bytes)]
+           [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (define s (opened! (shown-pdf file #f #f '() #f #f (hasheqv)) (pdf-file-open file)))
+                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f #f #f '() #f #f (hasheqv)) (pdf-file-open file)))
                  (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
                  s]))))
 (define read-ones (make-weak-hasheq))
@@ -128,15 +147,64 @@
   (apart (lambda () (pdf-file-open (shown-pdf-file s) password))
          (lambda (v) (tell answer (cond [(eq? v 'password) #f] [else (let ([now (opened! s v)]) (if (string? now) now #t))])))))
 
+(define shown-pdf-page-filed
+  (kernels-own (lambda (s i) (list (words-of s i 0) (or (pdf-file-marks (shown-pdf-file s) i 0) '())))))
 (define (shown-pdf-read-page! s i turn answer)
-  (apart (lambda () (cons (words-of s i turn) (or (pdf-file-links (shown-pdf-file s) i turn) '())))
-         (lambda (its) (tell answer (car its) (cdr its)))))
+  (apart (lambda () (list (words-of s i turn) (or (pdf-file-links (shown-pdf-file s) i turn) '()) (or (pdf-file-marks (shown-pdf-file s) i turn) '())))
+         (lambda (its) (apply tell answer its))))
 ;; The picture is made on the file's thread, so that the window's has less to do.
 (define (shown-pdf-draw! s areas drawn)
   (pdf-file-draw! (shown-pdf-file s) areas
                   (lambda (a pixels)
                     (define picture (as-picture a pixels))
                     (call-soon (lambda () (tell drawn a picture))))))
+
+;; ---- changes ----------------------------------------------------------------------------------------
+
+(struct pdf-state (number signatures old-content? trouble) #:transparent)
+(define shown-pdf-with
+  (kernels-own
+   (lambda (s changes)
+     (define was (shown-pdf-state s))
+     (define (now! #:signatures [signatures (pdf-state-signatures was)] #:trouble [trouble #f] #:more [more 0])
+       (define saved (shown-pdf-written s))
+       (set-shown-pdf-state! s (pdf-state (+ (pdf-state-number was) more) signatures (and saved (equal? (car saved) changes) (pdf-saved-old-content? (cdr saved))) trouble))
+       (shown-pdf-state s))
+     (cond
+       [(shown-pdf-locked? s) #f]
+       [(equal? changes (shown-pdf-now s)) (now!)]
+       [else
+        (match (pdf-file-change (shown-pdf-file s) changes)
+          [(pdf-changed _ _ pages signatures)
+           (set-shown-pdf-now! s changes)
+           (set-shown-pdf-revisions! s (for/fold ([all (shown-pdf-revisions s)]) ([i (or pages (in-range (shown-pdf-count s)))]) (hash-update all i add1 0)))
+           (now! #:signatures (if (null? changes) 'none signatures) #:more 1)]
+          [_ (now! #:trouble "The last change to this file could not be made. Undo takes it back.")])]))))
+(define (shown-pdf-revision s i) (hash-ref (shown-pdf-revisions s) i 0))
+(define (shown-pdf-as-filed s i box)
+  (match-define (cons w h) (vector-ref (shown-pdf-own-sizes s) i))
+  (match-define (list left top right bottom) box)
+  (case (hash-ref (shown-pdf-turns s) i 0)
+    [(0) box] [(90) (list top (- h right) bottom (- h left))] [(180) (list (- w right) (- h bottom) (- w left) (- h top))] [(270) (list (- w bottom) left (- w top) right)]))
+
+;; What was written last is kept: Save comes after the copy of the unsaved work, which is the same.
+(define write-changed-pdf
+  (kernels-own
+   (lambda (bytes changes)
+     (define s (if (null? changes) #f (read-shown-pdf bytes)))
+     (define last (and (shown-pdf? s) (shown-pdf-written s)))
+     (cond [(not s) bytes]
+           [(string? s) s]
+           [(and last (equal? (car last) changes)) (pdf-saved-bytes (cdr last))]
+           [else
+            (match (pdf-file-save (shown-pdf-file s) changes)
+              [(? pdf-saved? saved) (set-shown-pdf-written! s (cons changes saved)) (derive-again! 'pdf-state) (pdf-saved-bytes saved)]
+              ['too-large "This file is too large for Rackmac to save with its changes. The file on the disk is as it was."]
+              [_ "The changes to this file could not be written. The file on the disk is as it was."])]))))
+(define (time-now)
+  (define d (seconds->date (current-seconds) #f))
+  (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
+  (string->immutable-string (format "~a-~a-~aT~a:~a:~aZ" (date-year d) (two (date-month d)) (two (date-day d)) (two (date-hour d)) (two (date-minute d)) (two (date-second d)))))
 
 ;; ---- an element of the part's own -------------------------------------------------------------------
 

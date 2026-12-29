@@ -186,6 +186,7 @@ A part with a type of element of its own has `define-element`, `properties`, `el
 `rackmac/pdf` (`rackmac-shell/pdf.rkt`) is a ninth, with the same grant: `read-shown-pdf` has the program that reads PDF files open one, or gives a sentence that says why not, `pdf-unlock!` tries a password,
 `shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings, `shown-pdf-read-page!` its words and links once they are there, and `shown-pdf-draw!` pictures of the areas that are wanted now. It opens no link and keeps no place.
 `shown-pdf-page-name`, `shown-pdf-page-words` and `shown-pdf-page-named` go between a page and the name the file gives it, `shown-pdf-turn!` turns one for as long as the file is open, `shown-pdf-turns` and `shown-pdf-down` say what that changed, and `shown-pdf-picture` waits for a picture, for paper.
+`shown-pdf-changes` says whether highlights and notes can be written, `shown-pdf-with` shows the file with a list of changes, `shown-pdf-revision` tells which pages that touched, and `write-changed-pdf` gives the bytes to save.
 The view, the links, Find, the password and the commands are the PDF part's (`rackmac-parts/pdf`), so a copy of the part carries them ([PDF.md](PDF.md)). For its pages the part has `pdf-claim-press!`, `pdf-each-frame!`, `pdf-page-semantics`, `pdf-page-text` and `pdf-page-text-bounds`,
 which are the window's press, each frame, and what a screen reader hears; the names of Rally's stay out.
 

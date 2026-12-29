@@ -3,8 +3,10 @@
 ;; is not as it has to be gives #f, and whoever asked ends the program.
 ;;
 ;; Every place is in points, a 72nd of an inch, from the left and the top of the page as it shows, turned and cut as the file says.
-(require racket/contract/base (only-in json json-null) racket/list racket/string "wire.rkt")
+(require racket/contract/base (only-in json json-null) racket/list racket/match racket/string "wire.rkt")
 (define count/c exact-nonnegative-integer?)
+(define change-kind/c (or/c 'highlight 'note))
+(define signatures/c (or/c 'none 'kept 'broken))
 (define size/c (cons/c (>/c 0) (>/c 0)))
 (define place/c (list/c 'place count/c (or/c #f real?)))
 (provide
@@ -14,9 +16,27 @@
   [struct pdf-link ([boxes (listof (list/c real? real? real? real?))] [target (or/c place/c (list/c 'address string?) 'other)])]
   [struct pdf-heading ([level exact-positive-integer?] [title string?] [page count/c] [top (or/c #f real?)])]
   ;; sizes: of the pages. asks-not: what the file's author asks readers not to do. It protects nothing: whoever shows the file decides what to make of it.
-  ;; labels: the names that the file gives its pages, such as iv, "" for one without; #f when it gives none. turns?: whether pages can be asked for turned.
-  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))] [labels (or/c #f (vectorof string? #:immutable #t))] [turns? boolean?])]
+  ;; labels: the names that the file gives its pages, such as iv, "" for one without; #f when it gives none. turns?: whether pages can be asked for turned. changes: what can be
+  ;; done to this file, of what Rackmac knows how to ask.
+  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))] [labels (or/c #f (vectorof string? #:immutable #t))] [turns? boolean?] [changes (listof change-kind/c)])]
   [answer->opened (-> hash? (or/c #f pdf-opened?))]
+  ;; A highlight, a note or something else that somebody put on a page. name: the program's, or the one that a change gave it. color: #rrggbb.
+  [struct pdf-mark ([name string?] [kind (or/c 'highlight 'note 'underline 'strike 'other)] [boxes (listof (list/c real? real? real? real?))] [text string?] [author string?] [color (or/c #f string?)] [when (or/c #f string?)])]
+  [answer->marks (-> hash? (or/c #f (listof pdf-mark?)))]
+  ;; What the file is after its changes. pages: the ones that show something else now, or #f for all. signatures: what becomes of those in the file.
+  [struct pdf-changed ([sizes (vectorof size/c #:immutable #t)] [labels (or/c #f (vectorof string? #:immutable #t))] [pages (or/c #f (listof count/c))] [signatures signatures/c])]
+  [answer->changed (-> hash? (or/c #f pdf-changed?))]
+  ;; Which change could not be made, from 0, and why: a word of docs/PDF.md, or #f.
+  [struct pdf-refused ([change count/c] [why (or/c #f string?)])]
+  [answer->refused (-> hash? (or/c #f pdf-refused?))]
+  ;; old-content?: what was removed or replaced can still be read in it.
+  [struct pdf-saved ([bytes bytes?] [signatures signatures/c] [old-content? boolean?])]
+  [answer->saved (-> hash? bytes? (or/c #f pdf-saved?))]
+  ;; A change as plain data. The places are the page's as the file has it, without a turn for reading; when is UTC, such as "2026-12-29T14:05:00Z"; author is who made it, or #f.
+  ;;   (list 'highlight name page boxes color text when author)    (list 'note name page x y text when author)
+  ;;   (list 'set-mark name text when)    (list 'remove-mark name)
+  [pdf-change? (-> any/c boolean?)]
+  [change->question (-> pdf-change? hash?)]
   [answer->pages (-> hash? (or/c #f (vectorof size/c #:immutable #t)))]
   [answer->words (-> hash? bytes? (or/c #f pdf-words?))]
   ;; A text with the letters that a keyboard types, where it has the shapes that they take when joined.
@@ -25,15 +45,19 @@
   [answer->outline (-> hash? count/c (or/c #f (listof pdf-heading?)))]
   [most-pages count/c]))
 
-(struct pdf-opened (sizes asks-not labels turns?) #:transparent)
+(struct pdf-opened (sizes asks-not labels turns? changes) #:transparent)
 ;; places: of the letter number i of the text its left, top, right and bottom, at 4i.
 (struct pdf-words (text places) #:transparent)
 ;; target: a page, from 0, with how far down it, if the file says; an address as the file has it, which nothing has checked; or something that is not followed.
 (struct pdf-link (boxes target) #:transparent)
 (struct pdf-heading (level title page top) #:transparent)
+(struct pdf-mark (name kind boxes text author color when) #:transparent)
+(struct pdf-changed (sizes labels pages signatures) #:transparent)
+(struct pdf-refused (change why) #:transparent)
+(struct pdf-saved (bytes signatures old-content?))
 
-(define-values (most-pages most-side most-letters most-links most-headings most-address most-title most-label)
-  (values 20000 200000 2000000 20000 50000 4000 500 100))
+(define-values (most-pages most-side most-letters most-links most-headings most-address most-title most-label most-marks most-text)
+  (values 20000 200000 2000000 20000 50000 4000 500 100 20000 100000))
 
 ;; A list, no longer than that, of what `one` makes of each; #f where it makes #f of any.
 (define (all-of v most one)
@@ -57,7 +81,8 @@
   (and sizes names labels
        (pdf-opened sizes (for/list ([known (in-list '(copy print))] #:when (member (symbol->string known) names)) known)
                    (and (pair? labels) (vector->immutable-vector (list->vector labels)))
-                   (eq? (hash-ref a 'turns #f) #t))))
+                   (eq? (hash-ref a 'turns #f) #t)
+                   (let ([can (hash-ref a 'changes '())]) (if (list? can) (for/list ([known (in-list '(highlight note))] #:when (member (symbol->string known) can)) known) '())))))
 (define (none? v) (or (not v) (eq? v (json-null))))
 (define (labels-in v pages)
   (define all (all-of v most-pages (lambda (s) (and (string? s) (<= (string-length s) most-label) (string->immutable-string (string-normalize-spaces (without-marks s)))))))
@@ -120,3 +145,58 @@
 (define (one-line s)
   (define line (string-normalize-spaces (without-marks (substring s 0 (min most-title (string-length s))))))
   (if (string=? line "") "Untitled" line))
+
+;; ---- changes ----------------------------------------------------------------------------------------
+
+(define (box? v) (and (list? v) (= (length v) 4) (andmap ordinary? v)))
+(define (color? v) (and (string? v) (regexp-match? #px"^#[0-9a-fA-F]{6}$" v)))
+(define (time? v) (and (string? v) (regexp-match? #px"^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" v)))
+(define (short? v most) (and (string? v) (<= (string-length v) most)))
+(define (written v) (and (string? v) (string->immutable-string v)))
+
+(define (answer->marks a)
+  (all-of (hash-ref a 'marks #f) most-marks
+          (lambda (v)
+            (define (its key [default #f]) (let ([it (hash-ref v key default)]) (if (none? it) default it)))
+            (and (hash? v) (short? (its 'mark) most-label) (not (string=? (its 'mark) ""))
+                 (short? (its 'text "") most-text) (short? (its 'author "") most-text)
+                 (let ([boxes (all-of (its 'boxes) 1000 (lambda (b) (and (box? b) b)))])
+                   (and boxes
+                        (pdf-mark (written (its 'mark)) (or (for/first ([k (in-list '(highlight note underline strike))] #:when (equal? (its 'kind) (symbol->string k))) k) 'other)
+                                  boxes (written (its 'text "")) (written (one-line* (its 'author ""))) (and (color? (its 'color)) (written (its 'color))) (and (time? (its 'when)) (written (its 'when))))))))))
+(define (one-line* s) (string-normalize-spaces (without-marks s)))
+
+(define (signatures-in a) (for/first ([s (in-list '(none kept broken))] #:when (equal? (hash-ref a 'signatures "none") (symbol->string s))) s))
+(define (answer->changed a)
+  (define sizes (answer->pages a))
+  (define labels (if (none? (hash-ref a 'labels #f)) '() (labels-in (hash-ref a 'labels) (if sizes (vector-length sizes) 0))))
+  (define said (hash-ref a 'changed #f))
+  (define pages (and sizes (not (none? said)) (all-of said most-pages (lambda (n) (and (exact-nonnegative-integer? n) (< n (vector-length sizes)) n)))))
+  (define signatures (signatures-in a))
+  (and sizes labels signatures (or pages (none? said))
+       (pdf-changed sizes (and (pair? labels) (vector->immutable-vector (list->vector labels))) pages signatures)))
+(define (answer->refused a)
+  (define-values (n why) (values (hash-ref a 'change #f) (hash-ref a 'why #f)))
+  (and (exact-nonnegative-integer? n) (pdf-refused n (and (short? why 100) (written why)))))
+(define (answer->saved a rest)
+  (define signatures (signatures-in a))
+  (and signatures (regexp-match? #rx#"%PDF-" rest 0 (min 1024 (bytes-length rest)))
+       (pdf-saved (bytes->immutable-bytes rest) signatures (eq? (hash-ref a 'old-content #f) #t))))
+
+(define (pdf-change? v)
+  (define (name? s) (and (short? s most-label) (not (string=? s ""))))
+  (match v
+    [(list 'highlight name page boxes color text at author)
+     (and (name? name) (exact-nonnegative-integer? page) (pair? boxes) (list? boxes) (andmap box? boxes) (color? color) (short? text most-text) (time? at) (or (not author) (short? author most-title)))]
+    [(list 'note name page x y text at author)
+     (and (name? name) (exact-nonnegative-integer? page) (ordinary? x) (ordinary? y) (short? text most-text) (time? at) (or (not author) (short? author most-title)))]
+    [(list 'set-mark name text at) (and (name? name) (short? text most-text) (time? at))]
+    [(list 'remove-mark name) (name? name)]
+    [_ #f]))
+(define (change->question c)
+  (define (by author object) (if author (hash-set object 'author author) object))
+  (match c
+    [(list 'highlight name page boxes color text at author) (by author (hasheq 'do "highlight" 'mark name 'page page 'boxes boxes 'color color 'text text 'when at))]
+    [(list 'note name page x y text at author) (by author (hasheq 'do "note" 'mark name 'page page 'x x 'y y 'text text 'when at))]
+    [(list 'set-mark name text at) (hasheq 'do "set-mark" 'mark name 'text text 'when at)]
+    [(list 'remove-mark name) (hasheq 'do "remove-mark" 'mark name)]))

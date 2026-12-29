@@ -27,7 +27,7 @@
      (check-regexp-match #rx"Scanned sideways" (shown-pdf-text s 1)))
    (test-case "its links"
      (define links #f)
-     (shown-pdf-read-page! s 0 0 (lambda (_words its) (set! links its)))
+     (shown-pdf-read-page! s 0 0 (lambda (_words its _marks) (set! links its)))
      (until "the links" (lambda () links))
      (check-equal? (map car (map pdf-link-target links)) '(place address))
      (check-equal? (second (pdf-link-target (first links))) 2)

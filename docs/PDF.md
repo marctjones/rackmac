@@ -226,7 +226,9 @@ answer    {"pages":[[612,792],[612,792],[792,612]],"labels":["1","2","4"],"chang
   applies all of it to that.
 - `draw`, `words`, `links` and `outline` are about the changed file from then on.
 - `when`, in UTC, is when the person made that change, and it stays with it: a list that is applied from the start again gives the same times. The program writes it where a time belongs, writes none for a change without it, and
-  never asks the clock. A change can have `author` in the same way.
+  never asks the clock. A `highlight` or a `note` can have `author` in the same way. `set-mark` has none: a mark has one author in a PDF file, and stays that
+  person's when somebody else changes its words. An `author` there is not written.
+- Places in a change are those of the page without a `turn` of 2.7.
 
 | `do` | What | More |
 |---|---|---|
@@ -259,7 +261,8 @@ answer    {"marks":[{"mark":"12-0","kind":"highlight","boxes":[[72,100,180,114]]
 - `mark` is a name of up to 100 characters. For the file's own marks the program chooses it, the same each time the same bytes are opened. Names that begin with `new-` are Rackmac's.
   They hold until the file is saved: in the saved file, opened as a file, every mark has a name that the program chose.
 - `kind` is `highlight`, `note`, `underline`, `strike` or `other`. `other` can be read and taken out.
-- Links and form fields are not among them.
+- Links and form fields are not among them. The question can have a `turn`, as `links` can.
+- It can be asked of a file without `changes` too, so that its notes can be read.
 
 **`fields`** gives all fields to fill in, in the order that Tab goes.
 
@@ -290,7 +293,7 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
   that the signatures still hold. When a signature forbids one of them, or pages are taken out, added, moved or turned, it is written anew and the signatures are broken.
 - `signatures` is `none`, `kept` or `broken`. `kept` says that these changes break none; it does not say that one was valid before.
 - `old-content` is `true` when text or an answer that was removed or replaced **can still be read in the file**, since something was only added to its end. It is left out otherwise. Rackmac says it to the person in plain words.
-- A file with a password stays protected with it, by AES-256 if it had something weaker. When it was opened with the password for readers, the one for its owner is lost, and with it what the restrictions rest on. Excise leaves
+- A file with a password stays protected with it, by AES-256 if it had something weaker. When it was opened with the password for readers, the one for its owner is lost. The restrictions stay in the file, so nobody can lift them any more. Excise leaves
   `changes` out for such files at first.
 - **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`, no author but `author`. Rackmac sends an author only when the person has set a name for it.
 - The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Whether a file of several hundred MB can be changed within the 1500 MB of section 1 is to be measured; if not, the answer is `too-large`.
@@ -310,7 +313,13 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
 - **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy and Print work all the same: the person is told and Rackmac refuses nothing.
   Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
-- **The document is the file's bytes and is never changed.** Save As writes the same bytes.
+- **The document is the file's bytes and a list of changes** (2.8). Undo and Redo put another list there. Without changes a save writes the same bytes; with them the program writes the file, and what it wrote last is kept, since a save follows
+  the copy of the unsaved work.
+- **Highlights and notes** (built on 2026-12-29 and tested with the stand-in; no released `excise-pages` writes them yet, so the commands are gray until one does). The Review menu highlights the selection, puts a note at it or at the place that was
+  clicked last, changes and removes the chosen one, and goes to the next. A click chooses a mark; its words and who made it stand above the pages, for a screen reader too. Notes that are in a file show in any case.
+- **What a save does to the file is said before it is done:** a line above the pages stands there from the first change that would break a signature. When what was removed can still be read in the saved file, a line says that after the save.
+- **The person's name** goes into a note only when it was set under Settings; the name of the login never does.
+- Pages that a change touches keep their old picture until the new one is there.
 
 - **Pages have the names that the file gives**, such as iv, in what is said about the page and in Go to Page, which takes a name or a number.
 - **Turn Page Right and Turn Page Left** in the View menu turn the page that shows, for a scan that stands sideways. The file does not change, and it opens again as it was.
@@ -335,4 +344,4 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 | `rackmac-shell/pdf-paper.rkt` | Its pages as pictures for the printer |
 | `rackmac-shell/pdf-place.rkt` | Where the pages stand at each zoom, and which tiles show |
 | `rackmac-shell/pdf.rkt` | The library `rackmac/pdf`: asking the program, and three things of an element that a part cannot name |
-| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find, the password, what a link may open, and the pages (`view.rkt`). |
+| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find, the password, what a link may open, the list of changes (`changes.rkt`), and the pages (`view.rkt`). |

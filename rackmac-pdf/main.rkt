@@ -22,6 +22,12 @@
   [pdf-file-words (->* (pdf-file? count/c) (turn/c) (or/c #f pdf-words?))]
   [pdf-file-links (->* (pdf-file? count/c) (turn/c) (or/c #f (listof pdf-link?)))]
   [turn/c flat-contract?]
+  ;; The marks of a page, or #f where the program does not know of them.
+  [pdf-file-marks (->* (pdf-file? count/c) (turn/c) (or/c #f (listof pdf-mark?)))]
+  ;; Waits. The file is shown with exactly these changes from then on, in place of those before; after pdf-refused or a trouble with the ones before.
+  [pdf-file-change (-> pdf-file? (listof pdf-change?) (or/c pdf-changed? pdf-refused? trouble/c))]
+  ;; Waits. The file with these changes, whatever it is shown with.
+  [pdf-file-save (-> pdf-file? (listof pdf-change?) (or/c pdf-saved? pdf-refused? trouble/c))]
   [pdf-file-outline (-> pdf-file? (or/c #f (listof pdf-heading?)))]
   ;; Part of a page, in pixels of the page drawn at scale, 1 for one a point.
   [pdf-area (->* (count/c (>/c 0) count/c count/c exact-positive-integer? exact-positive-integer?) (turn/c) pdf-area?)]
@@ -45,6 +51,7 @@
 (define (turned question turn) (if (zero? turn) question (hash-set question 'turn turn)))
 (define most-drawn 16000000)
 (define-values (most-json most-rest) (values (* 16 1024 1024) (* 4 most-drawn)))
+(define-values (most-saved save-patience) (values (* 1024 1024 1024) 120))      ; bytes, seconds
 (define most-failures 12)            ; of a file, and then nothing more is asked
 
 ;; ---- for whoever asks -------------------------------------------------------------------------------
@@ -53,7 +60,7 @@
   (pdf-file (thread (lambda () (serve (job bytes start idle patience))))))
 
 ;; A message to the thread. reply: called with what came of it.
-(struct ask (what page reply))      ; what: 'open, with the password for page, 'words or 'links, with (cons page turn), 'picture, with an area, or 'outline
+(struct ask (what page reply))      ; what: 'open, with the password for page, 'words or 'links, with (cons page turn), 'marks as these, 'picture, with an area, 'change or 'save, with the changes, or 'outline
 (struct draw (areas drawn))
 (define (wait-for f what page)
   (define-values (answer there) (values (box #f) (make-semaphore)))
@@ -63,6 +70,9 @@
 (define (pdf-file-open f [password ""]) (or (wait-for f 'open password) 'failed))
 (define (pdf-file-words f page [turn 0]) (wait-for f 'words (cons page turn)))
 (define (pdf-file-links f page [turn 0]) (wait-for f 'links (cons page turn)))
+(define (pdf-file-marks f page [turn 0]) (wait-for f 'marks (cons page turn)))
+(define (pdf-file-change f changes) (or (wait-for f 'change changes) 'failed))
+(define (pdf-file-save f changes) (or (wait-for f 'save changes) 'failed))
 (define (pdf-file-picture f area) (wait-for f 'picture area))
 (define (pdf-file-outline f) (wait-for f 'outline #f))
 (define (pdf-file-draw! f areas drawn) (void (thread-send (pdf-file-thread f) (draw areas drawn) void)))
@@ -71,12 +81,12 @@
 
 (struct job (bytes start idle patience))
 ;; program: or #f. password: with which the file opened, or #f before that. pages: how many. asks: oldest first. draws: a draw. failures: how often the program
-;; had to be ended. hopeless: what is not asked again, by what and page.
-(struct state (program password pages asks draws failures hopeless))
+;; had to be ended. hopeless: what is not asked again, by what and page. changes: what the file is shown with; applied: what this program was told of them.
+(struct state (program password pages asks draws failures hopeless changes applied))
 (define nothing-wanted (draw '() void))
 
 (define (serve j)
-  (let loop ([s (state #f #f 0 '() nothing-wanted 0 '())])
+  (let loop ([s (state #f #f 0 '() nothing-wanted 0 '() '() '())])
     (define next (take-in s (thread-try-receive)))
     (cond
       [next (loop next)]
@@ -118,8 +128,11 @@
       [(picture) (pixels-of j rest-of page)]
       [(words) (asked j rest-of (cons what page) (turned (hasheq 'ask "words" 'page (car page)) (cdr page)) answer->words)]
       [(links) (asked j rest-of (cons what page) (turned (hasheq 'ask "links" 'page (car page)) (cdr page)) (lambda (a _rest) (answer->links a (state-pages s))))]
+      [(marks) (asked j rest-of (cons what page) (turned (hasheq 'ask "marks" 'page (car page)) (cdr page)) (lambda (a _rest) (answer->marks a)))]
+      [(change) (change-to j rest-of page)]
+      [(save) (asked j rest-of (cons what page) (hasheq 'ask "save") answer->saved #:changes page #:patience (max save-patience (job-patience j)) #:most-rest most-saved)]
       [(outline) (asked j rest-of (cons what #f) (hasheq 'ask "outline") (lambda (a _rest) (answer->outline a (state-pages s))))]))
-  (reply (if (or (eq? what 'open) (not (symbol? answer))) answer #f))
+  (reply (if (or (memq what '(open change save)) (not (or (symbol? answer) (pdf-refused? answer)))) answer #f))
   after)
 
 (define (open-with j s password)
@@ -127,21 +140,35 @@
   (values (if (pdf-opened? answer) (struct-copy state after [password password] [pages (vector-length (pdf-opened-sizes answer))]) after) answer))
 
 ;; What `check` makes of the answer, or a symbol of what went wrong. object: #f only to open the file.
-(define (asked j s key object check #:password [password (state-password s)])
+(define (asked j s key object check #:password [password (state-password s)] #:changes [changes (state-changes s)] #:patience [patience (job-patience j)] #:most-rest [most most-rest])
   (cond
     [(or (not password) (member key (state-hopeless s)) (>= (state-failures s) most-failures)) (values s 'failed)]
     [else
      (let again ([s s] [tries 2])
-       (define-values (after answer) (asked-once j s object check password))
+       (define-values (after answer) (asked-once j s object check password changes patience most))
        (define worse? (> (state-failures after) (state-failures s)))
        (cond [(and worse? (eq? answer 'ended) (> tries 1) (< (state-failures after) most-failures)) (again after (sub1 tries))]
              [worse? (values (struct-copy state after [hopeless (cons key (state-hopeless after))]) 'failed)]
              [else (values after answer)]))]))
-(define (asked-once j s object check password)
+(define (asked-once j s object check password changes patience most)
   (define-values (opened sizes) (if (state-program s) (values s #t) (opened-anew j s password)))
   (cond [(symbol? sizes) (values (without-program opened) sizes)]
         [(not object) (values opened sizes)]
-        [else (exchanged j opened object #"" check)]))
+        [else
+         (define-values (ready trouble) (with-changes j opened changes))
+         (if trouble (values ready trouble) (exchanged j ready object #"" check #:patience patience #:most-rest most))]))
+;; The program is told of the changes when it knows others, as after it was started again. What is wrong: #f, a symbol, or a pdf-refused.
+(define (with-changes j s changes)
+  (cond
+    [(equal? changes (state-applied s)) (values s #f)]
+    [else
+     (define-values (after answer) (exchanged j s (question-of changes) #"" (lambda (a _rest) (answer->changed a))))
+     (if (pdf-changed? answer) (values (told after changes answer) #f) (values after answer))]))
+(define (question-of changes) (hasheq 'ask "change" 'changes (map change->question changes)))
+(define (told s changes answer) (struct-copy state s [applied changes] [pages (vector-length (pdf-changed-sizes answer))]))
+(define (change-to j s changes)
+  (define-values (after answer) (asked j s (cons 'change changes) (question-of changes) (lambda (a _rest) (answer->changed a)) #:changes (state-applied s)))
+  (values (if (pdf-changed? answer) (struct-copy state (told after changes answer) [changes changes]) after) answer))
 (define (opened-anew j s password)
   (define p (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac-pdf: the program did not start: ~a" (exn-message e)) #f)]) ((job-start j))))
   (cond
@@ -154,7 +181,7 @@
     [else (values (failed-once s) 'late)]))
 
 ;; Says it and takes the answer, both on a thread, since a program that hangs reads no more either.
-(define (exchanged j s object rest check)
+(define (exchanged j s object rest check #:patience [patience (job-patience j)] #:most-rest [most most-rest])
   (define p (state-program s))
   (define result (box 'late))
   (define t
@@ -162,11 +189,11 @@
               (set-box! result
                         (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac-pdf: ~a" (exn-message e)) 'ended)])
                           (write-message (program-to p) object rest)
-                          (define-values (a its-rest) (read-message (program-from p) #:json most-json #:rest most-rest))
+                          (define-values (a its-rest) (read-message (program-from p) #:json most-json #:rest most))
                           (cond [(eof-object? a) 'ended]
-                                [(hash-ref a 'error #f) => (lambda (e) (if (string? e) (list (trouble-named e)) 'wrong))]
+                                [(hash-ref a 'error #f) => (lambda (e) (cond [(not (string? e)) 'wrong] [(and (equal? (hash-ref object 'ask) "change") (answer->refused a))] [else (list (trouble-named e))]))]
                                 [else (or (check a its-rest) 'wrong)]))))))
-  (sync/timeout (job-patience j) t)
+  (sync/timeout patience t)
   (kill-thread t)
   (match (unbox result)
     ;; it said itself that it cannot
@@ -182,7 +209,7 @@
     ((program-end! p))
     (close-input-port (program-from p))
     (with-handlers ([exn:fail? void]) (close-output-port (program-to p))))
-  (struct-copy state s [program #f]))
+  (struct-copy state s [program #f] [applied '()]))
 
 ;; It would stop when nobody read them. What it says is written to the log, the first of it.
 (define (hear-complaints! p)
