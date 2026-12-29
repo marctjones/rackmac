@@ -1,19 +1,20 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "edit.rkt" "shown.rkt" "talk.rkt" "view.rkt" "writer.rkt")
-(provide slides-in-pane follow-link-in! add-show-commands! add-search! look-commands)
+(provide slides-in-pane follow-link-in! starts-show! starter-of add-show-commands! add-search! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
 (define (slides-in-pane p name #:to-read? [to-read? #f])
   (element-view "Slides" (lambda () (slides p name to-read?))))
 
-(define (add-show-commands! here)
+;; applies: whether there are slides to show. start: what starts a show where no pane does, given the command's context and 'first or 'here.
+(define (add-show-commands! here #:applies [applies #f] #:start [start void])
   ;; A command runs on the kernel's loop, and what it does here on the window's thread, after it.
   (define (add! name title help from order chord)
     (define (run ctx)
       (define view (context-view ctx))
-      (call-soon (lambda () (start-show! view from))))
-    (register! 'command name (make-command name run #:title title #:help help) #:scope here)
+      (call-soon (lambda () (if (starter-of view) (start-show! view from) (start ctx from)))))
+    (register! 'command name (if applies (make-command name run #:title title #:help help #:applies applies) (make-command name run #:title title #:help help)) #:scope here)
     (register! 'menu-item name (menu-item name 'view 6 order) #:scope here)
     (register! 'key-binding (key-chord chord) (invocation-template name '()) #:scope here))
   (add! 'start-slide-show "Start S&lide Show" "Shows the slides full screen from the first, with the notes on a second display where there is one." 'first 10 "Mod+Shift+Enter")
@@ -33,6 +34,10 @@
 ;; view -> what starts a slide show of what it shows, from the slide it is at or from the first; and what follows a link there. Only the window's thread uses them.
 (define-values (starters followers) (values (hash) (hash)))
 (define (follow-link-in! view target words) (let ([follow! (hash-ref followers view #f)]) (when follow! (follow! target words))))
+(define (starter-of view) (hash-ref starters view #f))
+(define (starts-show! view start)            ; gives what ends that
+  (set! starters (hash-set starters view start))
+  (lambda () (when (eq? (starter-of view) start) (set! starters (hash-remove starters view)))))
 (define (start-show! view from) (let ([start (hash-ref starters view #f)]) (when start (start from))))
 
 (define (slides p name to-read?)

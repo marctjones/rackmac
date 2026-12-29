@@ -18,13 +18,25 @@
          (only-in "../rally/rally/text.rkt" property-set-map)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text rope-length [document? text?])
-         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "registry-changes.rkt" chain-at) (only-in "slide-reading.rkt" slides-read? slides-read-slides) "slides-paper.rkt" (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
 (provide print-document export-as-pdf
          (contract-out
           [prints? (-> context? boolean?)]
           [pages-of (-> document-record? workspace? view-id? (-> (listof print-page?) any) (-> exn:fail? any) (-> any))]))      ; for the window's thread. Gives what stops it: then neither is called
 
+;; A presentation, whose pages are its slides (slides-paper.rkt), and a note that makes slides. The kind of entry is in derived.rkt.
+(define (slides-of ctx)
+  (define record (context-record ctx))
+  (define all (if (and record (context-view ctx)) (resolve-every 'paper-slides (chain-at (context-workspace ctx) (context-view ctx))) '()))
+  (define its (and (pair? all) ((entry-value (car all)) record)))
+  (and (slides-read? its) (positive? (vector-length (slides-read-slides its))) its))
+;; Of a text, Print and Export as PDF are about its words.
+(define (as-slides ctx) (and (not (text? (document-record-value (context-record ctx)))) (slides-of ctx)))
+
 (define (prints? ctx)
+  (define record (context-record ctx))
+  (or (prints-text? ctx) (and record (as-slides ctx) #t)))
+(define (prints-text? ctx)
   (define record (context-record ctx))
   (and (context-view ctx) record (or (memq (document-record-kind record) '(text code markdown)) (own-sizes? record (context-workspace ctx) (context-view ctx))) (text? (document-record-value record)) #t))
 
@@ -163,6 +175,14 @@
 (define at-work #f)                ; the name of the document and what stops it; only the window's thread uses it
 (define (with-pages ctx making)
   (define-values (record w view) (values (context-record ctx) (context-workspace ctx) (context-view ctx)))
+  (define slides (as-slides ctx))
+  (if slides (with-slides ctx slides making) (with-text-pages record w view making)))
+(define (with-slides ctx slides making)
+  (define record (context-record ctx))
+  (start-making! (title-of record) (> (vector-length (slides-read-slides slides)) 20)
+                 (lambda (done failed) (slides-on-paper slides done failed))
+                 (lambda (pages) (making record pages))))
+(define (with-text-pages record w view making)
   (start-making! (title-of record) (> (rope-length (document-text (document-record-value record))) long-text)
                  (lambda (done failed) (pages-of record w view done failed))
                  (lambda (pages) (making record pages))))
@@ -190,7 +210,7 @@
 
 (define (notes-after? record ctx)
   (define-values (w view) (values (context-workspace ctx) (context-view ctx)))
-  (and (own-sizes? record w view) (pair? (notes-for record w view))))
+  (and (not (as-slides ctx)) (own-sizes? record w view) (pair? (notes-for record w view))))
 
 (define-command (export-as-pdf)
   #:title "Export as P&DF\u2026" #:help "Saves the document as a PDF file, which looks the same on every computer." #:repeatable? #f #:applies prints?
@@ -204,6 +224,24 @@
                (write-export! path "PDF" (pages->pdf pages #:title (title-of record))
                               (string-append (if (null? (cdr pages)) ", with one page" (format ", with ~a pages" (length pages)))
                                              (if (notes-after? record ctx) ". Its endnotes are after the text" "")))))))))))
+
+;; Of a note that makes slides.
+(define (note-slides-in ctx) (and (context-record ctx) (text? (document-record-value (context-record ctx))) (slides-of ctx)))
+(define-command (export-slides-as-pdf)
+  #:title "Export S&lides as PDF\u2026" #:help "Saves the slides that this note makes as a PDF file, a page for each." #:repeatable? #f #:applies (lambda (ctx) (and (note-slides-in ctx) #t))
+  (let ([record (context-record ctx)] [slides (note-slides-in ctx)])
+    (call-soon
+     (lambda ()
+       (choose-export! record "PDF" ".pdf"
+         (lambda (path)
+           (with-slides ctx slides
+             (lambda (record pages)
+               (write-export! path "PDF" (pages->pdf pages #:title (title-of record)) (if (null? (cdr pages)) ", with one slide" (format ", with ~a slides" (length pages))))))))))))
+(define-command (print-slides)
+  #:title "Print Sl&ides\u2026" #:help "Prints the slides that this note makes, one to a page." #:repeatable? #f #:applies (lambda (ctx) (and (note-slides-in ctx) #t))
+  (with-slides ctx (note-slides-in ctx) (lambda (record pages) (void (to-printer! record pages "Choose Export Slides as PDF, and print that file.")))))
+(for ([command (in-list '(export-slides-as-pdf print-slides))] [order (in-list '(12 22))])
+  (void (register! 'menu-item command (menu-item command 'file 40 order) #:scope (in-kind 'markdown))))
 
 (define-command (print-document)
   #:title "&Print\u2026" #:help "Prints the document. The system's own dialog has the printers, the copies and the pages." #:repeatable? #f #:applies (lambda (ctx) (or (prints? ctx) (and (pdf-in ctx) #t)))

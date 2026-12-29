@@ -17,6 +17,11 @@
   #:key symbol? #:value derived? #:role 'task #:access '(documents read)
   #:doc "Something computed from a document in the background.")
 
+;; What was computed can be slides, which have pages of their own (printing.rkt, which is loaded only when it is wanted).
+(define-registry-kind paper-slides
+  #:key symbol? #:value (-> document-record? any/c) #:access '(documents read)
+  #:doc "Gives the slides of a document, as a reader of presentations gives them, for Print and Export as PDF. #f while there are none.")
+
 ;; Of one value of one document. asked: the version it was last wanted for, and entry: by which entry, since another of the same name may give
 ;; something else. ask: is another each time it is wanted, also of the same version by the same entry (derive-again!). computing?: whether a task is at it; there is never more than one. took: how many
 ;; milliseconds the last one took, and the next waits for a pause at least as long, so that in a long document it is not begun after every key. Only Rally's interface thread uses these.

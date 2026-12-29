@@ -163,7 +163,8 @@
     (define-values (x y) (values (whole (/ (- w its-w) 2)) (whole (/ (- h its-h) 2))))
     (define pictures (shown-slides-pictures v))
     (define words (property el 'find))
-    (define key (list v i its-w scale words (property el 'case?)))
+    (define step (property el 'step))
+    (define key (list v i its-w scale words (property el 'case?) step))
     (define kept (its el 'kept #f))       ; (vector key picture whole?)
     (define now
       (cond
@@ -172,7 +173,7 @@
          (slide-pictures-wanted! pictures el (shown-slide-picture-names v i))
          (define rx (and (not (string=? words "")) (shown-slide-find words (property el 'case?))))
          (define-values (picture whole?)
-           (slide->picture v i (max 1 (* scale its-w)) (lambda (name wide) (slide-picture! pictures name wide)) (and rx (lambda (text) (regexp-match-positions* rx text))) (and (property el 'on-shape) #t)))
+           (slide->picture v i (max 1 (* scale its-w)) (lambda (name wide) (slide-picture! pictures name wide)) (and rx (lambda (text) (regexp-match-positions* rx text))) (and (property el 'on-shape) #t) #:step step))
          (vector key picture whole?)]))
     (put! el 'kept now)
     (draw-image-scaled! g (vector-ref now 1) x y its-w its-h)
@@ -228,6 +229,7 @@
                            [index 0 paint accessibility]
                            [find "" paint]
                            [case? #f paint]
+                           [step #f paint]          ; in a show: how far it is on this slide
                            [ground #f paint]
                            [on-shape #f]
                            [on-choose #f]
@@ -246,8 +248,8 @@
   #:focusable? #t
   #:role 'image)
 
-(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-shape [on-shape #f] #:on-choose [on-choose #f] #:on-box [on-box #f] #:on-delete [on-delete void] #:on-go [on-go #f] #:on-link [on-link #f] #:on-copy [on-copy #f] #:on-cut [on-cut #f])
-  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-shape on-shape #:on-choose on-choose #:on-box on-box #:on-delete on-delete #:on-go on-go #:on-link on-link #:on-copy on-copy #:on-cut on-cut))
+(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:step [step #f] #:on-shape [on-shape #f] #:on-choose [on-choose #f] #:on-box [on-box #f] #:on-delete [on-delete void] #:on-go [on-go #f] #:on-link [on-link #f] #:on-copy [on-copy #f] #:on-cut [on-cut #f])
+  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:step step #:on-shape on-shape #:on-choose on-choose #:on-box on-box #:on-delete on-delete #:on-go on-go #:on-link on-link #:on-copy on-copy #:on-cut on-cut))
   (while-attached! el
     (lambda ()
       (put! el 'stop (listen! el))

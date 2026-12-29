@@ -7,7 +7,7 @@
          (rename-in "../rackmac-pptx/objects.rkt" [with-slide-box with-slide-rect] [with-slide-picture with-slide-picture-in]) "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt"
          (only-in "../rally/rally/main.rkt" menu?) (only-in "../rally/rally/element.rkt" element-descendants element-root-of element? has-state? root-focused)
          (only-in "../rackmac-docx/signature.rkt" signature-lost) (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" provide-handed)
-         "box-grips.rkt" "color-choice.rkt" "elsewhere.rkt" "full-screen.rkt" "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "slide-paint.rkt" "slide-pictures.rkt" "slide-reading.rkt" "typed-address.rkt")
+         "box-grips.rkt" "color-choice.rkt" (only-in "commands.rkt" read-only-here?) "elsewhere.rkt" "full-screen.rkt" "markdown-slides.rkt" "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "slide-paint.rkt" "slide-pictures.rkt" "slide-reading.rkt" "typed-address.rkt")
 (define box/c (list/c real? real? real? real?))
 (define place/c (listof exact-nonnegative-integer?))
 (provide
@@ -21,6 +21,7 @@
  typed-address picture-upright picture-extent
  slide-color-type slide-color-code slide-paint-type slide-paint-code
  ;; what was read, and what is on a slide
+ note-slides note-slides-file note-title read-only-here? slide-at-place deck-edit slide-step-count slide-up-to
  slides-read? slides-read-width slides-read-height slides-read-slides slides-read-texts slides-read-notes slides-read-missing slides-read-pictures
  slide-title slide-id slide-attrs slide-frames frame-id frame-kind frame-attrs frame-content
  movable? movable-place movable-resize? movable-ratio? movable-degrees

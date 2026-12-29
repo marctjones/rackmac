@@ -14,8 +14,9 @@
   [struct made-pptx ([bytes bytes?]
                      [steps (listof (listof (cons/c exact-nonnegative-integer? (or/c exact-nonnegative-integer? (listof exact-nonnegative-integer?)))))]
                      [missing (listof (listof string?))])]
-  ;; picture: gives for an address the bytes of a PNG, JPEG or GIF file and its width and height, or #f.
+  ;; picture: gives for an address the bytes of a PNG, JPEG, GIF or BMP file and its width and height, or #f.
   [deck->pptx (->* (slides-view?) (#:picture (-> string? (or/c #f (list/c bytes? exact-positive-integer? exact-positive-integer?)))) made-pptx?)]
+  [deck-picture-refs (-> deck? (listof string?))]        ; the addresses of the pictures that it asks for
   ;; A color of CSS as six digits: #rgb, #rrggbb, rgb(…) or one of the usual names.
   [css-color (-> any/c (or/c #f string?))]))
 
@@ -175,7 +176,7 @@
   (define part (min 1.0 (/ width pw) (/ height ph)))
   (values (* part pw) (* part ph)))
 (define (extension bytes)
-  (cond [(regexp-match? #rx#"^\211PNG" bytes) "png"] [(regexp-match? #rx#"^\377\330\377" bytes) "jpeg"] [(regexp-match? #rx#"^GIF8" bytes) "gif"] [else #f]))
+  (cond [(regexp-match? #rx#"^\211PNG" bytes) "png"] [(regexp-match? #rx#"^\377\330\377" bytes) "jpeg"] [(regexp-match? #rx#"^GIF8" bytes) "gif"] [(regexp-match? #rx#"^BM" bytes) "bmp"] [else #f]))
 
 ;; ---- a slide ----------------------------------------------------------------------------------------
 
@@ -554,6 +555,20 @@
              "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"))
 (define (notes-lines s) (let ([t (flow-text (slide-notes s))]) (if (string=? (string-trim t) "") '() (string-split t "\n" #:trim? #f))))
 
+(define (deck-picture-refs d)
+  (define (of-blocks blocks)
+    (append-map (lambda (b)
+                  (match b
+                    [(? blockquote?) (of-blocks (blockquote-children b))]
+                    [(or (? para?) (? item?) (? image?)) (filter values (for/list ([p (in-list (pieces-of (list b)))]) (and (shown? p) (shown-ref p))))]
+                    [_ '()]))
+                blocks))
+  (remove-duplicates
+   (for*/list ([s (in-list (deck-slides d))]
+               [ref (in-list (append (let ([ref (hash-ref (slide-attrs s) 'background-image #f)]) (if ref (list ref) '()))
+                                     (append-map (lambda (f) (of-blocks (flow-doc-blocks (frame-content f)))) (slide-frames s))))])
+     ref)))
+
 ;; ---- the file ---------------------------------------------------------------------------------------
 
 (define (deck->pptx v #:picture [picture (lambda (_ref) #f)])
@@ -579,7 +594,7 @@
   (define parts
     (append
      (list (cons "[Content_Types].xml"
-                 (format "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/>~a<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>"
+                 (format "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Default Extension=\"bmp\" ContentType=\"image/bmp\"/>~a<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>"
                          (joined
                           (append (list (type "ppt/presentation.xml" "presentationml.presentation.main") (type "ppt/slideMasters/slideMaster1.xml" "presentationml.slideMaster") (type "ppt/theme/theme1.xml" "theme"))
                                   (for/list ([i (in-range 1 (add1 layouts))]) (type (format "ppt/slideLayouts/slideLayout~a.xml" i) "presentationml.slideLayout"))

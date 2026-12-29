@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; .pptx files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
-(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "show.rkt" "shown.rkt" "to-read.rkt")
+(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "note-slides.rkt" "show.rkt" "shown.rkt" "to-read.rkt")
 (provide start)
 
 (define here (in-kind 'pptx))
@@ -19,8 +19,10 @@
   (register! 'document-view 'pptx (lambda (p) (slides-in-pane p 'pptx-slides)) #:scope here #:doc "Shows a .pptx file as slides.")
   (add-show-commands! here)
   (add-search! here 'pptx 'pptx-slides)
+  (register! 'paper-slides 'pptx (lambda (record) (shown-slides-as-read (hash-ref (document-record-derived record) 'pptx-slides #f))) #:scope here #:doc "The slides of a .pptx file.")
   (add-changes!)
-  (add-slides-to-read!))
+  (add-slides-to-read!)
+  (add-note-slides!))
 
 ;; ---- changes ----------------------------------------------------------------------------------------
 
