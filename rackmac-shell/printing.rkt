@@ -187,7 +187,7 @@
   (start-making! (title-of record) (> (rope-length (document-text (document-record-value record))) long-text)
                  (lambda (done failed) (pages-of record w view done failed))
                  (lambda (pages) (making record pages))))
-;; work: is given what takes the pages and what takes an error, and gives what stops it.
+;; work: is given what takes the pages, or #f when they are not wanted any more, and what takes an error. It gives what stops it.
 (define (start-making! name long? work making)
   (call-soon
    (lambda ()
@@ -196,8 +196,8 @@
      (define stop
        (work (lambda (pages)
                (set! at-work #f)
-               (when long? (tell-export! (format "The ~a pages of \u201C~a\u201D are made." (length pages) name) #:level 'info))
-               (making pages))
+               (when (and long? pages) (tell-export! (format "The ~a pages of \u201C~a\u201D are made." (length pages) name) #:level 'info))
+               (when pages (making pages)))
              (lambda (e)
                (set! at-work #f)
                (tell-export! (format "The pages of \u201C~a\u201D could not be made. ~a" name (exn-message e))))))
@@ -253,8 +253,8 @@
         (lambda (record pages)
           (when (and (to-printer! record pages "Choose Export as PDF, and print that file.") (notes-after? record ctx))
             (tell-export! "On paper the endnotes are after the text." #:level 'info))))))
-(define (to-printer! record pages instead)
-  (or (print-pages! (open-shell!) pages #:title (title-of record))
+(define (to-printer! record pages instead #:on-progress [on-progress void] #:then [then void])
+  (or (print-pages! (open-shell!) pages #:title (title-of record) #:on-progress on-progress #:then then)
       (begin (tell-export! (string-append "This system has no print dialog for Rackmac. " instead)) #f)))
 
 ;; ---- a PDF file (pdf-paper.rkt) ---------------------------------------------------------------------------
@@ -267,15 +267,24 @@
 (define (print-pdf! ctx s words)
   (define record (context-record ctx))
   (define pages (pdf-pages-named s words))
-  (define most (and (pair? pages) (most-pdf-pages s pages)))
   (cond
     [(shown-pdf-refuses? s 'print) (raise-user-error "The author of this file asks readers not to print it, and Rackmac follows that, as you chose in Settings.")]
     [(null? pages) (raise-user-error (format "This file has no pages \u201C~a\u201D. Write them as 3, or 12-40, or 1, 4-6." words))]
-    [(< most (length pages))
-     (raise-user-error (format "These are ~a pages, and Rackmac can print about ~a of this file at once. Choose Print Pages in the File menu, and say which." (length pages) most))]
-    [else (start-making! (title-of record) (> (length pages) 3)
-                         (lambda (done failed) (pdf-on-paper s pages done failed))
-                         (lambda (made) (to-printer! record made "Open the file in another program, and print it there.")))]))
+    [else (start-making! (title-of record) (> (length pages) 3) (lambda (done failed) (print-pictures! record s pages done failed)) void)]))
+;; Rally draws a page, and so has its picture made, when that page's turn comes: on macOS and Linux before the system's dialog, and on Windows after it. So this work goes on until all are drawn.
+(define (print-pictures! record s pages done failed)
+  (define going? #t)
+  (define ((once proc) v) (when going? (set! going? #f) (proc v)))
+  (define stop-pictures!
+    (pdf-on-paper s pages
+                  (lambda (made)
+                    (define finish! (once done))
+                    (unless (to-printer! record made "Open the file in another program, and print it there."
+                                         #:on-progress (lambda (drawn) (when (= drawn 1) (finish! made)))
+                                         #:then (lambda (_) (finish! #f)))
+                      (finish! #f)))
+                  (once failed)))
+  (lambda () (set! going? #f) (stop-pictures!)))
 (define-command (print-pdf-pages [pages string-type #:prompt "Which pages, such as 3, or 12-40"])
   #:title "Print Pa&ges\u2026" #:help "Prints some pages of a PDF file." #:repeatable? #f #:applies (lambda (ctx) (and (pdf-in ctx) #t))
   (print-pdf! ctx (pdf-in ctx) pages))

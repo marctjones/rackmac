@@ -67,6 +67,18 @@
    (say-to '(#rx"Let .stranger. into" . "Refuse"))
    (check-equal? (code (come-in "stranger")) "refused"))
 
+ (test-case "the question about a program goes with it, and the next one is asked about"
+   (set! asked-of '())
+   (define its (make-custodian))
+   (parameterize ([current-choice-answer (lambda (message buttons) (set! asked-of (cons message asked-of)) 'waiting)])
+     (parameterize ([current-custodian its]) (void (thread (lambda () (with-handlers ([void void]) (door-connect "Rackmac" #:directory doors #:as "hasty"))))))
+     (until "the question" (lambda () (pair? asked-of))))
+   (custodian-shutdown-all its)
+   (say-to '(#rx"Let .patient. into" . "Read Only"))
+   (define c (come-in "patient"))
+   (check-false (exn? (ask-for c "list_documents")))
+   (void (away (lambda () (door-disconnect! c)))))
+
  (test-case "one that may read reads all that is open, and nothing else is there for it"
    (say-to '(#rx"Let .reader. into" . "Read Only"))
    (define c (come-in "reader"))

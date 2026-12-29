@@ -17,7 +17,6 @@ sandbox, sends it a file and asks for what it needs. Section 2 is for whoever wr
 - **No window**, and nothing that needs a display. It runs on macOS, Windows and Linux.
 - **Nothing in the file is run or fetched:** no JavaScript, no launch actions, no addresses, no embedded files.
 - **Limits:** files of up to 500 MB, 1500 MB of memory, and 30 seconds for each answer. Rackmac ends the program when it goes over either.
-  A Linux without systemd limits addresses instead of memory in use, and .NET takes many at its start, so there Rackmac gives the program a smaller heap in two environment variables (`pdf-program.rkt`).
   The memory is that of the whole process, so a picture of 12608 by 16806 dots has to be decoded in parts or at a smaller size.
 - **A crash is allowed for.** Rackmac starts it again and asks once more. A page that ends it twice is given up, and the other pages still show.
 
@@ -328,8 +327,9 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 
 - **Pages have the names that the file gives**, such as iv, in what is said about the page and in Go to Page, which takes a name or a number.
 - **Turn Page Right and Turn Page Left** in the View menu turn the page that shows, for a scan that stands sideways. The file does not change, and it opens again as it was.
-- **Print** prints every page, and **Print Pages…** those that are named, such as `2, 5-8`. Each goes to the printer as a picture, on paper of its own size and as it is turned: at 300 dots to the inch, and at less, down to 150,
-  when there are many, because the system's print dialog needs all of them at once. Beyond 400 MB of pictures, about 47 letter pages at 150 dots, Rackmac says how many it can print at a time.
+- **Print** prints every page, and **Print Pages…** those that are named, such as `2, 5-8`. Each goes to the printer as a picture, on paper of its own size and as it is turned, at 300 dots to the inch.
+  A page's picture is made when its turn comes, and that of the next one meanwhile, so a file of any length can be printed at once. On macOS and Linux the system's dialog comes when all are made, on Windows before that.
+  Stop ends it until then.
 - **A screen reader** hears the text of the pages that have been in view, moves through it by letters and lines, and can select.
 
 **Not there yet:** what #1022 still lists.

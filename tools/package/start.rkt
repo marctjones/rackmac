@@ -27,6 +27,8 @@
         [else ((dynamic-require (file "program.rkt") 'run-by!) program '("--racket"))
               ;; what Claude Code starts to reach the Rackmac that runs (docs/CLAUDE-CODE.md): a program without a window, and no second Rackmac
               (define for-claude-code? (equal? arguments (list (dynamic-require (file "program.rkt") 'mcp-argument))))
+              ;; before the rest is read, which then loads sooner (#1079). It is the application's own Rally's: that of another namespace would put off the same collector twice
+              (unless for-claude-code? (dynamic-require (build-path folder "rally" "rally" "startup.rkt") #f))
               (dynamic-require `(submod ,(file (if for-claude-code? "mcp.rkt" "main.rkt")) main) #f)]))
 ;; On a thread of its own, where an error is written and not told in a box as one of Rackmac's own start is (rally-bundle/start.rkt). It ends the program
 ;; from there: what the system refused may leave Racket between two threads, and then it takes a thread's end for a fault of its own.

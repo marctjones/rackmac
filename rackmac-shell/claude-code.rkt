@@ -61,9 +61,10 @@
   (string-append "It can read all that Rackmac\u2019s window shows and the whole text of every open document, saved or not. What it reads goes to the model that it uses, "
                  "which for Claude Code is at Anthropic or wherever you set it up to be."))
 
-(define (ask-about-client name answer)
+;; gone?: a signal, true once the program does not wait for the answer any more
+(define (ask-about-client name answer gone?)
   (ask-choice (its-window) (format "Let \u201c~a\u201d into Rackmac?" name) '("Read Only" "Read and Offer Parts" "Refuse")
-              (lambda (n) (answer (case n [(0) 'read] [(1) 'ask] [else 'refuse]))) #:default 2
+              (lambda (n) (answer (case n [(0) 'read] [(1) 'ask] [else 'refuse]))) #:default 2 #:until gone?
               #:detail (string-append what-is-read "\n\nIf it may offer parts, it can also read the code of parts, your own included, and what went wrong in them. You are shown each part that it offers, "
                                       "and nothing of it is put in unless you allow it.\n\nThe name is what the program calls itself. Refuse if you did not just start it.")))
 

@@ -25,7 +25,7 @@
   (add! 'wordprocessor-space-before "Space Be&fore" "Puts a line's space before the selected paragraphs, or takes it away." (toggle-space 'space-before "Space Before") #f 50 10)
   (add! 'wordprocessor-space-after "Space Aft&er" "Puts a line's space after the selected paragraphs, or takes it away." (toggle-space 'space-after "Space After") #f 50 20)
   (register! 'toolbar-item 'wordprocessor-bullets (toolbar-item 'wordprocessor-bullets 'text-bullet-list 30 30) #:scope here)
-  (register! 'toolbar-item 'wordprocessor-numbering (toolbar-item 'wordprocessor-numbering #f 30 35) #:scope here))
+  (register! 'toolbar-item 'wordprocessor-numbering (toolbar-item 'wordprocessor-numbering 'text-number-list 30 35) #:scope here))
 
 (define (said document at) (property-set-at (document-properties document) at))
 (define (file-of document) (hash-ref (said document (sub1 (rope-length (document-text document)))) 'word-file))
