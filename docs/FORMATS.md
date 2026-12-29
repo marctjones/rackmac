@@ -38,7 +38,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Edit:* highlight, a note, filling in a form, and taking out, turning or joining pages.
 - *Left out:* changing a PDF's text, redaction, certificates for signing, reading scans (OCR).
 - *Needs:* a program made from Excise that draws pages and answers over its pipes, in a sandboxed process (rally #414), built for the three systems. Marc chose Excise in place of PDFium on 2026-12-25
-  ([DECISIONS.md](DECISIONS.md), entry 34); the messages are in [PDF.md](PDF.md). Whether editing goes through it too is asked when that step comes (#961).
+  ([DECISIONS.md](DECISIONS.md), entry 34); the messages are in [PDF.md](PDF.md). Editing goes through it too (entry 45, #961).
 - *Have:* writing PDF, and reading: pages, Find, copying, links, the outline, passwords, turning and printing.
 
 **Pictures.** #746, the light edits of #747.
