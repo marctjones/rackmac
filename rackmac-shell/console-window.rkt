@@ -2,7 +2,7 @@
 ;; The Racket Console (rackmac #684): a window to try Racket, the part language, or something inside a part of one's own. Typing it is the approval
 ;; (docs/TRUST.md §8). Racket runs apart from Rackmac without reach to files or the network; what is typed into a part has that part's grants.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" button call-soon choice column computed focus! open-window row signal signal-map signal-peek signal-ref signal-set! signal-view text while-attached!
+         (only-in "../rally/rally/main.rkt" button call-soon choice column computed focus! open-window row signal signal-map signal-peek signal-ref signal-set! signal-view text
                   window-closed? window-to-front! window?)
          (only-in "../rally/rally/editor.rkt" text-style)
          (only-in "../rally/rally-kit/console.rkt" console make-transcript transcript-add! transcript-clear! transcript-output)
