@@ -77,7 +77,7 @@
 
 (test-case "one Undo by its key while the words are typed in"
   (click-on! '(words 0))
-  (keys! 'end "s" (list #\z (if (eq? (system-type) 'macosx) 'command 'control)))
+  (keys! 'end "s" (list #\z (if (eq? (system-type) 'macosx) 'meta 'control)))
   (check-equal? (now) (substring note (string-length head)))
   (ready! view)
   (check-equal? (shown-slide-title (shown) 0) "Plan")
