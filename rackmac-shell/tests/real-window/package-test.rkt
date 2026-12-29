@@ -5,7 +5,7 @@
 ;; title, which is that of the document in front, is asked of the system.
 (require "only-on-github.rkt" rackunit racket/file racket/list racket/path racket/port racket/string
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths) "documents.rkt" "screen.rkt" (only-in "within-package.rkt" add-tests!)
-         json (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) (only-in "../../../rackmac-llm/tests/server.rkt" events with-server)
+         json (only-in "../../../rackmac-docx/main.rkt" docx->text docx-protection open-docx protection-edit word-text-settings word-text-string) (only-in "../../../rackmac-docx/tests/build.rkt" docx-bytes wml-namespaces) (only-in "../../../rackmac-llm/tests/server.rkt" events with-server)
          (only-in "../../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets)
          (only-in "../../../rally/rally/platform/private/native-set.rkt" native-set) (only-in pkg/lib pkg-directory) racket/runtime-path)
 
@@ -57,7 +57,8 @@
 (define (press! character . modifiers)
   (void (system-events "set frontmost to true" (format "keystroke ~s using {~a}" character (string-join modifiers ", ")))))
 
-;; What a person can read on the screen, a line for each run of text: macOS reads a picture of it.
+;; What a person can read on the screen, a line for each run of text: macOS reads a picture of it. With words after the picture the script clicks the run furthest to the right
+;; that has them, with the mouse as a person has it.
 (define reading #<<SWIFT
 import AppKit
 import Vision
@@ -65,15 +66,29 @@ let picture = NSImage(contentsOfFile: CommandLine.arguments[1])!.cgImage(forProp
 let request = VNRecognizeTextRequest()
 request.usesLanguageCorrection = false
 try VNImageRequestHandler(cgImage: picture, options: [:]).perform([request])
-for found in request.results ?? [] { print(found.topCandidates(1).first?.string ?? "") }
+let runs = (request.results ?? []).map { (words: $0.topCandidates(1).first?.string ?? "", box: $0.boundingBox) }
+if CommandLine.arguments.count < 3 {
+  for run in runs { print(run.words) }
+} else {
+  let run = runs.filter { $0.words.contains(CommandLine.arguments[2]) }.max { $0.box.midX < $1.box.midX }!
+  let screen = CGDisplayBounds(CGMainDisplayID())
+  let place = CGPoint(x: run.box.midX * screen.width, y: (1 - run.box.midY) * screen.height)
+  for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+    CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: place, mouseButton: .left)!.post(tap: .cghidEventTap)
+    usleep(100000)
+  }
+}
 SWIFT
   )
-(define (words-on-screen)
+(define (words-on-screen . clicked)
   (define folder (make-temporary-directory "words-~a"))
   (define-values (script picture) (values (build-path folder "read.swift") (build-path folder "screen.png")))
   (display-to-file reading script)
   (picture! picture)
-  (begin0 (run! "swift" (path->string script) (path->string picture)) (delete-directory/files folder)))
+  (begin0 (apply run! "swift" (path->string script) (path->string picture) clicked) (delete-directory/files folder)))
+
+;; Saves until the file is so: what is in the file is what was in the window.
+(define (saved-as what ok?) (until what (lambda () (press! "s" "command down") (sleep 0.5) (ok?))))
 
 ;; Rackmac says itself when a start is over (launch.rkt): its mark goes two seconds after the window opened.
 (define mark (build-path (app-dirs-data (app-paths "Rackmac")) "starting"))
@@ -150,7 +165,32 @@ SWIFT
   (run! "open" "-a" (path->string application) (path->string path))
   (until "the note in the window" (lambda () (equal? (window-title) "Talk.md")))
   (until "its first slide" (lambda () (regexp-match? #rx"Slide 1 of 2" (words-on-screen))))
-  (look! "slides-of-a-note"))
+  (look! "slides-of-a-note")
+  (define (saved! what rx) (saved-as what (lambda () (regexp-match? rx (file->string path)))))
+  ;; on the slide itself, which is to the right of the text
+  (void (words-on-screen "Garden Open Day"))
+  (sleep 1)
+  (system-events "key code 124 using command down" "keystroke \" in June\"")
+  (saved! "the title that was typed on the slide" #rx"\n# Garden Open Day in June\n\nCome and see\n")
+  (look! "slide-typed-on")
+  (choose! "Slide" "New Slide")
+  (until "the new slide" (lambda () (regexp-match? #rx"Slide 2 of 3" (words-on-screen))))
+  (saved! "the new slide in the note" #rx"Come and see\n+#[^\n]*\n.*# What to bring\n")
+  (look! "slide-new"))
+
+(test-case "a Word document that its author restricted to reading opens ready to edit, says so, and keeps the restriction"
+  (define path (build-path documents "Restricted.docx"))
+  (define asks (string-append "<w:settings " wml-namespaces "><w:documentProtection w:edit=\"readOnly\" w:enforcement=\"1\"/></w:settings>"))
+  (call-with-output-file path
+    (lambda (out) (write-bytes (docx-bytes "<w:p><w:r><w:t>We close at noon.</w:t></w:r></w:p>" #:parts (list (cons "word/settings.xml" asks))) out)))
+  (run! "open" "-a" (path->string application) (path->string path))
+  (until "the document in the window" (lambda () (equal? (window-title) "Restricted.docx")))
+  (until "what is said of it" (lambda () (regexp-match? #rx"restricted it to reading only" (words-on-screen))))
+  (system-events "set frontmost to true" "keystroke \"Now \"")
+  (define (its) (open-docx (file->bytes path)))
+  (saved-as "what was typed" (lambda () (equal? (word-text-string (docx->text (its))) "Now We close at noon.\n")))
+  (check-equal? (protection-edit (docx-protection (its))) "readOnly")
+  (look! "restricted"))
 
 (test-case "a word of a Word document gets another font, and the file has it"
   (define path (build-path documents "Agreement.docx"))
@@ -231,8 +271,6 @@ SWIFT
 (define (word-words) (word-text-string (docx->text (open-docx (file->bytes (in-documents "Agreement.docx"))))))
 (define (sheet-words) (cell-text (first (read-sheets (open-workbook (file->bytes (in-documents "Budget.xlsx"))))) 5 2))
 
-;; Saves until the file is so: what is in the file is what was in the window.
-(define (saved-as what ok?) (until what (lambda () (press! "s" "command down") (sleep 0.5) (ok?))))
 (define (ask! name question)
   (run! "open" "-a" (path->string application) (path->string (in-documents name)))
   (until (format "~a in front" name) (lambda () (equal? (window-title) name)))
@@ -316,7 +354,7 @@ SWIFT
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
 (for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"
-                          "note-slides" "open-slides" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
+                          "note-slides" "note-design" "open-slides" "format-limits" "late" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)

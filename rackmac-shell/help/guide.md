@@ -75,6 +75,8 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 ## Write slides as a note
 
 - Open a note and choose **View > Make Slides of This Note**. Each heading begins a slide, and the slides show beside the text while you write.
+- Change a slide where it shows: click its words and type, or drag a picture to one half. **New Slide** and the layout are above it, and the Slide menu has the rest. The note's text changes with it.
+- **Hide Text** shows the slides alone, with small ones to drag into another order and room for notes to the speaker. **Show Text** brings the text back.
 - **Slide Show**, above the slides, shows them on the whole screen.
 - **Export Slides as PowerPoint** and **Export Slides as PDF** in the File menu make a file for somebody else. The note stays a note.
 
