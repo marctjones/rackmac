@@ -5,7 +5,8 @@
 #   try-all-N                                 the three
 # or by hand, from the same request, where a tag cannot be pushed: gh api -X POST repos/marctjones/rackmac/actions/workflows/window.yml/dispatches
 # -f ref=develop -f 'inputs[what]=all'. There mac-app is one more: it makes the application for macOS with its disk image, opens it as a person
-# would (package-test.rkt), and keeps the image with the run's files.
+# would (package-test.rkt), and keeps the image with the run's files. mcp-macos, mcp-linux and mcp-windows make the application for that system and
+# start it as Claude Code does (packaged-mcp-test.rkt), which opens no window.
 #
 # Only the standard machines, which cost a public repository nothing. The pictures and what was said are in the run's files, for a day.
 name: window
@@ -17,7 +18,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [all, macos, linux, windows, mac-app]
+        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows]
         required: true
 
 permissions:
@@ -29,7 +30,7 @@ defaults:
 
 jobs:
   window:
-    if: inputs.what != 'mac-app'
+    if: inputs.what != 'mac-app' && !startsWith(inputs.what, 'mcp-')
     strategy:
       fail-fast: false
       matrix:
@@ -139,3 +140,40 @@ jobs:
           name: mac-app
           path: dist/*.dmg
           retention-days: 14
+
+  packaged-mcp:
+    if: startsWith(inputs.what, 'mcp-')
+    name: the application as Claude Code starts it, ${{ inputs.what }}
+    runs-on: ${{ inputs.what == 'mcp-macos' && 'macos-latest' || inputs.what == 'mcp-linux' && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 60
+    # with the window's runs on that system, so that there is one at a time
+    concurrency:
+      group: window-${{ inputs.what == 'mcp-macos' && 'macos' || inputs.what == 'mcp-linux' && 'linux' || 'windows' }}
+      cancel-in-progress: false
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ inputs.what == 'mcp-macos' && 'arm64' || 'x64' }}
+          variant: CS
+          distribution: full
+      - name: Rally, with its libraries as people install them
+        run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+      - name: The connection
+        run: |
+          raco make -j 3 rackmac-shell/main.rkt tools/package/main.rkt rackmac-shell/tests/claude-code-test.rkt rackmac-shell/tests/real-window/packaged-mcp-test.rkt
+          raco test rackmac-shell/tests/claude-code-test.rkt
+      - name: Make the application
+        if: ${{ !cancelled() }}
+        run: racket tools/package/main.rkt -o dist --no-installer
+      - name: Start it as Claude Code does
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          RACKMAC_PACKAGE: ${{ github.workspace }}/dist
+          RALLY_HOST: headless
+        run: raco test rackmac-shell/tests/real-window/packaged-mcp-test.rkt
