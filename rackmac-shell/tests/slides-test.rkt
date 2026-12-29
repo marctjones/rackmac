@@ -911,6 +911,27 @@
   (answering "Don\u2019t Save" (document-set-close! files its))
   (turns))
 
+;; What a screen reader says (rackmac #967): the slide has it all in its name, and what the keyboard goes to on it is told.
+(define (pic id descr where)
+  (string-append "<p:pic><p:nvPicPr><p:cNvPr id=\"" id "\" name=\"P\"" descr "/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/></p:blipFill><p:spPr>" where "</p:spPr></p:pic>"))
+(test-case "who hears a slide hears its words, its tables and its pictures, and what is chosen on it"
+  (define its
+    (open-file! (put! "heard.pptx" (deck-file (list (sld (titled "The garden") (pic "5" " descr=\"Roses by the gate\"" (box 100 200 100 100)) (pic "6" "" (box 300 200 100 100)))
+                                                    (sld (titled "Second")))
+                                              #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" picture))))))
+  (until "the slide" (lambda () (and (large) (equal? (shown-slide-title (slides-now) 0) "The garden"))))
+  (turns)
+  (define (says? rx) (window-run-frame! shell) (pair? (find-all shell #:name rx)))
+  (check-true (says? #rx"^Slide 1 of 2[.] The garden\nPicture: Roses by the gate\nPicture without a description$"))
+  (press! 'enter)
+  (check-true (says? #rx"^Text: The garden, selected$|^Title: The garden, selected$"))
+  (press! 'tab)
+  (check-true (says? #rx"^Picture: Roses by the gate, selected$"))
+  (press! 'escape)
+  (check-false (says? #rx", selected$"))
+  (document-set-close! files its)
+  (turns))
+
 (define (all-one-reading?) (for/and ([t (in-list (all-of 'slide-thumb))]) (eq? (property t 'shown) (slides-now))))
 (test-case "from the words on the slide to the notes, each keeps what was typed and the notes keep the keyboard"
   (headless-window-key! shell 'home)

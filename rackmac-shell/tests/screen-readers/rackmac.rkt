@@ -3,24 +3,36 @@
 ;; the keys of steps.rkt and writes what the reader says after each. It is no test by itself: somebody reads what was said.
 ;;   racket rackmac.rkt READER HEARD OUT DOCUMENT      reader: orca, voiceover or nvda; heard: the file in which what is spoken arrives
 (module+ main
-  (require "../real-window/only-on-github.rkt" (only-in "../real-window/person.rkt" person) racket/file racket/list racket/runtime-path racket/string (only-in racket/system system*)
+  (require "../real-window/only-on-github.rkt" (only-in "../real-window/person.rkt" person) racket/list racket/match racket/runtime-path racket/string (only-in racket/system system*)
            (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data) (only-in "../../../rally/rally/main.rkt" call-now)
            "../../parts.rkt" (only-in "../../window.rkt" open-shell!) "../real-window/documents.rkt" "../real-window/hands.rkt" "steps.rkt")
   (define-runtime-path main.rkt "../../main.rkt")
   (define-values (reader heard out document) (apply values (vector->list (current-command-line-arguments))))
   (define its (hash-ref steps (string->symbol document)))
 
-  ;; ---- what was said, from the beginning, a list of phrases
-  (define (log) (if (file-exists? heard) (bytes->string/utf-8 (file->bytes heard) #\?) ""))
-  (define (said)
+  ;; ---- what was said, from the beginning, a list of phrases. The log grows by megabytes, so only what is new in it is read
+  (define phrases '())         ; the newest first
+  (define-values (place rest) (values 0 ""))
+  (define phrase
     (case reader
-      [("orca") (regexp-match* #px"(?m:SPEECH OUTPUT: '(.*?)' (?:\\{|$))" (log) #:match-select cadr)]
-      [("voiceover") (filter non-empty-string? (map string-trim (string-split (log) "\n")))]      ; voiceover.sh writes a line for each new last phrase
-      ;; NVDA's log says "Speaking [...]": texts, and commands to the voice, which are left out
-      [else (for/list ([l (in-list (regexp-match* #px"(?m:^Speaking (\\[.*\\])\r?$)" (log) #:match-select cadr))])
-              (string-join (map (lambda (m) (or (second m) (third m)))
-                                (regexp-match* #px"'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\"" l #:match-select values))
-                           " | "))]))
+      [("orca") #px"SPEECH OUTPUT: '(.*?)' (?:\\{|\n)"]          ; it may have several lines
+      [("voiceover") #px"([^\n]+)\n"]                         ; voiceover.sh writes a line for each new last phrase
+      [else #px"Speaking (\\[[^\n]*\\])\r?\n"]))             ; NVDA's log
+  ;; NVDA says texts, and commands to the voice, which are left out
+  (define (texts s)
+    (cond [(equal? reader "nvda")
+           (string-join (map (lambda (m) (or (second m) (third m))) (regexp-match* #px"'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\"" s #:match-select values)) " | ")]
+          [else (string-trim s)]))
+  (define (said)
+    (when (file-exists? heard)
+      (define new (call-with-input-file heard (lambda (in) (file-position in place) (let ([b (read-bytes (max 1 (- (file-size heard) place)) in)]) (if (eof-object? b) #"" b)))))
+      (define whole (let ([ends (regexp-match-positions #rx#".*\n" new)]) (if ends (cdar ends) 0)))     ; no half a line, nor half a letter
+      (set! place (+ place whole))
+      (let loop ([text (string-append rest (bytes->string/utf-8 (subbytes new 0 whole) #\?))])
+        (match (regexp-match-positions phrase text)
+          [(list (cons _ end) (cons a b)) (set! phrases (cons (texts (substring text a b)) phrases)) (loop (substring text end))]
+          [_ (set! rest (match (regexp-match-positions #rx"SPEECH OUTPUT: '" text) [(list (cons from _)) (substring text from)] [_ ""]))])))
+    (reverse phrases))
   ;; Until nothing new was said for so many seconds.
   (define (quiet! seconds most)
     (define end (+ (current-inexact-monotonic-milliseconds) (* 1000 most)))
