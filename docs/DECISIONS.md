@@ -636,7 +636,7 @@ a request as one step; the files of the person's own parts are still shown first
 
 **Replaces or amends.** The table of models in [ASSISTANT.md](ASSISTANT.md). A model at an address stays as it is. The rest is the builder's choice: Rackmac never sees the sign-in, and Claude Code gets no tools, files or settings of the person's.
 
-**Where.** Marc, 2026-12-29: "Add Claude Code too", on a decision card, and: "For rack.sv use of Claude code we only want it to have the option to configure it to use alu keys or option on Ally use an already logged in Claude code instance", typed on a phone and read as: API keys, or optionally an already logged in Claude Code.
+**Where.** Marc, 2026-12-29: "Add Claude Code too", on a decision card, and: "For rack.sv use of Claude code we only want it to have the option to configure it to use alu keys or option on Ally use an already logged in Claude code instance", typed on a phone and read as: API keys, or optionally an already logged in Claude Code. And: "Rackmac should once configured to use Claude code automatically use the Claude connection as it was configured".
 
 ## Carried over from the deleted documents
 

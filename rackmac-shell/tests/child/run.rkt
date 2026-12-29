@@ -8,7 +8,7 @@
            (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
            "../../../rackmac-kernel/main.rkt"
            (only-in "../../../rally/rally/test.rkt" click! find)
-           "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../own-command.rkt" copy-of-shipped!) (only-in "../../entries.rkt" panel-item-cells panel-item-children)
+           "../../approvals.rkt" (only-in "../../assistant.rkt" assistant-now send!) "../../files.rkt" "../../launch.rkt" (only-in "../../own-command.rkt" copy-of-shipped!) (only-in "../../entries.rkt" panel-item-cells panel-item-children)
            "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../typing.rkt" "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
   (current-check-handler raise)   ; waiting in vain ends the run, which the test then sees
   (define arguments (vector->list (current-command-line-arguments)))
@@ -96,6 +96,20 @@
      (until "the setting on the disk" (lambda () (and (file-exists? settings) (regexp-match? #rx"editor.wrap" (file->string settings)))))
      (ready!)]
     [("wrap") (void (start! #:safe? #f)) (ready! (list (setting-now 'editor.wrap)))]
+    ;; chooses Claude Code for the assistant; and in a run after that, asks about the file, and says the conversation, the text and which model is chosen
+    [("choose-claude-code")
+     (void (start! #:safe? #f) (open-shell!))
+     (set-setting! 'assistant.service 'claude-code)
+     (define settings (build-path (app-dirs-config (folders)) "settings.rktd"))
+     (until "the setting on the disk" (lambda () (and (file-exists? settings) (regexp-match? #rx"claude-code" (file->string settings)))))
+     (ready!)]
+    [("ask-assistant")
+     (void (start! #:safe? #f) (open-shell!))
+     (define view (open-file! (second arguments)))
+     (turns)
+     (send! "Shorter, please")
+     (until "the answer" (lambda () (not (hash-ref (assistant-now) 'busy?))))
+     (ready! (list (hash-ref (assistant-now) 'lines) (text-in view) (setting-now 'assistant.service)))]
     ;; starts in safe mode and leaves it by the command, which closes the window
     [("restart-normally")
      (void (start! #:safe? #t))

@@ -48,7 +48,7 @@ Rackmac can say only where it sends something. What the program at the address d
 **The key** is in the system's store of secrets, one for each host, and is sent to that host only. It is not in the settings, a file, or the log, and no part gets it. The conversation is only in memory and is gone when Rackmac
 quits. The log has the names of the tools that were used and no text.
 
-**Claude Code as the way to Claude.** Rackmac uses it only when you choose it in Settings, never by itself. It does not sign you in, and does not ask for, read or keep that sign-in: where Claude Code is not installed or not signed in, the panel says so.
+**Claude Code as the way to Claude.** Rackmac uses it once you choose it in Settings, and from then on at every start, as you set Claude Code up: with its account and its usual model. It never goes over to it, or from it to another way, by itself. It does not sign you in, and does not ask for, read or keep that sign-in: where Claude Code is not installed or not signed in, the panel says so.
 Rackmac starts the program as it is, once for each answer, and gives it the conversation. It is started without tools, without your plugins, hooks and servers, and in an empty folder, and it is told not to keep the session. If it says that it has a tool all the same,
 Rackmac stops it. So it can do no more here than the other models: write, and ask Rackmac for one of the tools of the conversation. It may add words of its own to what is sent, which What Was Sent cannot show.
 This is another thing than [connecting Claude Code to Rackmac](CLAUDE-CODE.md), where you work in Claude Code.
