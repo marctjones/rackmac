@@ -6,7 +6,7 @@
 (require racket/contract/base racket/file racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" action call-soon column computed element? signal-ref) (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set-at rope-length [document? text?])
-         "commands.rkt" "menus.rkt" "workspace.rkt")
+         "commands.rkt" "menus.rkt" "restrictions.rkt" "workspace.rkt")
 (provide (contract-out
           ;; Why this value of a kind, read from this file, is only to be read; #f when it is not. path: #f for what is in no file.
           [why-held (-> symbol? any/c (or/c #f path?) (or/c #f why-to-read/c))]
