@@ -109,7 +109,9 @@
        (define room (- (for/sum ([column (in-inclusive-range c (last-column s r c))]) (hash-ref widths column usual-width)) (* 2 cell-inset)))
        (or (cell-fitted s found (lambda (text) (<= (text-wide text its-font) (+ room 1/2)))) (hashes (text-wide (cell-text s r c) its-font) its-font))]
       [else (cell-text s r c)]))
-  (grid-source #:revision now
+  ;; the marks come after the change that they are of, and go without one
+  (define sheet-and-marks (signal-map cons now marked #:equal? (lambda (a b) (and (eq? (car a) (car b)) (eq? (cdr a) (cdr b))))))
+  (grid-source #:revision sheet-and-marks
                #:rows (kept-while now (lambda (s) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
                #:columns (kept-while now (lambda (s) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
@@ -119,7 +121,7 @@
                #:row-label (kept-while now (lambda (s r) (number->string (add1 (row-number s r)))))
                #:align (cell-by-block now (lambda (s r c) (cell-align s (cell-at s r c))))
                #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
-               #:cell-style (cell-by-block (computed (lambda () (cons (signal-ref now) (signal-ref marked))))
+               #:cell-style (cell-by-block sheet-and-marks
                                            (lambda (sheet-and-marked r c)
                                              (define-values (s its) (values (car sheet-and-marked) (cdr sheet-and-marked)))
                                              (define style (style-at s r c))

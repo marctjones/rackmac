@@ -2,7 +2,8 @@
 ;; The assistant in .xlsx files (rackmac #969, docs/ASSISTANT.md): it reads the cells by name and changes them in the open workbook, one request is one step of Undo, and
 ;; what the person did in other cells meanwhile stays. The model is a stand-in.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!)
+         (only-in "../../rally/rally/main.rkt" cell-line-color cell-border-top cell-style-border document-save! grid-source-cell-style grid-source-revision grid-view? signal-observe! window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants property) (only-in "../../rally/rally/test.rkt" window-run-frame!) (only-in "../window.rkt" open-shell!)
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets sheet-name workbook-cells-between workbook-changed workbook-moved) (only-in "../../rackmac-sheets/tests/build.rkt" workbook-of)
          "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../assistant.rkt" "../files.rkt" "../settings.rkt" "../workspace.rkt")
 
@@ -85,6 +86,22 @@
   (check-true (string-contains? (read! view) "A1: Tea\nB1: 10\nA2: 007\nB2: 7\n"))
   (check-true (string-contains? (read! view) "B4: =SUM(B1:B2) (shows 17)\n\nSheet \"Other\", empty"))
   (check-false (pair? (marks)))
+  (close-all!))
+
+(define shell (open-shell!))
+(test-case "the table shows the marks once they are there, and no more after Keep"
+  (define view (opened "marks.xlsx" book))
+  (define source
+    (until "the table" (lambda () (window-run-frame! shell) (let ([g (findf grid-view? (element-descendants (window-content shell)))]) (and g (property g 'source))))))
+  (define (framed? r c) (let* ([style (grid-source-cell-style source r c)] [border (and style (cell-style-border style))]) (and border (equal? (cell-line-color (cell-border-top border)) "#2a9d4a"))))
+  (define seen #f)      ; what the table finds when it is told to look again
+  (void (signal-observe! (grid-source-revision source) (lambda (_) (set! seen (list (framed? 0 1) (framed? 1 1) (framed? 8 0))))))
+  (define (shows what its) (until what (lambda () (window-run-frame! shell) (equal? seen its))))
+  (ask! (calls (cells-of (number-of view) "Goods" "B1" "20" "A9" "End")))
+  (shows "the frames" '(#t #f #f))
+  (check-true (framed? 7 0) "row 9, below the hidden one")
+  (run! view 'assistant-keep-changes)
+  (shows "none" '(#f #f #f))
   (close-all!))
 
 (test-case "Redo Changes, and a cell that the person changed after the assistant"
