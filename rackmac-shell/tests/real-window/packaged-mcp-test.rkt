@@ -3,8 +3,8 @@
 ;; macOS it is a program without a terminal, which need not have any. RACKMAC_PACKAGE names the folder that tools/package/main.rkt wrote into. It opens no window;
 ;; RALLY_HOST has to be headless. Its other end is a stand-in for the connection of a running Rackmac, in the real folder, where the program looks.
 (require "only-on-github.rkt" rackunit json racket/list
-         (only-in "../../../rally/rally/main.rkt" screens) (only-in "../../../rally/rally/test.rkt" run-host-step!) (only-in "../../../rally/rally/door.rkt" door-close!)
-         "../../application.rkt" "../../assistant-tool-list.rkt" (submod "../../rally-door.rkt" application))
+         (only-in "../../../rally/rally/main.rkt" screens) (only-in "../../../rally/rally/test.rkt" run-host-step!) (only-in "../../../rally/rally/door.rkt" door-close! door-operation open-door)
+         "../../application.rkt" "../../assistant-tool-list.rkt" "../../claude-code-tools.rkt")
 
 (define package (path->complete-path (or (getenv "RACKMAC_PACKAGE") (error "RACKMAC_PACKAGE names no folder"))))
 (define program
@@ -35,10 +35,10 @@
   (check-equal? (hash-ref (hash-ref (rpc "initialize" (hasheq 'protocolVersion "2025-06-18" 'capabilities (hasheq) 'clientInfo (hasheq 'name "claude-code" 'version "2"))) 'serverInfo) 'name) "rackmac")
   (check-not-false (member (listed-name (first claude-code-list)) (map (lambda (t) (hash-ref t 'name)) (hash-ref (rpc "tools/list" (hasheq)) 'tools))))
   (define off (call "list_documents"))
-  (check-true (car off)) (check-regexp-match #rx"its connection is off" (cdr off))
+  (check-true (car off)) (check-regexp-match #rx"no program has a door open" (cdr off))
   (define door
-    (open-reading-door (lambda () '()) #:name application-name #:directory (doors-folder) #:ask (lambda (_name answer) (answer 'read))
-                       #:requests (hash "list_documents" (cons 'read (lambda (_request) (hasheq 'text "a stand-in\u2019s \u201cn\u00e4me\u201d" 'error #f))))))
+    (open-door (lambda () '()) #:name application-name #:directory (doors-folder) #:ask (lambda (_name answer) (answer 'read))
+               #:operations (list (door-operation (first claude-code-tools) (lambda (_input _caller) "a stand-in\u2019s \u201cn\u00e4me\u201d")))))
   (define on (call "list_documents"))
   (door-close! door)
   (check-false (car on)) (check-regexp-match #rx"a stand-in\u2019s \u201cn\u00e4me\u201d$" (cdr on))
