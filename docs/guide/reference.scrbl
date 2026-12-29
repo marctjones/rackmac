@@ -1076,7 +1076,7 @@ text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racke
 @example[#:libraries '(rackmac/shell)]|{
 (define (say-where context)
   (define open (margin-of context))
-  (tell-person! (if open (format "The caret is at ~a of a text in the margin." (third open)) "The caret is in the text.")))
+  (tell-person! (if open (format "The caret is at ~a of a text in the margin." (list-ref open 2)) "The caret is in the text.")))
 (register! 'command 'say-where (make-command 'say-where say-where #:title "Say Where" #:help "Says which text is edited."))
 }|
 
