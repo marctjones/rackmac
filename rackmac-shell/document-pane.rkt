@@ -7,13 +7,13 @@
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
 (require racket/contract/base racket/match racket/treelist
-         (only-in "../rally/rally/main.rkt" call-after call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
+         (only-in "../rally/rally/main.rkt" call-after call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text)
          (only-in "../rally/rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "entries.rkt" "files.rkt" "jumps.rkt" (only-in "links.rkt" follow-target!) "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "jumps.rkt" (only-in "links.rkt" follow-target!) "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 (provide
  (contract-out
   ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.

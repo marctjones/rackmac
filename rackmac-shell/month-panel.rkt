@@ -2,10 +2,10 @@
 ;; The panel Calendar (rackmac #1020): which days of a month have something due in the notes, or an appointment in a calendar file that shows in Today. A day that is chosen
 ;; there shows in the panel Today, before everything else. How the month is drawn says the service `calendar`, whose provider is a part.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text while-attached!)
+         (only-in "../rally/rally/main.rkt" call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/kinds.rkt" make-element-view) "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          (only-in "../rackmac-markdown/outline.rkt" date-add-days parse-date) "../rackmac-notes/calendar.rkt"
-         "count-days.rkt" "date-words.rkt" "entries.rkt" "note-calendar.rkt" "note-tasks.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
+         "count-days.rkt" "date-words.rkt" "entries.rkt" "note-calendar.rkt" "note-tasks.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 
 (define slot-doc "Draws the month of the panel Calendar.")
 (void

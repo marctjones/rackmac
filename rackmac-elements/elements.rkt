@@ -29,7 +29,7 @@
                   properties element-data zoom-behavior takes/c
                   intrinsic-size layout-child! place-child!)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
-         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" "owners.rkt" "passed.rkt" "pastes.rkt")
+         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" (only-in "owners.rkt" call-as-part) "passed.rkt" "pastes.rkt")
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 

@@ -3,12 +3,12 @@
 ;; files or the network, and what it prints shows in a window as it comes. Run in Terminal is for Racket and Python: the saved file runs in the system's terminal, with the person's
 ;; own rights. Both ask before they run a text for the first time, and a yes to one is no yes to the other.
 (require racket/contract/base racket/file racket/path racket/string
-         (only-in "../rally/rally/main.rkt" button call-soon column computed open-window row signal signal-map signal-peek signal-ref signal-set! text while-attached! window-close!
+         (only-in "../rally/rally/main.rkt" button call-soon column computed open-window row signal signal-map signal-peek signal-ref signal-set! text window-close!
                   window-closed? window?)
          (only-in "../rally/rally/editor.rkt" editor-state-length rope->string text-document text-style text-view text-view-position-rect text-view-scroll-to!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          (only-in "code-question.rkt" ask-to-run) (only-in "code-runner.rkt" line-in-output clean-output code-runner language-name program-in-terminal) (only-in "entries.rkt" menu-item) (only-in "files.rkt" bytes-to-save show-view!)
-         (only-in "folders.rkt" all-notes-folders) (only-in "code-language.rkt" language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" (only-in "terminal.rkt" run-in-terminal!) "window.rkt" "workspace.rkt")
+         (only-in "folders.rkt" all-notes-folders) (only-in "code-language.rkt" language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" (only-in "terminal.rkt" run-in-terminal!) "window.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 (provide run-program run-program-in-terminal (contract-out [output-window (-> (or/c #f window?))]))
 
 (define here (in-kind 'code))

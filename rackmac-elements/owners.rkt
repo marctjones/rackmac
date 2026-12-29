@@ -6,14 +6,21 @@
 ;;
 ;; An owner holds no grants, and Rally's own limit is not set: the part's grants, clock and end are the kernel's (compartment.rkt).
 (require racket/contract/base
-         (only-in "../rally/rally/element.rkt" call-as-owner current-owner element-owner invoke-callback make-owner)
+         (only-in "../rally/rally/element.rkt" call-as-owner current-owner element-owner element? invoke-callback make-owner [element-after-layout! rallys-after-layout!])
+         (only-in "../rally/rally/main.rkt" [while-attached! rallys-while-attached!])
          (only-in "../rackmac-kernel/main.rkt" [current-owner running-part] holds? owner-id)
          "../rackmac-kernel/window.rkt")
 (provide call-as-part
          (contract-out
           ;; The part that made this element, or #f for Rackmac itself.
           [element-part (-> any/c any/c)]
-          [part-may? (-> any/c any/c boolean?)]))
+          [part-may? (-> any/c any/c boolean?)]
+          ;; A procedure of Rackmac's for an element that may be a part's, or stand in a part's view: Rally calls it as the part's code, and it goes on as Rackmac's.
+          ;; So does the procedure that it gives, if it gives one.
+          [as-rackmacs (-> procedure? procedure?)]
+          ;; Rally's, for the shell: what they are given is Rackmac's, whosever the element is.
+          [while-attached! (-> element? (-> procedure?) any)]
+          [element-after-layout! (-> element? (-> any) any)]))
 
 ;; By the custodian of the part's grant (view elements), which is what its views start things under. A part that is loaded again has another.
 (define owners (make-ephemeron-hasheq))
@@ -47,3 +54,14 @@
      (if outcome (outcome) (raise-user-error "Rackmac's own work was broken off"))]
     [else (thunk)]))
 (run-outside-in! call-as-program)
+
+(define (as-rackmacs proc)
+  (procedure-rename
+   (procedure-reduce-arity-mask
+    (lambda arguments
+      (define given (call-as-program (lambda () (apply proc arguments))))
+      (if (procedure? given) (as-rackmacs given) given))
+    (procedure-arity-mask proc))
+   (let ([name (object-name proc)]) (if (symbol? name) name 'rackmac))))
+(define (while-attached! el start) (rallys-while-attached! el (as-rackmacs start)))
+(define (element-after-layout! el thunk) (rallys-after-layout! el (as-rackmacs thunk)))
