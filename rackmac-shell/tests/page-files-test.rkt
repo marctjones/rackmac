@@ -2,7 +2,7 @@
 ;; Web pages as the person has them: opened through the app, in a window that is not on the screen. The files are made up here, and no link is
 ;; followed.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" [document-save! save!])
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!])
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../links.rkt" document-link-target document-link-words link-in-view link-place) "../workspace.rkt" (only-in "../window.rkt" open-shell!))

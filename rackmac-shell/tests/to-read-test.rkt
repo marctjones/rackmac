@@ -1,7 +1,9 @@
 #lang racket/base
 ;; Files of other programs in the window: shown in the views of .xlsx, .docx and .pptx files, to read only. The window is not on the screen.
 (require "isolated.rkt" "part-code.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? text-area-text)
+         (only-in "../../rally/rally/main.rkt" text-area-text)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!])
+         (only-in "../../rally/rally/grid.rkt" grid-view?)
          (only-in "../../rally/rally/editor.rkt" text-view?)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)

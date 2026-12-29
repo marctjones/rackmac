@@ -3,11 +3,11 @@
 ;; computed from the workspace; what the menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes
 ;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action action-enabled? action-id action-title action? call-soon column computed dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
-                  dock-find dock-layout-sides dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
-                  drag-data-files drag-data-forms request-drag-data drop-event-actions drop-event-data drop-target document-set-action document-set-leave! document-set-menu
-                  open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
+         (only-in "../rally/rally/main.rkt" action action-enabled? action-id action-title action? call-soon column computed set-property! signal-map signal-observe! signal-peek signal-ref
                   window-closed? window-to-front! window?)
+         (only-in "../rally/rally/dock.rkt" dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane! dock-find dock-layout-sides dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab)
+         (only-in "../rally/rally/documents.rkt" document-set-action document-set-leave! document-set-menu open-document-set-window)
+         (only-in "../rally/rally/transfer.rkt" drag-data-files drag-data-forms request-drag-data drop-event-actions drop-event-data drop-target)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) (only-in "asker.rkt") (only-in "claude-code-bar.rkt" claude-code-bar) (only-in "closed-tabs.rkt") (only-in "go-back.rkt") "document-pane.rkt" (only-in "error-place.rkt" bring-shell-with!) "files.rkt" "held.rkt" (only-in "help.rkt" get-started-action) (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "heading-links.rkt") (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "note-tasks.rkt") (only-in "count-days.rkt") (only-in "day-note.rkt") (only-in "note-types.rkt") (only-in "note-timing.rkt") (only-in "blank-form.rkt") (only-in "passages.rkt") (only-in "month-panel.rkt") (only-in "note-conflicts.rkt") (only-in "note-reminders.rkt") (only-in "section-moves.rkt") (only-in "section-archive.rkt") (only-in "styled-paste.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
          "part-off.rkt" "trouble-bar.rkt" "picker.rkt" "quick-open.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" (only-in "text-place.rkt") "views.rkt" "text-picture.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))

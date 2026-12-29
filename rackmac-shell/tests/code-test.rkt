@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Programs in Rackmac (rackmac #904): opened through the app, in a window that is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] document-save-as! signal-peek window-content column)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content column)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!] document-save-as!)
          (only-in "../../rally/rally/draw.rkt" picture-pixels rect-x rect-y)
          (only-in "../../rally/rally/element.rkt" element-descendants property)
          (only-in "../../rally/rally/test.rkt" find press! [type! type-text!] headless-frame! headless-picture make-headless window-run-frame!)

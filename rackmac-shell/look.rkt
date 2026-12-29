@@ -2,9 +2,9 @@
 ;; How the window and the text in it look, as the person's settings say: a light or dark look, and the size, lines and font of
 ;; the text.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" call-soon computed grid-view-style-names make-system-look signal signal? signal-peek signal-ref signal-set! system-look-accent system-look-font-face
-                  system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale
-                  system-look? system-theme theme-font theme-refine theme?)
+         (only-in "../rally/rally/main.rkt" call-soon computed signal signal? signal-peek signal-ref signal-set! system-theme theme-font theme-refine theme?)
+         (only-in "../rally/rally/grid.rkt" grid-view-style-names)
+         (only-in "../rally/rally/system.rkt" make-system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale system-look?)
          (only-in "../rally/rally/editor.rkt" text-style text-view-style-names) (only-in "../rally/rally/element.rkt" element-style)
          "../rackmac-kernel/main.rkt" "menus.rkt" "on-paper.rkt" "registry-changes.rkt" "settings.rkt" "workspace.rkt")
 (provide bigger-text smaller-text usual-text-size

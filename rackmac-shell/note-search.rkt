@@ -2,7 +2,8 @@
 ;; Two panels about all the notes in the folders that the person added: what a search found (rackmac #898), and what links to the note in front. Each has the
 ;; notes as rows, with the lines in question below them.
 (require racket/contract/base racket/list racket/path racket/set racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-set-ids document-set-ref document-title signal signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file signal signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/documents.rkt" document-set-ids document-set-ref document-title)
          (only-in "../rally/rally/editor.rkt" rope->string search-matches selection-single string->rope text-search)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          (prefix-in md: (only-in "../rackmac-markdown/main.rkt" all-extensions parse-document)) (only-in "../rackmac-markdown/headings.rkt" doc-heading-text document-headings slug)

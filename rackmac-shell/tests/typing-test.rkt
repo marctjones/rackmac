@@ -2,7 +2,8 @@
 ;; Typing does not wait for a command that takes long (rackmac #932): what is typed is seen at once and made in its turn, whatever others do to the
 ;; document meanwhile. The keys come as a person presses them, in a window that is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit rackcheck racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" document-kept document-save! document-set-close! focus! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-content window-root)
+         (only-in "../../rally/rally/documents.rkt" document-kept document-save! document-set-close!)
          (only-in "../../rally/rally/editor.rkt" editor-state-text sel-range-head selection-cursor selection-main text-view-document text-view-select! text-view-selection
                   text-view-state-of text-view-state-selection text-view?)
          (only-in "../../rally/rally/element.rkt" element-descendants)

@@ -70,7 +70,8 @@ A part with `(full)` may be written in any language, such as `#lang racket/base`
 
 ## 5. Rally's public names, one by one
 
-Every public name of `rally`, `rally/element`, `rally/draw` and `rally/editor` was looked at. `rackmac-elements/elements.rkt` and `editor.rkt` write out each name that is passed on, so
+Every public name that `rally`, `rally/element`, `rally/draw` and `rally/editor` had in 0.41 was looked at. Since 0.42 many of those of `rally` are in `rally/grid`, `rally/dock`,
+`rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners`. What 0.43 to 0.47 added is not looked at yet, and so not passed on. `rackmac-elements/elements.rkt` and `editor.rkt` write out each name that is passed on, so
 **a name that Rally adds is not passed on until somebody has looked at it**. In both files `provide` passes a name on as it is: values, readers and plain drawing.
 `provide-handed` is for one that takes a procedure or changes something: it wraps the part's procedures and does Rally's work with the kernel's settings.
 

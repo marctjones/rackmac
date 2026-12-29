@@ -2,7 +2,9 @@
 ;; Tables that go from one kind of file to another: a new .xlsx file, one from a CSV file, a copy of a spreadsheet of another program, and a sheet as CSV. The
 ;; window is not on the screen, and the files are made up.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save-as! save-as!] focus! grid-view? grid-view-select! signal-peek)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek)
+         (only-in "../../rally/rally/documents.rkt" [document-save-as! save-as!])
+         (only-in "../../rally/rally/grid.rkt" grid-view? grid-view-select!)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/rally/main.rkt" window-content) (only-in "../../rally/rally/test.rkt" press! window-run-frame! [type! type-text!])
          (only-in "../../rackmac-iwork/tests/build.rkt" cell numbers-file table) (only-in "../../rackmac-odf/tests/build.rkt" sample)

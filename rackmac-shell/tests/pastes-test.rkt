@@ -2,7 +2,8 @@
 ;; What a part's controls do with the clipboard (#1063): the person's own Paste goes into them, and what the part itself sets off does not, unless it has the grant
 ;; (clipboard-read). And whose code runs, as Rally is told of it (rackmac-elements/owners.rkt).
 (require "isolated.rkt" rackunit racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" open-window owned-view? set-clipboard-text! signal signal-view stack text-field)
+         (only-in "../../rally/rally/main.rkt" open-window set-clipboard-text! signal signal-view stack text-field)
+         (only-in "../../rally/rally/owners.rkt" owned-view?)
          (only-in "../../rally/rally/editor.rkt" editor-state-string text-view-document)
          (only-in "../../rally/rally/element.rkt" [current-owner rallys-owner] element-owner)
          (only-in "../../rally/rally/test.rkt" click! find handle-element press! window-run-frame!)

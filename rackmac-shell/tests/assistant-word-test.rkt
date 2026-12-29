@@ -2,7 +2,7 @@
 ;; The assistant in Word documents, .odt and .rtf files (rackmac #969, docs/ASSISTANT.md): it changes the text of the open document, what it leaves keeps its look, and
 ;; what is saved is read again and says the same. The model is a stand-in.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!)
+         (only-in "../../rally/rally/documents.rkt" document-save!)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to selection-single)
          (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) (only-in "../../rackmac-odf/tests/build.rkt" odf) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes file-faults)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list property-set-at) (rename-in "../../rackmac-llm/main.rkt" [said said-by-person])

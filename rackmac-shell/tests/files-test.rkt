@@ -2,8 +2,8 @@
 ;; Opening and saving the person's files (files.rkt, rackmac #944): what is on the disk afterwards, what the person was asked and
 ;; told, and that a part which opens or saves badly loses nothing.
 (require "isolated.rkt" "support.rkt" racket/match rackcheck rackunit racket/file (only-in racket/list count)
-         (only-in "../../rally/rally/main.rkt" document-check! document-kept document-path document-save! document-save-as! document-set-close!
-                  document-set-leave! signal-peek)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-check! document-kept document-path document-save! document-save-as! document-set-close! document-set-leave!)
          (only-in "../../rally/rally/test.rkt" current-file-choice)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../workspace.rkt" run!))
 

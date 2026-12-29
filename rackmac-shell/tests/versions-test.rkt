@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The version history as a person has it (rackmac #847): kept by Save, listed and used in the panel's part, cleared and turned off.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set
-         (only-in "../../rally/rally/main.rkt" document-save! signal-peek)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-save!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list text-change)
          (only-in "../../rackmac-odf/tests/build.rkt" odf) "../commands.rkt" "../docx.rkt" "../entries.rkt" "../files.rkt" "../folders.rkt" "../note-changes.rkt" 
          "../panel.rkt" "../settings.rkt" "../settings-window.rkt" "../version-store.rkt" "../versions.rkt" "../window.rkt" "../workspace.rkt")

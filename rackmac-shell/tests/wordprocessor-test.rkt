@@ -2,7 +2,8 @@
 ;; .docx documents as the person has them (rackmac-parts/wordprocessor): opened, typed in, formatted by the commands of the Format menu and saved. After
 ;; each save the file is read again by itself, and must say the same as the document on the screen.
 (require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save! signal-peek) (only-in "../../rally/rally/test.rkt" current-file-choice)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-save!) (only-in "../../rally/rally/test.rkt" current-file-choice)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to sel-range-from selection-main selection-single)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)

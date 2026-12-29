@@ -1,7 +1,8 @@
 #lang racket/base
 ;; What a grid asks of a part is asked of it once: `kept-while` and `cell-by-block` (blocks.rkt).
 (require "../../rackmac-shell/tests/isolated.rkt" rackunit racket/match
-         (only-in "../../rally/rally/main.rkt" call-now grid-source-cell grid-source-column-label grid-source-presents grid-source-rows signal-set!)
+         (only-in "../../rally/rally/main.rkt" call-now signal-set!)
+         (only-in "../../rally/rally/grid.rkt" grid-source-cell grid-source-column-label grid-source-presents grid-source-rows)
          "../../rackmac-kernel/main.rkt" "../../rackmac-shell/tests/support.rkt")
 (start-shell!)
 

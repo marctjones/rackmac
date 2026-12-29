@@ -2,7 +2,8 @@
 ;; Pictures in a note (rackmac #963), in the window without one on the screen: they are looked for beside the note, show in the place of their words, and
 ;; the file keeps its Markdown. Nothing is asked of the web or of another computer.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] document-path document-save-as! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content window-root)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!] document-path document-save-as!)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture size-h size-w write-picture)
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main sel-range-from text-view?)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants element-size)

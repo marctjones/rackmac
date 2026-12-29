@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Pasting with formatting in a .docx document (rackmac #1012), in the window without one on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/treelist
-         (only-in "../../rally/rally/main.rkt" as-html as-text clip focus! set-clipboard! window-content)
+         (only-in "../../rally/rally/main.rkt" focus! window-content)
+         (only-in "../../rally/rally/transfer.rkt" as-html as-text clip set-clipboard!)
          (only-in "../../rally/rally/editor.rkt" property-set-at property-set-in rope->string selection-single text-view?)
          (only-in "../../rally/rally/element.rkt" element-descendants)
          (only-in "../../rally/rally/test.rkt" press! window-run-frame!)

@@ -9,7 +9,9 @@
 ;;
 ;; The targets are relative, so a folder of notes can be moved. Each is one step of Undo, which leaves the file that was kept.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" as-html ask-choice call-soon choose-file document-path document-save! document-set-ref request-clipboard signal-peek)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file signal-peek)
+         (only-in "../rally/rally/documents.rkt" document-path document-save! document-set-ref)
+         (only-in "../rally/rally/transfer.rkt" as-html request-clipboard)
          (only-in "../rally/rally/text.rkt" html->styled-text rtf->styled-text styled-text-string) "../rackmac-notes/from-copied.rkt" "../rackmac-notes/to-copied.rkt"
          (only-in "../rally/rally/draw.rkt" picture? write-picture)
          (only-in "../rally/rally/editor.rkt" rope->string rope-ref-string sel-range-from sel-range-to selection-cursor selection-main)

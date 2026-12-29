@@ -2,7 +2,8 @@
 ;; What a crash leaves of unsaved work (recovery.rkt, launch.rkt, rackmac #945): a copy that the next start offers, which is there
 ;; until the file has the work, and is deleted when it is old or the person says so.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path
-         (only-in "../../rally/rally/main.rkt" document-kept document-not-kept document-path document-save! offer-recovery! recoveries signal-peek)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-kept document-not-kept document-path document-save! offer-recovery! recoveries)
          (only-in "../../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          (only-in "../../rally/rally/test.rkt" click! find-all)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../parts.rkt" "../program.rkt" "../recovery.rkt" "../settings.rkt" "../window.rkt")

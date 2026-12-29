@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The text of a surface that is a list of rows: what Copy puts on the clipboard, and the keys that find, copy and choose every row.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/main.rkt" as-text clip list-view-rows list-view? set-clipboard!)
+         (only-in "../rally/rally/main.rkt" list-view-rows list-view?)
+         (only-in "../rally/rally/transfer.rkt" as-text clip set-clipboard!)
          (only-in "../rally/rally/element.rkt" element-descendants property rows-count rows-ref source-label source-row-item))
 (provide (contract-out [shortcut-mod (-> symbol?)]
                        [copy-lines! (-> (listof string?) void?)]

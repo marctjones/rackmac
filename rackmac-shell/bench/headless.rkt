@@ -2,7 +2,8 @@
 ;; What the timings of sheets, decks, scrolling and memory share: Rackmac without a window on the screen, in folders of its own that go when it ends, with
 ;; a stand-in for the system and for its spelling checker, as in the tests; and how times are taken and printed.
 (require "../tests/isolated.rkt" "../tests/support.rkt" racket/list
-         (only-in "../../rally/rally/main.rkt" document-save! document-set-close! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content window-root)
+         (only-in "../../rally/rally/documents.rkt" document-save! document-set-close!)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? root-focused)
          (only-in "../../rally/rally/test.rkt" run-host-step! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))

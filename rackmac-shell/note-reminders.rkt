@@ -2,7 +2,8 @@
 ;; Reminders of what has a time in the notes (rackmac #771): `- [ ] Call Bob due 2027-01-08 at 14:00` and `- Offsite on 2027-01-20 at 10:00`. They come from the desktop, and in
 ;; the status line too, since the person may have turned the desktop's off. A part says what has a time in files of its own kind (text-tasks.rkt), and starts no timer for it. Only while Rackmac runs: nothing is left behind that would do it later.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/main.rkt" action call-soon notification notify! signal-peek)
+         (only-in "../rally/rally/main.rkt" action call-soon signal-peek)
+         (only-in "../rally/rally/system.rkt" notification notify!)
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-notes/calendar.rkt" "../rackmac-notes/dated.rkt"
          "date-words.rkt" "entries.rkt" "files.rkt" "folders.rkt" "note-calendar.rkt" "note-texts.rkt" "text-tasks.rkt" "workspace.rkt")

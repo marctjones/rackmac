@@ -6,7 +6,8 @@
 ;;
 ;; In a note that is open the change is a step of Undo. It is saved when the note had nothing unsaved.
 (require racket/contract/base racket/file racket/list racket/match racket/path racket/string file/sha1
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon document-save! document-set-ref document-unsaved signal signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon signal signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/documents.rkt" document-save! document-set-ref document-unsaved)
          (only-in "../rally/rally/text.rkt" apply-edits edit) (only-in "../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" write-whole-file!) (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes)
          (only-in "../rackmac-kernel/part/kernel.rkt" file-read file-write! folder-file folder-rename!)

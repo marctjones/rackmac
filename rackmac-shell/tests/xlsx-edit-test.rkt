@@ -2,7 +2,10 @@
 ;; Changing a .xlsx file in its table, as a person does it: typing, rows, sorting, Undo and Save, with formulas and a chart that follow. The app runs without
 ;; a window on the screen, and the workbooks are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-left grid-view-scroll-to! grid-view-select! focus! request-clipboard signal-peek)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!])
+         (only-in "../../rally/rally/grid.rkt" grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-left grid-view-scroll-to! grid-view-select!)
+         (only-in "../../rally/rally/transfer.rkt" request-clipboard)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? element-absolute-bounds rect? rect-h rect-w rect-x rect-y shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)

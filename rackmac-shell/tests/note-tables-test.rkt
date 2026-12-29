@@ -1,7 +1,8 @@
 #lang racket/base
 ;; A table of a note, shown as a table and edited in place (rackmac-parts/markdown/table.rkt), with the keys as a person presses them.
 (require "isolated.rkt" "support.rkt" "note-looks.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" as-text clip focus! set-clipboard! window-content window-root)
+         (only-in "../../rally/rally/main.rkt" focus! window-content window-root)
+         (only-in "../../rally/rally/transfer.rkt" as-text clip set-clipboard!)
          "../../rally/rally/editor.rkt" (only-in "../../rally/rally/main.rkt" default-text-keymap)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants property)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)

@@ -2,7 +2,7 @@
 ;; Docling documents as the person has them (rackmac-parts/wordprocessor/docling.rkt): opened by what is in them, typed in, changed by the commands and saved. After each
 ;; save the file is read again by itself. The samples are Docling's own (tests/data/docling).
 (require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" selection-single)
+         (only-in "../../rally/rally/documents.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" selection-single)
          "../../rackmac-docling/json.rkt" (only-in "../../rackmac-docling/main.rkt" docling->text) (only-in "../../rackmac-docling/tests/sound.rkt" faults)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) "../files.rkt" "../workspace.rkt")
 (define-runtime-path samples "../../tests/data/docling")

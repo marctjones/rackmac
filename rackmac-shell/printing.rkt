@@ -9,7 +9,9 @@
 ;; Laying out is done on the window's thread, as all that has to do with elements. So Rally makes the pages a few milliseconds at a time, with a turn of the window between two of
 ;; them, and Stop ends it there. Each section of a word processor's document is a text by itself.
 (require racket/contract/base racket/list racket/match racket/string
-         (only-in "../rally/rally/main.rkt" call-soon make-system-look pages->pdf paginate-text-soon print-page-height print-page-width print-page? print-pages! system-theme theme-font)
+         (only-in "../rally/rally/main.rkt" call-soon system-theme theme-font)
+         (only-in "../rally/rally/print.rkt" pages->pdf paginate-text-soon print-page-height print-page-width print-page? print-pages!)
+         (only-in "../rally/rally/system.rkt" make-system-look)
          (only-in "../rally/rally/draw.rkt" font-size font-with)
          (only-in "../rally/rally/element.rkt" current-invoker invocation-element invocation-kind invocation-name style-rule theme-refine)
          (only-in "../rally/rally/editor.rkt" changes changes-apply decoration-set decoration-set-map decoration-set? make-editor-state page-setup paginate-text style-range text-style)

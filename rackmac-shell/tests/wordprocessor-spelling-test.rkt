@@ -2,7 +2,7 @@
 ;; Spelling in .docx documents (rackmac #1014): in the language that the document says, not in what is deleted, and with corrections that keep what is said of
 ;; the word. The dictionaries are isolated.rkt's: the system's checker is never asked.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to selection-cursor selection-single)
+         (only-in "../../rally/rally/documents.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to selection-cursor selection-single)
          (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) "../../rackmac-docx/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list property-set-at)
          "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" (only-in "../docx.rkt" word-language-type) "../files.rkt" "../spelling.rkt" "../window.rkt" "../workspace.rkt")

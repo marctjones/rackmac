@@ -2,7 +2,8 @@
 ;; `(require rackmac/notes)` in a part with (notes names): the names that a link in a note can lead to. It gives names and headings, and never a path or a text.
 ;; Every view is that of the document that the link is in. In a document without a file there are none.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" document-path document-set-ref signal-peek)
+         (only-in "../rally/rally/main.rkt" signal-peek)
+         (only-in "../rally/rally/documents.rkt" document-path document-set-ref)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-markdown/headings.rkt" doc-heading-text document-headings)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "brought-in.rkt" path->target) "files.rkt" (only-in "folders.rkt" listed-notes) "links.rkt")
 (provide (contract-out

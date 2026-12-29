@@ -4,7 +4,8 @@
 ;;   racket rackmac-shell/bench/memory.rkt [ROUNDS]
 ;; What is the same after each round is given back; what grows by as much each time is not.
 (require "headless.rkt" "made.rkt" ffi/unsafe racket/match racket/port racket/string racket/system
-         (only-in "../../rally/rally/main.rkt" focus! grid-view-select! grid-view?)
+         (only-in "../../rally/rally/main.rkt" focus!)
+         (only-in "../../rally/rally/grid.rkt" grid-view-select! grid-view?)
          (only-in "../../rally/rally/element.rkt" element-type element-type-name)
          (only-in "../../rally/rally/editor.rkt" text-view-select! text-view?)
          (only-in "../../rally/rally/test.rkt" click! find press! type!)

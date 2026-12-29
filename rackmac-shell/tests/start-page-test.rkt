@@ -1,8 +1,10 @@
 #lang racket/base
 ;; The start screen, files dropped on the window, and the keyboard from pane to pane (rackmac #964).
 (require "isolated.rkt" "support.rkt" rackunit racket/list
-         (only-in "../../rally/rally/main.rkt" dock-apply dock-find dock-panes dock-split-edit drag-data window-root
+         (only-in "../../rally/rally/main.rkt" window-root
                   window-content)
+         (only-in "../../rally/rally/dock.rkt" dock-apply dock-find dock-panes dock-split-edit)
+         (only-in "../../rally/rally/transfer.rkt" drag-data)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-drop! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../panel.rkt" "../session.rkt" "../window.rkt" "../workspace.rkt")

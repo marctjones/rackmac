@@ -2,8 +2,9 @@
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and a .xlsx file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "part-code.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" cell-border-bottom cell-border-left cell-border-top cell-line-color cell-line-kind cell-line-width
-                  cell-style-border cell-style-overflow? cell-style-text grid-source-cell grid-source-cell-style grid-view-cell-rect [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
+         (only-in "../../rally/rally/main.rkt" canvas? signal-peek)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!] document-path document-save-as!)
+         (only-in "../../rally/rally/grid.rkt" cell-border-bottom cell-border-left cell-border-top cell-line-color cell-line-kind cell-line-width cell-style-border cell-style-overflow? cell-style-text grid-source-cell grid-source-cell-style grid-view-cell-rect grid-view?)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels rect-h rect-w rect-x rect-y render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-size element-visible? property shortcut-mod size-h size-w)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)

@@ -4,7 +4,8 @@
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/wordprocessor.rkt FILE.docx
 ;;   racket rackmac-shell/bench/wordprocessor.rkt --make FILE.docx     makes one of about 200 pages with a table of 500 rows, to give each version the same
 (require racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! signal-peek)
+         (only-in "../../rally/rally/main.rkt" keep-settings! signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-save! document-set-ref)
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
          (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-key! headless-window-type! run-host-step!)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)

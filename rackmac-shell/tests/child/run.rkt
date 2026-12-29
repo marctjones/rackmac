@@ -4,7 +4,8 @@
 ;; itself when its input is closed.
 (module+ main
   (require "../support.rkt" (only-in rackunit current-check-handler) racket/file racket/list racket/port
-           (only-in "../../../rally/rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek window-closed?)
+           (only-in "../../../rally/rally/main.rkt" signal-peek window-closed?)
+           (only-in "../../../rally/rally/documents.rkt" document-kept document-path document-save! offer-recovery! recoveries)
            (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
            "../../../rackmac-kernel/main.rkt"
            (only-in "../../../rally/rally/test.rkt" click! find)

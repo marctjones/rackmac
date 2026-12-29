@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The extension as a person has it: its folder among their own parts, loaded as any part is, in Rackmac without a window.
 (require "../../../rackmac-shell/tests/isolated.rkt" "../../../rackmac-shell/tests/support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string racket/tcp
-         (only-in "../../../rally/rally/main.rkt" document-save!)
+         (only-in "../../../rally/rally/documents.rkt" document-save!)
          (only-in "../../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec decoration-to sel-range-from selection-main selection-single shown-as-content styled-style styled?)
          (only-in "../../../rally/rally/platform/files.rkt" test-files-calls)
          "../../../rackmac-kernel/main.rkt"

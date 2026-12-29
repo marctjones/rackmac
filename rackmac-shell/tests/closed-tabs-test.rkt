@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Reopen Closed Tab (rackmac #941): the file, its place among the tabs and the caret come back, and what is gone is passed over.
 (require "isolated.rkt" "support.rkt" rackunit racket/file
-         (only-in "../../rally/rally/main.rkt" dock-apply dock-move-tab-edit dock-node-at dock-split-edit dock-tabs-panes document-set-close!)
+         (only-in "../../rally/rally/dock.rkt" dock-apply dock-move-tab-edit dock-node-at dock-split-edit dock-tabs-panes)
+         (only-in "../../rally/rally/documents.rkt" document-set-close!)
          (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-single)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../window.rkt" "../workspace.rkt")
 

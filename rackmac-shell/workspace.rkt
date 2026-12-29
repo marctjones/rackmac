@@ -12,8 +12,9 @@
 ;; kept beside the workspace until its turn comes (waiting.rkt, typing.rkt), and the texts are shown with it: shown-signal. The loop
 ;; waits for the interface thread in one case only, a recording that is played (ask-window!), and the window then answers while it waits.
 (require racket/async-channel racket/contract/base racket/list racket/treelist
-         (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction
-                  dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
+         (only-in "../rally/rally/main.rkt" call-soon signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction)
+         (only-in "../rally/rally/dock.rkt" dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
+         (only-in "../rally/rally/transfer.rkt" request-clipboard)
          (only-in "../rally/rally/editor.rkt" caret change-map-selection changes changes-map-pos make-selection sel-range-empty? sel-range-from sel-range-head sel-range-to
                   selection-main-index selection-ranges
                   decoration-set-map decoration-set? selection-cursor)

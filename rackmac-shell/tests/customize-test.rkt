@@ -1,7 +1,8 @@
 #lang racket/base
 ;; A person's copy of one of Rackmac's own parts (rackmac #840): made, changed, used in place of the original, and the original back.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set racket/string
-         (only-in "../../rally/rally/main.rkt" focus! grid-view-select! grid-view? signal-peek window-close! window-content)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-close! window-content)
+         (only-in "../../rally/rally/grid.rkt" grid-view-select! grid-view?)
          (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes) "../approvals.rkt" "../commands.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt"
          "../window.rkt" "../workspace.rkt")

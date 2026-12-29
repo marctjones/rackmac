@@ -2,7 +2,8 @@
 ;; When the part that writes a kind of file is off, because it failed too often, was turned off or its approval was withdrawn, what is open and unsaved
 ;; of that kind cannot be saved, nor have a recovery copy (#942). The window says so at once, turns the part on again, and saves the words alone when that does not help.
 (require racket/contract/base racket/list racket/path
-         (only-in "../rally/rally/main.rkt" action button call-soon choose-file column computed document-set-ids document-set-ref document-title document-unsaved element? row signal-map signal-peek signal-ref text window?)
+         (only-in "../rally/rally/main.rkt" action button call-soon choose-file column computed element? row signal-map signal-peek signal-ref text window?)
+         (only-in "../rally/rally/documents.rkt" document-set-ids document-set-ref document-title document-unsaved)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "part-name.rkt" "parts.rkt" "workspace.rkt")
 (provide

@@ -1,7 +1,9 @@
 #lang racket/base
 ;; Go Back and Go Forward (rackmac #1019): after a link, a heading, a line and a result of a search, in one file and between several.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string rackcheck
-         (only-in "../../rally/rally/main.rkt" document-set-close! grid-view-active-cell grid-view-select! grid-view? window-content)
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/documents.rkt" document-set-close!)
+         (only-in "../../rally/rally/grid.rkt" grid-view-active-cell grid-view-select! grid-view?)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-single)
          (only-in "../../rally/rally/test.rkt" headless-window-key! window-run-frame!) (only-in "../../rally/rally/element.rkt" shortcut-mod)

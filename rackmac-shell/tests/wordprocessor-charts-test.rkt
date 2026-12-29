@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Charts in .docx documents: they show in their place, a Save keeps them as they are, and one that is deleted leaves nothing in the file.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/draw.rkt" picture-pixels)
+         (only-in "../../rally/rally/documents.rkt" document-save!) (only-in "../../rally/rally/draw.rkt" picture-pixels)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-spec inline-image-description inline-image-height inline-image-picture inline-image-width inline-image?
                   shown-as-content shown-as?)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)

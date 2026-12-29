@@ -2,7 +2,9 @@
 ;; What is pasted or dropped into a note (rackmac #963), in the window without one on the screen: pictures are kept beside it, other files and addresses
 ;; become links, and words are pasted as in any text.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/rally/main.rkt" as-files as-html as-picture as-text clip [document-save! save!] drag-data focus! request-clipboard set-clipboard! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-content window-root)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!])
+         (only-in "../../rally/rally/transfer.rkt" as-files as-html as-picture as-text clip drag-data request-clipboard set-clipboard!)
          (only-in "../../rally/rally/draw.rkt" fill-rect! read-picture render-picture write-picture picture-size)
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main selection-ranges selection-single sel-range sel-range-from text-view? text-view-range-rects)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants)

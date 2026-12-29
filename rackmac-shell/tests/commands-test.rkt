@@ -2,7 +2,8 @@
 ;; How a person finds and runs what Rackmac can do, in the window and without one on the screen (rackmac #948): the picker, the menus, the
 ;; toolbar and the keys, with Rackmac's own parts behind them, with another's, and with one that fails.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" current-clipboard memory-clipboard window-content)
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/transfer.rkt" current-clipboard memory-clipboard)
          (only-in "../../rally/rally/private/mechanisms/menu-bar.rkt" bar-menu*-items bar-menu*-label menu-bar*-menus menu-command*-action menu-command-ready? menu-command*-label
                   menu-command*? menu-label-text shortcut->string submenu*-items submenu*?)
          (only-in "../../rally/rally/editor.rkt" text-view?)

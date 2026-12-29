@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A heading of an Org file moved under another one, in its file or in another, and taken back; and reminders of what has a time in an Org file. In Rackmac without a window on the screen.
 (require "../../../rackmac-shell/tests/isolated.rkt" "../../../rackmac-shell/tests/support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../../rally/rally/main.rkt" notification-body notification-title) (only-in "../../../rally/rally/editor.rkt" selection-cursor)
+         (only-in "../../../rally/rally/system.rkt" notification-body notification-title) (only-in "../../../rally/rally/editor.rkt" selection-cursor)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-name find-all handle-node headless-click-notification! headless-notifications press!) (prefix-in kit: (only-in "../../../rally/rally/test.rkt" type!))
          "../../../rackmac-kernel/main.rkt" (only-in "../../../rackmac-markdown/outline.rkt" date-add-days) (only-in "../../../rackmac-notes/calendar.rkt" calendar-events event-title event-day event-time)
          (only-in "../../../rackmac-shell/date-words.rkt" today) (except-in "../../../rackmac-shell/entries.rkt" panel) "../../../rackmac-shell/files.rkt" "../../../rackmac-shell/folders.rkt" (only-in "../../../rackmac-shell/note-calendar.rkt" local-minutes)

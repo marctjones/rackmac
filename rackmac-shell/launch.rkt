@@ -3,8 +3,9 @@
 ;; the person approved or chose. It is entered with --safe, with the command Restart in Safe Mode, or by itself after a start that did not
 ;; finish: a part that stops the window from opening leaves no other way back.
 (require racket/contract/base racket/file
-         (only-in "../rally/rally/main.rkt" action ask-choice call-after call-soon document-close! document-set-ids document-set-leave! document-set-ref keep-settings!
+         (only-in "../rally/rally/main.rkt" action ask-choice call-after call-soon keep-settings!
                   quit-application! signal-peek window-close! window?)
+         (only-in "../rally/rally/documents.rkt" document-close! document-set-ids document-set-leave! document-set-ref)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
          "../rackmac-kernel/main.rkt" (only-in "workspace.rkt" finish-typing! show-latest!) "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
 (provide restart-in-safe-mode restart-normally

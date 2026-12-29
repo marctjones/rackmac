@@ -1,7 +1,9 @@
 #lang racket/base
 ;; What was copied before, to paste again: the part clipboard-history and what tells it (copied.rkt; rackmac #901).
 (require "isolated.rkt" "support.rkt" rackunit racket/list
-         (only-in "../../rally/rally/main.rkt" as-html as-text clip focus! grid-view? grid-view-select! window-content request-clipboard-text set-clipboard! set-clipboard-text!)
+         (only-in "../../rally/rally/main.rkt" focus! window-content request-clipboard-text set-clipboard-text!)
+         (only-in "../../rally/rally/grid.rkt" grid-view? grid-view-select!)
+         (only-in "../../rally/rally/transfer.rkt" as-html as-text clip set-clipboard!)
          (only-in "../../rally/rally/test.rkt" find-all press! [type! type-in!])
          (only-in "../../rally/rally/editor.rkt" selection-single)
          (only-in "../../rally/rally/element.rkt" element-descendants)

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/math racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" call-soon print-page-draw print-page-height print-page-width)
+         (only-in "../../rally/rally/main.rkt" call-soon)
+         (only-in "../../rally/rally/print.rkt" print-page-draw print-page-height print-page-width)
          (only-in "../../rally/rally/test.rkt" current-print-answer press!) (only-in "../../rally/rally/editor.rkt" selection-cursor selection-single)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          "../../rackmac-kernel/main.rkt" "../../rackmac-docx/tests/build.rkt" "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../on-paper.rkt" current-paper) (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")

@@ -2,8 +2,9 @@
 ;; A panel that is only a title, a place and values: choosing, Copy, Find, and the command that opens a value of its type (#894).
 ;; Off screen, on Rally's headless host, with a clipboard in memory.
 (require "isolated.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-row-rect list-view-rows list-view? memory-clipboard
-                  request-clipboard screens signal signal-peek signal-ref signal-set! text-field-value text-field?)
+         (only-in "../../rally/rally/main.rkt" action? action-id list-view-row-rect list-view-rows list-view? screens signal signal-peek signal-ref signal-set! text-field-value text-field?)
+         (only-in "../../rally/rally/dock.rkt" dock-layout dock-tabs)
+         (only-in "../../rally/rally/transfer.rkt" current-clipboard memory-clipboard request-clipboard)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants root-focus! root-focused)
          (only-in "../../rally/rally/test.rkt" headless-frame! headless-key! headless-root make-headless run-host-step!)
          (only-in "../../rally/rally/draw.rkt" rect-w rect-x rect-y)

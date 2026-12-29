@@ -14,7 +14,8 @@
 ;;
 ;; All three go from what has the keyboard outwards, so the layer hears them when the editor's own keys leave them alone, as those of rackmac-parts/editor do.
 (require racket/contract/base racket/file racket/list
-         (only-in "../rally/rally/main.rkt" as-html as-own as-rtf as-text clip clip-ref request-clipboard set-clipboard! signal-peek theme-color)
+         (only-in "../rally/rally/main.rkt" signal-peek theme-color)
+         (only-in "../rally/rally/transfer.rkt" as-html as-own as-rtf as-text clip clip-ref request-clipboard set-clipboard!)
          (only-in "../rally/rally/element.rkt" define-element drag-data-files drag-data-forms drop-event-actions drop-event-data drop-event-x drop-event-y drop-target
                   element-absolute-bounds element-children element-data element-root-of element-theme element? event-type intrinsic-size invalidate! key-event-key key-event-mods layout-child! place-child!
                   properties property request-drag-data root-focused shortcut? takes/c)

@@ -2,7 +2,8 @@
 ;; The windows about a person's own parts, without one on the screen (rackmac #948, #951): what is asked before a part runs, the Parts window,
 ;; and writing a command while Rackmac runs, as docs/guide/parts.scrbl tells it.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save! window-closed? window-close!)
+         (only-in "../../rally/rally/main.rkt" window-closed? window-close!)
+         (only-in "../../rally/rally/documents.rkt" document-save!)
          (only-in "../../rally/rally/editor.rkt" selection-single)
          (only-in "../../rally/rally/test.rkt" click! find find-all press!)
          (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))

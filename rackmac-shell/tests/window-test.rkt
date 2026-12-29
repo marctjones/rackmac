@@ -2,7 +2,8 @@
 ;; In the window, without one on the screen: Stop ends a part's command from the keyboard (rackmac #947), and no text is lost when
 ;; the part that shows it is ended, fails or is another (#948).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/runtime-path
-         (only-in "../../rally/rally/main.rkt" dock-panes window-resize!)
+         (only-in "../../rally/rally/main.rkt" window-resize!)
+         (only-in "../../rally/rally/dock.rkt" dock-panes)
          (only-in "../../rally/rally/private/mechanisms/menu-bar.rkt" bar-menu*-items menu-bar*-menus menu-command*-action menu-command*-label menu-command*?
                   menu-label-text submenu*-items submenu*?)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds property rect-h rect-w rect-x rect-y)

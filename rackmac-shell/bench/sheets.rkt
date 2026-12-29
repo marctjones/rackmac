@@ -3,7 +3,8 @@
 ;; formula beside it shows, a row put in at its top, and Save. Run:
 ;;   racket rackmac-shell/bench/sheets.rkt [ROWS]
 (require "headless.rkt" "made.rkt" racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" focus! grid-view-select! grid-view? signal-peek)
+         (only-in "../../rally/rally/main.rkt" focus! signal-peek)
+         (only-in "../../rally/rally/grid.rkt" grid-view-select! grid-view?)
          (only-in "../../rally/rally/test.rkt" find-all press! type!)
          (only-in "../workspace.rkt" run! run-in-focus! subject-signal))
 (define rows (match (current-command-line-arguments) [(vector n) (string->number n)] [_ 50000]))

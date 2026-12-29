@@ -2,7 +2,8 @@
 ;; The place in a file that a part shows in a way of its own (place-left in document-pane.rkt): the sheet and the cell, or the slide, are the same
 ;; after Rackmac was closed, and in a tab that is opened again.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" grid-view-active-cell grid-view-select! grid-view? window-content)
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/grid.rkt" grid-view-active-cell grid-view-select! grid-view?)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! window-run-frame!)
          (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file shape sheet) (only-in "../../rackmac-sheets/tests/build.rkt" workbook-of)

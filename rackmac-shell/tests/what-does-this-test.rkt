@@ -3,7 +3,8 @@
 ;; where that is written.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!])
-         (only-in "../../rally/rally/main.rkt" document-path signal-peek)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-path)
          (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main)
          "../../rackmac-kernel/main.rkt" "../what-does-this.rkt" "../window.rkt" "../workspace.rkt")
 

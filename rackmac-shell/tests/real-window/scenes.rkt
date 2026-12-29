@@ -2,7 +2,8 @@
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root)
+         (only-in "../../../rally/rally/main.rkt" call-now quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root)
+         (only-in "../../../rally/rally/documents.rkt" document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
          (only-in "../../../rally/rally/editor.rkt" decoration-set->list decoration-set? selection-cursor state-rich-text text-table-at text-table-cell-from text-table-cell-ref text-table-cell-to
                   text-view-completions text-view-document text-view-range-rects text-view?)

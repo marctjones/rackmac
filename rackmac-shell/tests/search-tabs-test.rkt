@@ -2,7 +2,8 @@
 ;; Search Open Tabs in files that show in a way of their own, tables and slides, and in documents: what is found, and going there. The window is not on the
 ;; screen, and the files are made here.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" grid-view-active-cell grid-view? window-content window-root)
+         (only-in "../../rally/rally/main.rkt" window-content window-root)
+         (only-in "../../rally/rally/grid.rkt" grid-view-active-cell grid-view?)
          (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/rally/test.rkt" find-all root-focused window-run-frame!)

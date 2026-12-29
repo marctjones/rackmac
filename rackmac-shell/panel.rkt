@@ -12,8 +12,7 @@
 ;; A panel that shows is a pane of the dock whose id is the panel's name, a symbol; a document's is a view's, a number. So which
 ;; panels show, where and how large is a part of the workspace's layout, and is kept with the session.
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" dock-apply dock-close-edit dock-find dock-layout-sides dock-layout? dock-panes dock-selected? dock-side-open?
-                  dock-side-side)
+         (only-in "../rally/rally/dock.rkt" dock-apply dock-close-edit dock-find dock-layout-sides dock-layout? dock-panes dock-selected? dock-side-open? dock-side-side)
          (only-in "../rackmac-elements/kinds.rkt" element-view?)
          "../rackmac-kernel/main.rkt"
          (only-in "entries.rkt" panel panel? panel-title panel-place panel-content panel-type panel-current panel-activate-on panel-columns panel-empty panel-renames panel-ticks))

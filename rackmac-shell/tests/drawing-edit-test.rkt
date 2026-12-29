@@ -2,7 +2,8 @@
 ;; What is in an SVG drawing changed through the app, whose window is not on the screen: chosen, dragged, colored, taken out and put in, with Undo, and the file. The
 ;; drawing is made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] set-clipboard-text! signal-peek)
+         (only-in "../../rally/rally/main.rkt" set-clipboard-text! signal-peek)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!])
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-visible? property)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)

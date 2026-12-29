@@ -9,7 +9,8 @@
 ;; The paths are kept for the next start, and each start makes new grants of them. Taking a folder away ends its grant, and with
 ;; it those of its rows.
 (require racket/contract/base racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed document-unsaved document-set-ref recent-files set-clipboard-text! setting signal signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed recent-files set-clipboard-text! setting signal signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/documents.rkt" document-unsaved document-set-ref)
          (only-in "../rally/rally/platform/files.rkt" file-change-kind reveal! stop-watch! watch-folder)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/kernel.rkt" file-delete! file-facts file-trash! file-write! folder-file) (only-in "../rackmac-kernel/window.rkt" kernels-own)

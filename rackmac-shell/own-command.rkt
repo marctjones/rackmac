@@ -2,7 +2,8 @@
 ;; Writing a command of one's own without leaving Rackmac: New Command makes a part with a command that works and opens it, and Load This Part
 ;; saves it, asks whether to allow it, and puts it in the place of the version that was loaded.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" call-soon document-save! document-set-ref)
+         (only-in "../rally/rally/main.rkt" call-soon)
+         (only-in "../rally/rally/documents.rkt" document-save! document-set-ref)
          "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "recording.rkt" "start.rkt" "window.rkt" "workspace.rkt")
 (provide new-command save-recording load-this-part customize-a-copy
          (contract-out

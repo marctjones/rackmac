@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The pages of a PDF file on paper: which ones are meant, and their pictures. With the stand-in of rackmac-pdf for the program that reads PDF.
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/list
-         (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
+         (only-in "../../rally/rally/print.rkt" print-page-draw print-page-height print-page-width) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
          (only-in "../../rackmac-pdf/main.rkt" program) "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-paper.rkt" "../pdf-program.rkt" "../start.rkt")
 (start-shell!)
 (use-pdf-program!

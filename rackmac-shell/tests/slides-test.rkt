@@ -2,7 +2,9 @@
 ;; .pptx files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
 (require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "part-code.rkt" "support.rkt" rackunit racket/file racket/list racket/math racket/string
-         (only-in "../../rally/rally/main.rkt" as-picture clip request-clipboard-text set-clipboard! set-clipboard-text! document-save! document-set-close! signal-peek window-closed? window-root)
+         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! signal-peek window-closed? window-root)
+         (only-in "../../rally/rally/documents.rkt" document-save! document-set-close!)
+         (only-in "../../rally/rally/transfer.rkt" as-picture clip set-clipboard!)
          (only-in "../../rally/rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)

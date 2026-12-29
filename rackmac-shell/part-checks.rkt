@@ -6,7 +6,8 @@
 ;;
 ;; The second kind runs a command in a document of its own, which shows in no tab and is thrown away. Both are in entries.rkt, for parts.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" call-soon document-save! document-set-ref signal signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" call-soon signal signal-ref signal-set!)
+         (only-in "../rally/rally/documents.rkt" document-save! document-set-ref)
          (only-in "../rally/rally/editor.rkt" rope->string selection-cursor selection-single string->rope)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/documents.rkt" snapshot-value)
          (only-in "../rackmac-kernel/part/text.rkt" document-text make-document)

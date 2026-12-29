@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The assistant (rackmac #969, docs/ASSISTANT.md), with a stand-in for the model that says what each test has it say: no network, and no key but in a store in memory.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/main.rkt" dock-panes window-close! window-root)
+         (only-in "../../rally/rally/main.rkt" window-close! window-root)
+         (only-in "../../rally/rally/dock.rkt" dock-panes)
          (only-in "../../rally/rally/editor.rkt" editor-state-length editor-state-string text-view-document text-view-position-rect decoration-from decoration-kind decoration-set->list decoration-to sel-range-from sel-range-to selection-main)
          (only-in "../../rally/rally/test.rkt" click! current-choice-answer find find-all handle-element press! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-llm/main.rkt" "../approvals.rkt" "../assistant.rkt" "../assistant-access.rkt" "../assistant-model.rkt" "../assistant-review.rkt" "../assistant-sent.rkt" (only-in "../../rackmac-kernel/part/text.rkt" text-change) "../assistant-tools.rkt"

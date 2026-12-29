@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The window's workspace follows the documents: carets, what is computed from them, and whether they are saved.
 (require "isolated.rkt" rackunit "../../rackmac-kernel/tests/support.rkt" "../../rackmac-kernel/main.rkt" "../commands.rkt" "../workspace.rkt"
-         (only-in "../../rally/rally/main.rkt" dock-apply dock-find dock-layout dock-layout-center dock-move-tab-edit dock-panes dock-split-edit dock-tabs dock-tabs?)
+         (only-in "../../rally/rally/dock.rkt" dock-apply dock-find dock-layout dock-layout-center dock-move-tab-edit dock-panes dock-split-edit dock-tabs dock-tabs?)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-mark decoration-set decoration-set->list sel-range-head selection-cursor selection-main))
 
 ;; Requiring the shell's workspace registers it after the stand-in of support.rkt, so the kernel asks this one.

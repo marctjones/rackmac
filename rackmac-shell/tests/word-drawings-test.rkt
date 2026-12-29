@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Shapes and text boxes in .docx documents: they show where they are anchored, with their words, and a Save keeps them as they are.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture write-picture)
+         (only-in "../../rally/rally/documents.rkt" document-save!) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture write-picture)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-spec inline-image-description inline-image-height inline-image-picture inline-image-width inline-image?
                   shown-as-content shown-as?)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-ref read-package) "../../rackmac-docx/tests/build.rkt" "../docx.rkt" "../files.rkt" "../workspace.rkt")

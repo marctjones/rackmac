@@ -2,7 +2,8 @@
 ;; OpenDocument texts as the person has them: opened, changed by the commands of the word processor (rackmac-parts/wordprocessor), saved and opened again. What goes back into the
 ;; file is tested in rackmac-odf/tests; here it is that each command does its work on such a document, or says why not before the person saves.
 (require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-not-kept document-save! signal-peek) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/documents.rkt" document-not-kept document-save!) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
          (only-in "../../rally/rally/editor.rkt" selection-single)
          (only-in "../../rackmac-docx/main.rkt" docx-story-picture docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"

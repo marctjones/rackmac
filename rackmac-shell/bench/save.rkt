@@ -4,7 +4,8 @@
 ;; "As before" is Rally's write-file!, which saved until 2026-12-24: no part, no flush to the disk, and nothing looked at afterwards.
 ;; Whatever the kernel reported goes to the terminal. It stops with an error when the shipped parts did not do the work.
 (require racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! write-file!)
+         (only-in "../../rally/rally/main.rkt" keep-settings!)
+         (only-in "../../rally/rally/documents.rkt" document-save! document-set-ref write-file!)
          (only-in "../../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          (only-in "../../rally/rally/test.rkt" current-host-loop)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes) "../files.rkt" "../flush.rkt" "../settings.rkt" "../start.rkt" (only-in "../workspace.rkt" run!) (only-in "../host.rkt") (only-in "../window.rkt"))

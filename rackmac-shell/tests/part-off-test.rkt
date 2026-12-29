@@ -2,10 +2,11 @@
 ;; Open files of a kind whose part is off (part-off.rkt, #942): nothing of them is lost, the window says what cannot be saved and why, and has the
 ;; part on again.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" document-save!)
+         (only-in "../../rally/rally/documents.rkt" document-save!)
          (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/plain.rkt" plain-docx-bytes)
-         (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/main.rkt" grid-view? window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/main.rkt" window-content)
+                                                                       (only-in "../../rally/rally/grid.rkt" grid-view?)
          (only-in "../../rackmac-sheets/main.rkt" csv->sheet new-workbook)
          "../approvals.rkt" "../files.rkt" "../parts.rkt" "../window.rkt" "../workspace.rkt")
 

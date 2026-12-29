@@ -4,7 +4,8 @@
 ;; A kind of document that has a styled-paste of its own puts the command in its Edit menu.
 ;; A note has a command of its own, which makes Markdown of it (rackmac-parts/markdown/arrivals.rkt, brought-in.rkt).
 (require racket/list racket/string
-         (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal-peek)
+         (only-in "../rally/rally/main.rkt" call-soon signal-peek)
+         (only-in "../rally/rally/transfer.rkt" request-clipboard)
          (only-in "../rally/rally/editor.rkt" rope-length rope->string)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
          "arrivals.rkt" (only-in "commands.rkt" read-only-document?) "elsewhere.rkt" "menus.rkt" "workspace.rkt")

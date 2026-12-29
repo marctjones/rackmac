@@ -2,7 +2,8 @@
 ;; A document on its pages: paper and margins as the file says, where pages start while it is typed in, headers and footers, the choice between pages and one long
 ;; page, and what the status line says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
+         (only-in "../../rally/rally/main.rkt" signal-peek theme-font window-content)
+         (only-in "../../rally/rally/documents.rkt" document-save!)
          (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" fill-rect! font-size render-picture write-picture) (only-in "../../rally/rally/test.rkt" press! window-run-frame!)
          (only-in "../../rally/rally/editor.rkt" editor-state-properties editor-state-text inline-image-height inline-image-width decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec shown-as-content shown-as? line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-at page-info-number page-info-setup page-setup-header-distance text-view-page-count text-view-page-info text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rope->string)

@@ -2,7 +2,8 @@
 ;; The pages of a PDF file for a printer (rackmac #1022). The program that reads the file is kept apart, and the system's own reader is not given a stranger's file, so what goes to the
 ;; printer is a picture of each page, as fine as printers print text. Rally holds all pages until it has made them into one job, so many pages are less fine, and very many cannot go at once.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/main.rkt" call-soon print-page print-page?) (only-in "../rally/rally/draw.rkt" draw-image-scaled!)
+         (only-in "../rally/rally/main.rkt" call-soon)
+         (only-in "../rally/rally/print.rkt" print-page print-page?) (only-in "../rally/rally/draw.rkt" draw-image-scaled!)
          (only-in "../rackmac-pdf/main.rkt" most-drawn) "pdf.rkt")
 (define count/c exact-nonnegative-integer?)
 (provide

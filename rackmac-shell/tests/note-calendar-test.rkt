@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Reminders, a calendar file in Today, and the dates of notes for another calendar (rackmac #771). The desktop's notifications are the headless host's.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" notification-body notification-title signal-peek)
+         (only-in "../../rally/rally/main.rkt" signal-peek)
+         (only-in "../../rally/rally/system.rkt" notification-body notification-title)
          (only-in "../../rally/rally/test.rkt" headless-click-notification! headless-notifications)
          "../../rackmac-kernel/main.rkt" "../../rackmac-notes/calendar.rkt" "../date-words.rkt" "../folders.rkt" "../note-calendar.rkt" "../note-reminders.rkt" (only-in "../entries.rkt" panel-item-cells panel-item-children) "../workspace.rkt")
 (define notes (build-path test-temp-dir "Dated"))

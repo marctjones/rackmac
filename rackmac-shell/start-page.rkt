@@ -2,8 +2,9 @@
 ;; The start screen (docs/PRODUCT.md): what the middle of the window shows while no document is open. It is a pane of the dock that is in no
 ;; layout which is kept: start-shown puts it where there is no document, and start-left-out takes it away from what the dock says.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action? button column dock-apply dock-close-edit dock-insert dock-layout? dock-panes element? recent-files row scroll-area
+         (only-in "../rally/rally/main.rkt" action? button column element? recent-files row scroll-area
                   signal-peek signal-view text)
+         (only-in "../rally/rally/dock.rkt" dock-apply dock-close-edit dock-insert dock-layout? dock-panes)
          "../rackmac-kernel/main.rkt" "panel.rkt" "files.rkt" "workspace.rkt")
 (provide start-pane
          (contract-out

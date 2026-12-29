@@ -6,8 +6,9 @@
 ;; KEPT-FOLDER keeps the parts compiled from one run to the next. Whatever the kernel reported goes to the terminal. It stops with an
 ;; error when something did not work.
 (require racket/file racket/list racket/set racket/treelist
-         (only-in "../../rally/rally/main.rkt" action? action-id action-title current-clipboard focus! keep-settings! list-view? list-view-rows memory-clipboard property
+         (only-in "../../rally/rally/main.rkt" action? action-id action-title focus! keep-settings! list-view? list-view-rows property
                   request-clipboard-text signal-peek window-root)
+         (only-in "../../rally/rally/transfer.rkt" current-clipboard memory-clipboard)
          (only-in "../../rally/rally/element.rkt" element-descendants element-parent perform root-element root-focused)
          (only-in "../../rally/rally/element.rkt" rows-count)
          (only-in "../../rally/rally/test.rkt" current-file-choice current-host-loop headless-window-key! headless-window-type! run-host-step!)

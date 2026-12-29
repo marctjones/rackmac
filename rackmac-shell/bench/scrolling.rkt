@@ -4,7 +4,8 @@
 ;;   racket rackmac-shell/bench/scrolling.rkt [TIMES]
 ;; TIMES: how often Page Down is pressed in each, 60 unless said; the wheel turns three times as often.
 (require "headless.rkt" "made.rkt" racket/match
-         (only-in "../../rally/rally/main.rkt" focus! grid-view-active-cell grid-view-select! grid-view? window-root)
+         (only-in "../../rally/rally/main.rkt" focus! window-root)
+         (only-in "../../rally/rally/grid.rkt" grid-view-active-cell grid-view-select! grid-view?)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds)
          (only-in "../../rally/rally/draw.rkt" picture-pixels rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/editor.rkt" text-view-select! text-view?)

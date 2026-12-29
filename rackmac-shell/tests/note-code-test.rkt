@@ -2,7 +2,7 @@
 ;; Blocks of code in notes (rackmac #770): nothing runs but by the command and after a yes, the yes is for the exact text, and what is printed stays text. A stand-in runs the code, but
 ;; for the last case, which is the real one in the system's sandbox.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" selection-cursor) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
+         (only-in "../../rally/rally/documents.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" selection-cursor) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          "../../rackmac-kernel/main.rkt" "../../rackmac-markdown/outline.rkt" "../code-approvals.rkt" "../code-runner.rkt" "../files.rkt" "../workspace.rkt")
 (define ran '())          ; (language code), the newest first
 (define prints "42\n")

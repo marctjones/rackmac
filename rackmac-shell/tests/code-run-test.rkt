@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Run and Run in Terminal (rackmac #904). A stand-in takes the place of the terminal, so none opens; the script that a real one would be given is run by /bin/sh.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/port racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] window-close! window-closed?)
+         (only-in "../../rally/rally/main.rkt" window-close! window-closed?)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!])
          (only-in "../../rally/rally/editor.rkt" editor-state-string text-view-document text-view-position-rect text-view-scroll-to! text-view-select! text-view-selection)
          (only-in "../../rally/rally/test.rkt" click! find find-all handle-element press! [press! press-key!] window-run-frame!) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          "../../rackmac-kernel/main.rkt" "../code-approvals.rkt" "../code-run.rkt" "../code-runner.rkt" "../files.rkt" "../terminal.rkt" "../window.rkt" "../workspace.rkt")

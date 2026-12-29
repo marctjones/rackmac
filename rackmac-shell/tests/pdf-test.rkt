@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The element that shows a PDF file, which the PDF part draws, in a window that is not on the screen, with the stand-in of rackmac-pdf for the program that reads PDF: its files are lists.
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/list racket/match
-         (only-in "../../rally/rally/main.rkt" print-page-draw print-page-height print-page-width column request-clipboard-text scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
+         (only-in "../../rally/rally/main.rkt" column request-clipboard-text scroll-area-offset scroll-area?)
+         (only-in "../../rally/rally/print.rkt" print-page-draw print-page-height print-page-width) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
          (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics rect-w rect-x rect-y semantics-actions shortcut-mod semantics-name semantics-text semantics-text-bounds semantics-text-runs text-content-anchor text-content-caret text-content-runs text-run-text)
          (only-in "../../rally/rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-picture headless-root headless-up! make-headless press! root-element root-focus! root-focused)
          "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" "part-code.rkt")

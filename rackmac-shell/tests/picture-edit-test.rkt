@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A picture that is cropped, turned and resized through the app, whose window is not on the screen: what shows, Undo, and the file. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] offer-recovery!)
+         (only-in "../../rally/rally/documents.rkt" [document-save! save!] offer-recovery!)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels picture-size read-picture rect-h rect-w rect-x rect-y render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-descendants element-visible? property)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
