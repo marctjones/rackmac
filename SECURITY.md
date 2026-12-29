@@ -78,6 +78,8 @@ The approval says for each request what it allows, also where that is more than 
   window do (#940).
 - **`(documents read)`** gives the settings too, which are a document. It lets a part change how documents look and what a key types in them, so a part can change a text as the person types.
   **`(documents change)`** and **`(call (service settings))`** let it change the settings, except the kernel's own and which part provides a service.
+- **`(call (command paste-as-markdown))`**, `paste-formatted` and `paste-with-formatting` give a part what was copied, without `(clipboard-read)`: it can have the command run at any time, in a document
+  that one of its own commands was used in, and read the words there (#1063).
 - **`(notes tasks)`** gives a part the tasks, headings and properties in all notes, and lets it tick tasks off, besides what it does with files of its own kinds.
 - **`(open-with-system)`** opens any web address, and an address can carry what the part knows to a website.
 - **`(file ... read-write)`** and **`(folder ... read-write)`** let a part delete too.
