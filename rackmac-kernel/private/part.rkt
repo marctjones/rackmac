@@ -360,14 +360,14 @@
   (string->bytes/utf-8
    (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) (part-source-on source) (and live? (path->string language-name)) language-identity (library-identities libraries)
                                                               (version) (system-type 'vm) (system-library-subpath #f))))))))
-;; A copy of a shipped part and that part are both loaded at a start, so each has its file.
-(define (kept-file folder source)
+;; A copy of a shipped part and that part are both loaded at a start, and a shipped part can be loaded so that it can be changed, so each has its file.
+(define (kept-file folder source live?)
   (define m (part-source-manifest source))
-  (build-path folder (format "~a~a.zo" (part-manifest-id m) (if (part-manifest-copy-of m) ".copy" ""))))
+  (build-path folder (format "~a~a.zo" (part-manifest-id m) (cond [(part-manifest-copy-of m) ".copy"] [live? ".live"] [else ""]))))
 
 ;; The compiled forms kept for this very source, or #f.
 (define (kept-part folder source libraries #:live? [live? #f])
-  (define file (kept-file folder source))
+  (define file (kept-file folder source live?))
   (with-handlers ([exn:fail? (lambda (_) #f)])   ; missing, or damaged: it is compiled again
     (call-with-input-file file
       (lambda (in)
@@ -376,7 +376,7 @@
 
 ;; Written beside its place and moved there, so that nobody reads half of one.
 (define (keep-part! folder source libraries forms #:live? [live? #f])
-  (define file (kept-file folder source))
+  (define file (kept-file folder source live?))
   (define fresh (path-add-extension file (string->bytes/utf-8 (format ".~a" (current-inexact-milliseconds))) #"."))
   (make-directory* folder)   ; the first start on a machine has none yet
   (call-with-output-file fresh
