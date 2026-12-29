@@ -193,8 +193,8 @@ question  {"ask":"links","page":0,"turn":90}
 
 ### 2.8 Changing a file
 
-_Agreed with the Excise project on 2026-12-29, after Marc chose Excise for editing too ([DECISIONS.md](DECISIONS.md), entry 45). `version` stays 1. Excise builds highlights and notes first, for its 3.51.0, in files without a
-password, signed ones too. Forms and pages have no release yet, so what is said of them here can still change._
+_Agreed with the Excise project on 2026-12-29, after Marc chose Excise for editing too ([DECISIONS.md](DECISIONS.md), entry 45). `version` stays 1. Excise builds highlights and notes first, for its 3.52.0, in files that are not encrypted,
+signed ones too, and then restricted files, for its 3.53.0. Forms and pages have no release yet, so what is said of them here can still change._
 
 **The idea: the file stays as it was opened, and there is a list of changes.** Rackmac keeps the list and always sends the whole of it. The program shows the file with exactly these changes. So Undo is the same list without its
 last change, and when the program was ended, Rackmac opens the file again and sends the list. The program keeps nothing that Rackmac does not know.
@@ -295,8 +295,20 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
   that the signatures still hold. When a signature forbids one of them, or pages are taken out, added, moved or turned, it is written anew and the signatures are broken.
 - `signatures` is `none`, `kept` or `broken`. `kept` says that these changes break none; it does not say that one was valid before.
 - `old-content` is `true` when text or an answer that was removed or replaced **can still be read in the file**, since something was only added to its end. It is left out otherwise. Rackmac says it to the person in plain words.
-- A file with a password stays protected with it, by AES-256 if it had something weaker. When it was opened with the password for readers, the one for its owner is lost. The restrictions stay in the file, so nobody can lift them any more. Excise leaves
-  `changes` out for such files at first.
+- **A restricted file that opens without a password** keeps its restrictions, its encryption and the owner's password. Old RC4 encryption becomes AES-128, which keeps both passwords; with keys of 40 bits that cannot be done, and it stays as it is.
+  Only a file with such a key that asks for a password would lose the owner's, and those are for reading only.
+  A file that needs a password to open is for reading only: it has no `changes` and no `unrestrict`.
+- **A copy without the restrictions:** `"unrestrict":true` in the answer to `open` says that the program can write one, also when `restricted` is empty, since some restrictions have no word, or since the owner's password was given. The question is then
+
+  ```
+  question  {"ask":"save","unrestrict":true}
+  answer    {"unrestricted":true,"signatures":"broken"}      rest: the copy
+  ```
+
+  The copy has the changes that hold now, or none when nothing was ever changed, no restrictions and no encryption. It is always written anew, so `signatures` is `broken` for a signed file and `none` for any other, and `old-content` is never there.
+  `change` goes on answering for the ordinary save. Rackmac takes the copy only with `"unrestricted":true`: an older program passes over the word and gives the restricted file. Without `unrestrict` in `open` the answer is `unsupported`.
+- What is written anew loses the earlier versions kept inside the file, what nothing in it uses any more, and the arrangement for fast showing on the web. The rest stays: Excise checked attachments, answers, tags, bookmarks, scripts and the pages' text with qpdf, and
+  layers and metadata only in its code.
 - **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`, no author but `author`. Rackmac sends an author only when the person has set a name for it.
 - The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Excise measured 1,040 MB of memory for saving a file of 490 MB with large pictures, of the 1500 MB of section 1; a large file of many small objects was not tried. Where it is not enough, the answer is `too-large`.
 
@@ -322,6 +334,7 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 - **Highlights and notes** (built on 2026-12-29 and tested with the stand-in; no released `excise-pages` writes them yet, so the commands are gray until one does). The Review menu highlights the selection, puts a note at it or at the place that was
   clicked last, changes and removes the chosen one, and goes to the next. A click chooses a mark; its words and who made it stand above the pages, for a screen reader too. Notes that are in a file show in any case.
 - **What a save does to the file is said before it is done:** a line above the pages stands there from the first change that would break a signature. When what was removed can still be read in the saved file, a line says that after the save.
+- **Remove Restriction** in the Review menu opens a copy without what the author restricted, as for a Word document, and says when a signature in it no longer holds. It is gray until a released program offers it.
 - **The person's name** goes into a note only when it was set under Settings; the name of the login never does.
 - Pages that a change touches keep their old picture until the new one is there.
 

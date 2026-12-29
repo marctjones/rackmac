@@ -11,10 +11,10 @@
 ;; A toolbar button: a command by name, or one of the documents' actions.
 (define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
 ;; How a setting is changed: on or off, words of the person's, a whole number in a range, one of some values with their names, or of those that a
-;; procedure gives when the Settings window opens, or a button of its own, which is
+;; procedure gives when the Settings window opens, or a picture of each theme, whose value is the theme's id, or a button of its own, which is
 ;; given the Settings window.
 (define control/c
-  (or/c 'switch 'text
+  (or/c 'switch 'text 'themes
         (list/c 'number exact-integer? exact-integer?)
         (cons/c 'choice (non-empty-listof (cons/c any/c string?)))
         (list/c 'choice-of (-> (non-empty-listof (cons/c any/c string?))))

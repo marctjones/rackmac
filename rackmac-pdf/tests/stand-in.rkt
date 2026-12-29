@@ -2,7 +2,7 @@
 ;; A program that stands in for one that reads PDF: it speaks the messages of docs/PDF.md, and its files are lists.
 ;;
 ;;   %PDF-stand-in
-;;   ((password "secret") (restricted "copy" ...) (labels "i" ...) (turns) (outline (1 "One" 0 #f) ...) (changes "highlight" "note") (signatures "broken") (old-content) (old-program) (page 612 792 item ...) ...)
+;;   ((password "secret") (restricted "copy" ...) (labels "i" ...) (turns) (outline (1 "One" 0 #f) ...) (changes "highlight" "note") (signatures "broken") (old-content) (unrestrict) (passes-over) (old-program) (page 612 792 item ...) ...)
 ;;
 ;; item: (words "Hello" x y), each letter 6 wide and 10 high; (link (left top right bottom) page top) or (link box "address") or (link box); (color r g b), what the page is
 ;; filled with, (mark "m1" "highlight" (left top right bottom) "its text" "who made it" (r g b)), with the name of the mark that it answers after that, and (part r g b left top right bottom), what a part of it is; or what it does when the page is drawn: (crash), (hang), (slow seconds), (lie), (hog). (crash-once file) crashes unless that file is there, which it makes: in no sandbox.
@@ -39,7 +39,7 @@
                [(not (equal? password (its 'password))) (answer id (hasheq 'error "password"))]
                [else (set! said file)
                      (set! opened file)
-                     (answer id (hasheq 'program "stand-in 1" 'labels (let ([all (append-map cdr (named 'labels file))]) (if (null? all) (json-null) all)) 'turns (pair? (named 'turns file)) 'changes (append-map cdr (named 'changes file)) 'restricted (append-map cdr (named 'restricted file)) 'pages (for/list ([p (in-list (named 'page said))]) (list (second p) (third p)))))])]
+                     (answer id (hasheq 'program "stand-in 1" 'unrestrict (pair? (named 'unrestrict file)) 'labels (let ([all (append-map cdr (named 'labels file))]) (if (null? all) (json-null) all)) 'turns (pair? (named 'turns file)) 'changes (append-map cdr (named 'changes file)) 'restricted (append-map cdr (named 'restricted file)) 'pages (for/list ([p (in-list (named 'page said))]) (list (second p) (third p)))))])]
         [("words")
          (define all (for/list ([w (in-list (named 'words (page (its 'page))))] [n (in-naturals)]) (cons (zero? n) w)))
          (define-values (letters places)
@@ -73,7 +73,13 @@
                      (set! said new)
                      (answer id (hasheq 'pages (for/list ([p (in-list (named 'page said))]) (list (second p) (third p))) 'signatures (signatures)
                                         'changed (for/list ([a (in-list (named 'page before))] [b (in-list (named 'page said))] [i (in-naturals)] #:unless (equal? a b)) i)))])]
-        [("save") (answer id (hasheq 'signatures (signatures) 'old-content (pair? (named 'old-content said))) (apply stand-in-file said))]
+        [("save")
+         (cond
+           [(or (not (its 'unrestrict)) (pair? (named 'passes-over said)))
+            (answer id (hasheq 'signatures (signatures) 'old-content (pair? (named 'old-content said))) (apply stand-in-file said))]
+           [(null? (named 'unrestrict said)) (answer id (hasheq 'error "unsupported"))]
+           [else (answer id (hasheq 'unrestricted #t 'signatures (if (equal? (signatures) "none") "none" "broken"))
+                         (apply stand-in-file (filter (lambda (v) (not (memq (car v) '(restricted unrestrict signatures)))) said)))])]
         [("draw") (draw id (page (its 'page)) (its 'scale) (its 'x) (its 'y) (its 'width) (its 'height) (turner q) answer)]
         [else (answer id (hasheq 'error "unsupported"))])
       (loop))))

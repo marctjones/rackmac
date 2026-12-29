@@ -11,9 +11,9 @@
          (only-in "commands.rkt" said-author) "derive-again.rkt" "late.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "restrictions.rkt" follows-restrictions?) (only-in "settings.rkt" setting-signal))
 (require-late "../rackmac-pdf/main.rkt"
               make-pdf-file pdf-area pdf-area-h pdf-area-w pdf-area? pdf-changed? pdf-changed-pages pdf-changed-signatures pdf-file-change pdf-file-draw! pdf-file-links pdf-file-marks pdf-file-open pdf-file-outline
-              pdf-file-picture pdf-file-save pdf-file-words pdf-heading-level pdf-heading-page pdf-heading-title pdf-heading-top pdf-heading? pdf-link-boxes pdf-link-target pdf-link?
-              pdf-mark-author pdf-mark-boxes pdf-mark-kind pdf-mark-name pdf-mark-reply-to pdf-mark-text pdf-opened? pdf-opened-asks-not pdf-opened-changes pdf-opened-labels pdf-opened-sizes pdf-opened-turns?
-              pdf-saved-bytes pdf-saved-old-content? pdf-saved? pdf-words
+              pdf-file-picture pdf-file-save pdf-file-unrestricted pdf-file-words pdf-heading-level pdf-heading-page pdf-heading-title pdf-heading-top pdf-heading? pdf-link-boxes pdf-link-target pdf-link?
+              pdf-mark-author pdf-mark-boxes pdf-mark-kind pdf-mark-name pdf-mark-reply-to pdf-mark-text pdf-opened? pdf-opened-asks-not pdf-opened-changes pdf-opened-labels pdf-opened-sizes pdf-opened-turns? pdf-opened-unrestrict?
+              pdf-saved-bytes pdf-saved-old-content? pdf-saved-signatures pdf-saved? pdf-words
               pdf-words-places pdf-words-text pdf-words?)
 (require-late "../rackmac-pdf/words.rkt" words-at? words-boxes words-find words-line-at words-place-at words-word-at)
 (define count/c exact-nonnegative-integer?)
@@ -42,6 +42,10 @@
   [write-changed-pdf (-> bytes? list? (or/c string? bytes?))]
   ;; It takes its time: for start-work. A page's words and its marks, both where the file has them, whatever turn it is shown with.
   [shown-pdf-page-filed (-> shown-pdf? count/c (list/c (or/c #f pdf-words?) list?))]
+  ;; Whether a copy without the author's restrictions can be written. / It takes its time: that copy, with the changes, and whether the file was signed, which the copy no longer is;
+  ;; or why there is none.
+  [shown-pdf-unrestrict? (-> shown-pdf? boolean?)]
+  [unrestricted-pdf (-> bytes? list? (or/c string? (list/c bytes? boolean?)))]
   [time-now (-> string?)]                                        ; as a change has it, in UTC
   [shown-pdf-read (-> bytes? (or/c #f shown-pdf?))]             ; what that gave for these very bytes, while somebody has them
   [shown-pdf-locked? (-> shown-pdf? boolean?)]                  ; it has a password, which nobody gave yet
@@ -77,13 +81,14 @@
 
 ;; sizes: of the pages as the file has them, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
 ;; changes: what can be done to it. now: the changes that it shows. revisions: page -> how often it changed. written: (cons changes pdf-saved) of what was written last, or #f. one-at-a-time: for who gives it other changes.
-(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] one-at-a-time [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable] [password? #:mutable]))
+(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] one-at-a-time [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable] [password? #:mutable] [unrestrict? #:mutable]))
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
     [(? pdf-opened?)
      (define sizes (pdf-opened-sizes answer))
      (set-shown-pdf-changes! s (pdf-opened-changes answer))
+     (set-shown-pdf-unrestrict?! s (pdf-opened-unrestrict? answer))
      (set-shown-pdf-asks-not! s (pdf-opened-asks-not answer))
      (set-shown-pdf-labels! s (pdf-opened-labels answer))
      (set-shown-pdf-turns?! s (pdf-opened-turns? answer))
@@ -107,7 +112,7 @@
            [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f (make-semaphore 1) #f #f '() #f #f (hasheqv) #f) (pdf-file-open file)))
+                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f (make-semaphore 1) #f #f '() #f #f (hasheqv) #f #f) (pdf-file-open file)))
                  (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
                  s]))))
 (define read-ones (make-weak-hasheq))
@@ -219,6 +224,16 @@
               [(? pdf-saved? saved) (set-shown-pdf-written! s (cons changes saved)) (derive-again! 'pdf-state) (pdf-saved-bytes saved)]
               ['too-large "This file is too large for Rackmac to save with its changes. The file on the disk is as it was."]
               [_ "The changes to this file could not be written. The file on the disk is as it was."])]))))
+(define unrestricted-pdf
+  (kernels-own
+   (lambda (bytes changes)
+     (define s (read-shown-pdf bytes))
+     (cond [(string? s) s]
+           [else
+            (match (pdf-file-unrestricted (shown-pdf-file s) changes)
+              [(? pdf-saved? saved) (list (pdf-saved-bytes saved) (eq? (pdf-saved-signatures saved) 'broken))]
+              ['too-large "This file is too large for Rackmac to write a copy of it. The file is as it was."]
+              [_ "The copy without the restrictions could not be written. The file is as it was."])]))))
 (define (time-now)
   (define d (seconds->date (current-seconds) #f))
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))

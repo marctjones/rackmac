@@ -115,6 +115,27 @@
   (until-says #rx"Rackmac leaves that to you[.]$")
   (close-all!))
 
+(test-case "Remove Restriction opens a copy, and says that a signature in it no longer holds"
+  (define (copied name signed? . said)
+    (define view (apply opened name said))
+    (offered! view 'pdf-remove-restriction)
+    (define before (file->bytes (file name)))
+    (check-equal? (run! view 'pdf-remove-restriction) 'done)
+    (until "the copy" (lambda () (frame!) (= (length (open-views)) 2)))
+    (define copy (findf (lambda (v) (not (equal? v view))) (open-views)))
+    (until "the words" (lambda () (frame!) (ormap (lambda (m) (regexp-match? (if signed? #rx"signatures in it no longer hold" #rx"without the restrictions[.]$") m)) (messages))))
+    (offered! copy 'pdf-add-note)
+    (check-false (document-record-source (view-record (current-workspace) copy)) "in no file yet")
+    (check-false (command-applies? 'pdf-remove-restriction (make-context (current-workspace) #:view copy)))
+    (check-false (says? #rx"asks readers not to"))
+    (check-equal? (file->bytes (file name)) before)
+    (close-all!))
+  (copied "free.pdf" #f both '(restricted "copy" "print") '(unrestrict) hello)
+  (copied "free-signed.pdf" #t both '(restricted "copy") '(unrestrict) '(signatures "kept") hello)
+  (define view (opened "closed.pdf" '(restricted "copy") hello))
+  (check-false (command-applies? 'pdf-remove-restriction (make-context (current-workspace) #:view view)))
+  (close-all!))
+
 (test-case "a reply says what it answers"
   (void (opened "reply.pdf" '(page 200 300 (mark "1-0" "note" (100 100 118 118) "Is this right?" "Kim" (255 200 0)) (mark "2-0" "note" (100 100 118 118) "Yes" "Lee" (255 200 0) "1-0"))))
   (define view (first (open-views)))
