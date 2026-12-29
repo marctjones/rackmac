@@ -64,10 +64,18 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 - **A new one:** New .docx Document and New .xlsx File are in the File menu.
 - Open a .docx, .xlsx or .pptx file as you open a note, or drop it on the window. A tab has it, beside your notes.
+- In a Word document, **Font**, **Text Size**, **Text Color** and **Highlight** are in the toolbar and in the Format menu. They change the words you selected.
+- Click a footnote to change it where it stands. Double-click a header or footer to change that, and press Escape to go back to the text.
 - For an .odt or .rtf file, **Open a Copy as .docx** in the File menu makes a Word file of it. Save the copy to keep it.
 - **Prepare to Send** in the File menu makes a copy of a Word file without names and comments.
 - What Rackmac cannot show or change stays in the file, and Rackmac says so.
 - **Compare Two Documents** in the Tools menu shows what differs between two files.
+
+## Write slides as a note
+
+- Open a note and choose **View > Make Slides of This Note**. Each heading begins a slide, and the slides show beside the text while you write.
+- **Slide Show**, above the slides, shows them on the whole screen.
+- **Export Slides as PowerPoint** and **Export Slides as PDF** in the File menu make a file for somebody else. The note stays a note.
 
 ## Read a PDF file
 
@@ -80,7 +88,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Print, or send a PDF or a Word file
 
-**File > Print** prints a note, a text, a program, a Word document or a PDF file. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always on white, whatever the window looks like. A Word document is printed on its own paper, with its headers and footers, and its footnotes come after the text.
+**File > Print** prints a note, a text, a program, a Word document or a PDF file. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always on white, whatever the window looks like. A Word document is printed on its own paper, with its headers, footers and footnotes where they belong.
 
 **File > Export as Word** saves a note as a Word document. Headings, lists and tables are Word's own there, a list of other notes is a table with what it shows now, and charts are pictures. Links to your other notes are only their words, and hidden comments are left out. If your organization has a Word template, choose it in Settings, under Notes: the file then has its styles, page, headers and footers.
 
