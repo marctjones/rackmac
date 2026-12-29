@@ -34,7 +34,7 @@ What Racket's program is built on, version 10.5.0. Apache-2.0, Copyright 1984-20
 - **LZ4:** BSD-2-Clause, Copyright (c) 2011-2020, Yann Collet, in `LICENSE.lz4`.
 - **The Nanopass Infrastructure:** MIT, Copyright (c) 2000-2015 Dipanwita Sarkar, Andrew W. Keep, R. Kent Dybvig, Oscar Waddell, in `LICENSE.nanopass`.
 - **zlib:** Copyright (C) 1995-2022 Jean-loup Gailly and Mark Adler, in `LICENSE.zlib`.
-- **Code in single files,** by Cadence Research Systems, C. David Boyer, Abdulaziz Ghuloum, Olin Shivers, the CHICKEN Team, Gambit's authors and others, in `NOTICES-IN-FILES.txt`.
+- **Code in single files,** by Cadence Research Systems, C. David Boyer, Abdulaziz Ghuloum, Olin Shivers, the CHICKEN Team, Gambit's authors, Case Van Horsen (DecInt) and others, in `NOTICES-IN-FILES.txt`.
 
 <https://cisco.github.io/ChezScheme>
 
