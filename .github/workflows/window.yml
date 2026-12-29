@@ -193,16 +193,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {rally: '0.40', commit: 427098ab, fix: ''}
           - {rally: '0.41.1', fix: ''}
           - {rally: '0.41.1 with the correction', fix: e08e525b}
     name: quitting often, on Rally ${{ matrix.rally }}
     runs-on: macos-latest
     timeout-minutes: 50
+    env:
+      RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: |
+          if [ -n "${{ matrix.commit }}" ]; then
+            git checkout -q ${{ matrix.commit }}
+            git checkout -q ${{ github.sha }} -- rackmac-shell/tests/real-window
+          fi
           git submodule update --init rally
           if [ -n "${{ matrix.fix }}" ]; then git -C rally fetch -q origin claude/project-thread-2nilka; git -C rally cherry-pick -n ${{ matrix.fix }}; git -C rally status --short; fi
           git log -1 --oneline; git -C rally log -1 --oneline; sw_vers
@@ -214,15 +221,15 @@ jobs:
           distribution: full
       - run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - run: |
-          mkdir logs
+          mkdir logs pictures
           raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt rackmac-shell/tests/real-window/quit-often.rkt
       - name: Notes whose spelling is marked
-        run: racket rackmac-shell/tests/real-window/quit-often.rkt 14 marked 2>&1 | tee logs/marked.txt
+        run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 14 marked 2>&1 | tee logs/marked.txt
       - name: Two short notes
-        run: racket rackmac-shell/tests/real-window/quit-often.rkt 8 leave 2>&1 | tee logs/leave.txt
+        run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 8 leave 2>&1 | tee logs/leave.txt
       # the system then stops a program at the first pool that is left out of order
       - name: With pools checked
-        run: OBJC_DEBUG_POOL_ALLOCATION=YES racket rackmac-shell/tests/real-window/quit-often.rkt 4 marked 2>&1 | tee logs/checked.txt
+        run: set -o pipefail; OBJC_DEBUG_POOL_ALLOCATION=YES racket rackmac-shell/tests/real-window/quit-often.rkt 4 marked 2>&1 | tee logs/checked.txt
       - if: always()
         run: |
           sleep 20
@@ -232,5 +239,7 @@ jobs:
         if: always()
         with:
           name: quit ${{ matrix.rally }}
-          path: logs
+          path: |
+            logs
+            pictures
           retention-days: 5
