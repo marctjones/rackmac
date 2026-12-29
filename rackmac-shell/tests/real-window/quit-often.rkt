@@ -1,6 +1,6 @@
 #lang racket/base
 ;; How often Rackmac is aborted while it quits (rally #664): plays the scene that quits, again and again, for so many minutes, and says how each ended.
-;;   racket quit-often.rkt MINUTES
+;;   racket quit-often.rkt MINUTES SCENE
 (require "only-on-github.rkt" compiler/find-exe racket/file racket/runtime-path)
 (define-runtime-path rackmac.rkt "rackmac.rkt")
 (define minutes (string->number (vector-ref (current-command-line-arguments) 0)))
@@ -11,7 +11,7 @@
   (environment-variables-set! variables #"RACKMAC_TEST_PERSON" (path->bytes person))
   (define-values (run _out in _errors)
     (parameterize ([current-environment-variables variables] [current-subprocess-custodian-mode 'kill])
-      (subprocess (current-output-port) #f (current-error-port) (find-exe) rackmac.rkt "leave")))
+      (subprocess (current-output-port) #f (current-error-port) (find-exe) rackmac.rkt (vector-ref (current-command-line-arguments) 1))))
   (close-output-port in)
   (cond [(sync/timeout 90 run) (subprocess-status run)] [else (subprocess-kill run #t) (sync run) 'stuck]))
 (define person (make-temporary-directory "person-~a"))
