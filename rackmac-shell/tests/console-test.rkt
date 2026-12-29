@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The Racket Console (rackmac #684), with the real Racket that is apart where the system can hold one, and inside parts.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" window-close!)
+         (only-in "../../rally/rally/main.rkt" window-close! window-root)
          (only-in "../../rally/rally/editor.rkt" editor-state-string text-view-document)
-         (only-in "../../rally/rally/test.rkt" accessibility-node-value handle-node act! click! find find-all handle-element press! [type! type-in!] window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-value handle-node act! click! find find-all handle-element press! root-focused [type! type-in!] window-run-frame!)
          (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          (rename-in "../../rackmac-kernel/main.rkt") "../code-runner.rkt" "../console-window.rkt" "../files.rkt" "../parts.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
@@ -31,6 +31,9 @@
 (define (open!) (check-equal? (run! #f 'open-racket-console) 'done) (until "the console" console-window) (turns))
 
 (open!)
+(test-case "it opens with the keyboard where one types"
+  (window-run-frame! (console-window))
+  (check-eq? (root-focused (window-root (console-window))) (handle-element (find (console-window) #:name "Console"))))
 (unless (sandbox-problem)
   (test-case "Racket apart from Rackmac gives results, output and mistakes, and keeps what was defined"
     (ready!)

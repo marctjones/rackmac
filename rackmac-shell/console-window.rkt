@@ -2,7 +2,7 @@
 ;; The Racket Console (rackmac #684): a window to try Racket, the part language, or something inside a part of one's own. Typing it is the approval
 ;; (docs/TRUST.md §8). Racket runs apart from Rackmac without reach to files or the network; what is typed into a part has that part's grants.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" button call-soon choice column computed open-window row signal signal-map signal-peek signal-ref signal-set! signal-view text while-attached!
+         (only-in "../rally/rally/main.rkt" button call-soon choice column computed focus! open-window row signal signal-map signal-peek signal-ref signal-set! signal-view text while-attached!
                   window-closed? window-to-front! window?)
          (only-in "../rally/rally/editor.rkt" text-style)
          (only-in "../rally/rally-kit/console.rkt" console make-transcript transcript-add! transcript-clear! transcript-output)
@@ -88,6 +88,7 @@
   (begin!)
   (define changes (registry-signal))
   (define options (computed (lambda () (signal-ref changes) (remove-duplicates (append (places) (list (signal-ref place))))) #:equal? equal?))
+  (define typed-in (console talk #:grow 1))
   (define page
     (column #:align 'stretch
             (column #:padding 12 #:gap 6 #:align 'stretch
@@ -98,7 +99,7 @@
                                         (choice (map place-title its) #:name "Where it runs" #:selection (signal-map (lambda (p) (index-of its p)) place)
                                                 #:on-change (lambda (i) (when i (go-to! (list-ref its i))))))))
                     (text (signal-map place-help place) #:font 'caption #:foreground 'text-2 #:wrap? #t))
-            (console talk #:grow 1)
+            typed-in
             (row #:padding 12 #:gap 8 #:align 'center
                  (text (signal-map (lambda (b) (if b "Running\u2026" "Ready.")) busy?) #:live 'polite #:grow 1)
                  (button (computed (lambda () (let ([at (signal-ref wrong-at)]) (if at (place-button at) "")))) #:visible? (signal-map (lambda (at) (and at #t)) wrong-at)
@@ -109,4 +110,5 @@
   (while-attached! page (lambda () (lambda () (set! current #f) (set! stop-shown void) ((session-end! now)))))
   (set! stop-shown stop!)
   (set! shown (open-window (hear-stop! page) #:title "Racket Console" #:width 680 #:height 480 #:min-width 420 #:min-height 260
-                           #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))
+                           #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!)))
+  (focus! typed-in shown))

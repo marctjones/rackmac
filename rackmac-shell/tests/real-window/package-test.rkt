@@ -119,11 +119,14 @@
   (until "the console" (lambda () (equal? (window-title) "Racket Console")))
   (sleep 5)
   (system-events "keystroke \"(string-append \\\"six \\\" (number->string (* 6 7)))\"" "key code 36")
+  ;; what a screen reader finds in the window: each thing's role and value
   (define (words)
-    (system-events "set all to \"\"" "repeat with e in (entire contents of window 1)" "try" "if role of e is \"AXTextArea\" then set all to all & (value of e)" "end try" "end repeat" "return all"))
-  (until "the result" (lambda () (or (string-contains? (words) "\"six 42\"") (begin (say "~a" (words)) #f))))
+    (system-events "set all to \"\"" "repeat with e in (entire contents of window \"Racket Console\")" "try" "set all to all & (role of e) & \": \" & (value of e) & linefeed" "end try" "end repeat" "return all"))
+  (define heard "")
+  (with-handlers ([exn:fail? (lambda (e) (say "in the console: ~a" heard) (raise e))])
+    (until "the result" (lambda () (set! heard (words)) (string-contains? heard "\"six 42\""))))
   (look! "console")
-  (press! "w" "command down")
+  (system-events "click (first button of window \"Racket Console\" whose subrole is \"AXCloseButton\")")
   (until "the console to close" (lambda () (not (equal? (window-title) "Racket Console")))))
 
 (test-case "it uses nothing of Racket or of Rackmac's source on this machine"
