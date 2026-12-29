@@ -161,6 +161,8 @@ jobs:
           architecture: ${{ inputs.what == 'mcp-macos' && 'arm64' || 'x64' }}
           variant: CS
           distribution: full
+          # in one folder: the packager copies Racket's libraries with their compiled files, which an installation in the system's folders keeps elsewhere
+          dest: ${{ inputs.what == 'mcp-linux' && '/opt/racket' || '' }}
       - name: Rally, with its libraries as people install them
         run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - name: The connection
