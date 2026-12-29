@@ -355,9 +355,9 @@
 ;; The caret has a place in the cells alone, and not after the table in their text.
 (define (last-cell! el)
   (define inner (its el 'inner))
-  (define row (last (text-table-rows (table-of (text-view-document inner)))))
-  (define end (text-table-cell-to (last (text-table-row-cells row))))
+  (define end (last-cell-end (table-of (text-view-document inner))))
   (text-view-select! inner end end))
+(define (last-cell-end t) (text-table-cell-to (last (text-table-row-cells (last (text-table-rows t))))))
 
 ;; Rally's text view brings its own caret in sight, and the note's knows nothing of the cells'.
 (define (show-caret! el)
@@ -371,9 +371,9 @@
     (define main (selection-main (or (signal-peek (text-round-selection (round-of el))) (selection-cursor 0))))
     (void (focus-round! (round-of el) (sel-range-from main) (sel-range-to main)))))
 
-;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, with Shift it breaks the line in the cell, and an arrow or Escape leaves the table.
+;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, with Shift it breaks the line in the cell, and an arrow, Escape or the end of the text
+;; leaves the table: at once, or what is typed right after it would get lost.
 (define (keymap-for el)
-  (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
   (define ((or-leave name side) c)
     (define s (view-context-state c))
     (define after ((hash-ref text-commands name) c))
@@ -384,6 +384,13 @@
            (and (memq name '(up down)) (same-line? (text-view-state-caret after) (text-view-state-caret s))))
        (leave! el side) #t]
       [else after]))
+  (define ((or-past name) c)
+    (define after ((hash-ref text-commands name) c))
+    (define t (table-of (view-context-document c)))
+    (cond
+      [(or (view-context-extend? c) (not (text-view-state? after)) (not t) (< (text-view-state-caret after) (text-table-to t))) after]
+      [(leave! el 'after) #t]
+      [else (view-move (view-context-state c) (last-cell-end t) 'before)]))
   ;; Up in the first line, and Down in the last, go to its ends.
   (define (same-line? a b)
     (define-values (one other) (values (text-view-position-rect (its el 'inner) a) (text-view-position-rect (its el 'inner) b)))
@@ -395,6 +402,8 @@
     (cond [(not cell) #f]
           [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after #:make? #t) #t]
           [else (view-move s (text-table-cell-to (text-table-cell-ref t (add1 (text-table-cell-row cell)) (text-table-cell-column cell))) 'before)]))
+  (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic)))
+                  (values key (if (memq command '(text-end page-down)) (or-past command) command))))
   (for/fold ([keys usual]) ([k (in-list (list (cons 'up (or-leave 'up 'before)) (cons 'left (or-leave 'left 'before)) (cons 'down (or-leave 'down 'after))
                                               (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons '(shift enter) (lambda (c) (view-replace c "<br>")))
                                               (cons 'escape (lambda (_) (or (leave! el 'after) (leave! el 'before)) #t))))])
