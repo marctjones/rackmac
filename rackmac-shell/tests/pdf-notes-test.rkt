@@ -98,6 +98,13 @@
   (check-false (says? #rx"^Remove$"))
   (close-all!))
 
+(test-case "a reply says what it answers"
+  (void (opened "reply.pdf" '(page 200 300 (mark "1-0" "note" (100 100 118 118) "Is this right?" "Kim" (255 200 0)) (mark "2-0" "note" (100 100 118 118) "Yes" "Lee" (255 200 0) "1-0"))))
+  (define view (first (open-views)))
+  (until "the note" (lambda () (run! view 'pdf-next-mark) (says? #rx"^Note by Kim: Is this right[?]$")))
+  (until "the reply" (lambda () (run! view 'pdf-next-mark) (says? #rx"^Reply by Lee to “Is this right[?]”: Yes$")))
+  (close-all!))
+
 (test-case "before a signature breaks, that is said; and so is what stays in the file"
   (define signed #rx"^This file is signed[.] When it is saved with your changes, its signature no longer holds[.]$")
   (define view (opened "signed.pdf" both '(signatures "broken") hello))

@@ -50,8 +50,8 @@
   (add-change! 'pdf-change-note "&Change Note\u2026" "Puts other words in the chosen note, or a note at the chosen highlight." change-note! on-mark? 20 10 #:context 30
                #:arguments (list at-mark (make-argument 'words string-type #:prompt "Note" #:default (lambda (ctx) (fourth (mark-in ctx))))))
   (add-change! 'pdf-remove-mark "&Remove Note or Highlight" "Takes the chosen note or highlight off the page." remove-mark! on-mark? 20 20 #:context 40 #:arguments (list at-mark))
-  (add-command! 'pdf-next-mark "Ne&xt Note or Highlight" "Goes to the next note or highlight in the file." (to-mark #f) 30 10 #:menu 'pdf-review)
-  (add-command! 'pdf-previous-mark "&Previous Note or Highlight" "Goes to the note or highlight before." (to-mark #t) 30 20 #:menu 'pdf-review)
+  (add-change! 'pdf-next-mark "Ne&xt Note or Highlight" "Goes to the next note or highlight in the file." (to-mark #f) read-here? 30 10)
+  (add-change! 'pdf-previous-mark "&Previous Note or Highlight" "Goes to the note or highlight before." (to-mark #t) read-here? 30 20)
   (add-command! 'pdf-zoom-in "Zoom &In" "Shows the pages larger." (lambda (v) (pdf-view-zoom! v 'in)) 6 10 "Mod+=" "Mod+Plus")
   (add-command! 'pdf-zoom-out "Zoom &Out" "Shows the pages smaller." (lambda (v) (pdf-view-zoom! v 'out)) 6 20 "Mod+-")
   (add-command! 'pdf-actual-size "&Actual Size" "Shows the pages about as large as on paper." (lambda (v) (pdf-view-zoom! v 1)) 6 30 "Mod+0")
@@ -100,9 +100,9 @@
   (define view (context-view ctx))
   (call-soon (lambda () (let ([its (hash-ref views view #f)]) (when its (do (car its) (cdr its)))))))
 (define (with-view ctx do) (with-shown ctx (lambda (v _s) (do v))))
-(define (add-command! name title help do group order #:menu [menu 'view] . chords)
+(define (add-command! name title help do group order . chords)
   (register! 'command name (make-command name (lambda (ctx) (with-view ctx do)) #:title title #:help help) #:scope here)
-  (register! 'menu-item name (menu-item name menu group order) #:scope here)
+  (register! 'menu-item name (menu-item name 'view group order) #:scope here)
   (for ([chord (in-list chords)]) (register! 'key-binding (key-chord chord) (invocation-template name '()) #:scope here)))
 
 ;; ---- highlights and notes ---------------------------------------------------------------------------
@@ -112,6 +112,7 @@
 (define (mark-in ctx) (chosen-value-in ctx mark-data?))
 (define ((offers? what) ctx) (and (memq what (offered (context-value ctx))) #t))
 (define (on-mark? ctx) (and (pair? (offered (context-value ctx))) (mark-in ctx) #t))
+(define (read-here? ctx) (and (kind-value? (context-value ctx)) (read-already (context-value ctx)) #t))
 (define (add-change! name title help run applies group order #:arguments [arguments '()] #:key [key #f] #:context [in-context #f])
   (register! 'command name (make-command name run #:title title #:help help #:applies applies #:arguments arguments) #:scope here)
   (register! 'menu-item name (menu-item name 'pdf-review group order) #:scope here)
@@ -161,8 +162,11 @@
 (define (remove-mark! ctx mark)
   (define name (third (mark-of mark)))
   (change! (context-document ctx) "Remove" (lambda (changes) (without-mark changes name))))
-(define ((to-mark back?) v)
-  (pdf-view-next-mark! v back? (lambda (any?) (unless any? (tell-person! "There are no notes or highlights in this file.")))))
+(define ((to-mark back?) ctx)
+  (define changes (second (kind-value-data (context-value ctx))))
+  (with-view ctx (lambda (v) (pdf-view-next-mark! v back? changes (lambda (any?)
+                                                               (derive-again! 'pdf-state)      ; the document may have changed again meanwhile
+                                                               (unless any? (tell-person! "There are no notes or highlights in this file.")))))))
 
 ;; What is told of the changes: before they are saved, what that will do.
 (define (state-words state)
@@ -232,14 +236,14 @@
   (define at (signal 0))
   (define zoom (signal 1))
   (define hover (signal #f))
-  (define mark (signal #f))          ; the one that is chosen: (cons page pdf-mark), or #f
+  (define mark (signal #f))          ; the one that is chosen: (list page pdf-mark the-one-it-answers-or-#f), or #f
   (define changes? (pair? (shown-pdf-changes s)))
   (define count (shown-pdf-count s))
   (define name (document-pane-view p))
   (define view (pdf-view s #:left ((document-pane-place-left p)) #:keep! (document-pane-keep-place! p) #:leaving! (document-pane-leaving! p)
                          #:follow-link! (lambda (words address) (follow-link! p words address))
                          #:on-page (lambda (i) (signal-set! at i)) #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-hover (lambda (a) (signal-set! hover a))
-                         #:on-mark (lambda (its) (signal-set! mark its) ((document-pane-chosen! p) (chosen-of its)))
+                         #:on-mark (lambda (its) (signal-set! mark (and its (list (car its) (cdr its) (pdf-view-answered view (car its) (cdr its))))) ((document-pane-chosen! p) (chosen-of (signal-peek mark))))
                          #:on-mark-key (lambda (what) (when changes? ((document-pane-run! p) (if (eq? what 'remove) 'pdf-remove-mark 'pdf-change-note))))))
   (define news (signal-map (lambda (all) (and all (hash-ref all 'pdf-state #f))) (document-pane-derived p)))
   (define told (signal-map (lambda (now) (or (state-words now) "")) news))
@@ -300,12 +304,14 @@
   (cond
     [(not its) ""]
     [else
-     (define m (cdr its))
+     (match-define (list _ m to) its)
      (define-values (author words) (values (pdf-mark-author m) (pdf-mark-text m)))
-     (string-append (case (pdf-mark-kind m) [(highlight) "Highlight"] [(note) "Note"] [(underline) "Underlined"] [(strike) "Struck through"] [else "Mark"])
+     (string-append (if to "Reply" (case (pdf-mark-kind m) [(highlight) "Highlight"] [(note) "Note"] [(underline) "Underlined"] [(strike) "Struck through"] [else "Mark"]))
                     (if (string=? author "") "" (string-append " by " author))
+                    (if (and to (not (string=? (pdf-mark-text to) ""))) (format " to \u201C~a\u201D" (shortened (pdf-mark-text to))) "")
                     (if (string=? words "") "" (string-append ": " words)))]))
-(define (chosen-of its) (and its (let ([m (cdr its)]) (chosen-value (mark-words its) (pdf-mark-text m) (list 'pdf-mark (car its) (pdf-mark-name m) (pdf-mark-text m))))))
+(define (shortened words) (if (> (string-length words) 60) (string-append (substring words 0 60) "\u2026") words))
+(define (chosen-of its) (and its (let ([m (second its)]) (chosen-value (mark-words its) (pdf-mark-text m) (list 'pdf-mark (car its) (pdf-mark-name m) (pdf-mark-text m))))))
 
 ;; ---- Find -------------------------------------------------------------------------------------------
 

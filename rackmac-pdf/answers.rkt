@@ -21,7 +21,7 @@
   [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))] [labels (or/c #f (vectorof string? #:immutable #t))] [turns? boolean?] [changes (listof change-kind/c)])]
   [answer->opened (-> hash? (or/c #f pdf-opened?))]
   ;; A highlight, a note or something else that somebody put on a page. name: the program's, or the one that a change gave it. color: #rrggbb.
-  [struct pdf-mark ([name string?] [kind (or/c 'highlight 'note 'underline 'strike 'other)] [boxes (listof (list/c real? real? real? real?))] [text string?] [author string?] [color (or/c #f string?)] [when (or/c #f string?)])]
+  [struct pdf-mark ([name string?] [kind (or/c 'highlight 'note 'underline 'strike 'other)] [boxes (listof (list/c real? real? real? real?))] [text string?] [author string?] [color (or/c #f string?)] [when (or/c #f string?)] [reply-to (or/c #f string?)])]
   [answer->marks (-> hash? (or/c #f (listof pdf-mark?)))]
   ;; What the file is after its changes. pages: the ones that show something else now, or #f for all. signatures: what becomes of those in the file.
   [struct pdf-changed ([sizes (vectorof size/c #:immutable #t)] [labels (or/c #f (vectorof string? #:immutable #t))] [pages (or/c #f (listof count/c))] [signatures signatures/c])]
@@ -51,7 +51,7 @@
 ;; target: a page, from 0, with how far down it, if the file says; an address as the file has it, which nothing has checked; or something that is not followed.
 (struct pdf-link (boxes target) #:transparent)
 (struct pdf-heading (level title page top) #:transparent)
-(struct pdf-mark (name kind boxes text author color when) #:transparent)
+(struct pdf-mark (name kind boxes text author color when reply-to) #:transparent)
 (struct pdf-changed (sizes labels pages signatures) #:transparent)
 (struct pdf-refused (change why) #:transparent)
 (struct pdf-saved (bytes signatures old-content?))
@@ -163,7 +163,8 @@
                  (let ([boxes (all-of (its 'boxes) 1000 (lambda (b) (and (box? b) b)))])
                    (and boxes
                         (pdf-mark (written (its 'mark)) (or (for/first ([k (in-list '(highlight note underline strike))] #:when (equal? (its 'kind) (symbol->string k))) k) 'other)
-                                  boxes (written (its 'text "")) (written (one-line* (its 'author ""))) (and (color? (its 'color)) (written (its 'color))) (and (time? (its 'when)) (written (its 'when))))))))))
+                                  boxes (written (its 'text "")) (written (one-line* (its 'author ""))) (and (color? (its 'color)) (written (its 'color))) (and (time? (its 'when)) (written (its 'when)))
+                                  (let ([to (its 'reply-to)]) (and (short? to most-label) (not (string=? to "")) (written to))))))))))
 (define (one-line* s) (string-normalize-spaces (without-marks s)))
 
 (define (signatures-in a) (for/first ([s (in-list '(none kept broken))] #:when (equal? (hash-ref a 'signatures "none") (symbol->string s))) s))

@@ -5,7 +5,7 @@
 ;;   ((password "secret") (restricted "copy" ...) (labels "i" ...) (turns) (outline (1 "One" 0 #f) ...) (changes "highlight" "note") (signatures "broken") (old-content) (old-program) (page 612 792 item ...) ...)
 ;;
 ;; item: (words "Hello" x y), each letter 6 wide and 10 high; (link (left top right bottom) page top) or (link box "address") or (link box); (color r g b), what the page is
-;; filled with, (mark "m1" "highlight" (left top right bottom) "its text" "who made it" (r g b)), and (part r g b left top right bottom), what a part of it is; or what it does when the page is drawn: (crash), (hang), (slow seconds), (lie), (hog). (crash-once file) crashes unless that file is there, which it makes: in no sandbox.
+;; filled with, (mark "m1" "highlight" (left top right bottom) "its text" "who made it" (r g b)), with the name of the mark that it answers after that, and (part r g b left top right bottom), what a part of it is; or what it does when the page is drawn: (crash), (hang), (slow seconds), (lie), (hog). (crash-once file) crashes unless that file is there, which it makes: in no sandbox.
 (require json racket/file racket/list racket/match racket/runtime-path "../wire.rkt")
 (provide stand-in-file stand-in-program)
 (define-runtime-path stand-in-program "stand-in.rkt")
@@ -61,8 +61,8 @@
                                        (hasheq 'level level 'title title 'page (or to (json-null)) 'top (or top (json-null))))))]
         [("marks")
          (answer id (hasheq 'marks (for/list ([m (in-list (named 'mark (page (its 'page))))])
-                                     (match-define (list _ name kind box text author (list r g b)) m)
-                                     (hasheq 'mark name 'kind kind 'boxes (list ((turner q) box)) 'text text 'author author 'color (apply string-append "#" (for/list ([c (list r g b)]) (string-append (if (< c 16) "0" "") (number->string c 16))))))))]
+                                     (match-define (list* _ name kind box text author (list r g b) to) m)
+                                     (hasheq 'reply-to (if (pair? to) (car to) (json-null)) 'mark name 'kind kind 'boxes (list ((turner q) box)) 'text text 'author author 'color (apply string-append "#" (for/list ([c (list r g b)]) (string-append (if (< c 16) "0" "") (number->string c 16))))))))]
         [("change")
          (define-values (new wrong)
            (for/fold ([file opened] [wrong #f]) ([c (in-list (its 'changes))] [i (in-naturals)] #:break wrong)

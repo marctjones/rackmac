@@ -4,7 +4,7 @@
 ;; asks for nothing: after each frame look! sees what is in view and lacking, and says so to the file, which forgets what it was told before.
 (require racket/list racket/match racket/math racket/string rackmac/elements rackmac/pdf)
 (provide pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected? pdf-view-turn!
-         pdf-view-changed! pdf-view-mark pdf-view-choose-mark! pdf-view-next-mark! pdf-view-chosen-lines pdf-view-note-place)
+         pdf-view-changed! pdf-view-answered pdf-view-choose-mark! pdf-view-next-mark! pdf-view-chosen-lines pdf-view-note-place)
 
 ;; ---- what a view knows ------------------------------------------------------------------------------
 
@@ -246,7 +246,10 @@
   (for ([m (in-list (list was to))] #:when m) (repaint! l (car m)))
   (when (and to (pair? (pdf-mark-boxes (cdr to)))) (show-box! l (car to) (first (pdf-mark-boxes (cdr to)))))
   (unless (equal? was to) (run-callback! (frame-of l) 'on-mark to)))
-(define (pdf-view-mark el) (look-at-mark (look-of el)))
+;; The mark on that page that this one answers, or #f.
+(define (pdf-view-answered el page mark)
+  (define to (pdf-mark-reply-to mark))
+  (and to (findf (lambda (m) (string=? (pdf-mark-name m) to)) (hash-ref (look-marks (look-of el)) page '()))))
 ;; By its name, once the page has it.
 (define (pdf-view-choose-mark! el page name)
   (define l (look-of el))
@@ -254,8 +257,9 @@
                (lambda ()
                  (define m (findf (lambda (m) (string=? (pdf-mark-name m) name)) (hash-ref (look-marks l) page '())))
                  (when m (choose-mark! l (cons page m))))))
-;; The next one after the one that is chosen, or from the page that shows on, or the one before; it goes round. then: whether there is any.
-(define (pdf-view-next-mark! el back? then)
+;; The next one after the one that is chosen, or from the page that shows on, or the one before; it goes round. changes: those that the document has now,
+;; which the file may not show yet. then: whether there is any.
+(define (pdf-view-next-mark! el back? changes then)
   (define l (look-of el))
   (define-values (s n at) (values (look-shown l) (count l) (look-at-mark l)))
   (define start (if at (car at) (look-page l)))
@@ -267,6 +271,7 @@
     (hash-set! data 'to-mark #t)
     (start-work
      (lambda ()
+       (shown-pdf-with s changes)
        (define found
          (for/or ([k (in-range (add1 n))])
            (define i (modulo (if back? (- start k) (+ start k)) n))
@@ -275,6 +280,7 @@
            (and (pair? its) (cons i (car its)))))
        (call-soon (lambda ()
                     (hash-remove! data 'to-mark)
+                    (pdf-view-changed! el)
                     (when found (pdf-view-choose-mark! el (car found) (cdr found)))
                     (then (and found #t)))))))
   (void))

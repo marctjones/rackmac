@@ -13,7 +13,7 @@
 (provide
  said-author
  shown-pdf? pdf-heading-level pdf-heading-title pdf-heading-page pdf-heading-top
- pdf-mark-name pdf-mark-kind pdf-mark-boxes pdf-mark-text pdf-mark-author
+ pdf-mark-name pdf-mark-kind pdf-mark-boxes pdf-mark-text pdf-mark-author pdf-mark-reply-to
  pdf-words? pdf-words-text pdf-link? pdf-link-boxes pdf-link-target
  pdf-area pdf-area?
  words-place-at words-at? words-boxes words-word-at words-line-at words-find
@@ -65,8 +65,8 @@
 ;; ---- reading ----------------------------------------------------------------------------------------
 
 ;; sizes: of the pages as the file has them, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
-;; changes: what can be done to it. now: the changes that it shows. revisions: page -> how often it changed. written: (cons changes pdf-saved) of what was written last, or #f.
-(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable]))
+;; changes: what can be done to it. now: the changes that it shows. revisions: page -> how often it changed. written: (cons changes pdf-saved) of what was written last, or #f. one-at-a-time: for who gives it other changes.
+(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] one-at-a-time [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable]))
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
@@ -95,7 +95,7 @@
            [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f #f #f '() #f #f (hasheqv)) (pdf-file-open file)))
+                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f (make-semaphore 1) #f #f '() #f #f (hasheqv)) (pdf-file-open file)))
                  (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
                  s]))))
 (define read-ones (make-weak-hasheq))
@@ -164,22 +164,23 @@
 (struct pdf-state (number signatures old-content? trouble) #:transparent)
 (define shown-pdf-with
   (kernels-own
-   (lambda (s changes)
-     (define was (shown-pdf-state s))
-     (define (now! #:signatures [signatures (pdf-state-signatures was)] #:trouble [trouble #f] #:more [more 0])
-       (define saved (shown-pdf-written s))
-       (set-shown-pdf-state! s (pdf-state (+ (pdf-state-number was) more) signatures (and saved (equal? (car saved) changes) (pdf-saved-old-content? (cdr saved))) trouble))
-       (shown-pdf-state s))
-     (cond
-       [(shown-pdf-locked? s) #f]
-       [(equal? changes (shown-pdf-now s)) (now!)]
-       [else
-        (match (pdf-file-change (shown-pdf-file s) changes)
-          [(pdf-changed _ _ pages signatures)
-           (set-shown-pdf-now! s changes)
-           (set-shown-pdf-revisions! s (for/fold ([all (shown-pdf-revisions s)]) ([i (or pages (in-range (shown-pdf-count s)))]) (hash-update all i add1 0)))
-           (now! #:signatures (if (null? changes) 'none signatures) #:more 1)]
-          [_ (now! #:trouble "The last change to this file could not be made. Undo takes it back.")])]))))
+   (lambda (s changes) (call-with-semaphore (shown-pdf-one-at-a-time s) (lambda () (show-with! s changes))))))
+(define (show-with! s changes)
+  (define was (shown-pdf-state s))
+  (define (now! #:signatures [signatures (pdf-state-signatures was)] #:trouble [trouble #f] #:more [more 0])
+    (define saved (shown-pdf-written s))
+    (set-shown-pdf-state! s (pdf-state (+ (pdf-state-number was) more) signatures (and saved (equal? (car saved) changes) (pdf-saved-old-content? (cdr saved))) trouble))
+    (shown-pdf-state s))
+  (cond
+    [(shown-pdf-locked? s) #f]
+    [(equal? changes (shown-pdf-now s)) (now!)]
+    [else
+     (match (pdf-file-change (shown-pdf-file s) changes)
+       [(pdf-changed _ _ pages signatures)
+        (set-shown-pdf-now! s changes)
+        (set-shown-pdf-revisions! s (for/fold ([all (shown-pdf-revisions s)]) ([i (or pages (in-range (shown-pdf-count s)))]) (hash-update all i add1 0)))
+        (now! #:signatures (if (null? changes) 'none signatures) #:more 1)]
+       [_ (now! #:trouble "The last change to this file could not be made. Undo takes it back.")])]))
 (define (shown-pdf-revision s i) (hash-ref (shown-pdf-revisions s) i 0))
 (define (shown-pdf-as-filed s i box)
   (match-define (cons w h) (vector-ref (shown-pdf-own-sizes s) i))

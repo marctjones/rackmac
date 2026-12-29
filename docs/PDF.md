@@ -261,6 +261,7 @@ answer    {"marks":[{"mark":"12-0","kind":"highlight","boxes":[[72,100,180,114]]
 - `mark` is a name of up to 100 characters. For the file's own marks the program chooses it, the same each time the same bytes are opened. Names that begin with `new-` are Rackmac's.
   They hold until the file is saved: in the saved file, opened as a file, every mark has a name that the program chose.
 - `kind` is `highlight`, `note`, `underline`, `strike` or `other`. `other` can be read and taken out.
+- `reply-to` is there on a note that answers another mark of the page, and is that one's `mark`. When the other one is taken out, the answer stays and has no `reply-to` any more. (Agreed on 2026-12-29 at Excise's question; what becomes of the answers is Rackmac's proposal.)
 - Links and form fields are not among them. The question can have a `turn`, as `links` can.
 - It can be asked of a file without `changes` too, so that its notes can be read.
 
