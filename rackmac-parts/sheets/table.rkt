@@ -53,6 +53,14 @@
                         (when names (for ([n (in-list its)] #:when (new? n)) (hash-ref! places n '(0 . 0))))
                         (set! names its)
                         (sheets-pane p read shown places adds? to-read?)]))))
+;; "B7", "B7, a formula", or "B3 to C5 selected".
+(define (heard-words s cell chosen)
+  (define area (and chosen (selection-area chosen)))
+  (cond [(not cell) ""]
+        [(and area (not (and (= (area-top area) (area-bottom area)) (= (area-left area) (area-right area))))) (string-append (string-replace (area-name s area) ":" " to ") " selected")]
+        [else
+         (define name (sheet-place-name s (car cell) (cdr cell)))
+         (if (string-prefix? (sheet-cell-content s (car cell) (cdr cell)) "=") (string-append name ", a formula") name)]))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
 ;; first: the first row that it is about, as the file counts; the ones above are headings and always show. pickeds: see bars.rkt.
@@ -68,6 +76,7 @@
   (define kinds (signal (hasheqv)))         ; the number of a sheet -> the kinds that were given to its columns, by heading or, without headings, by number
   (define said (signal ""))
   (define place (signal ""))
+  (define heard (signal ""))         ; which cells are selected, for who hears the table: an empty cell says nothing of itself
   (define content (signal ""))
   (define added-up (signal ""))      ; of several selected cells
   (define comments (signal ""))      ; at the chosen cell
@@ -295,6 +304,7 @@
     (signal-set! listed? (and cell (signal-peek changes?) (sheet-cell-list? s (car cell) (cdr cell))))
     (define chosen (cells-chosen s grid))
     (define its (and chosen (totals s (selection-area chosen))))
+    (signal-set! heard (heard-words s cell chosen))
     (signal-set! added-up (cond [(or (not its) (zero? (car its))) ""]
                                 [(zero? (cadr its)) (format "Count: ~a" (car its))]
                                 [else (format "Sum: ~a   Average: ~a   Count: ~a" (caddr its) (cadddr its) (car its))]))
@@ -314,7 +324,7 @@
             (finder-bar find)
             (signal-view asking (lambda (make) (if make (make) (row))))
             (row #:padding 6 #:gap 8 #:align 'center
-                 (text place #:width 72)
+                 (text place #:width 72 #:name heard #:live 'polite)
                  (text content #:grow 1 #:tooltip (signal-map (lambda (s) (if (string=? s "") #f s)) content))
                  (button "Choose\u2026" #:action (lambda () ((document-pane-run! p) 'sheet-choose)) #:visible? listed? #:tooltip "Shows the values that the file allows in this cell")
                  (text said #:live 'polite)
@@ -324,8 +334,8 @@
                          #:tooltip "Goes to the next cell with a comment")
                  (button (signal-map (lambda (on? i all) (string-append (if on? "Hide " "Show ") (if (< i (length all)) (drawings-words (list-ref all i)) "Charts"))) charts? shown sheets) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
                          #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-drawings s)) (not (only-charts? s)))))) shown sheets)))
-            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) prompt) #:padding 6 (text prompt #:wrap? #t))
-            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) comments) #:padding 6 (text comments #:wrap? #t))
+            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) prompt) #:padding 6 (text prompt #:wrap? #t #:live 'polite))
+            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) comments) #:padding 6 (text comments #:wrap? #t #:live 'polite))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
             (signal-view #:grow 1 shown pane-of)
             (if (> count 1)

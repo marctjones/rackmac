@@ -2,7 +2,7 @@
 ;; Libraries that the program with the window offers to parts (docs/ELEMENTS.md): the kernel requires nothing of Rally's window,
 ;; so what a part draws with comes from outside it. A part gets the program's own copy, and only when its source names it.
 (require racket/list "ambient.rkt" "errors.rkt" "register.rkt" "registry.rkt")
-(provide offer-library! offered-for library-identities library-files attach-libraries! offered-names offered? offered-file exported defined-in)
+(provide offer-library! offered-for library-requests library-identities library-files attach-libraries! offered-names offered? offered-file exported defined-in)
 
 ;; path: the module's file, declared and running in the namespace. needs: the request that a part has to have been given, or #f.
 ;; identity: which build it is, for the forms of parts that are kept compiled.
@@ -22,6 +22,12 @@
                 [l (in-value (entry-value e))]
                 #:when (and (hash-ref named (entry-key e) #f) (or (not (library-needs l)) (member (library-needs l) requests))))
     (values (entry-key e) l)))
+;; What a part has to have been given to require the libraries that the texts name.
+(define (library-requests texts)
+  (define named (append-map (lambda (t) (regexp-match* library-name t)) texts))
+  (for*/list ([e (in-list (entries-of (current-registry) 'part-library))]
+              #:when (and (library-needs (entry-value e)) (member (string->bytes/utf-8 (symbol->string (entry-key e))) named)))
+    (library-needs (entry-value e))))
 ;; Each text is searched once for whatever has the look of one, since all the parts are searched at every start.
 (define library-name #rx#"rackmac/[a-z-]+")
 (define (library-identities libraries)

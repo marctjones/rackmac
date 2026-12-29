@@ -136,8 +136,8 @@
 ;; ---- the marks -------------------------------------------------------------------------------------------
 
 ;; As tracked changes in a Word document look, on a light and on a dark ground, and not by colour alone.
-(define added (text-style #:color "#2a9d4a" #:underline 'line))
-(define removed (text-style #:color "#d9453d" #:strike 'line))
+(define added (text-style #:color 'success #:underline 'line))
+(define removed (text-style #:color 'error #:strike 'line))
 (define most-shown 80)
 (define (what-went s)
   (define line (regexp-replace* #px"\\s*\n\\s*" s " \u21b5 "))

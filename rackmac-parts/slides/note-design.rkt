@@ -48,6 +48,7 @@
   (define (go to) (go-to! (case to [(next) (add1 (signal-peek at))] [(previous) (sub1 (signal-peek at))] [(first) 0] [else (sub1 (count))])))
   (define (of-slide get) (computed (lambda () (let ([v (signal-ref shown)]) (get v (min (signal-ref at) (sub1 (shown-slides-count v))))))))
   (define (place v i) (format "Slide ~a of ~a" (add1 i) (shown-slides-count v)))
+  (define heard (signal ""))      ; what is chosen on the slide, for who hears the window
   (define (follow-link! target words)
     (define to (shown-slide-link-place (now) (signal-peek at) target))
     (cond [to (go-to! to)] [(string? target) ((document-pane-follow-link! p) target words)]))
@@ -98,6 +99,7 @@
   (define (choose! place)
     (close-shape!)
     (slide-view-choose! large place)
+    (signal-set! heard (if place (shown-slide-thing-said (now) (index-now) place) ""))
     (tell-chosen!))
   ;; What is chosen here is chosen in the note, once it has what was typed.
   (define telling? #f)
@@ -159,7 +161,7 @@
     (unless (done? outcome) (slide-view-choose! large (slide-view-chosen large))))
 
   (define large
-    (slide-view (now) #:index (signal-peek at) #:name (of-slide (lambda (v i) (string-append (place v i) ". " (shown-slide-text v i)))) #:on-go go #:on-link follow-link!
+    (slide-view (now) #:index (signal-peek at) #:name (of-slide shown-slide-said) #:on-go go #:on-link follow-link!
                 #:on-shape open-shape! #:on-choose choose! #:on-box put-picture! #:on-delete remove-chosen!))
   ((document-pane-attach! p) large)
   (define left #f)             ; which shape was typed in last, and what was selected
@@ -191,6 +193,7 @@
     (wrap-row #:padding 6 #:gap 6 #:align 'center
               (icon-button 'chevron-left #:name "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
               (text (of-slide place) #:live 'polite)
+              (text "" #:name heard #:live 'polite)
               (icon-button 'chevron-right #:name "Next Slide" #:enabled? (of-slide (lambda (v i) (< (add1 i) (shown-slides-count v)))) #:action (lambda () (go 'next)))
               (button "New Slide" #:action (lambda () (void (new-slide!))))
               layout-choice

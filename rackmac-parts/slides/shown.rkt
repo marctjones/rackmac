@@ -5,7 +5,7 @@
 ;; A slide is always laid out in its own points and drawn as a picture as large as it shows, so lines end at the same words at every size.
 (require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "steps.rkt")
 (provide read->shown shown-slides? shown-slides-width shown-slides-height shown-slides-pictures shown-slides-small shown-slides-waiting set-shown-slides-waiting! shown-slides-views set-shown-slides-views!
-         shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio shown-slide-name shown-slide-steps shown-slide-from shown-slides-text shown-slide-source shown-slide-place-of shown-slide-title? shown-slide-choosable shown-slide-at shown-slides-as-read shown-slide-notes-words shown-slide-words
+         shown-slides-count shown-slide-title shown-slide-text shown-slide-said shown-slide-thing-said shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio shown-slide-name shown-slide-steps shown-slide-from shown-slides-text shown-slide-source shown-slide-place-of shown-slide-title? shown-slide-choosable shown-slide-at shown-slides-as-read shown-slide-notes-words shown-slide-words
          shown-slide-shape shown-slide-movables shown-slide-movable shown-slide-next-cell shown-slide-thing shown-slide-place-now shown-slide-come shown-slide-picture? shown-slides-changed!
          slide-selection slide-selection-in slide-selection-name slide-selection-place slide-selection-words slide-selection-range slide-selection-picture? slide-selection-thing slide-selection-cell? slide-selection-shape
          shown-slides-search slide->picture end-words shown-slide-picture-names shown-slide-find shown-slide-place-at shown-slide-link-at shown-slide-link-place shown-slide-shape-box
@@ -24,6 +24,15 @@
 (define (nth v i) (vector-ref (slides-of v) i))
 (define (shown-slide-title v i) (string-join (string-split (slide-title (nth v i))) " "))
 (define (shown-slide-text v i) (vector-ref (slides-read-texts (shown-slides-read v)) i))
+;; For who hears a slide and does not see it: which one it is and all that is on it, and one thing on it that was chosen.
+(define (shown-slide-said v i)
+  (string-join (filter non-empty-string? (list (format "Slide ~a of ~a" (add1 i) (shown-slides-count v)) (vector-ref (slides-read-said (shown-slides-read v)) i))) ". "))
+(define (shown-slide-thing-said v i place)
+  (define f (and place (shown-slide-shape v i place)))
+  (define-values (its words) (values (if f (frame-attrs f) (hasheq)) (string-trim (or (shown-slide-words v i place) ""))))
+  (define alt (string-trim (hash-ref its 'alt "")))
+  (define kind (case (and f (frame-kind f)) [(image) "Picture"] [(table) "Table"] [(title) "Title"] [else (cond [(hash-ref its 'chart #f) "Chart"] [(string=? words "") "Shape"] [else "Text"])]))
+  (string-append (string-join (cons kind (filter non-empty-string? (list words alt))) ": ") ", selected"))
 (define (shown-slide-notes v i) (vector-ref (slides-read-notes (shown-slides-read v)) i))
 (define (shown-slide-hidden? v i) (and (hash-ref (slide-attrs (nth v i)) 'hidden? #f) #t))
 (define (shown-slide-missing v i) (hash-ref (slides-read-missing (shown-slides-read v)) (slide-id (nth v i)) '()))

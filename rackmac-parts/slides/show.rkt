@@ -106,8 +106,8 @@
   ;; something that is said of the slide that shows
   (define (of-slide get) (computed (lambda () (let ([v (signal-ref shown)]) (get v (min (signal-ref at) (sub1 (shown-slides-count v))))))))
   (define (place v i) (format "Slide ~a of ~a" (add1 i) (shown-slides-count v)))
-  ;; for who hears the window and does not see it: the words on the slide too
-  (define (spoken v i) (string-join (filter (lambda (s) (not (string=? s ""))) (list (place v i) (shown-slide-text v i))) ". "))
+  ;; what is chosen on the slide, for who hears the window and does not see it. The slide itself is said by its name
+  (define heard (signal ""))
 
   ;; ---- changes: the words of a shape, and the notes
   (define (commit! target old new above)
@@ -194,7 +194,10 @@
       (tell-chosen!)
       ((document-pane-run! p) 'slide-paste (name-now) (slide-pasted what))))
   (define (choose! place) (slide-view-choose! large place) (tell-chosen!))
-  (define (choose-frame! place) (close-shape!) (choose! place))
+  (define (choose-frame! place)
+    (close-shape!)
+    (choose! place)
+    (signal-set! heard (if place (shown-slide-thing-said (now) (signal-peek at) place) "")))
   ;; What commands are about: the slide, what is chosen on it, and while its words are typed in, which of them.
   (define (tell-chosen!)
     (define place (slide-view-chosen large))
@@ -214,7 +217,7 @@
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 
   (define large
-    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)
+    (slide-view (now) #:index (signal-peek at) #:name (of-slide shown-slide-said) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)
                 #:on-link follow-link! #:on-delete (if to-read? void (on-thing 'slide-remove-thing)) #:on-copy copy! #:on-cut cut!))
   ((document-pane-attach! p) large)
   (define editor
@@ -265,10 +268,11 @@
                 small
                 (column #:grow 1 #:align 'stretch
                         (finder-bar find)
-                        (row #:padding 6 #:gap 6 #:align 'center
+                        (wrap-row #:padding 6 #:gap 6 #:align 'center
                              (button "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
                              (button "Next Slide" #:enabled? (of-slide (lambda (v i) (< (add1 i) (shown-slides-count v)))) #:action (lambda () (go 'next)))
                              (text (of-slide place) #:live 'polite)
+                             (text "" #:name heard #:live 'polite)
                              (column #:visible? (not to-read?) (button "New Slide" #:action add!))
                              (button "Slide Show" #:action (lambda () (start 'here))))
                         (column #:visible? (signal-map (lambda (words) (not (string=? words ""))) remarks) #:padding 6 (text remarks #:wrap? #t #:foreground 'text-2))

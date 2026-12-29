@@ -2,9 +2,9 @@
 ;; The Settings window: a line for each settings-item of the registry (settings.rkt), in its section, or those with the words that are typed. The
 ;; lines of a part come and go with it. What is chosen applies at once and there is nothing to confirm; a button takes one setting back.
 (require racket/contract/base racket/list racket/math racket/path racket/string
-         (only-in "../rally/rally/main.rkt" action action? button choice column computed element? focus! has-the-words? list-source list-view number-field open-window row scroll-area signal
+         (only-in "../rally/rally/main.rkt" action action? button choice column computed element? focus! has-the-words? list-source list-view number-field open-window row scroll-area set-property! signal
                   signal-map signal-peek signal-ref signal-set! signal-view
-                  switch text text-field theme-families theme-family-name window-closed? window-content window-to-front! window?)
+                  switch text text-field theme-families theme-family-id theme-family-name window-closed? window-content window-to-front! window?)
          (only-in "../rally/rally-kit/theme-picker.rkt" theme-picker)
          "../rackmac-kernel/main.rkt" (only-in "files.rkt" kinds-in-settings) "folders.rkt" "look.rkt" "registry-changes.rkt" "settings.rkt" "stop.rkt" "surface-text.rkt" "workspace.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]      ; Settings…, given what opens the window it is in front of
@@ -16,8 +16,10 @@
 (define (open-settings! owner)
   (if (and shown (not (window-closed? shown)))
       (window-to-front! shown)
-      (set! shown (open-window (hear-stop! (settings-page)) #:title "Settings" #:width 520 #:height 620 #:min-width 380 #:min-height 240
-                               #:menu-bar? #f #:follow-appearance window-theme #:owner (owner))))
+      (begin
+        (set! shown (open-window (hear-stop! (settings-page)) #:title "Settings" #:width 520 #:height 620 #:min-width 380 #:min-height 240
+                                 #:menu-bar? #f #:follow-appearance window-theme #:owner (owner)))
+        (focus! (named-in (window-content shown) "Find a Setting"))))      ; so a screen reader says more than the window's name, and a setting is found by typing
   shown)
 
 (define (items)
@@ -79,7 +81,14 @@
   (define label (settings-item-label item))
   (if (button-item? item)
       label
-      (format "~a: ~a" label (signal-peek (setting-signal (entry-key e) place)))))
+      (string-append label ": " (value-words (settings-item-control item) (signal-peek (setting-signal (entry-key e) place))))))
+;; As its line below has it.
+(define (value-words its value)
+  (cond [(eq? its 'switch) (if value "On" "Off")]
+        [(eq? its 'themes) (or (for/first ([f (in-list theme-families)] #:when (eq? (theme-family-id f) value)) (theme-family-name f)) (format "~a" value))]
+        [(and (pair? its) (memq (first its) '(choice choice-of))) (cond [(assoc value (choices-of its)) => cdr] [else (format "~a" value)])]
+        [else (format "~a" value)]))
+(define (choices-of its) (if (eq? (first its) 'choice) (rest its) ((second its))))
 (define (button-item? item) (and (pair? (settings-item-control item)) (eq? (car (settings-item-control item)) 'button)))
 (define (settings-found entries place)
   (apply column #:padding 20 #:gap 24 #:align 'stretch
@@ -109,10 +118,8 @@
 (define (line name item place)
   (define label (settings-item-label item))
   (define help (settings-item-help item))
-  (define words
-    (column #:grow 1 #:gap 2 #:align 'stretch
-            (text label)
-            (and help (text help #:font 'caption #:foreground 'text-2 #:wrap? #t))))
+  (define explained (and help (text help #:font 'caption #:foreground 'text-2 #:wrap? #t)))
+  (define words (column #:grow 1 #:gap 2 #:align 'stretch (text label) explained))
   (define back
     (and (not (button-item? item))
          (button (if place "As in All" "Usual") #:name (string-append (if place "As in All Documents: " "Back to Usual: ") label) #:style-class 'subtle
@@ -121,6 +128,7 @@
   (define its
     (with-handlers ([exn:fail? (lambda (_) (text "This cannot be shown." #:foreground 'text-2))])
       (control name item place)))
+  (when explained (set-property! its 'described-by (list explained)))    ; a screen reader says it after the control's name
   (if (eq? (settings-item-control item) 'themes)      ; too wide to stand beside its words
       (column #:gap 8 #:align 'stretch (row #:gap 16 #:align 'center words back) its)
       (row #:gap 16 #:align 'center words back its)))
@@ -149,7 +157,7 @@
      (number-field (signal-map exact-round now) #:name label #:width 90 #:min (second its) #:max (third its)
                    #:on-change (lambda (n) (choose! (exact-round n))))]
     [(memq (first its) '(choice choice-of))
-     (define all (if (eq? (first its) 'choice) (rest its) ((second its))))
+     (define all (choices-of its))
      (define options (map car all))
      (choice (map cdr all) #:name label #:selection (signal-map (lambda (v) (index-of options v)) now)
              #:on-change (lambda (i) (choose! (list-ref options i))))]

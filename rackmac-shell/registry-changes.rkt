@@ -9,6 +9,9 @@
           [following (-> (-> scope-chain? any/c) (-> workspace? (or/c #f view-id?)) signal?)]
           ;; What tells who provides a service there: another value when that may be somebody else.
           [provider-of (-> symbol? scope-chain? any/c)]
+          ;; Another value when a function of a part was given another definition while the part goes on, or something goes round one or no longer does: for whoever
+          ;; keeps what a part worked out.
+          [functions-now (-> list?)]
           [chain-at (-> workspace? (or/c #f view-id?) scope-chain?)]))
 
 (define (chain-at w view) (scope-chain w (current-registry) view))
@@ -27,6 +30,10 @@
             #:equal? equal?))
 (define (provider-of service chain)
   (cons (setting-ref (string->symbol (format "services.~a" service)) chain) (map entry-id (registry-entries 'service service))))
+
+(define (functions-now)
+  (append (map entry-id (registry-entries 'live-change))
+          (for/list ([e (in-list (registry-entries 'wrap))] #:when (eq? (car (entry-key e)) 'function)) (entry-id e))))
 
 (define changes #f)
 (define (registry-signal)

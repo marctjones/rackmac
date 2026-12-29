@@ -24,8 +24,9 @@
 ;; Searches until the first row says this, since a file may still be read, and gives all that is listed.
 (define (search typed said)
   (until said (lambda ()
+                (define before (rows))       ; the search starts at the next turn
                 (check-equal? (run! (active-view (current-workspace)) 'search-open-tabs typed) 'done)
-                (until "an answer" (lambda () (not (equal? (words-of (rows)) '("Looking\u2026")))))
+                (until "an answer" (lambda () (not (or (eq? (rows) before) (equal? (words-of (rows)) '("Looking\u2026"))))))
                 (let ([w (words-of (rows))]) (and (equal? (first w) said) (not (regexp-match? #rx"not read yet" (last w))) (rest w))))))
 (define (go-to! line)
   (define r (let look ([rows (rows)]) (for/or ([r (in-list rows)]) (if (equal? (panel-item-cells r) (list line)) r (look (panel-item-children r))))))

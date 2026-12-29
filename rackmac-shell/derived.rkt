@@ -32,11 +32,15 @@
 
 ;; What the last look was at: a caret that moved, or a message, asks for nothing.
 (define seen (cons #f #f))
+(define functions '())      ; and how the functions of parts stood (registry-changes.rkt): when that is other, all is worked out again
 (define (look-at! w)
   (define r (current-registry))
   (define now (cons (workspace-documents w) (registry-generation r)))
   (unless (and (eq? (car seen) (car now)) (eqv? (cdr seen) (cdr now)))
     (set! seen now)
+    (define functions-then functions)
+    (set! functions (functions-now))
+    (unless (equal? functions functions-then) (set! jobs (for/hash ([(key j) (in-hash jobs)]) (values key (struct-copy job j [asked #f])))))
     (look-again! w r)))
 (define (wanted-of w r number)          ; name -> entry
   (define chain (root-scope-chain w r number))
