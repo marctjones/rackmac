@@ -84,13 +84,15 @@
   (define asked-to-list? (signal #f))
   (define listing? (signal-map (lambda (asked? now) (and asked? (several-requests? now))) asked-to-list? shown))
   (define conversation-view (text-view conversation #:grow 1 #:visible? (signal-map not listing?) #:name "Conversation" #:read-only? #t))
+  (define (to-the-end!) (text-view-scroll-to! conversation-view (string-length said)))
   (define (show-words! now)
     (define words (as-text now))
+    (define at-end? (text-view-position-rect conversation-view (string-length said)))
     (unless (equal? words said)
-      (define at-end? (text-view-position-rect conversation-view (string-length said)))
       (set! said words)
-      (signal-set! conversation (text-document words))
-      (when at-end? (text-view-scroll-to! conversation-view (string-length words)))))
+      (signal-set! conversation (text-document words)))
+    ;; Again after the layout: the buttons that come with a change take some of its height.
+    (when at-end? (to-the-end!) (element-after-layout! conversation-view to-the-end!)))
   (while-attached! conversation-view (lambda () (show-words! (signal-peek shown)) (signal-observe! shown show-words!)))
   (define question (text-area typed #:name "Ask the Assistant" #:lines 3 #:on-change (lambda (s) (signal-set! typed s))))
   ;; After the window has put the keyboard in the panel, which is on the first button.
