@@ -2,7 +2,7 @@
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
 (require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt" "private/part-forms.rkt"
-         "private/question.rkt" "private/start.rkt" "private/trying.rkt")
+         "private/question.rkt" "private/start.rkt" "private/trying.rkt" "private/unasked.rkt")
 
 (provide
  (contract-out
@@ -49,6 +49,9 @@
   [struct live-change ([module string?] [name (or/c #f symbol?)] [text string?] [before (or/c #f string?)] [entries list?]) #:omit-constructor]
   [live-changes (-> owner? (listof live-change?))]
   [take-back-change! (-> owner? live-change? (or/c #f (cons/c string? any/c)))]     ; gives what try-in-part gives
+  [form-around (-> string? exact-nonnegative-integer? (or/c #f (list/c (or/c #f symbol?) exact-nonnegative-integer? exact-nonnegative-integer?)))]
+  ;; What the part's program plainly needs and its manifest does not ask for.
+  [unasked-requests (-> path-string? (listof known-request?))]
   [part-question (-> path-string? (or/c #f question?))]
   [request-words (-> (or/c known-request? approved-request?) string?)]
   [request-by-name? (-> known-request? boolean?)]     ; it asks for a program that the person has to point to

@@ -4,7 +4,7 @@
 ;; that was given the function before: a command, a key, a view. Rackmac's own parts are compiled without this until a part of the person's goes round one of
 ;; their functions (start.rkt).
 (require (for-syntax racket/base) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "registry.rkt")
-(provide live-define live-form live-functions function-key function-key-parts wraps-of-functions)
+(provide live-define live-form live-functions keep-with-functions! kept-with-functions function-key function-key-parts parts-gone-round)
 
 ;; ---- the functions of a part ------------------------------------------------------------------------
 
@@ -26,14 +26,20 @@
          (kept-value kept)]))
 (define (functions-of o) (let ([kept (hash-ref (unbox tables) o #f)]) (or (and kept (let ([its (kept-value kept)]) (and its (unbox its)))) (hash))))
 ;; The names of the functions of a loaded part that can be changed and gone round, each as (cons module name).
-(define (live-functions o) (hash-keys (functions-of o)))
+(define (live-functions o) (filter pair? (hash-keys (functions-of o))))
+;; Something else that is kept for as long as the part is there, under a symbol.
+(define (keep-with-functions! o key value) (change-table! (table-of o) (lambda (t) (hash-set t key value))))
+(define (kept-with-functions o key) (hash-ref (functions-of o) key #f))
+(define (change-table! table f) (let retry () (define old (unbox table)) (unless (box-cas! table old (f old)) (retry))))
 
 ;; What names a function of a part in the registry and in a request: "markdown/main.rkt/bold".
 (define (function-key part module name) (string->immutable-string (format "~a/~a/~a" part module name)))
 (define (function-key-parts key)
   (define m (and (string? key) (regexp-match #rx"^([^/]+)/([^/]+[.]rkt)/(.+)$" key)))
   (and m (list (string->symbol (cadr m)) (caddr m) (string->symbol (cadddr m)))))
-(define (wraps-of-functions r) (filter (lambda (e) (eq? 'function (car (entry-key e)))) (entries-of r 'wrap)))
+;; The parts whose functions these requests are to go round.
+(define (parts-gone-round requests)
+  (for*/list ([q (in-list requests)] #:when (and (eq? 'wrap (car q)) (eq? 'function (caadr q))) [parts (in-value (function-key-parts (cadadr q)))] #:when parts) (car parts)))
 
 ;; What the definition gives its name: proc behind a function that is there already, or a new one. fixed: makes a procedure that takes as many arguments as proc,
 ;; when it takes no others, given what to call; it is much faster. #f for one that has optional arguments or keywords.
@@ -54,7 +60,7 @@
         (set-own! f proc)
         (define standing (if fixed (fixed f) (any-arguments f proc)))
         (set-held-function-standing! f standing)
-        (let retry () (define old (unbox table)) (unless (box-cas! table old (hash-set old at f)) (retry)))
+        (change-table! table (lambda (t) (hash-set t at f)))
         standing])]))
 (define (set-own! f proc)
   (set-held-function-own! f proc)

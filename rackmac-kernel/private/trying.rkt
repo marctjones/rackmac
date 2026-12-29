@@ -12,10 +12,9 @@
 ;; Entries, so that they go with the part, and so that whoever shows them hears of each.
 (define-registry-kind live-change
   #:key any/c #:value live-change? #:role 'data #:access 'kernel #:doc "Something that a person changed in a part while it runs.")
-(define-registry-kind part-as-loaded
-  #:key symbol? #:value part-source? #:role 'data #:access 'kernel #:doc "The files of a part that can be changed while it runs, as they were when it was loaded.")
 (define (add-for! o kind key value) (void (registry-swap! (lambda (r) (registry-add r kind key value everywhere o #f #f)))))
-(define (keep-written! o written) (add-for! o 'part-as-loaded (owner-id o) written))
+;; The files of the part as they were when it was loaded.
+(define (keep-written! o written) (keep-with-functions! o 'as-loaded written))
 (define (own-entry o kind key) (findf (lambda (e) (eq? (entry-owner e) o)) (entries-for (current-registry) kind key)))
 (define (remove! es) (registry-swap! (lambda (r) (values (registry-remove r (filter (lambda (e) (hash-has-key? (registry-entries r) (entry-id e))) es)) (void)))))
 ;; The newest first.
@@ -58,7 +57,8 @@
         (parameterize ([current-namespace inside] [current-output-port out] [current-error-port out])
           (call-with-values (lambda () (eval compiled))
                             (lambda results (for ([r (in-list results)] #:unless (void? r)) (print r) (newline)))))
-        (when note? (call-in-kernel (lambda () (note-change! o name form (text-of form text) before))))
+        ;; one in ordinary Racket has no definitions that can be found in its text and put back
+        (when (and note? (not ordinary?)) (call-in-kernel (lambda () (note-change! o name form (text-of form text) before))))
         (next))))
   ((owner-enter o)
    (lambda ()
@@ -99,8 +99,7 @@
     (unless (equal? before text) (add-for! o 'live-change key (live-change module name text before registered)))))
 ;; What the definition said when the part was loaded, or #f.
 (define (text-as-loaded o module name)
-  (define e (own-entry o 'part-as-loaded (owner-id o)))
-  (define written (and e (entry-value e)))
+  (define written (kept-with-functions o 'as-loaded))
   (define theirs (and written (hash-ref (hash-ref (part-source-new written) module #hasheq()) name #f)))
   (define file+content (or theirs (let ([content (and written (hash-ref (part-source-modules written) module #f))]) (and content (cons module content)))))
   (define its (and file+content (findf (lambda (d) (eq? (part-definition-name d) name)) (definitions-in-module (car file+content) (cdr file+content)))))

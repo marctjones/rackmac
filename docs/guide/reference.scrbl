@@ -12,7 +12,7 @@
 This page has every name that is Rackmac's own in the language of a part and in the libraries a part can require. How to
 make a part is in the guide, @tt{docs/guide/parts.scrbl}, and its programs, in @tt{docs/guide/parts}, show most of these names at work.
 
-A @italic{part} begins with @tt{#lang rackmac/part}, and provides a procedure @tt{start} that is called with the part's grants.
+A @italic{part} begins with @tt{#lang rackmac/part}. Its main file runs when the part is turned on, and a procedure @tt{start} that it defines is called then with the part's grants.
 Everything a part registers is taken away when the part is turned off or loaded again.
 
 @table-of-contents[]
@@ -207,6 +207,49 @@ A command has to be registered before the key, menu item or button that runs it.
 (register! 'key-binding (key-chord "Mod+Alt+Shift+3") shout #:scope (in-mode 'drafting #:kind 'markdown))
 (register! 'key-binding (key-chord "Mod+Alt+Shift+4") shout #:scope (in-region 'code-block))
 (register! 'key-binding (key-chord "Mod+Alt+Shift+5") shout #:scope (in-document 1))
+}|
+
+@bold{In fewer words}
+
+These are made of the names above and below, and do nothing that those cannot do. Running one again in a part that goes on takes the place of what it added before.
+
+@defform[(define-command (name ctx [argument type option ...] ...) help option ... body ...)]{
+Defines the procedure @tt{name}, and registers a command that calls it. @tt{help} is a string and may be left out. The options are @tt{#:title}, which is made of the name when it is left out; @tt{#:key}, a string as for
+@racket[key-chord]; @tt{#:applies}, @tt{#:repeatable?} and @tt{#:scope}. An argument's options are those of @racket[make-argument]. What the body gives is ignored, unless it is an invocation or a list of them.}
+@defproc[(selected-text [ctx context?]) string?]{What is selected in the text that the command is run in, and @tt{""} when only the caret is there.}
+@defproc[(caret-position [ctx context?]) exact-nonnegative-integer?]{Where the selection ends, which is where the caret is when nothing is selected.}
+@defproc[(whole-text [ctx context?]) string?]{All of the text, as it is now.}
+@defproc[(replace-selection! [ctx context?] [words string?]) void?]{Puts the words in the place of what is selected.}
+@defproc[(insert-text! [ctx context?] [words string?]) void?]{Puts the words where the selection ends.}
+@defproc[(replace-text! [ctx context?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [words string?]) void?]{Puts the words in the place of what is between the two positions, in the text as it is now.}
+@defproc[(in-text? [ctx context?]) boolean?]{Whether a text is in front: for @tt{#:applies}.}
+
+These work in a command made with @racket[define-command], and in what that calls. What is selected is found again after each change, and all the changes are one step for Undo.
+
+@example[#:runs 'frame #:in "tea"]|{
+(define-command (frame ctx)
+  "Puts a line in a frame of dashes."
+  #:key "Mod+Alt+Shift+6" #:applies in-text?
+  (define words (whole-text ctx))
+  (replace-text! ctx 0 (string-length words) (string-append "- " words))
+  (insert-text! ctx (if (= 0 (caret-position ctx)) "" " -")))
+(define-command (loud ctx)
+  (replace-selection! ctx (string-upcase (selected-text ctx))))
+}|
+
+@defproc[(bind-key! [key string?] [command symbol?] [#:scope scope scope? everywhere]) void?]{Gives the command that key. For a command of somebody else's it needs the grant to call it.}
+@defproc[(wrap-command! [command symbol?] [around procedure?]) void?]{Has @tt{around} called in the place of the command, with a procedure that does what the command did, the context and the command's arguments.
+For a command of somebody else's it needs the grant @tt{(wrap (command name))}.}
+@defproc[(wrap-function! [part symbol?] [file string?] [name symbol?] [around procedure?]) void?]{The same for a function that is defined at the top of a file of a part, with that function and its arguments.
+It needs the grant @tt{(wrap (function "part/file.rkt/name"))}.}
+@defproc[(granted [request list?]) grant?]{What the part was given for that request. It raises an exception when that was not allowed.}
+
+@example[#:needs '((wrap (function "text/main.rkt/replace")) (clipboard-read))]|{
+(define-command (hello ctx) (void))
+(bind-key! "Mod+Alt+Shift+7" 'hello)
+(wrap-command! 'hello (lambda (next ctx . arguments) (apply next ctx arguments)))
+(wrap-function! 'text "main.rkt" 'replace (lambda (next . arguments) (apply next arguments)))
+(grant-request (granted '(clipboard-read)))
 }|
 
 @bold{Settings and kinds of document}

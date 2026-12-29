@@ -58,7 +58,17 @@
   (check-exn exn:fail? (lambda () ((hash-ref (part-started p) 'greet) "Ann")))
   (check-equal? (error-line (report-detail (first (reports-about 'greeter)))) '("words.rkt" . 4))
   (end-part! p)
-  (check-equal? (filter (lambda (e) (memq (entry-kind e) '(live-change part-as-loaded))) (registry-entries 'live-change)) '()))
+  (check-equal? (filter (lambda (e) (eq? (entry-kind e) 'live-change)) (registry-entries 'live-change)) '()))
+
+(test-case "a definition with what a contract lifts out of it names its lines too"
+  (write-in "writer" "part.rktd" "(part 1 (id writer))")
+  (write-in "writer" "main.rkt" "#lang rackmac/part" "(require rackmac/text)" "(define (size s) (rope-length (string->rope s)))" "(define (start _) (lambda (s) (size s)))")
+  (define p (load! "writer"))
+  (check-equal? ((part-started p) "abc") 3)
+  (check-equal? (run! p "(define (size s)\n  (define m (make-document (string->rope s)))\n  (if (document? m) (rope-length (document-text m)) (car s)))" #:source "main.rkt" #:line 3) "")
+  (check-equal? ((part-started p) "abcd") 4)
+  (check-equal? (cdr (run! p "(make-document\n (car 5))" #:source "main.rkt" #:line 7)) '("main.rkt" . 8))
+  (end-part! p))
 
 (test-case "what an expression registered goes when it is taken back"
   (define p (load! "greeter"))

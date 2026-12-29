@@ -53,7 +53,7 @@
                      (list (tt l))))))
 
 (define (definition? form)
-  (match form [(cons (or 'define 'define-values 'struct 'define-syntax-rule) _) #t] [_ #f]))
+  (match form [(cons (or 'define 'define-values 'define-command 'struct 'define-syntax-rule) _) #t] [_ #f]))
 
 ;; The forms in a string, each as it is written there and as data.
 (define (forms-in written)

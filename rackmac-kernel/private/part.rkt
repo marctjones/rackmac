@@ -2,7 +2,7 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/file racket/list racket/match racket/path
-         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "live.rkt" "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
+         "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines tried-with-lines) (only-in "line-marks.rkt" mark-lines) "live.rkt" "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
          part-libraries names-for-parts every-name-for-parts file-that-defines part-space shared-space compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
@@ -248,6 +248,7 @@
 ;; while it runs names its line (line-marks.rkt). Both take some time.
 (define (compile-part source space #:live? [live? #f])
   (define modules (part-source-modules source))
+  (define main (part-manifest-main (part-source-manifest source)))
   (define (add name above done)
     (cond
       [(assoc name done) done]
@@ -258,10 +259,13 @@
                      (values its-name (read-forms (car file+content) (cdr file+content)))))
        (define forms (replace-definitions (read-forms name (hash-ref modules name)) new))
        (define before (for/fold ([done done]) ([r (in-list (own-requires forms))]) (add r (cons name above) done)))
-       (define form (compile-module name forms space #:live? live?))
+       (define form (compile-module name (if (equal? name main) (with-start forms) forms) space #:live? live?))
        (declare-part! (list form) space)
        (cons (cons name form) before)]))
-  (reverse (map cdr (add (part-manifest-main (part-source-manifest source)) '() '()))))
+  (reverse (map cdr (add main '() '()))))
+;; A part's main module gives its start when it defines one, whether it says so or not.
+(define (with-start forms)
+  (if (memq 'start (map form-name forms)) (append forms (list (datum->syntax #f '(provide start)))) forms))
 
 ;; Under a weaker code inspector, so source that names an unsafe or protected operation is refused. The libraries the
 ;; expander loads for its macros are loaded under the kernel's own: Racket refuses them otherwise. language: only the tests
@@ -278,7 +282,8 @@
 ;; variable of the module that a weaker one may not name; it runs under the part's.
 (define (compile-tried form namespace)
   (parameterize ([current-namespace namespace] [compile-enforce-module-constants #f])
-    (compile (mark-lines (expand (namespace-syntax-introduce form)) (lambda (source) (and (string? source) source))))))
+    (define its (namespace-syntax-introduce form))
+    (compile (if (string? (syntax-source form)) (datum->syntax #f (list #'tried-with-lines its)) its))))
 (define (loading-under strong)
   (define load (current-load/use-compiled))
   (lambda (path expected) (parameterize ([current-code-inspector strong]) (load path expected))))
@@ -293,11 +298,16 @@
 ;; Runs the part's modules: only for a thunk that runs as the part.
 (define (start-of source)
   (define main (string->symbol (part-manifest-main (part-source-manifest source))))
-  (check-start main (dynamic-require `(quote ,main) 'start (lambda () #f))))
+  (check-start main (run-for-start `(quote ,main))))
+;; Its start, or #f. Asked for a name that a module does not have, Racket does not run the module.
+(define (run-for-start module)
+  (dynamic-require module #f)
+  (dynamic-require module 'start (lambda () #f)))
+;; One that has none has done all when its modules have run.
 (define (check-start main start)
-  (unless (and (procedure? start) (procedure-arity-includes? start 1))
-    (error 'part "~a must provide start, a function of one argument, its grants" main))
-  start)
+  (cond [(not start) void]
+        [(and (procedure? start) (procedure-arity-includes? start 1)) start]
+        [else (error 'part "~a: start must be a function of one argument, its grants" main)]))
 
 ;; ---- a part in ordinary Racket -------------------------------------------------------------------
 
@@ -339,7 +349,7 @@
          (define its (datum->syntax #f (cons #'module (cdr pieces)) form))
          (eval (if live? (mark-lines (expand its) (lambda (source) (and (equal? source file) (path->string name)))) its)))]))
   (parameterize ([current-load/use-compiled load-module] [compile-enforce-module-constants (not live?)])
-    (check-start main (dynamic-require (build-path folder main) 'start (lambda () #f)))))
+    (check-start main (run-for-start (build-path folder main)))))
 
 ;; ---- keeping compiled parts -----------------------------------------------------------------------
 

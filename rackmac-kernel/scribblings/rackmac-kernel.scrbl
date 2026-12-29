@@ -1856,6 +1856,29 @@ that call it, also those that were given the function before. @racket[live-chang
 (delete-directory/files trying)
 ]}
 
+@defproc[(form-around [text string?] [at exact-nonnegative-integer?]) (or/c #f (list/c (or/c symbol? #f) exact-nonnegative-integer? exact-nonnegative-integer?))]{
+The form at the top of a module's text that the place is in, or that ends there: what it defines, or @racket[#f], and from where to where it is. It gives @racket[#f] between two
+forms. What comes after the form may be unfinished.
+
+@examples[#:eval ev
+(form-around "#lang rackmac/part\n(define n 5)\n(display n" 25)
+(form-around "#lang rackmac/part\n(define n 5)\n(display n" 34)
+]}
+
+@defproc[(unasked-requests [path path-string?]) (listof known-request?)]{
+What the program of the part at @racket[path] plainly needs and its manifest does not ask for: what it takes with @racket[granted] or out of its grants, commands of others that it runs or gives a
+key, what it goes round, and what the libraries and kinds that it uses need. The program is read and not run. Nothing is given by this: whoever adds the requests to the manifest is asked
+about them as always. It never gives @racket['(full)], or the taking of a name.
+
+@examples[#:eval ev
+(define asks (make-temporary-directory))
+(with-output-to-file (build-path asks "part.rktd") (lambda () (write '(part 1 (id asks)))))
+(with-output-to-file (build-path asks "main.rkt")
+  (lambda () (displayln "#lang rackmac/part\n(define-command (words ctx) (insert-text! ctx (clipboard-text (granted '(clipboard-read)))))")))
+(unasked-requests asks)
+(delete-directory/files asks)
+]}
+
 @deftogether[(
 @defproc[(live-changes [part owner?]) (listof live-change?)]
 @defproc[(take-back-change! [part owner?] [change live-change?]) (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?))))]
