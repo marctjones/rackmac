@@ -129,7 +129,7 @@
 ;; ---- the frame: the keyboard, and what shows -----------------------------------------------------------
 
 (define-element pdf-frame
-  #:properties (properties [on-page void] [on-zoom void] [on-hover void] [on-mark void] [on-mark-key void])
+  #:properties (properties [on-page void] [on-zoom void] [on-hover void] [on-mark void] [on-mark-key void] [on-refused void])
   #:intrinsic (lambda (_el) (size 60 60))
   #:layout (lambda (el c)
              (define l (look-of el))
@@ -627,6 +627,10 @@
 
 (define (pdf-view-copy! el)
   (define l (look-of el))
+  (if (shown-pdf-refuses? (look-shown l) 'copy)
+      (run-callback! (frame-of l) 'on-refused 'copy)
+      (copy! l)))
+(define (copy! l)
   (define-values (a b) (in-order l))
   (when (and a (not (equal? a b)))
     (define s (look-shown l))
@@ -715,7 +719,7 @@
 ;; link of the file's own is followed. follow-link!: is given the words of any other and its address, or #f.
 ;; (pdf-view-go! el page [top]): top in points. (pdf-view-zoom! el to): 'in, 'out, 'width, 'page or a number, 1 for the size on paper. (pdf-view-find! el words case? tell): marks them
 ;; everywhere, goes to the first from here on, and calls (tell which how-many done?) as pages are read.
-(define (pdf-view s #:left [kept #f] #:keep! [keep! void] #:leaving! [leaving! void] #:follow-link! [follow-link! void] #:on-page [on-page void] #:on-zoom [on-zoom void] #:on-hover [on-hover void] #:on-mark [on-mark void] #:on-mark-key [on-mark-key void] #:name [name "PDF file"] #:grow [grow 1])
+(define (pdf-view s #:left [kept #f] #:keep! [keep! void] #:leaving! [leaving! void] #:follow-link! [follow-link! void] #:on-page [on-page void] #:on-zoom [on-zoom void] #:on-hover [on-hover void] #:on-mark [on-mark void] #:on-mark-key [on-mark-key void] #:on-refused [on-refused void] #:name [name "PDF file"] #:grow [grow 1])
   (define sheets (for/vector ([i (in-range (shown-pdf-count s))]) (pdf-sheet i)))
   (define pages (apply pdf-pages (vector->list sheets)))
   (define scroll (scroll-area #:scroll 'both #:grow 1 pages))
@@ -726,7 +730,7 @@
       [_ '(0 0 width)]))
   (define zoom (match (third left) [(? symbol? fit) fit] [n (/ n whole-zoom)]))
   (define l (look s pages scroll (place-pages (shown-pdf-sizes s) (if (symbol? zoom) 1 (max smallest-zoom (min largest-zoom zoom)))) (and (symbol? zoom) zoom) #f #f 1 (make-hasheqv) (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f #f left #f (shown-pdf-turns s) #f (make-hasheqv) #f (make-hasheqv) (make-hash) #f keep! leaving! follow-link!))
-  (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-hover on-hover #:on-mark on-mark #:on-mark-key on-mark-key))
+  (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-hover on-hover #:on-mark on-mark #:on-mark-key on-mark-key #:on-refused on-refused))
   (for ([e (in-vector sheets)]) (hash-set! (element-data e) 'look l))
   (hash-set! (element-data pages) 'look l)
   (hash-set! (element-data pages) 'sheets sheets)

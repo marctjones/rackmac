@@ -5,10 +5,10 @@
 ;; Everything that waits for that program is here, and three things about an element that a part has no name of Rally's for: the press of a page, each frame of the window, and
 ;; what a screen reader hears of a page and does in it.
 (require racket/contract/base racket/match racket/string
-         (only-in "../rally/rally/draw.rkt" picture? pixels->picture) (only-in "../rally/rally/main.rkt" call-soon)
+         (only-in "../rally/rally/draw.rkt" picture? pixels->picture) (only-in "../rally/rally/main.rkt" signal? call-soon)
          (only-in "../rally/rally/element.rkt" claim-press! element-root-of rect root-add-frame-hook! root-remove-frame-hook! semantics text-content text-run)
          (only-in "../rackmac-elements/handed.rkt" handed provide-handed) (only-in "../rackmac-kernel/window.rkt" handed-over-ended? kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" (only-in "commands.rkt" said-author) "derive-again.rkt" "pdf-place.rkt" "pdf-program.rkt")
+         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" (only-in "commands.rkt" said-author) "derive-again.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "restrictions.rkt" follows-restrictions?) (only-in "settings.rkt" setting-signal))
 (define count/c exact-nonnegative-integer?)
 (provide
  said-author
@@ -50,6 +50,9 @@
   [shown-pdf-page-named (-> shown-pdf? string? (or/c #f count/c))]               ; its name, or its number where no page has that for a name
   [shown-pdf-picture (-> shown-pdf? pdf-area? (or/c #f picture?))]               ; waits. For paper
   [shown-pdf-asks-not (-> shown-pdf? (listof (or/c 'copy 'print 'annotate 'fill 'arrange)))]      ; what its author asks readers not to do. All of it works all the same (docs/PDF.md, section 3)
+  ;; Whether that is not to be done here, since the person has the setting on that follows it. / A signal: whether it is on.
+  [shown-pdf-refuses? (-> shown-pdf? (or/c 'copy 'print 'annotate 'fill 'arrange) boolean?)]
+  [follows-authors signal?]
   [shown-pdf-password? (-> shown-pdf? boolean?)]                 ; whether it was opened with a password
   ;; Both wait for the program. A page's text, "" where it has none or cannot be read; and the headings, which may be none.
   [shown-pdf-text (-> shown-pdf? count/c string?)]
@@ -159,6 +162,9 @@
                   (lambda (a pixels)
                     (define picture (as-picture a pixels))
                     (call-soon (lambda () (tell drawn a picture))))))
+
+(define shown-pdf-refuses? (kernels-own (lambda (s what) (and (memq what (shown-pdf-asks-not s)) (follows-restrictions?) #t))))
+(define follows-authors (setting-signal 'documents.follow-restrictions))
 
 ;; ---- changes ----------------------------------------------------------------------------------------
 

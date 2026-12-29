@@ -4,7 +4,7 @@
          (only-in "../../rally/rally/element.rkt" shortcut-mod)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
-         (only-in "../../rackmac-kernel/private/part-kind.rkt" [kind-change a-change] kind-value-data) "../files.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
+         (only-in "../../rackmac-kernel/private/part-kind.rkt" [kind-change a-change] kind-value-data) "../files.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (use-pdf-program!
  (lambda ()
@@ -106,6 +106,13 @@
   (until "the note" (lambda () (frame!) (pair? (changes view))))
   (check-equal? (run! view 'save) 'done)
   (check-equal? (length (marks-in "asks.pdf")) 1)
+  ;; and none once the person wants the author's word followed
+  (set-setting! 'documents.follow-restrictions #t)
+  (until-says #rx"asks readers not to put notes on it[.] Rackmac follows that, as you chose in Settings[.]$")
+  (check-exn #rx"asks readers not to put notes on it, and Rackmac follows that" (lambda () (run! view 'pdf-add-note "Another")))
+  (check-equal? (length (changes view)) 1)
+  (set-setting! 'documents.follow-restrictions #f)
+  (until-says #rx"Rackmac leaves that to you[.]$")
   (close-all!))
 
 (test-case "a reply says what it answers"

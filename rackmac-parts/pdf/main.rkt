@@ -114,7 +114,11 @@
 (define (on-mark? ctx) (and (pair? (offered (context-value ctx))) (mark-in ctx) #t))
 (define (read-here? ctx) (and (kind-value? (context-value ctx)) (read-already (context-value ctx)) #t))
 (define (add-change! name title help run applies group order #:arguments [arguments '()] #:key [key #f] #:context [in-context #f])
-  (register! 'command name (make-command name run #:title title #:help help #:applies applies #:arguments arguments) #:scope here)
+  (define (run-unless-refused ctx . given)
+    (define s (read-already (context-value ctx)))
+    (when (and (not (memq name '(pdf-next-mark pdf-previous-mark))) s (shown-pdf-refuses? s 'annotate)) (error (refused-words 'annotate)))
+    (apply run ctx given))
+  (register! 'command name (make-command name run-unless-refused #:title title #:help help #:applies applies #:arguments arguments) #:scope here)
   (register! 'menu-item name (menu-item name 'pdf-review group order) #:scope here)
   (when in-context (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context 6 in-context) #:scope here))
   (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
@@ -228,12 +232,14 @@
       (tell-person! "This link asks for something that Rackmac does not do for a PDF file.")))
 
 ;; The person is told, and nothing is refused (docs/PDF.md, section 3).
-(define (asked-words asks-not)
-  (define what (for/list ([a (in-list asks-not)])
-                 (case a [(copy) "copy from it"] [(print) "print it"] [(annotate) "put notes on it"] [(fill) "fill it in"] [(arrange) "rearrange its pages"])))
+(define (asked-words asks-not follows?)
+  (define what (map act-words asks-not))
   (and (pair? what)
-       (format "The author of this file asks readers not to ~a. Rackmac leaves that to you."
-               (if (null? (cdr what)) (car what) (string-append (string-join (reverse (cdr (reverse what))) ", ") " or " (last what))))))
+       (format "The author of this file asks readers not to ~a. ~a"
+               (if (null? (cdr what)) (car what) (string-append (string-join (reverse (cdr (reverse what))) ", ") " or " (last what)))
+               (if follows? "Rackmac follows that, as you chose in Settings." "Rackmac leaves that to you."))))
+(define (act-words a) (case a [(copy) "copy from it"] [(print) "print it"] [(annotate) "put notes on it"] [(fill) "fill it in"] [(arrange) "rearrange its pages"]))
+(define (refused-words what) (format "The author of this file asks readers not to ~a, and Rackmac follows that, as you chose in Settings." (act-words what)))
 ;; Of a protected file that cannot be changed, so that nobody takes the gray commands for the author's wish.
 (define fixed-words "Rackmac cannot change this protected file yet.")
 
@@ -248,6 +254,7 @@
   (define view (pdf-view s #:left ((document-pane-place-left p)) #:keep! (document-pane-keep-place! p) #:leaving! (document-pane-leaving! p)
                          #:follow-link! (lambda (words address) (follow-link! p words address))
                          #:on-page (lambda (i) (signal-set! at i)) #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-hover (lambda (a) (signal-set! hover a))
+                         #:on-refused (lambda (what) (tell-person! (refused-words what)))
                          #:on-mark (lambda (its) (signal-set! mark (and its (list (car its) (cdr its) (pdf-view-answered view (car its) (cdr its)) (pdf-view-replies view (car its) (cdr its))))) ((document-pane-chosen! p) (chosen-of (signal-peek mark))))
                          #:on-mark-key (lambda (what) (when changes? ((document-pane-run! p) (if (eq? what 'remove) 'pdf-remove-mark 'pdf-change-note))))))
   (define news (signal-map (lambda (all) (and all (hash-ref all 'pdf-state #f))) (document-pane-derived p)))
@@ -255,15 +262,16 @@
   ((document-pane-attach! p) view)
   (define (by n) (lambda () (pdf-view-go! view (+ (signal-peek at) n))))
   (define find (make-finder view))
-  (define asked
-    (let ([its (asked-words (shown-pdf-asks-not s))] [fixed (and (not changes?) (or (shown-pdf-password? s) (pair? (shown-pdf-asks-not s))) fixed-words)])
+  (define (asked-now follows?)
+    (let ([its (asked-words (shown-pdf-asks-not s) follows?)] [fixed (and (not changes?) (or (shown-pdf-password? s) (pair? (shown-pdf-asks-not s))) fixed-words)])
       (if (and its fixed) (string-append its " " fixed) (or its fixed))))
-  (define asked? (signal (and asked #t)))
+  (define asked (signal-map (lambda (follows?) (or (asked-now follows?) "")) follows-authors))
+  (define asked? (signal (and (asked-now #f) #t)))
   (define pane
     (column #:grow 1 #:align 'stretch
             (finder-bar find)
             (row #:visible? asked? #:padding 6 #:gap 6
-                 (text (or asked "") #:wrap? #t #:grow 1 #:live 'polite)
+                 (text asked #:wrap? #t #:grow 1 #:live 'polite)
                  (icon-button 'dismiss #:name "Close Note" #:action (lambda () (signal-set! asked? #f) (focus! view))))
             (row #:visible? (signal-map (lambda (w) (not (string=? w ""))) told) #:padding 6
                  (text told #:wrap? #t #:grow 1 #:live 'polite))

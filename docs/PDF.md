@@ -315,7 +315,8 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 - **The place is kept.** A file opens again at the page and the zoom it had, with the session and when a closed tab is brought back, and the outline marks the heading that shows.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
 - **A file that asks readers not to copy, print, add notes, fill in or arrange pages** says so in a line above the pages, which can be closed. All of it works all the same: the person is told and Rackmac refuses nothing.
-  Marc on 2026-12-29: "I basically never want restrictions enforced by default." A protected file that the program cannot change says that too.
+  Marc on 2026-12-29: "I basically never want restrictions enforced by default." Who wants it otherwise turns on "Follow the author's restrictions" in Settings, one for all formats: then Copy, Print and notes are refused, with the reason.
+  A password that opens the file, and the warning before a signature breaks, are no matter of this. A protected file that the program cannot change says that too.
   Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
 - **The document is the file's bytes and a list of changes** (2.8). Undo and Redo put another list there. Without changes a save writes the same bytes; with them the program writes the file, and what it wrote last is kept, since a save follows
   the copy of the unsaved work.
