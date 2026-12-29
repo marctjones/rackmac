@@ -200,3 +200,13 @@
   (check-equal? (said (table "") 'cell-margins) '((0 10 0 10)))
   (check-equal? (said (table "") 'table-lines) '((4/3 4/3)))
   (check-equal? (said (table "\\clpadt300\\clpadft3\\clpadl30\\clpadfl3") 'cell-margins) '((2 10 0 20))))
+
+(test-case "how high a row is, where words stand in a cell, where the table is, and lines that are double or dotted"
+  (define (table row cell)
+    (string->bytes/latin-1 (string-append "{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\trowd" row cell "\\cellx3000\\cellx6000\\pard\\plain\\intbl a\\cell b\\cell\\row\\pard\\plain end\\par}")))
+  (define (said b key) (map third (settings-of b key)))
+  (define b (table "\\trleft300\\trrh600" "\\clvertalc\\clbrdrt\\brdrdb\\brdrw15\\clbrdrb\\brdrdot\\brdrw15"))
+  (check-equal? (map (lambda (key) (said b key)) '(row-height vertical-align table-indent table-align cell-top cell-bottom)) '((40) (center) (20) () ((3 #f double)) ((1 #f dotted))))
+  (check-equal? (said (table "\\trqc\\trrh-300" "") 'table-align) '(center))
+  (check-equal? (said (table "\\trqc\\trrh-300" "") 'row-height) '((exactly 20)))
+  (check-equal? (edited b) b))

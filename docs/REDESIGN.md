@@ -696,7 +696,7 @@ From the documents and the list of files. The code was not read line by line.
 
 ## 10. What it needs from Rally
 
-**Checked on 2026-12-29 against Rally 0.40: all that this section asked for is there, but for footnotes and sections (row 5).** Section 11 says which release has what.
+**Checked on 2026-12-29 against Rally 0.41.1: all that this section asked for is there, but for footnotes (row 5).** Section 11 says which release has what.
 
 | | What | Why | When |
 |---|---|---|---|
@@ -704,7 +704,7 @@ From the documents and the list of files. The code was not read line by line.
 | 2 | **Tables, grids and paragraphs**: tables in the text (#363) with the table rules as plain functions, an editor and a grid in views as data (#407), paragraphs (#405), typing measured on Windows and Linux (#406) | Word, tables in notes, and panels in a compartment | **Here**, in 0.11, which Rackmac runs on |
 | 3 | **More kinds of view as data**, over time: a tree, tabs, a split, a picture, and a list whose rows arrive late with a second column | Each kind lets more parts do without `view elements`, and so go into any kind of compartment. With the last, the picker could be data | In part **here** (rally #434, #416). A tree, tabs and a split are not asked for: no part waits for them |
 | 4 | **Views under an owner** (rally #411), so that an element cannot reach the whole window (section 14) | A part that draws its own controls is held to its own view by Rally too, and not only by the list of names Rackmac keeps. It guards against mistakes and not against an attacker, and gives no grants: those stay Rackmac's | **Here** since 0.16, and not used yet (#1063) |
-| 5 | **Pages**: the paged view of the same text, with headers, footers, footnotes and printing (rally #436) | The fuller word processor Marc asked for. Printing and writing PDF with headers, footers and page numbers are in 0.11 already | **Here** since 0.21, but for sections (rally #621) and room at a page's foot (rally #520) |
+| 5 | **Pages**: the paged view of the same text, with headers, footers, footnotes and printing (rally #436) | The fuller word processor Marc asked for. Printing and writing PDF with headers, footers and page numbers are in 0.11 already | **Here** since 0.21, with sections since 0.41 (rally #621), but for room at a page's foot (rally #520) |
 | 6 | **An element type's own code under the invoker, and a way to end it** (rally #412) | A part that draws its own controls and hangs can be ended | **Here** since 0.16. Rackmac keeps its own way (#940), which counts only the part's own time and also covers what a part computes and presents |
 | 7 | **`rally-text` as something a program may require by itself** (rally #413). Rally's table of public names calls it internal, reached through `rally/editor`, which loads the text view | The documents and history parts need changes, history and rich text with no window (the kernel itself no longer needs any of it). It works today by path, because Rally is a folder inside Rackmac | **Here**, in 0.11, as `rally/text`. Decorations and plain edits since 0.12 (rally #475) |
 | 8 | **Recovery copies without a window**, in `rally/platform` (rally #415) | Then recovery copies could be written with no window loaded (3.2), and the workaround of #943 goes | **Here** since 0.12, and the workaround went |
@@ -725,7 +725,7 @@ who may do what, and what a person is asked. A request to Rally names the genera
 | Headers edited in place (rally #622) | A text in the margin with a caret, which reports its changes | Which sections share it, and what an edit does to the others |
 | Footnotes (rally #520) | Room at a page's foot that is tied to a line | The note, its number, mark and separator, endnotes, Word's rules |
 | Shapes beside or over a text (rally #537) | A picture at a distance from a line or the page's corner, and rows that leave room for it | What a file's anchors mean |
-| Cells of a sheet (rally #623, #639) | Kinds of line, an indent, a drawing by the program | Excel's rarer lines, and which cells have a comment. Rackmac draws ### for a number without room, and the mark of a comment, itself; Rally's own are planned for 0.41 (rally #515, #500) and can be taken up then |
+| Cells of a sheet (rally #623, #639) | Kinds of line, an indent, a drawing by the program | Excel's rarer lines, and which cells have a comment. Rackmac draws ### for a number without room, and the mark of a comment, itself; Rally has both since 0.41 (rally #515, #500), and they can be taken up |
 | The clipboard (rally #517, #634) | Asks the program before an element takes a paste, and lets a program hear what is copied | Who may read it, what the person is asked, and keeping the direct calls from parts |
 | Views from a part (rally #411, #412) | Whose element it is, and how far it reaches in the window | Grants, deadlines, reports, and turning a part off |
 
@@ -777,9 +777,9 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Nothing |
 | 8 Library and ports | All of it, printing too | Nothing of Rally's. Previews that run a document are not in the plan, and need the process compartment (#911) |
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Nothing. A formula is edited in its cell since Rally 0.12 (rally #481) |
-| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28). Footnotes at the foot of the page (rally #520), sections in the window (rally #621) |
+| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28). Footnotes at the foot of the page (rally #520) |
 | 11 Rarer formats | All of it | Nothing |
-| PDF | Nothing | Nothing. The sandbox (rally #414) is there |
+| PDF | Reading, finding, copying and printing (2026-12-29, [PDF.md](PDF.md)) | Marking up and filling in (#961) |
 | Other people's parts | Asking at first use, a record of where a part came from | Nothing of Rally's: owners (rally #411, #412) and the sandbox (rally #414) are there. The work is #1063 and #911 |
 | A public release | Most of it | Accessibility (rally #399, #437) |
 
@@ -812,7 +812,7 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.36 | Taken on 2026-12-29 with 0.39 | Also the notices that Racket's own licence files leave out (rally #508). Turned pictures are cut at the turned box (rally #624), and a sign that has an emoji can be asked for as text (rally #534) | Little: our copies of those texts went from `tools/package/licenses`, and so did our own ways round the other two (#1059). A name typed without an ending gets one (rally #620), so a new plain text cannot be saved as `Makefile` for now (#1066). The texts of Rackmac, its fonts and its packages are still put in by `tools/package/main.rkt` |
 | 0.38 | Taken on 2026-12-29 with 0.39, which corrects it on Windows (rally #633) | A long text is made into pages while the window goes on (rally #630). On Windows the programs that a worker started end with it (rally #626) | Printing uses the first (#1061), and our own way of doing the second went. Tables (rally #628), high headers (rally #629), sections in the window (rally #621) and headers edited in place (rally #622) still wait (#1025) |
 | 0.40 | Taken on 2026-12-29, with #1063 | The program is asked before an element takes a paste (rally #634) | Parts' views go under Rally's owners. It is not in Rackmac 0.8.0 |
-| 0.41, planned | When it is out | Tables, high headers, sections and double lines (rally #628, #629, #621, #623) | Our guess at the height of a header (`edge-height.rkt`) goes, and so does showing a document on the paper of its longest section |
+| 0.41 | Taken as 0.41.1 on 2026-12-29 | Tables, high headers, sections and double lines (rally #628, #629, #621, #623); the look `error` is a red wave and leaves the letters their colour (rally #519) | Word's, RTF's and OpenDocument's tables show what they say of rows, cells and lines, and each section of a Word document is on its own paper. Our guess at the height of a header (`edge-height.rkt`) went. It is not in Rackmac 0.8.0. A plain text still cannot be saved as `Makefile` (rally #646, #1066) |
 | 0.42, planned | When it is out | Nothing by itself: narrower modules (rally #472) | About 325 names leave `rally` for modules of their own, which a tool of Rally's changes in our requires. We use none of the names that go (rally #635) |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.

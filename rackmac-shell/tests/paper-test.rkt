@@ -4,7 +4,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
          (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" fill-rect! font-size render-picture write-picture) (only-in "../../rally/rally/test.rkt" press! window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" editor-state-properties editor-state-text inline-image-height inline-image-width decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec shown-as-content shown-as? line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-at text-view-page-count text-view? selection-single text-style-size)
+         (only-in "../../rally/rally/editor.rkt" editor-state-properties editor-state-text inline-image-height inline-image-width decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec shown-as-content shown-as? line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-at page-info-number page-info-setup page-setup-header-distance text-view-page-count text-view-page-info text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rope->string)
          (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story with-story-picture)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref read-package)
@@ -77,7 +77,7 @@
 (test-case "a section on a new page starts one, and one on the same page does not"
   (define two (opened "two.docx" (made (lambda (d) (with-section-break d 4 'next-page)))))
   (check-equal? (length (starts two)) 1)
-  (check-false (paper-look-note (paper-of two)))
+  (check-equal? (hash-keys (paper-look-sections (paper-of two))) '(1))
   (check-starts two "two.docx" (starts two))
   (define same (opened "same.docx" (made (lambda (d) (with-section-break d 4 'continuous)))))
   (check-equal? (starts same) '())
@@ -145,12 +145,41 @@
     (check-breaks view '())
     (close-all!)))
 
-(test-case "sections on other paper are shown as the longest one, and the status line says so"
+(define (sheets) (for/list ([n (in-range 1 (add1 (text-view-page-count (pane))))]) (define i (text-view-page-info (pane) n)) (list (page-setup-width (page-info-setup i)) (page-info-number i))))
+(define (sections-of view)
+  (for*/list ([p (in-list (sort (properties-of view) < #:key first))] #:when (eq? (third p) 'section) [at (in-range (first p) (second p))])
+    (list (fourth p) (last (string-split (substring (text-in view) 0 at) "\n" #:trim? #f)))))
+(test-case "each section is on its own paper, with its own numbers, also after edits"
   (define view
     (opened "mixed.docx" (made (lambda (d) (with-pages (with-section-break d 4 'next-page) '(1) (lambda (p) (page (page-start p) 15840 12240 1440 1440 1440 1440)))))))
-  (check-equal? (paper-look-width (paper-of view)) 1056)
+  (check-equal? (paper-look-width (paper-of view)) 816)
   (until "what the status line says" (lambda () (frame!) (page-words view)))
-  (check-regexp-match #rx"^Page 1 of 2 \\(all shown as section 2\\)$" (page-words view))
+  (check-equal? (page-words view) "Page 1 of 2")
+  (check-equal? (sheets) '((816 1) (1056 2)))
+  (define its (sections-of view))
+  (check-equal? (map first its) '(1))
+  (define first-line (second (first its)))
+  ;; a new paragraph at either side of the place where it starts
+  (edit! view (+ (at view first-line) 1) (+ (at view first-line) 1) "\n")
+  (check-equal? (sections-of view) (list (list 1 (substring first-line 0 1))))
+  (run! view 'undo)
+  (check-equal? (sections-of view) its)
+  (edit! view 0 0 "Dear\n")
+  (check-equal? (sections-of view) its)
+  (until "the pages" (lambda () (frame!) (equal? (text-view-page-count (pane)) 2)))
+  (check-equal? (sheets) '((816 1) (1056 2)))
+  (update-view! view #:selection (let ([here (at view first-line)]) (selection-single here here)))
+  (check-equal? (run! view 'wordprocessor-remove-section-break) 'done)
+  (check-equal? (sections-of view) '())
+  (until "the pages" (lambda () (frame!) (equal? (text-view-page-count (pane)) 1)))
+  (close-all!))
+
+(test-case "a section has numbers of its own where the file says so, and one that goes on on its page is part of what is before it"
+  (define view (opened "numbers-of-sections.docx" (made (lambda (d) (with-page-start (with-section-break (with-section-break d 4 'continuous) 8 'next-page) 2 7)))))
+  (check-equal? (hash-keys (paper-look-sections (paper-of view))) '(2))
+  (check-equal? (map first (sections-of view)) '(1 2))
+  (until "the pages" (lambda () (frame!) (text-view-page-count (pane))))
+  (check-equal? (sheets) '((816 1) (816 7)))
   (close-all!))
 
 ;; Edits at places by chance, with seeds of their own so that one that fails can be made again
@@ -332,15 +361,15 @@
   (check-equal? (run! view 'usual-text-size) 'done)
   (close-all!))
 
-;; An edge has an empty paragraph above it and one below, which say where it is on the paper.
-(define (said setup-edge n count)
-  (define v (setup-edge n count))
+(define (said setup-edge n count info)
+  (define v (setup-edge n count info))
   (define words (and v (rope->string (editor-state-text v))))
-  (and v (begin (check-regexp-match #rx"^\n.*\n\n$" words) (substring words 1 (sub1 (string-length words))))))
-;; (list from to value) of each range of a property, from the edge's own first letter on
-(define (ranges v key) (for/list ([p (in-list (property-set->list (editor-state-properties v)))] #:when (eq? (third p) key)) (list (sub1 (first p)) (sub1 (second p)) (fourth p))))
+  words)
+;; (list from to value) of each range of a property
+(define (ranges v key) (for/list ([p (in-list (property-set->list (editor-state-properties v)))] #:when (eq? (third p) key)) (list (first p) (second p) (fourth p))))
 (define (aligned v) (map third (ranges v 'align)))
 
+(define (page-info-of _number) (text-view-page-info (pane) 1))
 (test-case "headers and footers, with the page's number, a first page of its own, and numbers that start later"
   (define bytes
     (made (lambda (d)
@@ -349,19 +378,19 @@
              0 5))))
   (define view (opened "stories.docx" bytes))
   (define s (setup-of (paper-of view) (signal-peek letters)))
-  (check-equal? (said (page-setup-header s) 1 9) "Cover\n")
-  (check-equal? (said (page-setup-header s) 2 9) "Acme\tMemo\tPage 6 of 9\nSecond\n")
-  (check-equal? (said (page-setup-footer s) 2 9) "Below\n")
-  (check-false ((page-setup-footer s) 1 9))
-  (check-eq? ((page-setup-header s) 2 9) ((page-setup-header s) 2 9))
-  (check-equal? (ranges ((page-setup-header s) 2 9) 'bold) '((0 4 #t)))
-  (check-equal? (said (page-setup-header s) 996 1200) "Acme\tMemo\tPage 1000 of 1200\nSecond\n")
-  (check-equal? (map (lambda (r) (take r 2)) (ranges ((page-setup-header s) 996 1200) 'word-field)) '((15 19) (23 27)) "a number is as long as it is")
-  (close-all!))
-
-(test-case "a header with more lines than its margin has room for pushes the text down"
-  (define view (opened "high.docx" (made (lambda (d) (with-story d 0 'header 'default (string-join (for/list ([i 9]) "Line") "{line}"))))))
-  (check-true (> (first (page-setup-margins (setup-of (paper-of view) (signal-peek letters)))) 100))
+  (break! view "Three")
+  (until "two pages" (lambda () (frame!) (eqv? (text-view-page-count (pane)) 2)))
+  (define infos (list (text-view-page-info (pane) 1) (text-view-page-info (pane) 2)))
+  (define (page-info-of number) (if (= number 5) (first infos) (second infos)))
+  (check-equal? (map page-info-number infos) '(5 6))
+  (check-equal? (said (page-setup-header s) 5 9 (page-info-of 5)) "Cover\n")
+  (check-equal? (said (page-setup-header s) 6 9 (page-info-of 6)) "Acme\tMemo\tPage 6 of 9\nSecond\n")
+  (check-equal? (said (page-setup-footer s) 6 9 (page-info-of 6)) "Below\n")
+  (check-false ((page-setup-footer s) 5 9 (page-info-of 5)))
+  (check-eq? ((page-setup-header s) 6 9 (page-info-of 6)) ((page-setup-header s) 6 9 (page-info-of 6)))
+  (check-equal? (ranges ((page-setup-header s) 6 9 (page-info-of 6)) 'bold) '((0 4 #t)))
+  (check-equal? (said (page-setup-header s) 1000 1200 (page-info-of 1000)) "Acme\tMemo\tPage 1000 of 1200\nSecond\n")
+  (check-equal? (map (lambda (r) (take r 2)) (ranges ((page-setup-header s) 1000 1200 (page-info-of 1000)) 'word-field)) '((15 19) (23 27)) "a number is as long as it is")
   (close-all!))
 
 (test-case "a header has the fonts, colours and pictures of the file, and saving keeps them"
@@ -371,14 +400,12 @@
   (define view (opened "logo.docx" bytes))
   (define its (first (paper-look-edges (paper-of view))))
   (check-equal? (page-edge-distance its) 48)
-  ;; the picture is put in 72 pixels high at most, and stands on the line
-  (check-true (< 72 (page-edge-height its) 80))
   (define looks (append-map decoration-set->list ((edge-looks-for (record-of view) (current-workspace) view) (page-edge-text its))))
   (define shown (for/first ([d (in-list looks)] #:when (shown-as? (decoration-spec d))) (shown-as-content (decoration-spec d))))
   (check-equal? (list (inline-image-width shown) (inline-image-height shown)) '(144 72))
   (define s (setup-of (paper-of view) (signal-peek letters) #:looks (edge-looks-for (record-of view) (current-workspace) view)))
-  (check-true (< (+ 48 72) (first (page-setup-margins s)) 150) "the text begins below the picture")
-  (check-equal? (said (page-setup-header s) 3 4) "\uFFFCAcme\tPage 3\n")
+  (check-equal? (list (page-setup-header-distance s) (first (page-setup-margins s))) '(48 96) "what it needs more, Rally takes from the page that has it")
+  (check-equal? (said (page-setup-header s) 3 4 (page-info-of 3)) "\uFFFCAcme\tPage 3\n")
   ;; an edit leaves the page as it is, and the header in the file
   (define before (paper-of view))
   (edit! view 0 0 "Dear ")
@@ -393,8 +420,8 @@
   (define view (opened "numbers.docx" plain))
   (check-equal? (run! view 'wordprocessor-page-numbers) 'done)
   (define footer (page-setup-footer (setup-of (paper-of view) (signal-peek letters))))
-  (check-equal? (said footer 3 4) "Page 3 of 4\n")
-  (check-equal? (aligned (footer 3 4)) '(center))
+  (check-equal? (said footer 3 4 (page-info-of 1)) "Page 3 of 4\n")
+  (check-equal? (aligned (footer 3 4 (page-info-of 1))) '(center))
   (close-all!))
 
 (test-case "one long page, and back"

@@ -45,7 +45,7 @@
 ;; follows from the rest (paper-test.rkt).
 (define (says text settings)
   (define by-place (make-vector (string-length text) (hash)))
-  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before page-break word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
+  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before page-break section word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
          [i (in-range (first s) (second s))])
     (define value
       (case (third s)
@@ -1612,7 +1612,9 @@
   (close-all!))
 
 (test-case "what is worked out in the background comes for every file, and nothing fails"
-  (define before (length (recent-reports 100)))
+  ;; that something took long is said too, and depends on what else the computer does
+  (define (failures) (filter (lambda (r) (not (eq? (report-level r) 'slow))) (recent-reports 100)))
+  (define before (length (failures)))
   (for ([path (in-list (directory-list corpus #:build? #t))])
     (define name (let-values ([(_a n _b) (split-path path)]) (path->string n)))
     (define view (opened name (file->bytes path)))
@@ -1622,7 +1624,7 @@
     (when (string=? name "pandoc-redline.docx") (check-true (pair? (hash-ref (its) 'wordprocessor-notes))))
     (when (string=? name "pandoc-contract.docx") (check-true (pair? (hash-ref (its) 'wordprocessor-headings))))
     (close-all!))
-  (check-equal? (length (recent-reports 100)) before (format "~a" (map report-message (recent-reports 100)))))
+  (check-equal? (length (failures)) before (format "~a" (map report-message (failures)))))
 
 (define (restricted xml #:words [words "We close at noon."])
   (package->bytes (make-package (doc-xml (string-append "<w:p>" (r words) "</w:p>"))

@@ -127,6 +127,20 @@
   (check-equal? (run! view 'show-continuous) 'done)
   (check-equal? (where-coloured (first (pages view)) red?) place))
 
+;; A letterhead: the first page has a header of its own that its margin has no room for (rally #629).
+(test-case "a high header moves the text of its own page down, and of no other"
+  (define (head . lines) (format "<w:hdr ~a>~a</w:hdr>" wml-namespaces (string-append* (map p lines))))
+  (define its-section
+    (string-append "<w:sectPr><w:headerReference w:type=\"first\" r:id=\"rId14\"/>"
+                   "<w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\"/><w:titlePg/></w:sectPr>"))
+  (define view
+    (docx "letterhead.docx" (string-append (coloured "red") "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>" (coloured "red") its-section)
+          #:parts (list (cons "word/header1.xml" (apply head (for/list ([_ 12]) "Line"))))))
+  (define-values (first-page second-page) (apply values (pages view)))
+  (define-values (high usual) (values (second (where-coloured first-page red?)) (second (where-coloured second-page red?))))
+  (check-= usual 72 3)
+  (check-true (> high 150) (format "~a" high)))
+
 (define sheets
   (string-append (p "One") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 11906 16838 1440)) (p "Two") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 16838 11906 1440))
                  (p "Three") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 12240 15840 1440 "<w:type w:val=\"oddPage\"/>"))

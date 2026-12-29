@@ -15,7 +15,7 @@
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own
-  '(docling-cell page-break-before page-break word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill cell-top cell-end cell-bottom cell-start table-lines cell-margins heading-row column-widths word-table word-columns word-row word-no-cell cell-inserted cell-deleted word-section))
+  '(docling-cell page-break-before page-break section word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill cell-top cell-end cell-bottom cell-start table-lines cell-margins table-indent table-align heading-row vertical-align column-widths word-table word-columns word-row word-no-cell cell-inserted cell-deleted word-section))
 
 (define (said-at document at) (property-set-at (document-properties document) at))
 (define (table-here? document at) (and (text-table-at document at) #t))
@@ -86,7 +86,7 @@
 (define (covered-like said) (for/hash ([(k v) (in-hash (hash-set said 'ends 'cell))] #:when (memq k '(ends word-file word-other-format word-tracking only-to-read))) (values k v)))
 (define (none-like said) (hash-set (covered-like said) 'word-no-cell 'none))
 ;; How a cell looks by itself, which a new one beside it has too.
-(define cell-looks '(fill cell-top cell-end cell-bottom cell-start))
+(define cell-looks '(fill vertical-align cell-margins cell-top cell-end cell-bottom cell-start))
 ;; An empty cell like the one whose break says this. wide?: with as many columns.
 (define (cell-like said name #:wide? [wide? #f])
   (define-values (cell) (hash-set (copied said) 'ends 'cell))

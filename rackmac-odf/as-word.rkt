@@ -139,14 +139,20 @@
           (list (cons 'w:val (if (eq? (second b) 'double) "double" "single")) (cons 'w:sz (digits (max 2 (inexact->exact (round (* 8 (first b)))))))
                 '(w:space . "0") (cons 'w:color (string-upcase (substring (third b) 1))))
           '())))
+;; The line of a cell. Here the width of a double one is that of both with the gap between them, and Word's is of one of the three.
+(define (cell-line-element side b)
+  (define kind (and b (case (second b) [(double) 'double] [(dotted) 'dotted] [(dashed fine-dashed dash-dot dash-dot-dot) 'dashed] [else #f])))
+  (define its (line-element side (if (eq? kind 'double) (cons (/ (first b) 3) (rest b)) b)))
+  (if kind (struct-copy x its [attrs (cons (cons 'w:val (symbol->string kind)) (filter (lambda (a) (not (eq? (car a) 'w:val))) (x-attrs its)))]) its))
 ;; The lines round a cell and the margins in it, as elements of w:tcPr. A side without a line says nothing, as the cell beside it can have one there.
 (define (cell-lines look)
   (define (its name) (said look 'style:table-cell-properties name))
   (define (at name side) (or (its (string->symbol (format "~a-~a" name side))) (its name)))
   (define sides '(top left bottom right))
-  (define lines (filter values (for/list ([side (in-list sides)]) (line-element side (border-of (at 'fo:border side))))))
+  (define lines (filter values (for/list ([side (in-list sides)]) (cell-line-element side (border-of (at 'fo:border side))))))
   (define margins (for/list ([side (in-list sides)]) (x (string->symbol (format "w:~a" side)) (list (cons 'w:w (twips (max 0 (or (points (at 'fo:padding side)) 0)))) '(w:type . "dxa")) '())))
-  (append (if (null? lines) '() (list (x 'w:tcBorders '() lines))) (list (x 'w:tcMar '() margins))))
+  (define place (case (string->symbol (or (its 'style:vertical-align) "")) [(middle) "center"] [(bottom) "bottom"] [else #f]))
+  (append (if (null? lines) '() (list (x 'w:tcBorders '() lines))) (list (x 'w:tcMar '() margins)) (if place (list (item 'w:vAlign place)) '())))
 
 ;; What one style says of a paragraph, as elements of w:pPr.
 (define (paragraph->properties e)
@@ -339,7 +345,9 @@
                    (list "settings" (x 'w:settings spaces (append (if tracking? (list (x 'w:trackRevisions '() '())) '())
                                                                   (if signed? (list (x 'w:documentProtection '((w:edit . "signed") (w:enforcement . "1")) '())) '())
                                                                   (if even? (list (x 'w:evenAndOddHeaders '() '())) '())
-                                                                  (if (adds-spaces? f) (list (x 'w:compat '() (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '())))) '()))))
+                                                                  (list (x 'w:compat '() (append (if (adds-spaces? f) (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '())) '())
+                                                                                                 ;; where a table starts is said of its edge, not of the words in it
+                                                                                                 (list (x 'w:compatSetting '((w:name . "compatibilityMode") (w:val . "15")) '()))))))))
                    story-parts)))
   (define relations       ; (list id type target external?), the last first
     (for/fold ([all (converted-relations its)]) ([p (in-list parts)])
@@ -847,9 +855,20 @@
                (values (cons (cell-of wide (and (> high 1) 'restart) fill kids c) its) rest-of-them)]
               [else (values (cons (cell-of 1 #f #f '() c) its) rest-of-them)])))
         (for ([i (in-range columns)]) (vector-set! covered i (max 0 (sub1 (vector-ref covered i)))))
-        (x 'w:tr (n* (car r)) (append (if (cdr r) (list (x 'w:trPr '() (list (x 'w:tblHeader '() '())))) '()) its))))
+        (define (high name) (points (said (style-look st "table-row" (x-attr (car r) 'table:style-name)) 'style:table-row-properties name)))
+        (define-values (exactly at-least) (values (high 'style:row-height) (high 'style:min-row-height)))
+        (define row-properties
+          (append (if (cdr r) (list (x 'w:tblHeader '() '())) '())
+                  (if (or exactly at-least) (list (x 'w:trHeight (list (cons 'w:val (twips (max 0 (or exactly at-least)))) (cons 'w:hRule (if exactly "exact" "atLeast"))) '())) '())))
+        (x 'w:tr (n* (car r)) (append (if (null? row-properties) '() (list (x 'w:trPr '() row-properties))) its))))
+    (define (of-table name) (said (style-look st "table" (x-attr e 'table:style-name)) 'style:table-properties name))
+    (define align (of-table 'table:align))
+    (define its-place
+      (cond [(member align '("center" "right")) (list (item 'w:jc align))]
+            [(points (of-table 'fo:margin-left)) => (lambda (in) (list (x 'w:tblInd (list (cons 'w:w (twips in)) '(w:type . "dxa")) '())))]
+            [else '()]))
     (list (x 'w:tbl (append (n* e) (if (here-item where) (list (cons 'odf:item (here-item where))) '()))
-             (list* (x 'w:tblPr '() (list (x 'w:tblW '((w:w . "0") (w:type . "auto")) '())))
+             (list* (x 'w:tblPr '() (cons (x 'w:tblW '((w:w . "0") (w:type . "auto")) '()) its-place))
                     (x 'w:tblGrid '() (if (and (= (length widths) columns) (andmap (lambda (w) (and w (positive? w))) widths))
                                           (for/list ([w (in-list widths)]) (x 'w:gridCol (list (cons 'w:w (twips w))) '()))
                                           (for/list ([_ (in-range columns)]) (x 'w:gridCol '() '()))))

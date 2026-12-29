@@ -3,16 +3,15 @@
 ;; answers come from rackmac-pdf. The PDF part draws the pages, follows links and keeps the place, as every part does (a document-pane, entries.rkt).
 ;;
 ;; Everything that waits for that program is here, and three things about an element that a part has no name of Rally's for: the press of a page, each frame of the window, and
-;; what a screen reader hears of a page.
-(require racket/contract/base racket/match
-         (only-in "../rally/rally/draw.rkt" pixels->picture) (only-in "../rally/rally/main.rkt" call-soon)
-         (only-in "../rally/rally/element.rkt" claim-press! element-root-of root-add-frame-hook! root-remove-frame-hook! semantics)
+;; what a screen reader hears of a page and does in it.
+(require racket/contract/base racket/match racket/string
+         (only-in "../rally/rally/draw.rkt" picture? pixels->picture) (only-in "../rally/rally/main.rkt" call-soon)
+         (only-in "../rally/rally/element.rkt" claim-press! element-root-of rect root-add-frame-hook! root-remove-frame-hook! semantics text-content text-run)
          (only-in "../rackmac-elements/handed.rkt" handed provide-handed) (only-in "../rackmac-kernel/window.rkt" handed-over-ended? kernels-own)
          "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt")
 (define count/c exact-nonnegative-integer?)
 (provide
  shown-pdf? pdf-heading-level pdf-heading-title pdf-heading-page pdf-heading-top
- shown-pdf-sizes
  pdf-words? pdf-words-text pdf-link? pdf-link-boxes pdf-link-target
  pdf-area pdf-area?
  words-place-at words-at? words-boxes words-word-at words-line-at words-find
@@ -24,6 +23,16 @@
   [shown-pdf-read (-> bytes? (or/c #f shown-pdf?))]             ; what that gave for these very bytes, while somebody has them
   [shown-pdf-locked? (-> shown-pdf? boolean?)]                  ; it has a password, which nobody gave yet
   [shown-pdf-count (-> shown-pdf? count/c)]                      ; how many pages; 0 while it is locked
+  [shown-pdf-sizes (-> shown-pdf? (or/c #f vector?))]            ; of the pages, as they are turned now; #f while it is locked
+  ;; What the person turned: page -> 90, 180 or 270 degrees clockwise. The same table until one is turned again. The file does not change, and nothing keeps it when the file is closed.
+  [shown-pdf-turns (-> shown-pdf? hash?)]
+  [shown-pdf-turn! (-> shown-pdf? count/c (or/c 90 -90) boolean?)]                ; #f: what reads the file cannot do it
+  [shown-pdf-down (-> shown-pdf? count/c (or/c #f real?) real?)]                 ; how far down the page that is, as it is turned: links and headings do not know of it
+  ;; Pages have the names that the file gives, such as iv, or their numbers from 1.
+  [shown-pdf-page-name (-> shown-pdf? count/c string?)]
+  [shown-pdf-page-words (-> shown-pdf? count/c string?)]                         ; Page 4 of 12, or Page iv, 4 of 12
+  [shown-pdf-page-named (-> shown-pdf? string? (or/c #f count/c))]               ; its name, or its number where no page has that for a name
+  [shown-pdf-picture (-> shown-pdf? pdf-area? (or/c #f picture?))]               ; waits. For paper
   [shown-pdf-asks-not (-> shown-pdf? (listof (or/c 'copy 'print)))]      ; what its author asks readers not to do. Copy works all the same (docs/PDF.md, section 3)
   ;; Both wait for the program. A page's text, "" where it has none or cannot be read; and the headings, which may be none.
   [shown-pdf-text (-> shown-pdf? count/c string?)]
@@ -31,19 +40,26 @@
   [shown-pdf-outline (-> shown-pdf? (listof pdf-heading?))]))
 ;; (pdf-unlock! shown password answer): tries it, and calls answer with #t, with #f for a wrong one, or with why the file cannot be shown.
 ;; These answer on the window's thread:
-;; (shown-pdf-read-page! shown i answer): a page's words, and its links, (listof pdf-link?).
+;; (shown-pdf-read-page! shown i turn answer): a page's words, and its links, (listof pdf-link?), where they are when it is turned so.
 ;; (shown-pdf-draw! shown areas drawn): these areas are wanted now, the first most, and none that was asked for before and has not begun. Calls drawn with each and its picture, or #f
 ;; when it cannot be drawn.
-;; For an element of the part's own: (pdf-claim-press! el), (pdf-each-frame! el proc), which gives what stops it, and (pdf-page-semantics ...).
+;; For an element of the part's own: (pdf-claim-press! el), (pdf-each-frame! el proc), which gives what stops it, (pdf-page-semantics ...), and
+;; (pdf-page-text words from to), (pdf-page-text-bounds words by), by: units to a point, for its #:text-runs and #:text-bounds.
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; sizes: of the pages, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
-(struct shown-pdf (file [sizes #:mutable] [texts #:mutable] [asks-not #:mutable]))
+;; sizes: of the pages as the file has them, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
+(struct shown-pdf (file [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable]))
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
-    [(pdf-opened sizes asks-not) (set-shown-pdf-asks-not! s asks-not) (set-shown-pdf-texts! s (make-vector (vector-length sizes) #f)) (set-shown-pdf-sizes! s sizes) s]
+    [(pdf-opened sizes asks-not labels turns?)
+     (set-shown-pdf-asks-not! s asks-not)
+     (set-shown-pdf-labels! s labels)
+     (set-shown-pdf-turns?! s turns?)
+     (set-shown-pdf-texts! s (make-vector (vector-length sizes) #f))
+     (set-shown-pdf-own-sizes! s sizes)
+     s]
     ['password s]
     [trouble (trouble-words trouble)]))
 (define (trouble-words t)
@@ -60,15 +76,45 @@
      (cond [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (define s (opened! (shown-pdf file #f #f '()) (pdf-file-open file)))
+                 (define s (opened! (shown-pdf file #f #f '() #f #f (hasheqv)) (pdf-file-open file)))
                  (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
                  s]))))
 (define read-ones (make-weak-hasheq))
 (define (shown-pdf-read bytes) (let ([e (hash-ref read-ones bytes #f)]) (and e (ephemeron-value e))))
-(define (shown-pdf-locked? s) (not (shown-pdf-sizes s)))
-(define (shown-pdf-count s) (let ([sizes (shown-pdf-sizes s)]) (if sizes (vector-length sizes) 0)))
-(define (words-of s i)          ; waits
-  (define w (or (pdf-file-words (shown-pdf-file s) i) (pdf-words "" #())))
+(define (shown-pdf-locked? s) (not (shown-pdf-own-sizes s)))
+(define (shown-pdf-count s) (let ([sizes (shown-pdf-own-sizes s)]) (if sizes (vector-length sizes) 0)))
+
+(define (shown-pdf-sizes s)
+  (define own (shown-pdf-own-sizes s))
+  (define turns (shown-pdf-turns s))
+  (if (or (not own) (hash-empty? turns))
+      own
+      (for/vector #:length (vector-length own) ([size (in-vector own)] [i (in-naturals)])
+        (if (memv (hash-ref turns i 0) '(90 270)) (cons (cdr size) (car size)) size))))
+(define (shown-pdf-turn! s i by)
+  (define to (modulo (+ (hash-ref (shown-pdf-turns s) i 0) by) 360))
+  (and (shown-pdf-turns? s) (< i (shown-pdf-count s))
+       (begin (set-shown-pdf-turns! s (if (zero? to) (hash-remove (shown-pdf-turns s) i) (hash-set (shown-pdf-turns s) i to))) #t)))
+(define (shown-pdf-down s i top) (if (and top (not (hash-has-key? (shown-pdf-turns s) i))) top 0))
+
+(define (shown-pdf-page-name s i)
+  (define label (let ([all (shown-pdf-labels s)]) (if all (vector-ref all i) "")))
+  (if (string=? label "") (number->string (add1 i)) label))
+(define (shown-pdf-page-words s i)
+  (define-values (name number) (values (shown-pdf-page-name s i) (number->string (add1 i))))
+  (if (string=? name number)
+      (format "Page ~a of ~a" number (shown-pdf-count s))
+      (format "Page ~a, ~a of ~a" name number (shown-pdf-count s))))
+(define (shown-pdf-page-named s words)
+  (define said (string-trim words))
+  (define (first-with same?) (for/first ([i (in-range (shown-pdf-count s))] #:when (same? (shown-pdf-page-name s i) said)) i))
+  (define number (and (regexp-match? #px"^[0-9]{1,9}$" said) (string->number said)))
+  (or (first-with string=?) (first-with string-ci=?) (and number (<= 1 number (shown-pdf-count s)) (sub1 number))))
+(define (shown-pdf-picture s a) (as-picture a (pdf-file-picture (shown-pdf-file s) a)))
+(define (as-picture a pixels) (and pixels (pixels->picture (pdf-area-w a) (pdf-area-h a) pixels)))
+
+(define (words-of s i [turn 0])          ; waits
+  (define w (or (pdf-file-words (shown-pdf-file s) i turn) (pdf-words "" #())))
   (vector-set! (shown-pdf-texts s) i (pdf-words-text w))
   w)
 (define shown-pdf-text (kernels-own (lambda (s i) (or (vector-ref (shown-pdf-texts s) i) (pdf-words-text (words-of s i))))))
@@ -82,14 +128,14 @@
   (apart (lambda () (pdf-file-open (shown-pdf-file s) password))
          (lambda (v) (tell answer (cond [(eq? v 'password) #f] [else (let ([now (opened! s v)]) (if (string? now) now #t))])))))
 
-(define (shown-pdf-read-page! s i answer)
-  (apart (lambda () (cons (words-of s i) (or (pdf-file-links (shown-pdf-file s) i) '())))
+(define (shown-pdf-read-page! s i turn answer)
+  (apart (lambda () (cons (words-of s i turn) (or (pdf-file-links (shown-pdf-file s) i turn) '())))
          (lambda (its) (tell answer (car its) (cdr its)))))
 ;; The picture is made on the file's thread, so that the window's has less to do.
 (define (shown-pdf-draw! s areas drawn)
   (pdf-file-draw! (shown-pdf-file s) areas
                   (lambda (a pixels)
-                    (define picture (and pixels (pixels->picture (pdf-area-w a) (pdf-area-h a) pixels)))
+                    (define picture (as-picture a pixels))
                     (call-soon (lambda () (tell drawn a picture))))))
 
 ;; ---- an element of the part's own -------------------------------------------------------------------
@@ -102,4 +148,24 @@
   (define (hook _root) (proc))
   (root-add-frame-hook! root hook)
   (handed (lambda () (root-remove-frame-hook! root hook))))
+;; Each line of the page is a run. What is selected goes from one letter to before another.
+(define (pdf-page-text words from to)
+  (define text (pdf-words-text words))
+  (define runs
+    (let loop ([at 0] [lines (string-split text "\n" #:trim? #f)])
+      (if (null? lines)
+          '()
+          (cons (text-run at (car lines) #f) (loop (+ at (string-length (car lines)) 1) (cdr lines))))))
+  (define (held i) (max 0 (min i (string-length text))))
+  (text-content runs (held from) (held to) (string-length text)))
+(define ((pdf-page-text-bounds words by) from to)
+  (define n (string-length (pdf-words-text words)))
+  (define (scaled left top right bottom) (rect (* by left) (* by top) (* by (- right left)) (* by (- bottom top))))
+  (cond [(< from to) (for/list ([b (in-list (words-boxes words from (min to n)))]) (apply scaled b))]
+        [(zero? n) '()]
+        [else      ; the caret: before a letter, or after the last
+         (match-define (list left top right bottom) (for/list ([side 4]) (vector-ref (pdf-words-places words) (+ (* 4 (min from (sub1 n))) side))))
+         (define x (if (< from n) left right))
+         (list (scaled x top x bottom))]))
+(provide pdf-page-text pdf-page-text-bounds)
 (provide-handed pdf-unlock! shown-pdf-read-page! shown-pdf-draw! pdf-claim-press! pdf-each-frame! pdf-page-semantics)

@@ -90,3 +90,37 @@
 (test-case "a table of one cell says the lines that its next row will have"
   (define t (read-table (table (string-append "<w:tblBorders>" (line "top" 12) (line "left" 12) (line "bottom" 12) (line "right" 12) (line "insideH" 6) "</w:tblBorders>") (row (cell "a" "<w:gridSpan w:val=\"2\"/>")))))
   (check-equal? (second (of-break t 'table 'table-lines)) 1))
+
+(test-case "lines that are double, dashed or dotted"
+  (define t (read-table (table (string-append "<w:tblBorders>" all-round "</w:tblBorders>")
+                               (row (cell "a" (string-append "<w:tcBorders>" (line "top" 6 "auto" "double") (line "bottom" 12 "FF0000" "dashSmallGap") (line "right" 6 "auto" "dotted") "</w:tcBorders>")) (cell "b")) (row (cell "c") (cell "d")))))
+  (check-equal? (cell-lines t "a") '((3 #f double) (1 #f dotted) (2 "#ff0000" dashed) #f)))
+
+(test-case "how high rows are, and where words stand in a cell, as it or the style says"
+  (define (high s) (string-append "<w:tr><w:trPr><w:trHeight " s "/></w:trPr>"))
+  (define t
+    (read-table (table "<w:tblStyle w:val=\"Low\"/><w:tblLook w:firstRow=\"1\"/>"
+                       (string-append (high "w:val=\"600\"") (cell "a") (cell "b" "<w:vAlign w:val=\"center\"/>") "</w:tr>")
+                       (string-append (high "w:val=\"300\" w:hRule=\"exact\"") (cell "c") (cell "d" "<w:tcMar><w:left w:w=\"300\" w:type=\"dxa\"/></w:tcMar>") "</w:tr>")
+                       (row (cell "e") (cell "f")))
+                #:styles "<w:style w:type=\"table\" w:styleId=\"Low\"><w:tblStylePr w:type=\"firstRow\"><w:tcPr><w:vAlign w:val=\"bottom\"/></w:tcPr></w:tblStylePr></w:style>"))
+  (check-equal? (for/list ([s (in-list (word-text-settings t))] #:when (eq? (third s) 'row-height)) (fourth s)) '(40 (exactly 20)))
+  (check-equal? (map (lambda (s) (of-cell t s 'vertical-align)) '("a" "b" "c")) '(bottom center #f))
+  (check-equal? (of-break t 'table 'cell-margins) '(0 23/3 0 23/3))
+  (check-equal? (map (lambda (s) (of-cell t s 'cell-margins)) '("c" "d")) '(#f (0 23/3 0 20))))
+
+(test-case "where a table is: by its edge since Word 2013, and before that by its words"
+  (define (place properties #:mode [mode #f])
+    (define settings
+      (if mode
+          (list (cons "word/settings.xml" (format "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:val=\"~a\"/></w:compat></w:settings>" mode)))
+          '()))
+    (define t (docx->text (open-docx (make-package (doc-xml (string-append (table properties (row (cell "a") (cell "b"))) "<w:p/>")) #:parts settings))))
+    (list (of-break t 'table 'table-indent) (of-break t 'table 'table-align)))
+  (define in "<w:tblInd w:w=\"300\" w:type=\"dxa\"/>")
+  (check-equal? (place "" #:mode 15) '(#f #f))
+  (check-equal? (place in #:mode 15) '(20 #f))
+  (check-equal? (place in #:mode 14) '(37/3 #f))
+  (check-equal? (place "") '(-23/3 #f))
+  (check-equal? (place "<w:jc w:val=\"center\"/>") '(#f center))
+  (check-equal? (place "<w:jc w:val=\"right\"/>") '(#f end)))

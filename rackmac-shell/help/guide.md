@@ -69,9 +69,16 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - What Rackmac cannot show or change stays in the file, and Rackmac says so.
 - **Compare Two Documents** in the Tools menu shows what differs between two files.
 
+## Read a PDF file
+
+- Open it as you open a note, or drop it on the window. Find, Copy and the outline work as in a note. **Go to Page** takes a number, or a name such as iv.
+- **Turn Page Right** and **Turn Page Left** in the View menu turn a page that was scanned sideways. The file does not change.
+- **Print** prints it all, and **Print Pages** only the pages you name, such as 2, 5-8.
+- Rackmac reads PDF files and does not change them.
+
 ## Print, or send a PDF or a Word file
 
-**File > Print** prints a note, a text, a program or a Word document. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always on white, whatever the window looks like. A Word document is printed on its own paper, with its headers and footers, and its footnotes come after the text.
+**File > Print** prints a note, a text, a program, a Word document or a PDF file. **File > Export as PDF** saves it as a file that looks the same on every computer. Both are always on white, whatever the window looks like. A Word document is printed on its own paper, with its headers and footers, and its footnotes come after the text.
 
 **File > Export as Word** saves a note as a Word document. Headings, lists and tables are Word's own there, a list of other notes is a table with what it shows now, and charts are pictures. Links to your other notes are only their words, and hidden comments are left out. If your organization has a Word template, choose it in Settings, under Notes: the file then has its styles, page, headers and footers.
 
