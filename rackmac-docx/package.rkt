@@ -1,21 +1,17 @@
 #lang racket/base
 ;; The zip package (OPC) of a .docx: its parts in their original order, as bytes
-;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading goes through office-file.rkt; writing uses `file/zip`'s
-;; `zip-entry` (Racket 9.2.0.5 and later), which writes entries in the order given and takes a
-;; per-entry compression level. A part the caller did not replace is written back with its
-;; bytes unchanged (deflated again, so only the compressed stream may differ).
-;;
-;; Writing always goes to a file path or a byte string built in memory, never a non-seekable
-;; port: to one of those `zip->output` sets bit 3 and moves the sizes into a data descriptor
-;; after the data (file/zip.rkt), which ODF's mimetype rule and some readers do not accept.
-(require racket/date racket/list racket/string racket/file file/zip
-         (only-in "office-file.rkt" office-part office-part-names open-office-file refuse-file) "xml.rkt")
-(provide (struct-out part) (struct-out pkg) (struct-out rel)
+;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading goes through office-file.rkt and writing through zipped.rkt: a part the caller did not
+;; replace is written back as it stood packed in the file.
+(require racket/list racket/promise racket/string racket/file
+         (only-in "office-file.rkt" office-packed office-part office-part-names open-office-file refuse-file) "xml.rkt" "zipped.rkt")
+(provide part part? part-name part-data (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
          package-ref package-xdoc package-set package-without package-names
          package-with-part package-with-new-part part-rels related-name related-root part-targets rel-outside? main-document-name rels-name resolve-target content-type)
 
-(struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
+(struct part (name held) #:transparent)          ; name: "word/document.xml"; held: bytes, or a waiting
+(struct waiting (packed bytes))                  ; where it stands packed in the file, and a promise of its bytes
+(define (part-data p) (define its (part-held p)) (if (waiting? its) (force (waiting-bytes its)) its))
 (struct pkg (parts) #:transparent)
 (struct rel (id type target mode) #:transparent) ; target as written; mode: "External" or #f
 
@@ -27,15 +23,17 @@
 (define not-one "it is damaged, or it is not a .docx, .xlsx or .pptx file.")
 (define locked "This file needs a password or is in the format from before 2007. Rackmac opens neither here: open it in the program that made it and save it in today's format without a password.")
 
-;; src: bytes, or the path of a file.
-(define (read-package src)
+;; src: bytes, or the path of a file. read-before?: these bytes were opened before, and are read now to be written again. So a part is unpacked only
+;; when it is asked for, and the others, such as photographs, go into the new file as they are.
+(define (read-package src #:read-before? [read-before? #f])
   (define f (open-office-file (if (bytes? src) src (file->bytes src)) #:not-one not-one #:locked locked))
   (define names (office-part-names f))
   (when (> (length names) max-parts) (refuse-file "it has too many parts."))
   (define-values (parts _room)
     (for/fold ([parts '()] [room max-total-bytes]) ([name (in-list names)])
-      (define data (office-part f name (min room max-part-bytes)))
-      (values (cons (part name data) parts) (- room (bytes-length data)))))
+      (define packed (and read-before? (office-packed f name)))
+      (define data (if packed (waiting packed (delay (office-part f name max-part-bytes))) (office-part f name (min room max-part-bytes))))
+      (values (cons (part name data) parts) (if packed room (- room (bytes-length data))))))
   (define p (pkg (reverse parts)))
   (unless (package-ref p "[Content_Types].xml") (refuse-file not-one))
   p)
@@ -65,18 +63,9 @@
 
 (define (package-without p name) (pkg (filter (lambda (pt) (not (string-ci=? (part-name pt) name))) (pkg-parts p))))
 
-;; A fixed timestamp keeps output deterministic: same parts in, same bytes out.
-(define fixed-timestamp (find-seconds 0 0 12 1 1 2020 #f))
-
 (define (package->bytes p #:stored [stored '()])
-  (define entries
-    (for/list ([pt (in-list (pkg-parts p))])
-      (make-zip-entry 'file (part-name pt) (part-data pt) (bytes-length (part-data pt)) #hash()
-                      (if (member (part-name pt) stored) 0 6))))
-  ;; A byte-string port is seekable, so the sizes go in the local headers.
-  (define out (open-output-bytes))
-  (zip->output entries out #:timestamp fixed-timestamp #:utc-timestamps? #t)
-  (get-output-bytes out))
+  (zip-bytes (for/list ([pt (in-list (pkg-parts p))]) (cons (part-name pt) (let ([its (part-held pt)]) (if (waiting? its) (waiting-packed its) its))))
+             #:stored? (lambda (name) (member name stored))))
 
 (define (write-package! p path #:stored [stored '()])
   (call-with-atomic-output-file path (lambda (out tmp) (write-bytes (package->bytes p #:stored stored) out)))

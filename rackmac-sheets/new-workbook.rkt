@@ -1,6 +1,6 @@
 #lang racket/base
 ;; A new .xlsx file from sheets, wherever they were read. Rows and columns are written where their file had them, the hidden ones too.
-(require racket/contract/base racket/list racket/math racket/string file/zip "formula.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt"
+(require racket/contract/base racket/list racket/math racket/string (only-in "../rackmac-docx/zipped.rkt" zip-bytes) "formula.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt"
          "sheet.rkt" (only-in "typed-value.rkt" as-in-files))
 (provide
  (contract-out
@@ -217,10 +217,6 @@
   (values styles style-of))
 
 (define (zipped parts)
-  (define out (open-output-bytes))
-  (zip->output
+  (zip-bytes
    (for/list ([p (in-list parts)])
-     (define content (bytes-append #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (if (string? (cdr p)) (string->bytes/utf-8 (cdr p)) (cdr p))))
-     (make-zip-entry 'file (car p) (open-input-bytes content) (bytes-length content) (hash) 6))
-   out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (get-output-bytes out))
+     (cons (car p) (bytes-append #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (if (string? (cdr p)) (string->bytes/utf-8 (cdr p)) (cdr p)))))))
