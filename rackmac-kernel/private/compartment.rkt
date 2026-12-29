@@ -4,25 +4,25 @@
 ;; handed out here, counted and with a budget. The first line of defence is not here but in the part language, which
 ;; names only what is harmless (part/language.rkt). This stops mistakes and ordinary bad behaviour, not an attacker.
 (require (only-in racket/port open-output-nowhere) (only-in racket/string string-prefix?)
-         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt" "strikes.rkt")
-(provide make-compartment compartment? compartment-owner compartment-namespace
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt" "space.rkt" "strikes.rkt")
+(provide make-compartment compartment? compartment-owner compartment-space
          call-in-compartment call-on-account start-work
          in-place? in-place-ended? hand-over call-window call-view)
 
 ;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
 ;; starts with, made once.
 (struct compartment (owner kept) #:authentic)   ; kept: both, as the kernel holds them (ambient.rkt)
-(define (compartment-namespace c) (car (kept-value (compartment-kept c))))
+(define (compartment-space c) (car (kept-value (compartment-kept c))))
 (define (compartment-parameterization c) (cdr (kept-value (compartment-kept c))))
 
 ;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted (grant.rkt).
-(define (make-compartment id source namespace limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()])
+(define (make-compartment id source space limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()])
   (define custodian (make-custodian kernel-custodian))
   (custodian-limit-memory custodian (limits-memory limits) custodian)
   (define (enter thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject))
   (define o (owner id from source custodian limits (make-grants asked approved id custodian) enter (make-semaphore)))
-  (define settings (call-in-kernel (lambda () (if (holds? o '(full)) (open-settings o namespace) (part-settings o namespace)))))
-  (define c (compartment o (keep-for o (cons namespace (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))))
+  (define settings (call-in-kernel (lambda () (if (holds? o '(full)) (open-settings o space) (part-settings o space)))))
+  (define c (compartment o (keep-for o (cons space (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))))
   (watch-memory o)
   c)
 ;; A part can reach its limit when nobody has called it, by what a thread of its own does or by what it keeps.
@@ -33,14 +33,16 @@
     (unless (sync/timeout 0 (semaphore-peek-evt (owner-ended o))) (at-memory-limit! o #f)))
   (void (call-in-kernel (lambda () (thread watch)))))
 
-;; What holds while an owner's code runs: made once, and put on whole. crew: what its threads are taken from, or #f. lists: the files that say where
+;; What holds while an owner's code runs: made once, and put on whole. space: where its code finds modules (space.rkt). crew: what its threads are taken from, or #f. lists: the files that say where
 ;; installed libraries are.
-(struct settings (owner crew namespace inspector guard environment in out errors exit lists) #:authentic)
+(struct settings (owner crew space inspector guard environment in out errors exit lists) #:authentic)
 (define current-settings (make-parameter #f))   ; not exported
 (define (call-with-settings s thunk)
+  (define space (kept-value (settings-space s)))
   (parameterize ([current-settings s]
                  [current-owner (settings-owner s)]
-                 [current-namespace (kept-value (settings-namespace s))]
+                 [current-namespace (space-namespace space)]
+                 [current-module-name-resolver (space-resolver space)]
                  [current-code-inspector (settings-inspector s)]
                  [current-security-guard (settings-guard s)]
                  [current-environment-variables (settings-environment s)]
@@ -51,9 +53,9 @@
                  [current-library-collection-links (settings-lists s)])
     (thunk)))
 
-(define (part-settings o namespace)
+(define (part-settings o space)
   (define (refuse what) (raise-refused "~a was not given access to ~a" (owner-id o) what))
-  (settings o (make-crew o) (keep-for o namespace)
+  (settings o (make-crew o) (keep-for o space)
             (make-inspector (current-code-inspector))
             (make-security-guard (current-security-guard)
                                  (lambda (who path modes)
@@ -68,13 +70,13 @@
 
 ;; For a part with the grant (full): what Rackmac itself has. It is still a part, with an owner, a custodian and deadlines, but
 ;; nothing here keeps it from what is not on its list.
-(define (open-settings o namespace)
-  (settings o (make-crew o) (keep-for o namespace) (current-code-inspector) (current-security-guard) (current-environment-variables)
+(define (open-settings o space)
+  (settings o (make-crew o) (keep-for o space) (current-code-inspector) (current-security-guard) (current-environment-variables)
             (current-input-port) (current-output-port) (current-error-port) (exit-handler) (current-library-collection-links)))
 (define kernel-settings
   (call-in-kernel
    (lambda ()
-     (settings kernel-owner #f (current-namespace) (current-code-inspector) (current-security-guard) (current-environment-variables)
+     (settings kernel-owner #f (current-space) (current-code-inspector) (current-security-guard) (current-environment-variables)
                (current-input-port) (current-output-port) (current-error-port) (exit-handler) (current-library-collection-links)))))
 
 ;; Starting a part's modules, Racket asks where its own libraries are, though they are loaded. It may ask whether something

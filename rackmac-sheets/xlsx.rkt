@@ -329,7 +329,8 @@
     (set! formula #f))
   (define (close-cell!)
     (define said (cell-value-of type value (lambda () ((piece-reader-taken! pieces))) texts))
-    (define v (if (and formula (not said) (not value)) '? said))      ; a formula whose value nobody wrote
+    ;; a formula whose value nobody wrote, or an empty one, which is an empty text only where it says that it is a text
+    (define v (if (and formula (not said) (or (not value) (and (not (equal? type "str")) (string=? (string-trim value) "")))) '? said))
     (cond
       [(or (>= row last-row) (>= column last-column) (not (or v formula (seen? style)))) (void)]
       [(>= count most) (unless cut (set! cut row))]

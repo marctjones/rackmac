@@ -5,9 +5,9 @@
          (only-in "../private/register.rkt" add-owner!)
          (only-in "../private/ambient.rkt" kernel-owner kernel-custodian owner)
          (only-in "../private/compartment.rkt" make-compartment compartment-owner call-in-compartment)
-         (only-in "../private/invoker.rkt" call-as-owner))
+         (only-in "../private/invoker.rkt" call-as-owner) (only-in "../private/space.rkt" make-space))
 (provide open! close! open-view! know! text-now version-now insert! edit! undo! redo! undo-steps set-setting! context-on
-         with-owner with-part unload quiet-limits reports-about eventually call-as-owner kernel-owner)
+         with-owner with-part bare-space unload quiet-limits reports-about eventually call-as-owner kernel-owner)
 
 ;; ---- the shipped parts ----------------------------------------------------------------------------
 
@@ -91,8 +91,10 @@
   (define o (owner id from #f (make-custodian kernel-custodian) quiet-limits (hash) #f (make-semaphore)))
   (values o (status-of o (lambda () (call-as-owner o thunk #:role 'load)))))
 ;; A part, held to the requests given. Its code is the test's and not the part language's, so what stops it is the rest.
+;; Racket alone, without the part language.
+(define (bare-space) (make-space (make-base-empty-namespace) (hasheq)))
 (define (with-part id thunk #:given [requests '()] #:limits [l quiet-limits])
-  (define c (make-compartment id #f (make-base-empty-namespace) l #:asked requests #:approved requests))
+  (define c (make-compartment id #f (bare-space) l #:asked requests #:approved requests))
   (define o (compartment-owner c))
   (values o (status-of o (lambda () (call-in-compartment c thunk #:deadline-ms (limits-load-ms l) #:subject 'start)))))
 (define (status-of o start)

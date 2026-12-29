@@ -4,8 +4,8 @@
 ;; study's twelve on the guard and the code inspector alone, as if the language had a hole. After each one a plain part is
 ;; loaded and called, so that an attack that only broke the loader is not taken for one that was held.
 (require "../../rally/rally-tests/temp.rkt" rackunit racket/file racket/runtime-path racket/string "../main.rkt"
-         (only-in "../private/compartment.rkt" call-in-compartment compartment-namespace compartment-owner make-compartment)
-         (only-in "../private/part.rkt" compile-module declare-part! part-namespace)
+         (only-in "../private/compartment.rkt" call-in-compartment compartment-owner make-compartment)
+         (only-in "../private/part.rkt" compile-module declare-part! part-space)
          (only-in "../private/register.rkt" add-owner!))
 
 (define dir (make-temporary-directory "attacks-~a"))
@@ -142,15 +142,15 @@
 ;; The same compartment with all of Racket as the part's language. kept?: from the compiled form as it is kept on disk, which is declared without being
 ;; compiled again, as at the next start. lines?: as a part that is not one of Rackmac's own is compiled, with its lines kept track of.
 (define (try-hole forms #:kept? [kept? #f] #:lines? [lines? #f])
-  (define c (make-compartment 'hole #f (part-namespace (hasheq)) (limits (* 256 1024 1024) 60000 60000 60000)))
+  (define space (part-space (hasheq)))
+  (define c (make-compartment 'hole #f space (limits (* 256 1024 1024) 60000 60000 60000)))
   (define o (compartment-owner c))
-  (define namespace (compartment-namespace c))
   (add-owner! o)
   (dynamic-wind
    void
    (lambda ()
-     (define form (compile-module "hole" (map (lambda (f) (datum->syntax #f f)) forms) namespace #:language open-language #:lines? lines?))
-     (declare-part! (list (if kept? (written-and-read form) form)) namespace)
+     (define form (compile-module "hole" (map (lambda (f) (datum->syntax #f f)) forms) space #:language open-language #:lines? lines?))
+     (declare-part! (list (if kept? (written-and-read form) form)) space)
      (call-in-compartment c (lambda () ((dynamic-require ''hole 'start)) 'got-out) #:deadline-ms 60000))
    (lambda () (unload-owner! o))))
 (define (written-and-read form)

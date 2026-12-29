@@ -33,6 +33,7 @@
    (->* (#:file path-string? #:shipped path-string?)
         (#:kept-in (or/c #f path-string?) #:never (listof path-string?) #:safe? boolean?)
         void?)]
+  [compile-shipped! (-> path-string? (listof path-string?) void?)]      ; the folder of the shipped parts, and those to compile and keep there, for the package
   [safe-mode? (-> boolean?)]
   [load-parts!
    (->* ((listof path-string?)) (#:person (listof path-string?) #:installed (listof path-string?))

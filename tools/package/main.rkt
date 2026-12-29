@@ -9,7 +9,7 @@
 ;;    come with Racket and are not among its libraries, such as syntax-color, the modules that are required go in with those libraries.
 ;; 2. Has raco rally-bundle make an application of start.rkt with that folder beside it.
 (require racket/cmdline racket/file racket/list racket/path racket/runtime-path racket/set racket/string racket/system
-         (only-in pkg/lib pkg-directory) (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rally/rally/platform/private/native-set.rkt" native-set)
+         (only-in pkg/lib pkg-directory) (only-in pkg/path path->pkg+subpath+collect) setup/dirs syntax/modcode compiler/cm (only-in compiler/find-exe find-exe) "../app-icon.rkt" "pdf-program.rkt" (only-in "../../rally/rally/platform/private/native-set.rkt" native-set)
          (only-in "../../rackmac-shell/version.rkt" app-version))
 
 (define-runtime-path root-given "../..")
@@ -121,13 +121,22 @@
   (for ([family (in-list (directory-list fonts))] #:when (directory-exists? (build-path fonts family)))
     (copy-files! (build-path fonts family) (build-path "fonts" family) #:named #rx"^(OFL|LICENSE|AUTHORS)")))
 
-;; Compiled where they are now. The parts are data here: the kernel compiles each when it loads it, and keeps the result in the person's cache.
+;; Compiled where they are now. The parts are data here; the kernel compiles them (compile-parts!).
 (define (compile-all! folder)
   (define compile (make-compilation-manager-load/use-compiled-handler))
   (parameterize ([current-load/use-compiled compile] [current-namespace (make-base-empty-namespace)])
     (for ([file (in-directory folder (lambda (d) (not (equal? (file-name-from-path d) (string->path "rackmac-parts")))))]
           #:when (path-has-extension? file #".rkt"))
       (managed-compile-zo file))))
+
+;; Compiled by the kernel that goes in, so that the first start does not have to (#1074). In a Racket of its own: this one has not loaded those files.
+(define (compile-parts! app)
+  (define its-start (build-path app "rackmac-shell" "start.rkt"))
+  (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
+    (putenv "RALLY_HOST" "headless")
+    (putenv "PLT_COMPILED_FILE_CHECK" "exists")
+    (unless (system* (find-exe) "-l" "racket/base" "-e" (format "((dynamic-require (string->path ~s) 'compile-parts!))" (path->string its-start)))
+      (error 'package "the shipped parts were not compiled"))))
 
 ;; Where a module of a package stands among the collections.
 (define (place-in-collections file)
@@ -156,7 +165,8 @@
   (copy-licenses! app from-packages)
   (unless (add-pdf-program! app #:licenses (build-path app "licenses"))
     (printf "No program that reads PDF files is released for this system, so there is none in it.\n"))
-  (compile-all! app))
+  (compile-all! app)
+  (compile-parts! app))
 
 ;; ---- the icon --------------------------------------------------------------------------------------
 

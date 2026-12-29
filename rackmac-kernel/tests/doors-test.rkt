@@ -6,7 +6,7 @@
          (only-in "../private/ambient.rkt" owner-grants)
          (only-in "../private/compartment.rkt" call-in-compartment compartment-owner make-compartment start-work)
          (prefix-in kernel: (only-in "../private/grant.rkt" revoke-grant!)) (only-in "../private/grant.rkt" grant-program)
-         (only-in "../private/register.rkt" add-owner!))
+         (only-in "../private/register.rkt" add-owner!) (only-in "../private/space.rkt" make-space))
 
 ;; ---- a home, a person's folder and parts ----------------------------------------------------------
 
@@ -23,10 +23,12 @@
 (void (put! (build-path notes "old" "older.txt") #"an older note"))
 (define outside (put! (at "outside.txt") #"not given"))
 
+;; Racket alone, without the part language.
+(define (bare-space) (make-space (make-base-empty-namespace) (hasheq)))
 (define long-limits (limits (* 64 1024 1024) 60000 60000 60000))   ; nothing here is about time
 ;; Runs use as a part that was given these requests, and gives what it gave. use is given what gives the grant for a request.
 (define (as-part requests use #:then [then void])
-  (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked requests #:approved requests))
+  (define c (make-compartment 'tester #f (bare-space) long-limits #:asked requests #:approved requests))
   (define o (compartment-owner c))
   (define (grant-for q) (hash-ref (owner-grants o) q))
   (add-owner! o)
@@ -70,7 +72,7 @@
 
 (test-case "what was asked for and not approved is not given"
   (define q (file-request note 'read))
-  (define c (make-compartment 'hopeful #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved '()))
+  (define c (make-compartment 'hopeful #f (bare-space) long-limits #:asked (list q) #:approved '()))
   (check-false (hash-ref (owner-grants (compartment-owner c)) q #f)))
 
 (test-case "a file too large for the part's memory is refused before it is read"
@@ -508,7 +510,7 @@
   (check-false (request? `(program "git" ,git)) "a part cannot say itself which one")
   (for ([bad '("../git" "bin/git" "" "-x" "a b")]) (check-false (request? (list 'program bad))))
   (define (given approved)
-    (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved approved))
+    (define c (make-compartment 'tester #f (bare-space) long-limits #:asked (list q) #:approved approved))
     (hash-ref (owner-grants (compartment-owner c)) q #f))
   (check-false (given '()))
   (check-false (given (list q)))
@@ -519,7 +521,7 @@
   (check-equal? (grant-program g) (string->path git)))
 (test-on-unix "a program that was pointed to runs"
   (define q '(program "echo"))
-  (define c (make-compartment 'tester #f (make-base-empty-namespace) long-limits #:asked (list q) #:approved '((program "echo" "/bin/echo"))))
+  (define c (make-compartment 'tester #f (bare-space) long-limits #:asked (list q) #:approved '((program "echo" "/bin/echo"))))
   (define o (compartment-owner c))
   (add-owner! o)
   (check-equal? (call-in-compartment c #:deadline-ms 60000 (lambda () (in-work (lambda () (define-values (_code said _wrong) (program-run (hash-ref (owner-grants o) q) '("hello"))) said)))) #"hello\n")

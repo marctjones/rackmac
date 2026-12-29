@@ -904,8 +904,9 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.r
 - **`private/compartment.rkt`** is what it runs in. A failure, a missed deadline and the memory limit are reported and counted: the third missed deadline, or the memory limit, turns the part off.
 - **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
   that expands to itself never ends, and neither does reading a number of a hundred million digits.
-- **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket and the same
-  place on disk. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
+- **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket. It names no
+  place on disk, except that of a part whose lines are marked. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
+  A shipped part is looked for first in the folder `compiled` beside the shipped parts, where the package that people install has them (`compile-shipped!`, #1074).
 - **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
   modules start.
 - **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
@@ -1019,7 +1020,7 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 
 | Binding | Contract | |
 |---|---|---|
-| `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name. The names a part can write are in `part/language.rkt` |
+| `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name: the part's space knows it (`private/space.rkt`). The names a part can write are in `part/language.rkt` |
 | `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
 | `call-window` | `(->* ((-> any)) (#:within (-> (-> any) any)) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread. `#:within` goes round it in place of what `run-outside-in!` was given |
 | `run-outside-in!` | `(-> (-> (-> any) any) void?)` | What goes round the kernel's and the program's code whenever a part has called it. The window's toolkit may keep whose code runs too, and here it is told that it is not the part's |

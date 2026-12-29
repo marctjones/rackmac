@@ -73,23 +73,19 @@
          current-inexact-milliseconds current-inexact-monotonic-milliseconds gensym)
 
 (begin-for-syntax
-  ;; The libraries a part may require: the name it writes, and where it is found.
+  ;; The libraries a part may require. The kernel's own go by a quoted name, which the part's space knows (private/space.rkt), and those in place of
+  ;; Racket's by another than the part writes.
   (define libraries '(racket/list racket/math racket/string))
-  (define sifted (hasheq 'racket/match "match.rkt" 'racket/set "set.rkt"
-                         'rackmac/text "text.rkt" 'rackmac/undo "undo.rkt" 'rackmac/documents "documents.rkt" 'rackmac/data "data.rkt"))
-  ;; What the program with the window offers (private/libraries.rkt). The loader has declared one under its name when the part may have it.
+  (define sifted (hasheq 'racket/match 'rackmac/match 'racket/set 'rackmac/set
+                         'rackmac/text 'rackmac/text 'rackmac/undo 'rackmac/undo 'rackmac/documents 'rackmac/documents 'rackmac/data 'rackmac/data))
+  ;; What the program with the window offers (private/libraries.rkt). The part's space knows the name when the part may have it.
   (define offered '(rackmac/elements rackmac/editor rackmac/views rackmac/shell rackmac/code rackmac/docx rackmac/docling rackmac/mail rackmac/old-office rackmac/pages rackmac/to-read rackmac/days rackmac/characters rackmac/pdf rackmac/sheets rackmac/drawings rackmac/pictures rackmac/slides rackmac/spelling rackmac/markdown rackmac/in-text rackmac/notes rackmac/note-questions))
   (define (declared? name) (module-declared? (list 'quote name) #f))
-  ;; Asked when a part is compiled, for while this module itself is compiled it has no path yet.
-  (define (beside file)
-    (define-values (folder _name _dir?)
-      (split-path (resolved-module-path-name (module-path-index-resolve (syntax-source-module #'here)))))
-    (list #'file (path->string (build-path folder file))))
-  ;; What to require for what the part wrote, or #f. `file` and `quote` are this module's, since a part has no `file`. The loader declares each module of a part under its file's name.
+  ;; What to require for what the part wrote, or #f. `quote` is this module's. The loader declares each module of a part under its file's name.
   (define (found spec)
     (define name (syntax-e spec))
     (cond [(memq name libraries) name]
-          [(and (symbol? name) (hash-ref sifted name #f)) => beside]
+          [(and (symbol? name) (hash-ref sifted name #f)) => (lambda (its) (list #'quote its))]
           [(and (memq name offered) (declared? name)) (list #'quote name)]
           ;; Only what can be the name of a part's file: a quoted name can also be a primitive module of Racket's, such as
           ;; #%kernel, and a macro can make a require that the loader has not seen.

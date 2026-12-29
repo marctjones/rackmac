@@ -1754,6 +1754,19 @@ for that content and no other, so a part that has changed is asked about again.
 (end-part! given)
 ]}
 
+@defproc[(compile-shipped! [shipped path-string?] [parts (listof path-string?)]) void?]{
+For the package that people install. Compiles these parts, which are folders in @racket[shipped], and keeps them in its folder @filepath{compiled}, where the
+loader looks first for a shipped part. So the first start has nothing to compile. Nothing of the parts runs.
+
+@examples[#:eval ev
+(define built (make-temporary-directory))
+(make-directory (build-path built "quiet"))
+(call-with-output-file (build-path built "quiet" "part.rktd") (lambda (out) (write '(part 1 (id quiet)) out)))
+(call-with-output-file (build-path built "quiet" "main.rkt")
+  (lambda (out) (display "#lang rackmac/part\n(provide start)\n(define (start grants) void)\n" out)))
+(compile-shipped! built (list (build-path built "quiet")))
+(directory-list (build-path built "compiled"))]}
+
 @deftogether[(
 @defproc[(set-kernel-home! [#:file file path-string?] [#:shipped shipped path-string?]
                            [#:kept-in kept (or/c #f path-string?) #f]
