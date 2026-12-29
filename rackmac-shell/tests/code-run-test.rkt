@@ -106,7 +106,7 @@
   (window-run-frame! shell)
   (define before (text-in view))
   (define n (length ran))
-  (press-key! (find shell #:role 'text-input #:name "Document") (list (if (eq? (system-type) 'macosx) 'meta 'control) 'enter))
+  (press-key! (find shell #:role 'text-input #:name #rx"[.]rkt$") (list (if (eq? (system-type) 'macosx) 'meta 'control) 'enter))
   (until "the run" (lambda () (= (length ran) (add1 n))))
   (check-equal? (text-in view) before)
   (check-not-false (output-window)))

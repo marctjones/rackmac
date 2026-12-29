@@ -62,3 +62,11 @@
   (check-equal? (rect-h (element-bounds (handle-element (car (find-all shell #:role 'label #:name #rx"^2 tracked changes"))))) 0)
   (type! view "x" (place view "Pay"))
   (check-true (heard? "2 tracked changes")))
+
+(test-case "a text has the name of its file, also while it has unsaved changes"
+  (define view (open-file! (put! "named.md" "words")))
+  (until "the text" (lambda () (frame!) (pair? (find-all shell #:role 'text-input #:name "named.md"))))
+  (type! view "x" 0)
+  (frame!)
+  (check-true (unsaved? view))
+  (check-equal? (length (find-all shell #:role 'text-input #:name "named.md")) 1))

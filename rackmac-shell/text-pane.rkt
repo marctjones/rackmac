@@ -6,13 +6,13 @@
 ;; What a person types is an edit-text command. The view shows the document that the service has, whoever changed it, with what was typed and waits for its
 ;; turn (typing.rkt).
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" column computed element? focus! set-property! signal signal-map signal-peek signal-ref signal-set! signal-view signal-view-child split-pane? text)
+         (only-in "../rally/rally/main.rkt" column computed element? focus! set-property! signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view signal-view-child split-pane? text)
          (only-in "../rally/rally/element.rkt" element-descendants element-focusable? element-root-of root-focused)
          (only-in "../rally/rally/editor.rkt" line-number-source make-editor-state text-style)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length rope-line-count string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "fold-mark.rkt" "folding.rkt" "heard.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "margin-places.rkt" "margins.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout!))   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" (only-in "files.rkt" file-name) "fold-mark.rkt" "folding.rkt" "heard.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "margin-places.rkt" "margins.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout! while-attached!))   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -39,6 +39,7 @@
                                 (set-property! sections 'text-element element)
                                 (set-property! links 'text-element element)
                                 (set-property! arrivals 'text-element element)
+                                (follow-name! element view)
                                 (offer-completions! element view)
                                 (text-shown! view element)
                                 (attach element))))
@@ -56,6 +57,14 @@
   (define arrivals (arrival-layer links #:grow 1 #:view view))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
   (column #:grow 1 #:align 'stretch arrivals (caret-heard view)))
+
+;; Who hears the text and not sees its tab knows by this which one it is.
+(define (follow-name! element view)
+  (define name (file-name view))
+  (define (name! its) (set-property! element 'name its))
+  (while-attached! element (lambda ()
+                             (name! (signal-peek name))
+                             (signal-observe! name name!))))
 
 ;; When the focus is in the editor that goes, it goes to the one that comes.
 (define (keep-focus! here)

@@ -142,7 +142,7 @@
   (reset-settings! '(editor.line-numbers) 'code)
   (check-equal? (left-of-text) with))
 
-(define (shown-text) (find shell #:role (quote text-input) #:name "Document"))
+(define (shown-text) (find shell #:role (quote text-input) #:name #rx"[.]py$"))
 (define (ground-beside at)
   (define el (text-element))
   (define copy (text-view (text-view-document el) #:grow 1 #:decorations (property el 'decorations) #:wrap? #f))

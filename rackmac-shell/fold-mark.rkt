@@ -36,7 +36,7 @@
                #f))
 
 (define-element fold-mark
-  #:properties (properties [collapsed? #f paint #:contract boolean?])
+  #:properties (properties [collapsed? #f paint accessibility #:contract boolean?])
   #:intrinsic (lambda (_el) (size room 0))
   #:hit (lambda (el _x _y) (and (now (element-parent el)) #t))
   #:paint (lambda (el g w h)
@@ -50,7 +50,7 @@
                   (when heading (run-callback! layer 'on-toggle (car heading)))
                   #t]
                  [else #f]))
-  #:semantics (lambda (_el) (semantics #:role 'button #:name "Collapse or expand this section")))
+  #:semantics (lambda (el) (semantics #:role 'button #:name (if (property el 'collapsed?) "Expand this section" "Collapse this section"))))
 (define closed (path '((move 1.5 0) (line 6.5 3.5) (line 1.5 7) (close))))
 (define open (path '((move 0 1) (line 7 1) (line 3.5 6) (close))))
 
