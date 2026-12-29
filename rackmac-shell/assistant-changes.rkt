@@ -14,6 +14,7 @@
 (provide assistant-change assistant-undo-changes assistant-keep-changes assistant-next-change
  (contract-out
   [begin-request! (-> void?)]                       ; what the one before changed counts as kept
+  [request-note (-> hash?)]
   [changed-documents (-> (listof (cons/c exact-positive-integer? exact-positive-integer?)))]    ; with how many places each
   [on-marks-changed! (-> (-> any) void?)]           ; called on any thread
   [before-undo! (-> (-> any) void?)]))              ; called by the command, on its thread, before it looks at what there is to take back
@@ -141,6 +142,9 @@
   #:title label #:help "Makes a change to the text that the assistant offered."
   #:applies (lambda (ctx) (text? (context-value ctx))) #:repeatable? #f
   (edit-document! ctx edits #:base version #:label label #:group (group-of (state-request (unbox now))) #:author "Assistant"))
+
+;; What goes with a change of the last request that is made by another command, such as one of a table's cells.
+(define (request-note) (hasheq 'label label 'author "Assistant" 'group (group-of (state-request (unbox now)))))
 
 (define (any? _ctx) (pair? (hash-keys (state-all (unbox now)))))
 

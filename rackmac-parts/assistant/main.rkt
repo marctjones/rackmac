@@ -32,8 +32,8 @@
 (define (state-in-words now)
   (define doing (hash-ref now 'doing))
   (cond [(not (hash-ref now 'busy?)) ""] [(not doing) "Answering\u2026"]
-        [(and (string=? doing "change_document") (not (hash-ref now 'asks-first?))) "Changing the document\u2026"]
-        [(member doing '("change_document" "propose_part" "change_setting" "run_command")) "Waiting for you: a window asks whether to allow a change."]
+        [(and (member doing '("change_document" "change_cells")) (not (hash-ref now 'asks-first?))) "Changing the document\u2026"]
+        [(member doing '("change_document" "change_cells" "propose_part" "change_setting" "run_command")) "Waiting for you: a window asks whether to allow a change."]
         [else "Looking something up\u2026"]))
 
 (define (changes-in-words now)

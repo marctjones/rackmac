@@ -251,6 +251,7 @@ it on in the view that it is run in, or off again. A part calls that one with th
            [#:decode decode (-> bytes? any/c)]
            [#:doc doc string?]
            [#:rebase rebase (-> any/c any/c any/c) (lambda (_change _over) #f)]
+           [#:compose compose (-> any/c any/c any/c) (lambda (_change _later) #f)]
            [#:examples examples list? '()]
            [#:files files (listof string?) '()]
            [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
@@ -261,6 +262,7 @@ A kind of document whose value is the part's own plain data. It has other argume
  @item{@tt{apply} is given a change and the value, and gives the new value and the change that takes it back.}
  @item{@tt{present} gives the value as text, and @tt{encode} and @tt{decode} write and read a file.}
  @item{@tt{rebase} is given two changes made to the same value, and gives the first as it is after the second, or @tt{#f} when they cannot both be made.}
+ @item{@tt{compose} is given a change and the one made after it, and gives one that does both, or @tt{#f}. With it the changes of one command, or of one group, are one step of undo.}
  @item{The empty value and every example are shown, written and read again when the kind is made. What comes back has to be the same, unless
        @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}
  @item{With @tt{keeps-file?} the bytes of the file are kept: @tt{encode} is given the data and those bytes, or @tt{#f} for a document in no file yet, and

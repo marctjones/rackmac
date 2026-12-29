@@ -18,6 +18,11 @@
   [workbook-ready? (-> workbook? boolean?)]              ; whether read-sheets is quick, as its state is there
   ;; The workbook after a change of the sheet with this name; exn:fail:user says in words for the person why it cannot be made.
   [workbook-changed (-> workbook? string? change/c workbook?)]
+  ;; What was typed in cells between the first two of them, or taken back, done to the third, which was made of the first by what was typed in other cells. #f when it
+  ;; was something else that was done, or in the same cells.
+  [workbook-moved (-> workbook? workbook? workbook? (or/c #f workbook?))]
+  ;; The cells that differ between two of one file, (list sheet row column) each, when only cells were typed in from the one to the other. Else #f.
+  [workbook-cells-between (-> workbook? workbook? (or/c #f (listof (list/c string? exact-nonnegative-integer? exact-nonnegative-integer?))))]
   [workbook-signed? (-> workbook? boolean?)]             ; a changed one is written without its signature
   [workbook-bytes (-> workbook? bytes?)]))               ; its file; the bytes that were read when nothing is changed
 
@@ -81,6 +86,41 @@
   (define now (struct-copy workbook w [steps (cons step (workbook-steps w))] [tabs tabs]))
   (keep-state! now after)
   now)
+
+;; ---- two changes of one workbook --------------------------------------------------------------------
+
+;; What was done from a to b, oldest first, and what was taken back before that, newest first; #f when they are of two files.
+(define (steps-between a b)
+  (cond
+    [(not (eq? (workbook-file a) (workbook-file b))) (values #f #f)]
+    [else
+     (define-values (as bs) (values (workbook-steps a) (workbook-steps b)))
+     (define n (min (length as) (length bs)))
+     (define shared (let loop ([x (list-tail as (- (length as) n))] [y (list-tail bs (- (length bs) n))]) (if (eq? x y) x (loop (cdr x) (cdr y)))))
+     (define (newer steps) (take steps (- (length steps) (length shared))))
+     (values (reverse (newer bs)) (newer as))]))
+(define (workbook-cells-between a b)
+  (define-values (done undone) (steps-between a b))
+  (define all (and done (append undone done)))
+  (and all (andmap (lambda (s) (eq? (cadr s) 'cells)) all)
+       (remove-duplicates (for*/list ([s (in-list all)] [c (in-list (caddr s))]) (list (car s) (first c) (second c))))))
+
+(define (workbook-moved before after over)
+  (define-values (its others) (values (workbook-cells-between before after) (workbook-cells-between before over)))
+  (cond
+    [(not (and its others)) #f]
+    [(null? others) after]
+    [(let ([there (for/hash ([p (in-list others)]) (values p #t))]) (ormap (lambda (p) (hash-ref there p #f)) its)) #f]
+    [else
+     (define (sheet-in w name) (let ([s (findf (lambda (s) (string=? (sheet-name s) name)) (read-sheets w))]) (and s (or (sheet-whole s) s))))
+     (define names (remove-duplicates (map first its)))
+     (define made
+       (for/fold ([w over]) ([name (in-list names)])
+         (define s (sheet-in after name))
+         (workbook-changed w name (list 'cells (for/list ([p (in-list its)] #:when (string=? (first p) name)) (list (second p) (third p) (text-to-edit s (second p) (third p))))))))
+     ;; What is typed may become another value than there was, such as 7 for the text 007. Then it is not done.
+     (define (what w p) (let ([c (cell-at (sheet-in w (first p)) (second p) (third p))]) (and c (if (cell-formula c) (formula->string (cell-formula c)) (cell-value c)))))
+     (and (for/and ([p (in-list its)]) (equal? (what made p) (what after p))) made)]))
 
 ;; ---- a change ---------------------------------------------------------------------------------------
 

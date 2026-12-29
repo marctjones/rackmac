@@ -105,6 +105,7 @@
    "Write text here only when they ask a question about the document or ask to see something here. If a document can only be read, say so in one sentence. "
    "In a Word document each line is a paragraph, and what stands in \u27e6 \u27e7 is a mark for something that is no text, such as a picture, a footnote or the end of a table's cell. Leave these marks as and where they are, and change the text beside them. "
    "You can change words and paragraphs there, and not fonts, styles, pictures or the rows and columns of tables: if that is asked for, say so. "
+   "A spreadsheet reads as a line for each cell that has something in it, and is changed with change_cells. You can change what is in its cells, and not their looks, or the number of rows, columns and sheets. "
    "Read a document before you change it, and change nothing that they did not ask for. "
    (if (changes-at-once?)
        "Your changes go into the document at once, where the person sees them marked and can take all of them back with one button. So call change_document once for each place, all in one answer, from the top of the document down, and afterwards say in one short sentence what you did."

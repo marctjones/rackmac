@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list "assistant-access.rkt")
 (provide
  (contract-out
-  ;; fields: (list name type what) each, all of them needed but those whose type is in a list. type: 'string, 'integer, or 'changes or 'files, lists of two strings.
+  ;; fields: (list name type what) each, all of them needed but those whose type is in a list. type: 'string, 'integer, or 'changes, 'files or 'cells, lists of two strings.
   [struct listed ([name string?] [needs level?] [help string?] [fields (listof (list/c symbol? any/c string?))])]
   [assistant-list (listof listed?)]
   [claude-code-list (listof listed?)]
@@ -18,7 +18,7 @@
 (define (pair-schema a b) (hasheq 'type "array" 'items (hasheq 'type "object" 'properties (hasheq a (hasheq 'type "string") b (hasheq 'type "string")) 'required (list (symbol->string a) (symbol->string b)))))
 (define (field-schema f)
   (define type (if (pair? (second f)) (first (second f)) (second f)))
-  (hash-set (case type [(string) (hasheq 'type "string")] [(integer) (hasheq 'type "integer")] [(changes) (pair-schema 'old_text 'new_text)] [(files) (pair-schema 'name 'text)] [else (hasheq)])
+  (hash-set (case type [(string) (hasheq 'type "string")] [(integer) (hasheq 'type "integer")] [(changes) (pair-schema 'old_text 'new_text)] [(files) (pair-schema 'name 'text)] [(cells) (pair-schema 'cell 'content)] [else (hasheq)])
             'description (third f)))
 (define (listed-schema t)
   (hasheq 'type "object" 'properties (for/hasheq ([f (in-list (listed-fields t))]) (values (first f) (field-schema f)))
@@ -50,7 +50,11 @@
     (reading "The document's number." "Reads one of the documents that the person gave you, as it is now, by its number. A long one comes in parts.")
     (listed "change_document" 'content
             "Changes the text of a document. Each old_text has to be in the document exactly once, word for word. In a Word document the letters that you leave as they are keep their formatting, and new ones look like those beside them."
-            `((document integer "The document's number.") (changes changes "Each puts new_text in the place of old_text.") (why (string) "What this does and why, in a sentence for the person. Only when they are shown changes before they are made."))))
+            `((document integer "The document's number.") (changes changes "Each puts new_text in the place of old_text.") (why (string) "What this does and why, in a sentence for the person. Only when they are shown changes before they are made.")))
+    (listed "change_cells" 'content
+            "Changes cells of a spreadsheet, a .xlsx file. Give all that belong together in one call. Content is as the person would type it: a number, a date, words, or a formula with English names that begins with =. Empty content empties the cell. How a cell looks stays."
+            `((document integer "The document's number.") (sheet (string) "The name of the sheet. Leave it out when there is only one.")
+              (cells cells "Each has the name of a cell, such as B3, and its new content.") (why (string) "What this does and why, in a sentence for the person. Only when they are shown changes before they are made."))))
    looking
    (list
     (listed "change_setting" 'programming "Offers another value for a setting." `((setting string "The setting's name.") (value any "Its new value.") ,why))

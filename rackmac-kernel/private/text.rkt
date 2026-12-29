@@ -5,11 +5,11 @@
 (require (only-in "../../rally/rally/text.rkt"
                   [rope? text?] [rope->string text->string] [rope-length text-length] [rope-ref-string text-ref-string]
                   [rich-text? document?] [rich-text-rope document-text]
-                  gen:change change? change-apply change-rebase
+                  gen:change change? change-apply change-compose change-rebase
                   selection? selection-main sel-range-from sel-range-to
                   decoration-set? decorations-in decoration-from decoration-to decoration-spec))
 (provide text? text->string text-length text-ref-string
          document? document-text
-         gen:change change? change-apply change-rebase
+         gen:change change? change-apply change-compose change-rebase
          decoration-set? decorations-in decoration-from decoration-to decoration-spec
          selection? selection-main sel-range-from sel-range-to)

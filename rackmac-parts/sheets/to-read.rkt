@@ -22,6 +22,7 @@
     (define (sheets-of value) (now (kind-value-data value)))
     (add-save-as-csv! here sheets-of)
     (add-search! here name sheets-of)
+    (add-words! here name (lambda (value) (read (kind-value-data value))))
     (register! 'command 'edit-sheet-copy
                (make-command 'edit-sheet-copy
                              (lambda (ctx)

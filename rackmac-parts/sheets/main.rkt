@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; CSV and .xlsx files (docs/SHEETS.md) as tables. A CSV file is a text: what is changed in the table is an edit of that text, and Show as Text shows it as one.
 ;; A .xlsx file is a workbook, and a change to it is the workbook of after.
-(require racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell rackmac/text "chosen.rkt" "commands.rkt" "table.rkt" "to-read.rkt")
+(require racket/list racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell rackmac/text "chosen.rkt" "commands.rkt" "table.rkt" "to-read.rkt")
 (provide start)
 
 (define (start _grants)
@@ -29,7 +29,10 @@
                                  #:keeps-file? #t #:round-trip 'lossy
                                  #:empty (empty-workbook)
                                  #:present (lambda (w) (string-join (workbook-names w) "\n"))
-                                 #:apply (lambda (after before) (values after before))
+                                 ;; a change is the workbook of before and the one of after
+                                 #:apply (lambda (change _now) (values (cdr change) (cons (cdr change) (car change))))
+                                 #:rebase (lambda (change over) (let ([now (workbook-moved (car change) (cdr change) (cdr over))]) (and now (cons (cdr over) now))))
+                                 #:compose (lambda (change then) (cons (car change) (cdr then)))
                                  #:decode bytes->workbook
                                  #:encode (lambda (w _file) (workbook->bytes w))))
   (register! 'reason-to-read 'xlsx (lambda (value) (workbook-held (kind-value-data value))))
@@ -41,6 +44,17 @@
   (add-workbook-commands! (in-kind 'xlsx) change-xlsx!)
   (add-save-as-csv! (in-kind 'xlsx) (lambda (value) (workbook-sheets-now (kind-value-data value))))
   (add-search! (in-kind 'xlsx) 'xlsx (lambda (value) (workbook-sheets-now (kind-value-data value))))
+  (add-words! (in-kind 'xlsx) 'xlsx (lambda (value) (read-workbook-sheets (kind-value-data value))))
+  ;; For the assistant, which knows a cell by its name. note: what goes with the change, so that it is known as the assistant's.
+  (register! 'command 'change-cells-by-name
+             (make-command 'change-cells-by-name
+                           (lambda (ctx sheet cells note)
+                             (define made (cells-by-name (read-workbook-sheets (kind-value-data (context-value ctx))) sheet cells))
+                             (when (string? made) (error made))
+                             (change-xlsx! ctx (first made) (second made) #f note))
+                           #:title "Change Cells by Name" #:help "Changes the content of cells such as B3." #:repeatable? #f
+                           #:arguments (list (make-argument 'sheet value-type) (make-argument 'cells value-type) (make-argument 'note value-type)))
+             #:scope (in-kind 'xlsx))
   (add-sheets-to-read!))
 
 ;; By the kinds that the person gave the columns, which the table that shows has.
@@ -49,12 +63,13 @@
   (define name (regexp-replace #rx"[.][^.]*$" (copy-name ctx "") ""))
   (open-xlsx! ctx (csv->xlsx (document-text (context-value ctx)) (and chosen (selection-sheet chosen)) name)))
 
-(define (change-xlsx! ctx name change label)
+(define (change-xlsx! ctx name change label [note (hasheq 'label label)])
   (define d (context-document ctx))
   (define s (call-service 'documents 'read d))
-  (define after (change-workbook (kind-value-data (snapshot-value s)) name change))
+  (define before (kind-value-data (snapshot-value s)))
+  (define after (change-workbook before name change))
   (when (string? after) (error after))
-  (unless (call-service 'documents 'commit-one d (snapshot-version s) (kind-change 'xlsx after) (hasheq 'label label))
+  (unless (call-service 'documents 'commit-one d (snapshot-version s) (kind-change 'xlsx (cons before after)) note)
     (error "The table cannot be changed here.")))
 
 (define (change-csv! ctx _name change label)

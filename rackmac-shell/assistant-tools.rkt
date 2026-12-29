@@ -4,7 +4,7 @@
 ;; and the model is told that.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document?)
-         "../rackmac-kernel/part/documents.rkt" "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "document-words.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
+         "../rackmac-kernel/part/documents.rkt" "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "document-pane.rkt" "document-words.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
          "versions.rkt" "what-does-this.rkt" "window.rkt" "workspace.rkt")
 (provide
  (contract-out
@@ -34,6 +34,7 @@
                     [(integer) (and (exact-integer? v) v)]
                     [(changes) (pairs 'old_text 'new_text)]
                     [(files) (pairs 'name 'text)]
+                    [(cells) (pairs 'cell 'content)]
                     [else (if (hash-has-key? input (first f)) (box v) #f)])       ; anything: a value that may be #f
                   (fail "~a is missing, or is not what it has to be: ~a" (first f) (third f)))]))
 
@@ -50,7 +51,7 @@
                 (answer (if (and (listed-asks? t) (not (run-at-once? call))) (in-turn run) (run)) #f))]))
 (define (changes-at-once?) (not (setting-now 'assistant.ask-first)))
 (define (run-at-once? call)
-  (define r (and (equal? (tool-call-name call) "change_document") (changes-at-once?) (tool-call-input call)
+  (define r (and (member (tool-call-name call) '("change_document" "change_cells")) (changes-at-once?) (tool-call-input call)
                  (let ([number (hash-ref (tool-call-input call) 'document #f)]) (and (exact-positive-integer? number) (record-of number)))))
   (and r (not (program? r))))
 
@@ -66,6 +67,8 @@
 (define (reading-in record) (let ([v (document-record-value record)]) (and (document? v) (reading-of v))))
 
 ;; For who may read all that is open: each with its file, since a program from outside can have use for that.
+(define (view-with number)
+  (or (for/first ([(id v) (in-hash (workspace-views (current-workspace)))] #:when (eqv? (view-state-ref v) number)) id) (fail "The document was closed.")))
 (define (list-documents documents)
   (define front (let* ([w (current-workspace)] [view (active-view w)]) (and view (view-state-ref (view-of w view)))))
   (define lines
@@ -80,7 +83,8 @@
 (define (read-document documents number from)
   (define r (given number documents))
   (define reading (reading-in r))
-  (define lines (string-split (if reading (reading-words reading) (present-text (document-record-value r))) "\n" #:trim? #f))
+  (define words (if reading (reading-words reading) (or (words-of-view (current-workspace) (view-with number)) (fail "The text of this document cannot be read, or not yet."))))
+  (define lines (string-split words "\n" #:trim? #f))
   (define start (max 1 (or from 1)))
   (define-values (taken _size)
     (for/fold ([taken '()] [size 0]) ([l (in-list (if (> start (length lines)) '() (drop lines (sub1 start))))] [_ (in-range most-lines)] #:break (> size most-characters))
@@ -90,7 +94,7 @@
   (define begins (size-of (take lines (min (length lines) (sub1 start)))))
   (define notes (if reading (reading-notes reading begins (+ begins (size-of taken))) '()))
   (string-append (format "~a, lines ~a to ~a of ~a~a\n\n" (document-title number) start end (length lines)
-                         (cond [(or (read-only-document? r) (not reading)) "; it can be read and not changed"] [else ""]))
+                         (cond [(read-only-document? r) "; it can be read and not changed"] [reading ""] [(cells-change? r) "; its cells are changed with change_cells"] [else "; it can be read and not changed"]))
                  (string-join (reverse taken) "\n")
                  (if (null? notes) "" (string-append "\n\n[What the notes on these lines say. It can be read and not changed.]\n" (string-join notes "\n")))))
 
@@ -116,6 +120,7 @@
   (define (now)
     (define r (given number documents))
     (when (read-only-document? r) (fail "This document can be read here, and not changed."))
+    (when (cells-change? r) (fail "This is a spreadsheet. Change its cells with change_cells."))
     (unless (reading-in r) (fail "The assistant can change the text of notes, Word documents, code and other text. This document it can only read."))
     r)
   (define before (now))
@@ -129,7 +134,7 @@
      ;; the person may have typed meanwhile: the same words are looked for again, and not the places
      (define r (now))
      (define w (current-workspace))
-     (define view (or (for/first ([(id v) (in-hash (workspace-views w))] #:when (eqv? (view-state-ref v) number)) id) (fail "The document was closed.")))
+     (define view (view-with number))
      (define reading (reading-in r))
      (define edits (edits-for (reading-words reading) changes))
      (define all?
@@ -142,6 +147,23 @@
      (if all?
          "The change is made and marked in the text."
          (fail "Not all of this could be changed as you asked. Words such as those of a field, a table of contents or a protected part stay as they are. Read the document again to see how it is now."))]
+    [else not-allowed]))
+
+;; Whether its cells can be changed by name: its kind has a command for it.
+(define (cells-change? record) (and (resolve 'command 'change-cells-by-name (context-scope (make-context (current-workspace) #:view (view-with (document-record-ref record))))) #t))
+(define (change-cells documents number sheet cells why)
+  (define r (given number documents))
+  (when (read-only-document? r) (fail "This document can be read here, and not changed."))
+  (unless (cells-change? r) (fail "This is no spreadsheet that can be changed. Use change_document for a text."))
+  (define its (for/list ([c (in-list cells)]) (cons (string->immutable-string (car c)) (string->immutable-string (cdr c)))))
+  (define in (and sheet (string->immutable-string sheet)))
+  (define (shown) (string-join (for/list ([c (in-list its)]) (format "~a~a: ~a" (if in (string-append in " ") "") (car c) (if (string=? (cdr c) "") "(empty)" (cdr c)))) "\n"))
+  (cond
+    [(or (changes-at-once?) (allowed? (format "Change \u201c~a\u201d?" (document-title number)) #:why (or why "") #:shows (shown) #:yes "Make the Change"))
+     (define before (document-record-version (given number documents)))
+     (define done (sync (run-command-evt 'change-cells-by-name (make-context (current-workspace) #:view (view-with number)) #:arguments (list in its (request-note)))))
+     (unless (eq? done 'done) (fail "The change was not made: ~a" done))
+     "The change is made. If formulas depend on these cells, read the document again to see what they show now."]
     [else not-allowed]))
 
 ;; Whether the document says now what it was to say. When the person did something to it meanwhile that is not known, and is taken to be so.
@@ -290,6 +312,6 @@
 
 ;; Each is given the documents, and the values of the tool's fields in order, #f for one that is left out.
 (define runs
-  (hash "list_documents" list-documents "read_document" read-document "change_document" change-document
+  (hash "list_documents" list-documents "read_document" read-document "change_document" change-document "change_cells" change-cells
         "search_rackmac" search-rackmac "describe" describe-thing "list_parts" list-parts "read_part" read-part "recent_problems" recent-problems
         "propose_part" propose-part "change_setting" propose-setting "run_command" propose-command))
