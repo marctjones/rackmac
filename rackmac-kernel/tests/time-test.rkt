@@ -65,9 +65,9 @@
   (check-false (registry-lookup 'command 'spin)))
 
 (define-hook time-passes #:doc "For a test.")
-;; Four threads that never rest take turns with the part, as other programs do on a busy computer.
-(define (beside-busy-threads thunk)
-  (define others (for/list ([_ 4]) (thread (lambda () (work +inf.0)))))   ; the same loop, since Racket gives turns by steps and not by time
+;; Threads that never rest take turns with the part, as other programs do on a busy computer.
+(define (beside-busy-threads thunk [how-many 4])
+  (define others (for/list ([_ how-many]) (thread (lambda () (work +inf.0)))))   ; the same loop, since Racket gives turns by steps and not by time
   (dynamic-wind void thunk (lambda () (for-each kill-thread others))))
 (define (work ms)
   (define (worked) (current-process-milliseconds (current-thread)))
@@ -93,7 +93,7 @@
   (define worked (beside-busy-threads (lambda () (said-of (lambda () (work 60))))))
   (check-equal? (cdr worked) '())
   (check-true (> (car worked) 150) "it took longer than it may work")
-  (check-equal? (cdr (beside-busy-threads (lambda () (said-of (lambda () (work +inf.0)))))) '("stopped after 100 ms"))
+  (check-equal? (cdr (beside-busy-threads (lambda () (said-of (lambda () (work +inf.0)))) 1)) '("stopped after 100 ms"))   ; beside four, a slow computer gave it 92 ms of work in the 1000 it may last
   (define waited (said-of (lambda () (semaphore-wait (make-semaphore)))))
   (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (cadr waited))
   (check-true (<= 1000 (car waited) 5000))
