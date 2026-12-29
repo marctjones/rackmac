@@ -11,7 +11,9 @@
          "../private/doors.rkt"
          ;; Required so that they are there to be attached to a part's namespace with this module.
          (only-in racket/list) (only-in racket/math) (only-in racket/string) (only-in "match.rkt") (only-in "set.rkt")
-         (only-in "text.rkt") (only-in "undo.rkt") (only-in "documents.rkt") (only-in "data.rkt"))
+         (only-in "text.rkt") (only-in "undo.rkt") (only-in "documents.rkt") (only-in "data.rkt")
+         ;; So that it is there when a module of a part begins, for one whose lines are marked (private/part.rkt).
+         (only-in "../private/line-begin.rkt"))
 (provide (rename-out [#%plain-module-begin #%module-begin] [part-require require])
          ;; What the kernel gives: names, services, commands, grants (REDESIGN.md §3.4).
          (all-from-out "../private/part-doors.rkt")
