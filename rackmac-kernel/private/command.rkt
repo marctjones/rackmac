@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Commands (docs/KERNEL.md §7): declaring one, its context, filling its arguments and describing it. Running one is the
 ;; loop's (loop.rkt).
-(require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/string
+(require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/promise racket/string
          "ambient.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "presentation-type.rkt" "presented.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "value.rkt" "workspace.rkt")
 (provide (struct-out command) make-command access-to-run (struct-out argument) make-argument define-command call-command command-of
@@ -349,10 +349,11 @@
 ;; Which limit a command has in this context, by its name, or #f. A question that several limits have is asked once.
 (define (limits-at ctx)
   (define chain (context-scope ctx))
-  (define answers (make-hash))     ; condition -> boolean
-  (define (so? l)
-    (define when (command-limit-when l))
-    (or (not when) (hash-ref! answers (condition when) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and (when ctx) #t))))))
+  (define (holds? when) (with-handlers ([exn:fail? (lambda (_) #f)]) (and (when ctx) #t)))
+  (define answers     ; condition -> promise of a boolean
+    (delay (for*/hash ([e (in-list (resolve-every 'command-limit chain))] [when (in-value (command-limit-when (entry-value e)))] #:when when)
+             (values (condition when) (delay (holds? when))))))
+  (define (so? l) (let ([when (command-limit-when l)]) (or (not when) (force (hash-ref (force answers) (condition when))))))
   (lambda (name) (for/or ([e (in-list (resolve-all 'command-limit name chain))]) (and (so? (entry-value e)) (entry-value e)))))
 ;; What the person is told. Without the mark of the letter that a menu underlines.
 (define (not-here c limit) (format "~a: ~a" (regexp-replace* #rx"&(.)|\u2026" (command-title c) (lambda (_ letter) (or letter ""))) (command-limit-why limit)))
