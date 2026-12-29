@@ -1,0 +1,27 @@
+Rackmac's start and memory after #1075, #1074 and #1077, 2026-12-29
+Linux cloud machine, the packaged application, measured from outside by studies/office-comparison. Compare with cloud-libreoffice-2026-12-29.txt (before all three).
+"between" has #1075 and #1074, but not #1076 or #1077. "now" is commit 43cad32: #1077 with develop as it was at 4e9cd74f, so also .odp editing and Markdown decks, which "between" lacks.
+Runs of the two in turn. Figures vary from run to run by up to a third.
+
+                                           before            between                     now
+Start, nothing open, ms                    6045 (5001-6366)  5846, 4759, 6099            4272, 4163, 4657
+  its memory, MB (PSS)                     594               558, 567, 557               488, 489, 479
+First start ever, empty home folder, ms    20500-21600       -                           4630 (#1077 before develop was merged in)
+On GitHub's Mac, start over after, s       23, 13, 8         8, 7, 6; 8, 9, 7 (4e9cd74)  9, 10, 9
+  (whole seconds, with the two that the mark of a start stays; another machine each time, one run each: this does not show a gain on the Mac, nor a loss)
+
+Starting with a file (#1077 before develop was merged in), ms from the start to the page, three runs; memory with it open, MB
+  141-page Word file                       between 7877, 7354, 7705 / 668, 694, 665    now 6865, 6572, 7058 / 645, 664, 627
+  20,000-row sheet                         between 7273, 7618, 7787 / 606, 603, 604    now 6680, 7931, 6764 / 546, 548, 544
+  30-slide deck                            between 8344, 8174, 9845 / 762, 718, 711    now 8379, 7809, 8266 / 675, 666, 658
+
+The first file of a format, opened in the running program, now loads its library too, ms (#1077 before develop was merged in)
+  141-page Word file                       between 2226, 2204                          now 2624, 3096
+  20,000-row sheet                         between 2163, 2080                          now 2575 (another run gave no figure)
+  30-slide deck                            between 3335                                now no figure: the script gave none. The deck opens when Rackmac is started with it.
+
+Typing in the 20,000-row sheet, ms from key to picture, median of 48 keys, five runs
+                                           between 34.1, 37.2, 37.6, 39.3, 37.2        now 35.4, 35.7, 39.2, 38.7, 37.5
+
+What is left of the start (from profiles, about 4.2 s in all): Rally and Racket about 1 s; loading Rackmac's modules, much of it collecting garbage; about 0.4-0.5 s to attach
+the libraries to the space of each part; about 0.6 s for one full collection that accounts for the memory of each part. The libraries for notes, Markdown, mail and PDF still load at the start.
