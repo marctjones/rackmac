@@ -207,9 +207,9 @@ signature or a password can have fewer. Without `changes`, or with none, the fil
 **`change`** puts this list in the place of the one before.
 
 ```
-question  {"ask":"change","when":"2026-12-29T14:05:00Z","changes":[
-             {"do":"highlight","mark":"new-1","page":0,"boxes":[[72,100,180,114]],"color":"#ffe600","text":""},
-             {"do":"note","mark":"new-2","page":0,"x":300,"y":96,"text":"Is this the old address?"},
+question  {"ask":"change","changes":[
+             {"do":"highlight","mark":"new-1","page":0,"boxes":[[72,100,180,114]],"color":"#ffe600","text":"","when":"2026-12-29T14:05:00Z"},
+             {"do":"note","mark":"new-2","page":0,"x":300,"y":96,"text":"Is this the old address?","when":"2026-12-29T14:07:30Z"},
              {"do":"fill","field":"tenant.name","value":"Willow Hall"},
              {"do":"turn","pages":[3],"turn":90},
              {"do":"pages","pages":[0,1,3]}]}
@@ -224,7 +224,9 @@ answer    {"pages":[[612,792],[612,792],[792,612]],"labels":["1","2","4"],"chang
   `not-a-choice`, `no-page-left`, `unsupported` for a change that this file or field does not allow, or is left out.
 - A list that begins with the whole list before it is by far the most common, so it is worth applying only what is new. The result has to be the same as from the start. For any other list the program opens the original again and
   applies all of it to that.
-- `draw`, `words`, `links` and `outline` are about the changed file from then on. `when`, in UTC, is the time to write into the file where a time belongs. The program does not ask the clock.
+- `draw`, `words`, `links` and `outline` are about the changed file from then on.
+- `when`, in UTC, is when the person made that change, and it stays with it: a list that is applied from the start again gives the same times. The program writes it where a time belongs, writes none for a change without it, and
+  never asks the clock. A change can have `author` in the same way.
 
 | `do` | What | More |
 |---|---|---|
@@ -290,7 +292,7 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 - `old-content` is `true` when text or an answer that was removed or replaced **can still be read in the file**, since something was only added to its end. It is left out otherwise. Rackmac says it to the person in plain words.
 - A file with a password stays protected with it, by AES-256 if it had something weaker. When it was opened with the password for readers, the one for its owner is lost, and with it what the restrictions rest on. Excise leaves
   `changes` out for such files at first.
-- **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`. An author is written only if a change has `author`, which Rackmac sends when the person has set a name for it.
+- **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`, no author but `author`. Rackmac sends an author only when the person has set a name for it.
 - The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Whether a file of several hundred MB can be changed within the 1500 MB of section 1 is to be measured; if not, the answer is `too-large`.
 
 **What Rackmac refuses** (2.5) goes for these too: up to 20,000 marks on a page and 20,000 fields, a text or value of up to 100,000 characters, and at most 10,000 changes in a list, of which each has to be as above.
