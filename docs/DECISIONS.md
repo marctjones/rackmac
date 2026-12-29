@@ -638,7 +638,18 @@ a request as one step; the files of the person's own parts are still shown first
 
 **Where.** Marc, 2026-12-29: "Add Claude Code too", on a decision card, and: "For rack.sv use of Claude code we only want it to have the option to configure it to use alu keys or option on Ally use an already logged in Claude code instance", typed on a phone and read as: API keys, or optionally an already logged in Claude Code. And: "Rackmac should once configured to use Claude code automatically use the Claude connection as it was configured".
 
-## 43. The assistant edits Word documents and spreadsheets themselves (2026-12-29)
+## 43. Each conversation with the assistant has an undo queue of its own, and the documents are edited directly (2026-12-29)
+
+**Decision.** The assistant edits the text of open documents and does not only suggest. What it changed can be rolled back request by request, for the conversation one is in.
+
+**Reason.** The owner wants to get back quickly from what a model did, and no corrected versions in the chat.
+
+**Replaces or amends.** Entry 41, where only the last request could be taken back. The rest is the builder's choice: requests go back in order, the newest first; what the person typed stays; the queue is a second queue of Rally's over the
+same record as the Undo key, which has a request as one step. How it works is in [ASSISTANT.md](ASSISTANT.md).
+
+**Where.** Marc, 2026-12-29: "Unlike word or other ai exurirs, rackmac shoulder be directly exiting the text of open documents not merely offering suggestions or showing the corrected version in the chat conversations." And: "Have there be an undo queue that makes it easy to roll back rackmac ai model changes for the atmi chat sessions you are in", typed on a phone and read as: for the chat session one is in.
+
+## 44. The assistant edits Word documents and spreadsheets themselves (2026-12-29)
 
 **Decision.** In an open Word document and in a `.xlsx` file, too, the assistant changes the document itself. It does not offer suggestions or a corrected version in the conversation.
 

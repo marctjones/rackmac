@@ -26,9 +26,12 @@ Say what you want in the panel beside the document. The changes go in one after 
 - **The document is edited itself.** Every model is told to make what you ask for in the text, and not to answer with a corrected version or a suggestion. In the panel it says in a sentence what it did. It writes there when you ask a question.
 - **Which documents.** Markdown notes, code, `.csv` and other plain text; the text of `.docx`, `.odt` and `.rtf` files; and the cells of `.xlsx` files. Slides, PDF and the spreadsheets of other programs it can only read, and it says so.
 - **What changed is marked.** New words are green and underlined. Words that were taken out stand struck through in red where they were. Only the words that differ are marked. The marks are not in the text: they are not saved, printed, copied or found.
-- **Undo Changes**, in the panel and in the Edit menu, takes out everything the assistant changed that you have not kept, in every document it changed, and leaves what you typed meanwhile. It is a step of Undo itself, so Undo brings the changes back.
-- **Undo** in the document takes back all that one request changed as one step, "Assistant's Change". Where you typed between two of its changes, each side of that is a step of its own.
-- **Keep** takes the marks away. **Next** goes to the next changed place.
+- **Undo Changes**, in the panel and in the Edit menu, takes back all that your last request changed, in every document it changed, and leaves what you typed. Again takes back the request before it. **Redo Changes** goes forward again.
+- **Each conversation has a queue of its requests.** With two or more, the panel lists them with your words and the documents they changed. **Undo Back to Here** takes back that request and all after it. **Redo to Here** does them again, up to
+  that one. What you type in between does not end Redo; a new request that changes something does. A new conversation begins an empty queue.
+- **Where you changed the same words since**, what you wrote stays beside the words that come back, and the panel says so. When a change cannot be told from what came after, nothing is changed, and that is said too.
+- **Undo**, the key, takes back all of one request as one step, "Assistant's Change". It and the queue have one record: what one takes back is taken back in the other, and nothing is undone twice.
+- **Keep** takes the marks away; the request can still be undone. **Next** goes to the next changed place.
 - **While it writes you can type.** A change names the words it replaces. Those are looked for in the text as it is then, and the change is refused when they are gone or are there more than once.
 - **Stop** ends the answer. What was changed until then stays, marked, and Undo Changes takes it back.
 - The assistant does not save the file.
@@ -46,7 +49,7 @@ This holds for `.docx`, `.odt` and `.rtf` files.
 
 - It reads a line for each cell with something in it: the formula or the value, what it shows, and whether it is hidden. It gives cells new content by their names, as if you had typed it, so formulas follow and a cell keeps its look.
 - It cannot change how cells look, or insert and delete rows, columns and sheets.
-- Its change can be taken back after you typed in other cells. It cannot once you changed the same cell, or put in or took out rows or columns.
+- Changed cells have a green frame, and Next goes to them. A request can be taken back after you typed in other cells. It cannot once you changed the same cell, or put in or took out rows or columns.
 
 ## What leaves the computer
 
@@ -98,4 +101,4 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 
 ## Not built
 
-The marks inside a Markdown table that is shown as a table; keeping one change and undoing another. In Word documents: styles, new headings, tables, comments, headers and footers. In spreadsheets: looks, rows and columns. Changes to slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).
+The marks inside a Markdown table that is shown as a table; keeping one place of a request and undoing the others; undoing a request and keeping a later one. In Word documents: styles, new headings, tables, comments, headers and footers. In spreadsheets: looks, rows and columns. Changes to slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).

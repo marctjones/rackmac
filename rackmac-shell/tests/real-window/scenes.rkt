@@ -442,7 +442,22 @@
   (click-on! 'button #rx"^Redo Changes$")
   (text-is! view whole)
   (sleep 0.5)
-  (look! "assistant-done-again"))
+  (look! "assistant-done-again")
+  ;; a second request, and back to before the first by the list
+  (set! answers (list (reply "" (list (change "3" "45 days" "45 days of the invoice")) 'tools (hasheq)) (reply "It says from when." '() 'end (hasheq))))
+  (click-on! 'text-input #rx"^Ask the Assistant$")
+  (type! "Say from when")
+  (sleep 0.5)
+  (click-on! 'button #rx"^Send$")
+  (text-is! view "Pay within 45 days of the invoice.\n\nThe customer may end this.\n")
+  (until "the list of requests" (lambda () (shown 'button #rx"^Undo Back to Here$")))
+  (sleep 0.5)
+  (look! "assistant-two-requests")
+  (click-on! 'button #rx"^Undo Back to Here$")
+  (text-is! view before)
+  (until "the way forward" (lambda () (shown 'button #rx"^Redo to Here$")))
+  (sleep 0.5)
+  (look! "assistant-back-to-the-first"))
 
 ;; The Window menu has the open documents, and Control with Tab goes round them.
 (scene tabs

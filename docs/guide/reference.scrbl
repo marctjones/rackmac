@@ -726,11 +726,13 @@ What the provider of @tt{documents} keeps for each open document. @tt{log} has i
 @section[#:tag "undo"]{rackmac/undo}
 @declare-exporting[rackmac-kernel/part/undo]
 
-For a part that provides @tt{history}. But for @tt{past} the names are Rally's: @tt{empty-history}, @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
+For a part that provides @tt{history}. But for those with an entry here the names are Rally's: @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
 @tt{history-can-undo?}, @tt{history-can-redo?}, @tt{history-undo-step}, @tt{history-redo-step}, @tt{history-current}, @tt{history-steps}, @tt{history-node-label}, @tt{history-node-time} and
 @tt{history-node-count}, @tt{history-node-source}, @tt{history-undo-at}, @tt{history-undo-plan} and @tt{undo-plan-dependents}. A history that a part makes has two queues. The first, which
 these take when none is given, has the steps whose source is @racket['person] and those of the assistant. The other, @tt{assistants}, has only the assistant's.
 
+@defthing[empty-history history?]{A history without steps, with these two queues.}
+@defthing[assistants undo-queue?]{The queue of what the assistant did, for @tt{#:queue}.}
 @defproc[(assistant-source [request exact-positive-integer?]) list?]{The source of all that one request to the assistant changed.}
 @defproc[(assistant-source? [v any/c]) boolean?]{Whether @tt{v} is such a source.}
 
@@ -743,6 +745,8 @@ keeps to give back what was there before the last run, when that is stopped or f
 (define nothing-yet (past 0 empty-history #f #f #f))
 (past-version nothing-yet)
 (history-can-undo? (past-history nothing-yet))
+(assistant-source? (assistant-source 3))
+(history-can-redo? empty-history #:queue assistants)
 }|
 
 @; ------------------------------------------------------------------------------------------------
