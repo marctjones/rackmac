@@ -4,7 +4,8 @@
 (require racket/contract/base racket/list racket/math racket/path racket/string
          (only-in "../rally/rally/main.rkt" action action? button choice column computed element? focus! has-the-words? list-source list-view number-field open-window row scroll-area signal
                   signal-map signal-peek signal-ref signal-set! signal-view
-                  switch text text-field window-closed? window-content window-to-front! window?)
+                  switch text text-field theme-families theme-family-name window-closed? window-content window-to-front! window?)
+         (only-in "../rally/rally-kit/theme-picker.rkt" theme-picker)
          "../rackmac-kernel/main.rkt" (only-in "files.rkt" kinds-in-settings) "folders.rkt" "look.rkt" "registry-changes.rkt" "settings.rkt" "stop.rkt" "surface-text.rkt" "workspace.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]      ; Settings…, given what opens the window it is in front of
                        [open-settings! (-> (-> window?) window?)]))
@@ -92,7 +93,10 @@
   (define item (entry-value e))
   (define its (settings-item-control item))
   (define spec (registry-lookup 'setting (entry-key e)))
-  (define choices (if (and (pair? its) (eq? (first its) 'choice)) (map cdr (rest its)) '()))
+  (define choices
+    (cond [(eq? its 'themes) (map theme-family-name theme-families)]
+          [(and (pair? its) (eq? (first its) 'choice)) (map cdr (rest its))]
+          [else '()]))
   (string-join (append (list (settings-item-section item) (settings-item-label item) (or (settings-item-help item) "")
                              (if spec (setting-spec-doc (entry-value spec)) ""))
                        choices)
@@ -105,16 +109,21 @@
 (define (line name item place)
   (define label (settings-item-label item))
   (define help (settings-item-help item))
-  (row #:gap 16 #:align 'center
-       (column #:grow 1 #:gap 2 #:align 'stretch
-               (text label)
-               (and help (text help #:font 'caption #:foreground 'text-2 #:wrap? #t)))
-       (and (not (button-item? item))
-            (button (if place "As in All" "Usual") #:name (string-append (if place "As in All Documents: " "Back to Usual: ") label) #:style-class 'subtle
-                    #:visible? (changed-signal name place) #:action (lambda () (reset-settings! (list name) place))))
-       ;; a part's may not fit its setting, such as a switch for a number, and the other lines are there all the same
-       (with-handlers ([exn:fail? (lambda (_) (text "This cannot be shown." #:foreground 'text-2))])
-         (control name item place))))
+  (define words
+    (column #:grow 1 #:gap 2 #:align 'stretch
+            (text label)
+            (and help (text help #:font 'caption #:foreground 'text-2 #:wrap? #t))))
+  (define back
+    (and (not (button-item? item))
+         (button (if place "As in All" "Usual") #:name (string-append (if place "As in All Documents: " "Back to Usual: ") label) #:style-class 'subtle
+                 #:visible? (changed-signal name place) #:action (lambda () (reset-settings! (list name) place)))))
+  ;; a part's may not fit its setting, such as a switch for a number, and the other lines are there all the same
+  (define its
+    (with-handlers ([exn:fail? (lambda (_) (text "This cannot be shown." #:foreground 'text-2))])
+      (control name item place)))
+  (if (eq? (settings-item-control item) 'themes)      ; too wide to stand beside its words
+      (column #:gap 8 #:align 'stretch (row #:gap 16 #:align 'center words back) its)
+      (row #:gap 16 #:align 'center words back its)))
 ;; Whether it is another than when nobody has set it, or for a place, whether that has a value of its own.
 (define (changed-signal name place)
   (define changes (registry-signal))
@@ -134,6 +143,7 @@
   (define its (settings-item-control item))
   (cond
     [(eq? its 'switch) (switch "" #:name label #:checked? now #:on-change choose!)]
+    [(eq? its 'themes) (theme-picker #:value now #:on-change choose!)]
     [(eq? its 'text) (text-field now #:name label #:width 200 #:on-change (lambda (s) (choose! (string->immutable-string s))))]
     [(eq? (first its) 'number)
      (number-field (signal-map exact-round now) #:name label #:width 90 #:min (second its) #:max (third its)

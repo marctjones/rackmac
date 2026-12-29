@@ -2,7 +2,7 @@
 ;; How the window and the text in it look, as the person's settings say: a light or dark look, and the size, lines and font of
 ;; the text.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" call-soon computed signal signal? signal-peek signal-ref signal-set! system-theme theme-font theme-refine theme?)
+         (only-in "../rally/rally/main.rkt" call-soon computed find-theme-family signal signal? signal-peek signal-ref signal-set! system-theme theme-families theme-family-id theme-font theme-refine theme?)
          (only-in "../rally/rally/grid.rkt" grid-view-style-names)
          (only-in "../rally/rally/system.rkt" make-system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale system-look?)
          (only-in "../rally/rally/editor.rkt" text-style text-view-style-names) (only-in "../rally/rally/element.rkt" element-style)
@@ -26,19 +26,23 @@
 (add-setting! 'window.appearance #:scopes '(everywhere) (or/c 'system 'light 'dark) 'system "Whether the window is light or dark, or as the system is."
               (settings-item "Appearance" #f "Window" 10 '(choice (system . "As the system") (light . "Light") (dark . "Dark"))))
 (define appearance (setting-signal 'window.appearance))
+(add-setting! 'window.theme #:scopes '(everywhere) (apply or/c (map theme-family-id theme-families)) 'rally "Which colors and shapes the windows have, in light and in dark."
+              (settings-item "Theme" "Each picture has the light look on the left and the dark one on the right." "Window" 11 'themes))
+(define family (setting-signal 'window.theme))
 
 (define letters (signal (theme-font (system-theme (make-system-look))) #:equal? equal?))
 (define (window-theme look)
   (define chosen (signal-ref appearance))
-  (define theme (theme-refine (theme-refine (theme-for look chosen) 'grid-view without-grid-lines) 'text-view lines-on-paper))
+  (define theme (theme-refine (theme-refine (theme-for look chosen (find-theme-family (signal-ref family))) 'grid-view without-grid-lines) 'text-view lines-on-paper))
   (unless (equal? (theme-font theme) (signal-peek letters)) (call-soon (lambda () (void (signal-set! letters (theme-font theme))))))
   theme)
 ;; For a grid whose #:style-class is no-grid-lines, as that of a sheet whose file hides them. A border of #f would be that of the whole grid.
 (define without-grid-lines (element-style #:for grid-view [#:class no-grid-lines #:part gridline border "#00000000"]))
 ;; A table's lines on pages of paper are as dark as its words, as Word has them.
 (define lines-on-paper (element-style #:for text-view [#:class on-paper #:part table-line border 'text]))
-(define (theme-for look chosen)
+(define (theme-for look chosen family)
   (system-theme
+   #:family family
    (if (eq? chosen 'system)
        look
        (make-system-look #:scheme chosen #:high-contrast? (system-look-high-contrast? look) #:accent (system-look-accent look)
