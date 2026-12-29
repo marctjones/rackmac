@@ -38,6 +38,7 @@
           [(> (current-inexact-monotonic-milliseconds) end) (look! "failed") (error 'until "waited in vain for ~a" what)]
           [else (sleep 0.2) (loop)])))
 
+(define-runtime-path repository "../../..")
 (define application (build-path "/Applications" "Rackmac.app"))
 (define program (build-path application "Contents" "MacOS" "Rackmac"))
 (define (its-process)
@@ -46,6 +47,9 @@
 (define (system-events . lines)
   (run! "osascript" "-e" (string-join `("tell application \"System Events\" to tell process \"Rackmac\"" ,@lines "end tell") "\n")))
 (define (window-title) (string-trim (system-events "return name of window 1")))     ; the document that is in front
+(define (close-window! title)
+  (system-events (format "click (first button of window ~s whose subrole is \"AXCloseButton\")" title))
+  (until (format "~a to close" title) (lambda () (not (equal? (window-title) title)))))
 ;; Of the application's menu bar. A title may end with an ellipsis.
 (define (choose! menu item)
   (void (system-events "set frontmost to true" (format "click menu item ~s of menu 1 of menu bar item ~s of menu bar 1" item menu))))
@@ -90,6 +94,7 @@ SWIFT
 ;; Saves until the file is so: what is in the file is what was in the window.
 (define (saved-as what ok?) (until what (lambda () (press! "s" "command down") (sleep 0.5) (ok?))))
 
+(define settings-file (build-path (app-dirs-config (app-paths "Rackmac")) "settings.rktd"))
 ;; Rackmac says itself when a start is over (launch.rkt): its mark goes two seconds after the window opened.
 (define mark (build-path (app-dirs-data (app-paths "Rackmac")) "starting"))
 (define (start! . arguments)
@@ -222,8 +227,23 @@ SWIFT
    (lambda () (until "the result" (lambda () (string-contains? (words-on-screen) "six 42"))) (look! "console"))
    ;; closed also after a failure, so that the next case has its own window in front
    (lambda ()
-     (system-events "click (first button of window \"Racket Console\" whose subrole is \"AXCloseButton\")")
-     (until "the console to close" (lambda () (not (equal? (window-title) "Racket Console")))))))
+     (close-window! "Racket Console"))))
+
+(test-case "a click on a theme in Settings gives it to the window, and Settings keeps it"
+  (define (kept? id) (regexp-match? (format "[(]window[.]theme ~a[)]" id) (hash-ref (file->value settings-file) 'settings-text "")))
+  (press! "," "command down")
+  (until "Settings" (lambda () (equal? (window-title) "Settings")))
+  (press! "f" "command down")
+  (sleep 1)
+  (system-events "keystroke \"berry\"")
+  (until "the themes" (lambda () (string-contains? (words-on-screen) "Forest")))
+  (void (words-on-screen "Forest"))
+  (until "the theme to be kept" (lambda () (kept? "forest")))
+  (sleep 1)
+  (look! "theme")
+  (void (words-on-screen "Rally"))
+  (until "the usual theme again" (lambda () (not (kept? "forest"))))
+  (close-window! "Settings"))
 
 (test-case "it uses nothing of Racket or of Rackmac's source on this machine"
   (define open-files (string-split (run! "lsof" "-Fn" "-p" (its-process)) "\n"))
@@ -248,9 +268,34 @@ SWIFT
   (look! "second-start")
   (quit!))
 
+;; On another computer somebody else could put a file there. fs_usage says which paths the system was asked for, those that there are not too; of a long one it
+;; says the end only.
+(test-case "it looks for nothing where the computer that built it had it"
+  (define asked (build-path documents "asked.txt"))
+  (define-values (tracing _out in _errors)
+    (call-with-output-file asked (lambda (out) (subprocess out #f 'stdout (find-executable-path "sudo") "-n" "fs_usage" "-w" "-f" "filesys"))))
+  (close-output-port in)
+  (sleep 3)
+  (dynamic-wind
+   void
+   (lambda ()
+     (start!)
+     (for ([name (in-list '("Agreement.docx" "Leaflet.pdf"))])
+       (run! "open" "-a" (path->string application) (path->string (build-path documents name)))
+       (until name (lambda () (equal? (window-title) name)))
+       (sleep 3))
+     (quit!))
+   (lambda () (run "sudo" "-n" "killall" "fs_usage") (sync/timeout 10 tracing)))
+  (define its (filter (lambda (line) (regexp-match? #rx" Rackmac[.][0-9]+ *$" line)) (file->lines asked)))
+  (define (with words) (filter (lambda (line) (string-contains? line words)) its))
+  (define libraries (with "librally_"))
+  (say "~a lines of ~a are of Rackmac, ~a of them of Rally's libraries" (length its) (length (file->lines asked)) (length libraries))
+  (check-pred pair? (filter (lambda (line) (string-contains? line "Rackmac.app/")) libraries))
+  (check-equal? (filter (lambda (line) (not (string-contains? line "Rackmac.app/"))) libraries) '())
+  (check-equal? (append (with "rackmac-package") (with (path->string (simple-form-path repository)))) '()))
+
 ;; The assistant and the connection for Claude Code (rackmac #969), in the application as a person has it. The model is a server of the test's on this machine, which speaks
 ;; as Ollama does: so the settings, the request, the panel, the marks and the queue are all the application's own.
-(define settings-file (build-path (app-dirs-config (app-paths "Rackmac")) "settings.rktd"))
 (define (settings! . lines)
   (define all (file->value settings-file))
   (define text (hash-ref all 'settings-text "(rackmac-settings 1)"))
@@ -348,13 +393,12 @@ SWIFT
   (quit!))
 
 ;; What is new in Rackmac and needs a module, a program or a file that the application has to bring (rackmac #684, #681, #683, #1060, #692, #956, #1036).
-(define-runtime-path repository "../../..")
 (define copied (build-path (make-temporary-directory "within-~a") "Rackmac.app"))
 (test-case "a copy of it can have the tests"
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
 (for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"
-                          "note-slides" "note-design" "open-slides" "format-limits" "late" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
+                          "note-slides" "note-design" "open-slides" "format-limits" "late" "theme" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)

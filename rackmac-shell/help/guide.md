@@ -123,7 +123,7 @@ The document changes as the answer comes: notes, Word documents, code and other 
 
 ## Make it yours
 
-- **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set. The choice at its top says for what: all documents, one kind of document, or one folder and the folders in it.
+- **Settings** (Cmd+,) has the text size, light or dark, a choice of themes, and everything else that can be set. The choice at its top says for what: all documents, one kind of document, or one folder and the folders in it.
 - **Change Shortcut** gives a command other keys. Keyboard Shortcuts in the View menu lists them all.
 - When you run a command from Find a Command or the toolbar, its shortcut is said once at the bottom of the window. Remind me of shortcuts in Settings turns that off.
 - **Add to Toolbar** gives any command a button.
