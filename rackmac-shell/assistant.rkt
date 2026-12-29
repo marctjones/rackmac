@@ -76,6 +76,7 @@
           'documents (for/list ([d (in-list (documents-of t))]) (string->immutable-string (document-title d)))
           'lines (reverse (let ([w (talk-writing t)]) (if (and w (not (string=? w ""))) (cons (cons 'assistant w) (talk-lines t)) (talk-lines t))))
           'busy? (busy? t) 'doing (talk-doing t) 'asks-first? (not (changes-at-once?))
+          'return-key (if (eq? (system-type 'os) 'macosx) "Return" "Enter")      ; as it is called on this computer's keyboard
           'changes (for*/list ([c (in-list (changed-documents))] [title (in-value (document-title (car c)))] #:when title) (cons (string->immutable-string title) (cdr c)))
           ;; those of this conversation that changed something, newest first
           'requests (for/list ([r (in-list (requests))])
