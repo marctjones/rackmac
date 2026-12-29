@@ -229,8 +229,13 @@
 
 ;; The person is told, and nothing is refused (docs/PDF.md, section 3).
 (define (asked-words asks-not)
-  (define what (string-join (for/list ([a (in-list asks-not)]) (case a [(copy) "copy from it"] [(print) "print it"])) " or "))
-  (and (pair? asks-not) (format "The author of this file asks readers not to ~a. Rackmac leaves that to you." what)))
+  (define what (for/list ([a (in-list asks-not)])
+                 (case a [(copy) "copy from it"] [(print) "print it"] [(annotate) "put notes on it"] [(fill) "fill it in"] [(arrange) "rearrange its pages"])))
+  (and (pair? what)
+       (format "The author of this file asks readers not to ~a. Rackmac leaves that to you."
+               (if (null? (cdr what)) (car what) (string-append (string-join (reverse (cdr (reverse what))) ", ") " or " (last what))))))
+;; Of a protected file that cannot be changed, so that nobody takes the gray commands for the author's wish.
+(define fixed-words "Rackmac cannot change this protected file yet.")
 
 (define (pages-pane p s)
   (define at (signal 0))
@@ -250,7 +255,9 @@
   ((document-pane-attach! p) view)
   (define (by n) (lambda () (pdf-view-go! view (+ (signal-peek at) n))))
   (define find (make-finder view))
-  (define asked (asked-words (shown-pdf-asks-not s)))
+  (define asked
+    (let ([its (asked-words (shown-pdf-asks-not s))] [fixed (and (not changes?) (or (shown-pdf-password? s) (pair? (shown-pdf-asks-not s))) fixed-words)])
+      (if (and its fixed) (string-append its " " fixed) (or its fixed))))
   (define asked? (signal (and asked #t)))
   (define pane
     (column #:grow 1 #:align 'stretch

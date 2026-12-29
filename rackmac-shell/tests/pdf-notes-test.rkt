@@ -98,6 +98,16 @@
   (check-false (says? #rx"^Remove$"))
   (close-all!))
 
+(test-case "notes go on a file whose author asks readers not to put any there"
+  (define view (opened "asks.pdf" both '(restricted "annotate") hello))
+  (until-says #rx"asks readers not to put notes on it[.] Rackmac leaves that to you[.]$")
+  (offered! view 'pdf-add-note)
+  (check-equal? (run! view 'pdf-add-note "Mine") 'done)
+  (until "the note" (lambda () (frame!) (pair? (changes view))))
+  (check-equal? (run! view 'save) 'done)
+  (check-equal? (length (marks-in "asks.pdf")) 1)
+  (close-all!))
+
 (test-case "a reply says what it answers"
   (void (opened "reply.pdf" '(page 200 300 (mark "1-0" "note" (100 100 118 118) "Is this right?" "Kim" (255 200 0)) (mark "2-0" "note" (100 100 118 118) "Yes" "Lee" (255 200 0) "1-0"))))
   (define view (first (open-views)))

@@ -49,7 +49,8 @@
   [shown-pdf-page-words (-> shown-pdf? count/c string?)]                         ; Page 4 of 12, or Page iv, 4 of 12
   [shown-pdf-page-named (-> shown-pdf? string? (or/c #f count/c))]               ; its name, or its number where no page has that for a name
   [shown-pdf-picture (-> shown-pdf? pdf-area? (or/c #f picture?))]               ; waits. For paper
-  [shown-pdf-asks-not (-> shown-pdf? (listof (or/c 'copy 'print)))]      ; what its author asks readers not to do. Copy works all the same (docs/PDF.md, section 3)
+  [shown-pdf-asks-not (-> shown-pdf? (listof (or/c 'copy 'print 'annotate 'fill 'arrange)))]      ; what its author asks readers not to do. All of it works all the same (docs/PDF.md, section 3)
+  [shown-pdf-password? (-> shown-pdf? boolean?)]                 ; whether it was opened with a password
   ;; Both wait for the program. A page's text, "" where it has none or cannot be read; and the headings, which may be none.
   [shown-pdf-text (-> shown-pdf? count/c string?)]
   [shown-pdf-text-read (-> shown-pdf? count/c string?)]          ; does not wait: "" too when nobody has asked for it yet
@@ -66,7 +67,7 @@
 
 ;; sizes: of the pages as the file has them, #f while it is locked. asks-not: as of the last time it was opened, since the owner's password lifts it. texts: of each page, or #f before it was asked for; any thread may put one there.
 ;; changes: what can be done to it. now: the changes that it shows. revisions: page -> how often it changed. written: (cons changes pdf-saved) of what was written last, or #f. one-at-a-time: for who gives it other changes.
-(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] one-at-a-time [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable]))
+(struct shown-pdf (file [changes #:mutable] [now #:mutable] [revisions #:mutable] [state #:mutable] [written #:mutable] one-at-a-time [own-sizes #:mutable] [texts #:mutable] [asks-not #:mutable] [labels #:mutable] [turns? #:mutable] [turns #:mutable] [password? #:mutable]))
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
@@ -78,7 +79,7 @@
      (set-shown-pdf-texts! s (make-vector (vector-length sizes) #f))
      (set-shown-pdf-own-sizes! s sizes)
      s]
-    ['password s]
+    ['password (set-shown-pdf-password?! s #t) s]
     [trouble (trouble-words trouble)]))
 (define (trouble-words t)
   (case t
@@ -95,7 +96,7 @@
            [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f (make-semaphore 1) #f #f '() #f #f (hasheqv)) (pdf-file-open file)))
+                 (define s (opened! (shown-pdf file '() '() (hasheqv) (pdf-state 0 'none #f #f) #f (make-semaphore 1) #f #f '() #f #f (hasheqv) #f) (pdf-file-open file)))
                  (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
                  s]))))
 (define read-ones (make-weak-hasheq))

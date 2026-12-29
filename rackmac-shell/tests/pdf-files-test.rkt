@@ -46,7 +46,7 @@
 (test-case "a file that asks readers not to copy says so and is copied from all the same, and the line can be closed"
   (define asks #rx"^The author of this file asks readers not to ")
   (void (opened "asks.pdf" '(restricted "print" "copy" "fill") '(page 200 300 (words "Hello world" 15 30))))
-  (until-says #rx"^The author of this file asks readers not to copy from it or print it[.] Rackmac leaves that to you[.]$")
+  (until-says #rx"^The author of this file asks readers not to copy from it, print it or fill it in[.] Rackmac leaves that to you[.] Rackmac cannot change this protected file yet[.]$")
   (define (copied) (define got #f) (request-clipboard-text (lambda (t) (set! got t))) (turns) got)
   (set-clipboard-text! "before")
   ;; the pages get it just after they show
@@ -145,6 +145,7 @@
   (type-text! shell "tea")
   (click! (find shell #:role 'button #:name "Open"))
   (until-says #rx"^Page 1 of 1$")
+  (check-true (says? #rx"^Rackmac cannot change this protected file yet[.]$"))
   (until "the headings" (lambda () (pair? (headings-in (current-workspace) view))))
   (close-all!))
 
