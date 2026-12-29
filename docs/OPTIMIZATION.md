@@ -55,6 +55,7 @@ In order of gain for the work. Steps 1 to 4 are done.
 | 3 | **Done.** Rally 0.54 | about 1.2 s of the packaged start, and less memory with pictures | measured by the thread that moved to it, without 1 and 2 | none known | nothing changes |
 | 4 | **Done.** Saving takes over the parts of a file that nobody changed as they stand, packed | a long Word file is saved in 0.9 s, before 2.5 (with the profiler running), since its photographs are also unpacked and in memory once; packing a deck of 19 MB 0.06 s, before 0.7 | measured | a part whose sum in the file is wrong is still packed anew when it was read; every format's round trips are tested | nothing changes |
 | 5 | The crash-recovery copy of a long Word file, and its saving: keep the file's trees between two copies, and read the text of the document once in place of up to three times | up to half of what is left of both | estimate from the profile | what is kept between two copies takes memory | nothing changes |
+| 5a | The first file of a format opens later since steps 1 to 3: 0.6 s for a Markdown note, 0.6 to 0.7 s for a sheet or a deck, and nothing for a Word file. Load the formats that the person used last once the window is still | those 0.6 s, for who waits a moment before opening a file | measured, eight machines | memory comes back for the formats that are used | nothing changes |
 | 6 | More of the same as step 2: the spreadsheet functions that notes use, spelling, the door for Claude Code, copies as .docx | 10 to 15 MB, 0.1 s | estimate from the size of the files | as step 2 | nothing changes |
 | 7 | Registering commands, menus and keys: some 0.25 s at a start, mostly checks and contracts | 0.1 s | estimate | small | nothing changes |
 | 8 | Close what a closed document leaves: pictures, layouts, undo | not known | to be measured after 0.54 | small | nothing changes |
@@ -80,18 +81,24 @@ One general question is not on its list: which of Rally's modules a start loads 
 
 ## 6. Where this leads
 
-Estimates, for the packaged application on the machine of the comparison, except where a column says measured.
+The packaged application, averages of [eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) with two rounds each. The last column of Rackmac's is an estimate.
 
-| | This morning, measured | After steps 1 to 3 | After all steps, estimate | LibreOffice, measured |
-|---|---|---|---|---|
-| Start, nothing open | 6.0 s | 3.0 s, one run | 2 to 2.5 s | 1.0 s |
-| Memory, nothing open | 594 MB | 406 MB, one run | 330 to 380 MB | 259 MB |
-| A letter in a long Word file | 41 ms | to be measured | 20 to 30 ms | 5 ms |
-| Saving a long Word file | 1.3 s | to be measured | 0.4 to 0.8 s | 0.3 s |
+| | 0.8.0 | Now, after steps 1 to 4 | After all steps, estimate | LibreOffice | Emacs |
+|---|---|---|---|---|---|
+| Start, nothing open | 5.0 s | 2.2 s | 1.7 to 2 s | 0.9 s | 0.4 s |
+| The first start ever | 17.9 s | 2.1 s | the same | 2.4 s | 0.4 s |
+| Memory, nothing open | 629 MB | 402 MB | 330 to 380 MB | 251 MB | 103 MB |
+| A letter in 390 KB of plain text | 329 ms in the first 20 s | 22 ms | 15 to 20 ms | 4 ms | 5 ms |
+| A letter in a long Word file | 109 ms in the first 20 s | 31 ms | 20 to 30 ms | 4 ms | |
+| Saving a long Word file | 1.7 s | 0.9 s (*) | 0.5 to 0.7 s | 0.3 s | |
 
-Rackmac will not reach LibreOffice's start or memory this way. Racket and Rally alone take 0.8 s and 133 MB of heap, and LibreOffice is compiled code without a compiler inside.
+(*) 2.0 s in that run; step 4 came after it and takes it to 0.42 of that on one machine, so 0.9 s is worked out.
+
+Rackmac will not reach LibreOffice's start or memory this way, nor Emacs's. Racket and Rally alone take 0.8 s and 133 MB of heap. LibreOffice is compiled code without a compiler inside.
+Emacs is as programmable as Rackmac, and starts from a picture of its memory that was made when it was built, and has no pages, sheets or slides.
+Racket has no such picture, so its modules are loaded one by one at every start.
 
 ## 7. How it was measured
 
-`studies/office-comparison` measures any program from outside. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
+`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) has the averages. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
 [Rally 0.54](../studies/redesign/results/cloud-rally-0.47-to-0.54-2026-12-29.txt) and [the comparison](../studies/redesign/results/cloud-libreoffice-2026-12-29.txt) have the figures. The split by owner is from loading one layer after another in one process.
