@@ -4,7 +4,9 @@
 ;; ended. Unlike scenes.rkt this looks from outside, since nothing of the test is in the program: the keys are the system's, and the window's
 ;; title, which is that of the document in front, is asked of the system.
 (require "only-on-github.rkt" rackunit racket/file racket/list racket/path racket/port racket/string
-         (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data app-paths) "documents.rkt" "screen.rkt" (only-in "within-package.rkt" add-tests!)
+         (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths) "documents.rkt" "screen.rkt" (only-in "within-package.rkt" add-tests!)
+         json (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-string) (only-in "../../../rackmac-llm/tests/server.rkt" events with-server)
+         (only-in "../../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets)
          (only-in "../../../rally/rally/platform/private/native-set.rkt" native-set) (only-in pkg/lib pkg-directory) racket/runtime-path)
 
 (define (made-in folder) (or (for/first ([f (in-list (directory-list folder #:build? #t))] #:when (path-has-extension? f #".dmg")) f) (error 'package-test "no disk image in ~a" folder)))
@@ -44,6 +46,14 @@
 (define (system-events . lines)
   (run! "osascript" "-e" (string-join `("tell application \"System Events\" to tell process \"Rackmac\"" ,@lines "end tell") "\n")))
 (define (window-title) (string-trim (system-events "return name of window 1")))     ; the document that is in front
+;; Of the application's menu bar. A title may end with an ellipsis.
+(define (choose! menu item)
+  (void (system-events "set frontmost to true" (format "click menu item ~s of menu 1 of menu bar item ~s of menu bar 1" item menu))))
+;; Answers a question that is a sheet on the window.
+(define (answer! button)
+  (define (there?) (string-contains? (system-events "if (exists sheet 1 of window 1) then" "return name of buttons of sheet 1 of window 1" "end if" "return \"\"") button))
+  (until (format "a question with ~a" button) there?)
+  (void (system-events (format "click button ~s of sheet 1 of window 1" button))))
 (define (press! character . modifiers)
   (void (system-events "set frontmost to true" (format "keystroke ~s using {~a}" character (string-join modifiers ", ")))))
 
@@ -136,7 +146,7 @@ SWIFT
 
 ;; What the console and the rest do is in the tests below, with the package's files and no window. This is that a person gets there.
 (test-case "the Racket Console opens from the menu, and gives what is typed"
-  (system-events "set frontmost to true" "click menu item \"Racket Console\u2026\" of menu 1 of menu bar item \"Tools\" of menu bar 1")
+  (choose! "Tools" "Racket Console\u2026")
   (until "the console" (lambda () (equal? (window-title) "Racket Console")))
   (sleep 5)
   (system-events "keystroke \"(string-append \\\"six \\\" (number->string (* 6 7)))\"" "key code 36")
@@ -171,13 +181,116 @@ SWIFT
   (look! "second-start")
   (quit!))
 
+;; The assistant and the connection for Claude Code (rackmac #969), in the application as a person has it. The model is a server of the test's on this machine, which speaks
+;; as Ollama does: so the settings, the request, the panel, the marks and the queue are all the application's own.
+(define settings-file (build-path (app-dirs-config (app-paths "Rackmac")) "settings.rktd"))
+(define (settings! . lines)
+  (define all (file->value settings-file))
+  (define text (hash-ref all 'settings-text "(rackmac-settings 1)"))
+  (write-to-file (hash-set all 'settings-text (format "~a~a)\n" (regexp-replace #px"\\)\\s*$" text "") (string-append* (for/list ([l (in-list lines)]) (format "\n ~s" l)))))
+                 settings-file #:exists 'truncate))
+;; What the model answers: one call, for the document that the question names last, and words.
+(define ((calls name input-for) sent)
+  (define asked (string-append* (for/list ([m (in-list (hash-ref sent 'messages))] #:when (equal? (hash-ref m 'role) "user")) (hash-ref m 'content))))
+  (define number (string->number (last (last (regexp-match* #px"You may read these documents: ([0-9]+) " asked #:match-select values)))))
+  (events (hasheq 'choices (list (hasheq 'delta (hasheq 'tool_calls (list (hasheq 'index 0 'id "call" 'function (hasheq 'name name 'arguments (jsexpr->string (input-for number)))))) 'finish_reason (json-null))))
+          (hasheq 'choices (list (hasheq 'delta (hasheq) 'finish_reason "tool_calls")))
+          #"[DONE]"))
+(define ((says words) _sent) (events (hasheq 'choices (list (hasheq 'delta (hasheq 'content words) 'finish_reason "stop"))) #"[DONE]"))
+(define (replaces old new) (calls "change_document" (lambda (number) (hasheq 'document number 'changes (list (hasheq 'old_text old 'new_text new))))))
+
+(define (in-documents name) (build-path documents name))
+(define (note-words) (file->string (in-documents "Garden Open Day.md")))
+(define (word-words) (word-text-string (docx->text (open-docx (file->bytes (in-documents "Agreement.docx"))))))
+(define (sheet-words) (cell-text (first (read-sheets (open-workbook (file->bytes (in-documents "Budget.xlsx"))))) 5 2))
+
+;; Saves until the file is so: what is in the file is what was in the window.
+(define (saved-as what ok?) (until what (lambda () (press! "s" "command down") (sleep 0.5) (ok?))))
+(define (ask! name question)
+  (run! "open" "-a" (path->string application) (path->string (in-documents name)))
+  (until (format "~a in front" name) (lambda () (equal? (window-title) name)))
+  (sleep 1)
+  (choose! "Assistant" "Show the Assistant")
+  (sleep 3)
+  ;; from where one types, past Stop, which can do nothing now, to Send
+  (system-events (format "keystroke ~s" question) "delay 1" "keystroke tab" "delay 0.5" "keystroke space"))
+(define (change-and-back! name question words before after picture)
+  (check-regexp-match before (words) name)
+  (ask! name question)
+  (saved-as (format "the change in ~a" name) (lambda () (regexp-match? after (words))))
+  (sleep 2)
+  (look! (format "assistant-~a" picture))
+  (choose! "Assistant" "Undo the Assistant\u2019s Changes")
+  (saved-as (format "~a as it was" name) (lambda () (regexp-match? before (words))))
+  (choose! "Assistant" "Redo the Assistant\u2019s Changes")
+  (saved-as (format "the change in ~a again" name) (lambda () (regexp-match? after (words))))
+  ;; the next document has a conversation of its own; and the panel goes, since Show the Assistant hides one that shows
+  (choose! "Assistant" "New Conversation")
+  (choose! "Assistant" "Show the Assistant")
+  (sleep 1))
+
+;; What Claude Code starts, and what it says to it.
+(define (ask-as-claude-code! proc)
+  (define-values (process out in _errors) (subprocess #f #f (current-error-port) program "--mcp"))
+  (define (rpc method params)
+    (write-json (hasheq 'jsonrpc "2.0" 'id 1 'method method 'params params) in)
+    (newline in)
+    (flush-output in)
+    (define line (sync/timeout 120 (read-line-evt out 'any)))
+    (unless (string? line) (error 'ask-as-claude-code! "no answer to ~a" method))
+    (hash-ref (string->jsexpr line) 'result))
+  (rpc "initialize" (hasheq 'protocolVersion "2025-06-18" 'capabilities (hasheq) 'clientInfo (hasheq 'name "claude-code" 'version "2")))
+  (dynamic-wind
+   void
+   (lambda ()
+     (proc (lambda (name [arguments (hasheq)])
+             (define r (rpc "tools/call" (hasheq 'name name 'arguments arguments)))
+             (cons (hash-ref r 'isError) (hash-ref (first (hash-ref r 'content)) 'text)))))
+   (lambda ()
+     (close-output-port in)
+     (unless (sync/timeout 30 process) (subprocess-kill process #t)))))
+
+(with-server
+ (list (replaces "at ten" "at nine") (says "It opens at nine now.")
+       (replaces "four weeks" "six weeks") (says "The notice is six weeks now.")
+       (calls "change_cells" (lambda (number) (hasheq 'document number 'sheet "Budget" 'cells (list (hasheq 'cell "C6" 'content "1200"))))) (says "May costs 1200 now."))
+ (lambda (address _requests)
+   (test-case "the assistant changes the open note, and Undo Changes and Redo Changes go back and forth"
+     (settings! '(assistant.service openai) `(assistant.address ,address) '(assistant.model "a-stand-in"))
+     (start!)
+     (change-and-back! "Garden Open Day.md" "Open an hour earlier" note-words #rx"12 June[*][*] at ten" #rx"12 June[*][*] at nine" "note"))
+   (test-case "the same in a Word document"
+     (change-and-back! "Agreement.docx" "Make the notice six weeks" word-words #rx"with four weeks" #rx"with six weeks" "word"))
+   (test-case "the same in a sheet"
+     (change-and-back! "Budget.xlsx" "May costs 1200" sheet-words #rx"^1130$" #rx"^1200$" "sheet"))))
+
+(test-case "Claude Code reads what is open once the person has turned the connection on and let it in, and not after it is off"
+  (choose! "Tools" "Claude Code Connection\u2026")
+  (answer! "Turn On")
+  (answer! "Done")
+  (ask-as-claude-code!
+   (lambda (call)
+     (define asked (make-channel))
+     (define asking (thread (lambda () (channel-put asked (with-handlers ([exn:fail? values]) (call "list_documents"))))))
+     (answer! "Read Only")
+     (define listed (sync/timeout 60 asked))
+     (check-true (and (pair? listed) (not (car listed))) (format "~s" listed))
+     (check-regexp-match #rx"Budget[.]xlsx" (cdr listed))
+     (sleep 1)
+     (look! "claude-code")
+     (choose! "Tools" "Claude Code Connection\u2026")
+     (answer! "Turn Off")
+     (sleep 1)
+     (check-true (car (call "list_documents")))))
+  (quit!))
+
 ;; What is new in Rackmac and needs a module, a program or a file that the application has to bring (rackmac #684, #681, #683, #1060, #692, #956, #1036).
 (define-runtime-path repository "../../..")
 (define copied (build-path (make-temporary-directory "within-~a") "Rackmac.app"))
 (test-case "a copy of it can have the tests"
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
-(for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real"))])
+(for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)

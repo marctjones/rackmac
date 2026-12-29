@@ -3,7 +3,7 @@
 (require json net/head racket/match racket/string racket/tcp)
 (provide with-server events)
 
-;; An answer is (list code headers body): the body is bytes. proc: is given the address and a procedure that gives the requests so far, oldest first, each
+;; An answer is (list code headers body): the body is bytes. Or it is a procedure that gives that, for the json that was sent. proc: is given the address and a procedure that gives the requests so far, oldest first, each
 ;; (list path headers json).
 (define (with-server answers proc)
   (define custodian (make-custodian))
@@ -23,7 +23,7 @@
             (define size (string->number (or (extract-field "content-length" headers) "0")))
             (define sent (if (zero? size) #f (bytes->jsexpr (read-bytes size in))))
             (set! got (append got (list (list path headers sent))))
-            (match-define (list code more body) answer)
+            (match-define (list code more body) (if (procedure? answer) (answer sent) answer))
             (fprintf out "HTTP/1.1 ~a Said\r\nConnection: close\r\n" code)
             (for ([h (in-list more)]) (fprintf out "~a\r\n" h))
             (write-string "\r\n" out)
