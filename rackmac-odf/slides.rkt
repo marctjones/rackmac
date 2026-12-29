@@ -1,9 +1,11 @@
 #lang racket/base
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a .pptx file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
-(require (only-in net/uri-codec uri-decode) racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
+(require (only-in net/uri-codec uri-decode) racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt" (only-in "../rackmac-pptx/main.rkt" movable movable-box) (only-in "../rackmac-pptx/text.rkt" paragraph-look) "slide-places.rkt" "slide-text.rkt"
          (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) (only-in "as-word.rkt" tab-stops) "chart.rkt" "crop.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
-(provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
+;; Its losses say what is not shown, each with its slide's id; or exn:fail:user. content: the outermost element of its content.xml, where that is another than in the file. only: reads the slide
+;; of that name alone (slide-places.rkt).
+(provide (contract-out [read-odf-slides (->* (bytes?) (#:content (or/c #f x?) #:only (or/c #f string?)) slides-view?)]))
 
 (define most-frames 100000)
 (define most-cells 200000)
@@ -18,9 +20,9 @@
 ;; What a shape's text begins with. levels: #f, or a function from a level (from 0) to how text of that level looks.
 (struct setting (look levels lists dark? places))
 
-(define (read-odf-slides bytes)
+(define (read-odf-slides bytes #:content [content #f] #:only [only #f])
   (define f (open-odf bytes 'slides))
-  (define root (office-tree f "content.xml" content-most))
+  (define root (or content (office-tree f "content.xml" content-most)))
   (define body (element root 'office:body 'office:presentation))
   (unless body (refuse-file "it has no slides."))
   (define-values (own-styles master-styles) (read-styles f (element root 'office:automatic-styles) (element root 'office:font-face-decls)))
@@ -59,6 +61,8 @@
   (define steps-left most-steps)
   (define characters-left most-characters)
   (define picture-room most-picture-bytes)
+  (define places (hasheq))                ; of what is on the slide that is being read
+  (define (place-of-element e) (hash-ref places e #f))
   (define pictures (make-hash))           ; name -> bytes, or a sentence that says why there are none
   (define charts (make-hash))
   (define settings (make-hash))
@@ -272,7 +276,7 @@
        (set! frames-left (sub1 frames-left))
        (cond
          [(negative? frames-left) (lose! 'size "There is too much on this slide to be shown whole.") '()]
-         [(or (equal? (x-attr e 'presentation:placeholder) "true") (member (x-attr e 'draw:display) '("none" "printer"))) '()]
+         [(or (and (equal? (x-attr e 'presentation:placeholder) "true") (not (and (place-of-element e) (to-fill-in? e)))) (member (x-attr e 'draw:display) '("none" "printer"))) '()]
          [(and master? (member (x-attr e 'presentation:class) '("title" "subtitle" "outline" "notes" "page" "handout"))) '()]
          [else
           (define made
@@ -284,8 +288,14 @@
               [(dr3d:scene) (lose! 'object "A drawing in three dimensions is not shown.") (instead-of e "3-D drawing")]
               [(draw:control) (lose! 'object "A field or a button of a form is not shown.") '()]
               [else '()]))
-          (leading made (if (eq? (x-name e) 'draw:a) (target-of (x-attr e 'xlink:href "")) (click-of e)))]))))
+          (leading (with-place made e) (if (eq? (x-name e) 'draw:a) (target-of (x-attr e 'xlink:href "")) (click-of e)))]))))
 
+  ;; The last frame of a thing has its words, and is what a person clicks on.
+  (define (with-place made e)
+    (define place (place-of-element e))
+    (if (and place (pair? made) (not (memq (x-name e) '(draw:g draw:a))))
+        (append (drop-right made 1) (list (let ([f (last made)]) (struct-copy frame f [attrs (hash-set (frame-attrs f) 'place place)]))))
+        made))
   ;; Where something is: (values matrix width height), with the matrix from its own top left to the slide's.
   (define (place-in e)
     (define (its name) (or (points (x-attr e name)) 0.0))
@@ -325,6 +335,7 @@
     (define said-turn (let* ([own (element e 'draw:enhanced-geometry)] [n (and own (string->number (x-attr own 'draw:text-rotate-angle "0") 10))]) (if (rational? n) n 0)))
     (define of-words (modulo (+ (* -90 (inexact->exact (round (/ said-turn 90)))) (case (for*/or ([group '(style:graphic-properties style:paragraph-properties)] [name '(loext:writing-mode style:writing-mode)]) (upright (said look group name))) [("tb-rl" "tb-lr") 90] [("bt-lr") 270] [else 0])) 360))
     (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
+    (define editing (if (and (place-of-element e) (holder-in e)) (to-type (holder-in e) blocks) (hasheq)))
     (define-values (x y wide high) (apply values area))
     (define-values (left top right bottom) (values (inset 'fo:padding-left) (inset 'fo:padding-top) (inset 'fo:padding-right) (inset 'fo:padding-bottom)))
     (define (scale key) (or (part-of-one (its (string->symbol (string-append "draw:" key)))) (part-of-one (its (string->symbol (string-append "loext:" key))))))
@@ -340,7 +351,7 @@
     (define-values (text-box turn) (turned-room w h (list (+ x left) (+ y top) (max 1.0 (- wide left right)) (max 1.0 (- high top bottom))) (turn-of m) (turn-of m) of-words))
     (values
      (if words? shown '())
-     (hash-set* (if turn (hasheq 'text-turn turn) (hasheq)) 'text-box text-box
+     (hash-set* (both editing (if turn (hasheq 'text-turn turn) (hasheq))) 'text-box text-box
              'anchor (case (its 'draw:textarea-vertical-align) [("middle") 'middle] [("bottom") 'bottom] [else 'top])
              'wrap? (if frame? (not (equal? (its 'draw:auto-grow-width) "true")) (not (equal? (its 'fo:wrap-option) "no-wrap")))
              'fit (vector (max 0.1 (min 1.0 (or smaller 1.0))) (max 0.0 (min 0.9 (- 1.0 (or closer 1.0)))) fits?))))
@@ -453,10 +464,11 @@
        => (lambda (box)
             (define-values (blocks words) (text-in e (x-elements box) st look m w h (list 0.0 0.0 w h) ground fill fields #:frame? #t))
             (define kind (case (x-attr e 'presentation:class) [("title") 'title] [("subtitle") 'subtitle] [("outline") 'body] [else 'shape]))
-            (if (and (null? blocks) (not fill) (not line))
+            (if (and (null? blocks) (not fill) (not line) (not (place-of-element e)))
                 '()
                 (list (frame (next!) kind b (if (null? blocks) empty-flow-doc (make-flow-doc blocks))
-                             (some (both (hasheq 'outline box-steps 'fill fill 'line line) words) 'alt (about e))))))]
+                             (some (both (hasheq 'outline box-steps 'fill fill 'line line) words) 'alt (about e)
+                                   'hint (and (null? blocks) (case kind [(title) "Click to add a title"] [(subtitle body) "Click to add text"] [else #f])))))))]
       [(one 'table:table) => (lambda (t) (read-table t st b ground fields (about e)))]
       [(or (one 'draw:object) (one 'draw:object-ole)) => object]
       [(or (one 'draw:plugin) (one 'draw:applet) (one 'draw:floating-frame))
@@ -523,12 +535,14 @@
         (define l (border-of (or (any (string->symbol (format "fo:border-~a" side))) (any 'fo:border))))
         (and l (vector (first l) (third l) (case (second l) [(dotted) 'sysDot] [(dashed fine-dashed) 'dash] [(dash-dot) 'dashDot] [else 'solid]) #f #f)))
       (define (inset side usual) (max 0.0 (or (points (any (string->symbol (format "fo:padding-~a" side)))) (points (any 'fo:padding)) usual)))
+      (define blocks (text-blocks st (x-elements e) its fields next!))
+      (define place (place-of-element e))
       (cell (next!)
-            (hasheq 'column c 'text-turn (case (or (any 'loext:writing-mode) (any 'style:writing-mode)) [("tb-rl" "tb-lr") 90] [("bt-lr") 270] [else #f]) 'fill fill 'lines (vector (edge 'left) (edge 'top) (edge 'right) (edge 'bottom))
+            (hash-set* (if place (hash-set (to-type e blocks) 'place place) (hasheq)) 'column c 'text-turn (case (or (any 'loext:writing-mode) (any 'style:writing-mode)) [("tb-rl" "tb-lr") 90] [("bt-lr") 270] [else #f]) 'fill fill 'lines (vector (edge 'left) (edge 'top) (edge 'right) (edge 'bottom))
                     'insets (list (inset 'left 7.2) (inset 'top 3.6) (inset 'right 7.2) (inset 'bottom 3.6))
                     'anchor (case (or (graphic 'draw:textarea-vertical-align) (any 'style:vertical-align)) [("middle") 'middle] [("bottom") 'bottom] [else 'top]))
             (max 1 (count-of (x-attr e 'table:number-columns-spanned) 1 (max 1 (- wide c)))) (max 1 (count-of (x-attr e 'table:number-rows-spanned) 1 (max 1 (- n-rows r))))
-            (text-blocks st (x-elements e) its fields next!)))
+            blocks))
     (define row-vector (list->vector rows))
     (define (list-ref-row r) (vector-ref row-vector r))
     (define made
@@ -551,6 +565,28 @@
         '()
         (list (frame (next!) 'table b (make-flow-doc (list (table (next!) (hasheq 'widths widths) made))) (some (hasheq) 'alt alt)))))
 
+  ;; What can be moved: not what is glued to others or has a part outside its box. One that is turned has its corners elsewhere, so it stays as large as it is.
+  (define (movable-of e place)
+    (define (all-there? . names) (andmap (lambda (n) (points (x-attr e n))) names))
+    (define (whole m w h resize?) (movable place (box-of m w h) (turn-of m) #f #f (and resize? (zero? (turn-of m)) (not (x-attr e 'draw:transform))) #f))
+    (case (x-name e)
+      [(draw:frame draw:custom-shape draw:rect draw:ellipse draw:circle draw:polyline draw:polygon draw:regular-polygon draw:path)
+       (cond [(or (not (all-there? 'svg:width)) (x-attr e 'svg:cx)) #f]
+             [else (define-values (m w h) (place-in e))
+                   (whole m w h (and (all-there? 'svg:height) (not (element e 'table:table))))])]
+      [(draw:line)
+       (cond [(or (x-attr e 'draw:transform) (not (all-there? 'svg:x1 'svg:y1 'svg:x2 'svg:y2))) #f]
+             [else (define-values (x1 y1 x2 y2) (apply values (map (lambda (n) (points (x-attr e n))) '(svg:x1 svg:y1 svg:x2 svg:y2))))
+                   (movable place (rect (min x1 x2) (min y1 y2) (abs (- x2 x1)) (abs (- y2 y1))) 0 #f #f #t #f)])]
+      [(draw:g)
+       (define inside (map (lambda (k) (movable-of k '())) (filter (lambda (k) (hash-ref places k #f)) (x-elements e))))
+       (cond [(or (null? inside) (not (andmap values inside))) #f]
+             [else (define boxes (map movable-box inside))
+                   (define-values (left top) (values (apply min (map rect-x boxes)) (apply min (map rect-y boxes))))
+                   (define (far start size) (apply max (map (lambda (b) (+ (start b) (size b))) boxes)))
+                   (movable place (rect left top (- (far rect-x rect-w) left) (- (far rect-y rect-h) top)) 0 #f #f #f #f)])]
+      [else #f]))
+
   ;; ---- slides
 
   (define (page-look st e) (style-look st "drawing-page" (and e (x-attr e 'draw:style-name))))
@@ -559,7 +595,8 @@
     (for/hash ([e (in-list (x-elements body))] #:when (memq (x-name e) '(presentation:footer-decl presentation:header-decl presentation:date-time-decl)))
       (values (cons (x-name e) (x-attr e 'presentation:name "")) e)))
 
-  (define (read-slide page id)
+  (define (read-slide page id key)
+    (set! places (element-places page))
     (define master-name (x-attr page 'draw:master-page-name ""))
     (define master (hash-ref masters master-name #f))
     (define-values (its masters-own) (values (page-look own-styles page) (page-look master-styles master)))
@@ -614,8 +651,10 @@
     (define frames (frames-of (x-elements page) own-styles ground fields))
     (define notes (notes-of page fields))
     (slide id 'blank frames (if (null? notes) empty-flow-doc (make-flow-doc notes))
-           (hasheq 'background background 'under under 'number id 'hidden? (equal? (page-says its 'presentation:visibility) "hidden")
-                   'notes-words (string-join (map block-words notes) "\n"))))
+           (hasheq 'background background 'under under 'number id 'part key 'things (things-on page)
+                   'movables (for*/list ([e (in-list (x-elements page))] [place (in-value (hash-ref places e #f))] #:when place [m (in-value (movable-of e place))] #:when m) m)
+                   'hidden? (equal? (page-says its 'presentation:visibility) "hidden")
+                   'notes-words (let ([its (notes-frame page)]) (if (and its (holder-in its)) (holder-words (holder-in its)) "")))))
 
   (define (notes-of page fields)
     (define blocks
@@ -626,7 +665,7 @@
     (if (ormap (lambda (b) (pair? (text-block-content b))) blocks) (for/list ([b (in-list blocks)] [i (in-naturals 1)]) (struct-copy para b [id i])) '()))
 
   (define-values (slides lost)
-    (for/fold ([slides '()] [lost '()] #:result (values (reverse slides) (append* (reverse lost)))) ([page (in-list pages)] [id (in-naturals 1)])
+    (for/fold ([slides '()] [lost '()] #:result (values (reverse slides) (append* (reverse lost)))) ([page (in-list pages)] [key (in-list (page-keys pages))] [id (in-naturals 1)] #:when (or (not only) (string=? only key)))
       (set! losses '())
       (set! count 0)
       (define made
@@ -634,7 +673,7 @@
                                      (log-warning "rackmac-odf: slide ~a: ~a" id (exn-message e))
                                      (set! losses (list (cons 'slide "This slide cannot be shown. It is damaged.")))
                                      (slide id 'blank '() empty-flow-doc (hasheq 'number id)))])
-          (read-slide page id)))
+          (read-slide page id key)))
       (values (cons made slides) (cons (for/list ([l (in-list (remove-duplicates (reverse losses)))]) (flow-loss id (car l) (cdr l))) lost))))
   (slides-view (make-deck slides #:size (cons width height)
                           #:meta (hasheq 'pictures (for/hash ([(name v) (in-hash pictures)] #:when (bytes? v)) (values name v))))
@@ -642,6 +681,28 @@
 
 ;; ---- small things -----------------------------------------------------------------------------------
 
+;; What a person can type in: the letters as the file has them, and how they look, of what was read of the same paragraphs.
+(define (to-type holder blocks)
+  (define lines (holder-lines holder))
+  (define looks
+    (for/fold ([all '()] [start 0] #:result (reverse all)) ([line (in-list lines)] [b (in-list blocks)])
+      (define end (+ start (string-length line)))
+      (define attrs (para-attrs b))
+      ;; a number of the slide shows here, and the words that stand for it in the file
+      (define same? (= (string-length (block-words b)) (string-length line)))
+      (define stretches
+        (for/fold ([found '()] [at start] #:result (reverse found)) ([i (in-list (if same? (text-block-content b) '()))])
+          (define to (+ at (string-length (if (run? i) (run-text i) (atom-text i)))))
+          (values (if (run? i) (cons (list at to (typed-marks (run-marks i))) found) found) to)))
+      (define bullet (hash-ref attrs 'bullet #f))
+      (define last-marks (if (pair? stretches) (hash-remove (hash-remove (third (last stretches)) 'link) 'slide-link) (hasheq 'size (hash-ref attrs 'size 18.0))))
+      (values (cons (paragraph-look start end (hash-ref attrs 'align) (and bullet (if (regexp-match? #px"[[:alnum:]]" (vector-ref bullet 0)) 'number 'bullet)) (min 8 (hash-ref attrs 'level 0))
+                                    (hash-ref attrs 'margin 0.0) (hash-ref attrs 'indent 0.0) stretches last-marks)
+                    all)
+              (add1 end))))
+  (hasheq 'words (string->immutable-string (string-join lines "\n")) 'looks looks))
+;; A link to another slide is no address that a person can change.
+(define (typed-marks marks) (let ([to (hash-ref marks 'link #f)]) (if (and to (not (string? to))) (hash-set (hash-remove marks 'link) 'slide-link to) marks)))
 (define (elements-of e name) (if e (filter (lambda (k) (eq? (x-name k) name)) (x-elements e)) '()))
 (define (counter) (let ([n 0]) (lambda () (set! n (add1 n)) n)))
 (define (aligned blocks how) (for/list ([b (in-list blocks)]) (if (eq? (hash-ref (para-attrs b) 'align) 'left) (struct-copy para b [attrs (hash-set (para-attrs b) 'align how)]) b)))
