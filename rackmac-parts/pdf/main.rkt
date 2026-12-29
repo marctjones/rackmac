@@ -5,6 +5,7 @@
 
 (define here (in-kind 'pdf))
 (define (start _grants)
+  (register! 'kind-words 'pdf (kind-words "PDF" #f #f 0))
   (register! 'document-kind 'pdf
              (make-document-kind 'pdf #:files '("*.pdf") #:doc "A PDF file, to read." #:read-only? #t #:keeps-file? #t
                                  #:empty #"%PDF-1.7\n"

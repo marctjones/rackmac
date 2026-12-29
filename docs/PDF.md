@@ -41,7 +41,7 @@ The same in both directions:
 
 `{"ask":"outline"}` is 17 bytes, so that question is these 25: `11 00 00 00  00 00 00 00  7B 22 61 73 6B 22 3A 22 6F 75 74 6C 69 6E 65 22 7D`.
 
-Flush after each answer. Names that are not known in a question are ignored, so that more can be added later. An `ask` that is not known is answered with `{"error":"unsupported"}`.
+Flush after each answer. Names that are not known in a question or in an answer are ignored, so that more can be added later. An `ask` that is not known is answered with `{"error":"unsupported"}`.
 
 ### 2.2 Pages and places
 

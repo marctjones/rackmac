@@ -113,7 +113,9 @@ SWIFT
                                      "skia/skia/LICENSE.wuffs" "Apache License" "skia/skia/LICENSE.zlib" "Mark Adler" "skia/skia/LICENSE.rust-skia" "rust-skia"
                                      "app/fonts/carlito/OFL.txt" "Carlito Project Authors"
                                      "app/fonts/caladea/OFL.txt" "Caladea Project Authors" "app/fonts/liberation/LICENSE" "Red Hat"
-                                     "app/excise-pages/CoreJ2K-Third-party-notices.txt" "JJ2000"))])
+                                     "app/excise-pages/CoreJ2K-Third-party-notices.txt" "JJ2000" "app/excise-pages/CoreJ2K-License.txt" "Redistributions in binary form"
+                                     "app/excise-pages/Excise-License.txt" "MIT License" "app/excise-pages/NET-runtime-Third-party-notices.txt" "Brotli" "app/excise-pages/index.json" "The Wuffs Authors"
+                                     "app/excise-pages/Apache-PDFBox-JBIG2-decoder-License.txt" "NOTICE" "app/excise-pages/Liberation-fonts-License.txt" "SIL OPEN FONT LICENSE"))])
     (define at (if (string-prefix? file "app/") (build-path beside (substring file 4)) (build-path its file)))
     (check-true (and (file-exists? at) (string-contains? (file->string at) words)) file))
   ;; the library is the published one, and so are its texts: the same files with the same words
