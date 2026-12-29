@@ -9,9 +9,9 @@
          (only-in "../rackmac-markdown/index.rkt" document-headings) (only-in "brought-in.rkt" as-target copied-as-html) (only-in "links.rkt" slug web-address?) "late.rkt" (only-in "typed-address.rkt" typed-address)
          (only-in "code-apart.rkt") (only-in "date-words.rkt" due-in-numbers fixed-task-line) (only-in "explanation.rkt") (only-in "note-tasks.rkt" due-from line-edits moved-to task-on)
          (only-in "task-explained.rkt" explained near-miss)
-         "note-copies.rkt" (only-in "../rackmac-notes/view-query.rkt" answer-found answer-groups group-rows row-record) "../rackmac-notes/view-table.rkt")
+         "named-texts.rkt" "note-copies.rkt" "written-files.rkt" (only-in "../rackmac-notes/view-query.rkt" answer-found answer-groups group-rows row-record) "../rackmac-notes/view-table.rkt")
 (require-late "../rackmac-sheets/chart.rkt" chart-words chart?)
-(provide (all-from-out "../rackmac-markdown/main.rkt" "../rackmac-markdown/flowchart.rkt" "../rackmac-markdown/footnotes.rkt" "markdown-parse.rkt" "note-blocks.rkt" "../rackmac-markdown/tables.rkt" "note-formulas.rkt" "note-copies.rkt" "../rackmac-notes/view-table.rkt")
+(provide (all-from-out "../rackmac-markdown/main.rkt" "../rackmac-markdown/flowchart.rkt" "../rackmac-markdown/footnotes.rkt" "markdown-parse.rkt" "note-blocks.rkt" "../rackmac-markdown/tables.rkt" "note-formulas.rkt" "named-texts.rkt" "note-copies.rkt" "written-files.rkt" "../rackmac-notes/view-table.rkt")
          match-entity inlines->text link-at item-line-form item-line-keyword outline-item-item outline-item-pos outline-items chart? chart-words
          ;; the line of a task: what it says, what is to become of it, and what differs
          builtin-workflow item-line-field-value item-line-kind note-workflow outline-item outline-item-workflow outline-tasks parse-item-line priorities remove-item-field set-item-field

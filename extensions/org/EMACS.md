@@ -91,4 +91,26 @@ Where ours differ on purpose:
 - A list that goes on at another number does so in every format. The heads of a table that has several rows of them are one row, since Markdown has only one.
 - Tags show as `:a:b:`.
 
+**Included files** were compared with the same Emacs (`org-export-expand-include-keyword`) on 25 files: whole files, headings and names after `::`, `:lines`, `:minlevel`, `:only-contents` and blocks. What Emacs does, and ours too: the highest heading of the file goes one level below the one that
+the line is under; of `:lines "5-10"` line 10 is not in it; the footnotes of each file are its own, and those that a part of a file names go to the end. Where ours differ on purpose:
+
+- A file that is not there, or that includes itself, stops the export of Emacs. Ours goes on without it and says so.
+- A file that an included file names goes to the level of the place it is in, and its links start from its own folder, also two files deep.
+- A block in a list is as far in as its line, so that it stays in the list. The switches of an example, such as `-n`, stay.
+- A file is only read in the folder of the Org file or in a folder of notes, and not when it is hidden. Nothing is fetched from the web.
+
+**Results of code** were compared with the same Emacs (`org-babel-execute-src-block`) on 70 Python blocks, each without a result, in a list, with an old result and with one elsewhere by name. What Emacs does, and ours too: a list is a table, with a line for `None` between rows; ten
+lines or more are an example block and fewer have `: ` before them; a table for `:var` comes without the rows above its first line. Where ours differ on purpose:
+
+- Empty lines at the end of what is printed are left out, and a dictionary stays as Python writes it, where Emacs makes a table of its pieces.
+- `:results output list` makes a list. What comes from the header and is not known stops the block instead of being passed over.
+
+**Code to files** was compared with the same Emacs (`org-babel-tangle`) on four files with 50 blocks. What Emacs does, and ours too: an empty line stands between the blocks of one file, and empty lines round a block are left out; what stands before `<<name>>` stands before each line of its code;
+a block that is named counts before those with `:noweb-ref`; blocks under a heading that is commented out are not written. Where ours differ on purpose:
+
+- The line of `:shebang` is the first of the file, also when a later block has it.
+- `:tangle yes` gives `.py` and `.rkt`; Emacs does so once those languages are loaded, and writes `.python` until then.
+- A block that is indented keeps its tabs, which Emacs turns into spaces there; a Makefile needs them.
+- A name that no block has is said. Folders are made without `:mkdirp`. Comments of `:comments` are not written.
+
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.
