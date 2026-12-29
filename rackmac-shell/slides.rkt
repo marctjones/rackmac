@@ -36,7 +36,7 @@
  deck-facts? deck-facts-index deck-facts-count deck-facts-made? deck-facts-layout deck-facts-layouts deck-facts-picture deck-facts-color deck-facts-dark? deck-facts-theme deck-facts-numbers? deck-facts-footer
  deck-facts-at deck-changed deck-place place-for-new-picture                  ; rackmac-mdslides/design.rkt
  note-slides note-slides-file note-title read-only-here? slide-at-place deck-edit slide-step-count slide-up-to
- slides-read? slides-read-width slides-read-height slides-read-slides slides-read-texts slides-read-notes slides-read-missing slides-read-pictures
+ slides-read? slides-read-width slides-read-height slides-read-slides slides-read-texts slides-read-said slides-read-notes slides-read-missing slides-read-pictures
  slide-title slide-id slide-attrs slide-frames frame-id frame-kind frame-attrs frame-content
  movable? movable-place movable-resize? movable-ratio? movable-degrees
  paragraph-look-stretches paragraph-look-align

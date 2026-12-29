@@ -3,7 +3,7 @@
 ;; person's own, so it cannot show what a part cannot do. Nothing opens: Rackmac starts on Rally's headless host, with a home of its own,
 ;; and what an example calls ~/ is a folder that goes when the page is built.
 (require "../../rackmac-shell/tests/isolated.rkt" "../../rackmac-shell/tests/support.rkt" (only-in "../../rackmac-kernel/main.rkt" current-workspace document-record-value end-part! part-started present-text)
-         (only-in "../../rackmac-kernel/part/text.rkt" document-text document? rope->string) "../../rackmac-shell/files.rkt" "../../rackmac-shell/workspace.rkt" racket/contract/base racket/file racket/list racket/match racket/string scribble/base (only-in scribble/core block?))
+         (only-in "../../rackmac-kernel/part/text.rkt" document-text document? rope->string) "../../rackmac-shell/files.rkt" "../../rackmac-shell/workspace.rkt" (only-in "../../rackmac-shell/part-checks.rkt") racket/contract/base racket/file racket/list racket/match racket/string scribble/base (only-in scribble/core block?))
 (provide (contract-out
           ;; The strings are the example: what stands in the part's `start`, which is given `grants`. The value of each form that is no
           ;; definition is shown. runs: a command that it registers, and which is run then in a new file with these words (in) and this
@@ -53,7 +53,7 @@
                      (list (tt l))))))
 
 (define (definition? form)
-  (match form [(cons (or 'define 'define-values 'struct 'define-syntax-rule) _) #t] [_ #f]))
+  (match form [(cons (or 'define 'define-values 'define-command 'struct 'define-syntax-rule) _) #t] [_ #f]))
 
 ;; The forms in a string, each as it is written there and as data.
 (define (forms-in written)

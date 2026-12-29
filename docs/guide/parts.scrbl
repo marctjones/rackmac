@@ -35,38 +35,33 @@ This is the program that Rackmac wrote for you:
 
 @program["docs/guide/parts/capitals/main.rkt"]
 
-You only need to understand three lines to make it yours.
+You only need to understand four things to make it yours.
 
 @itemlist[
  @item{A line that begins with @tt{;} is a note for people. Rackmac skips it.}
- @item{@tt{(define (change words) …)} says what happens to the selected words. When nothing is selected, @tt{words} is
-       empty and the command puts in @tt{Hello!}. Otherwise @tt{(string-upcase words)} makes capitals of them.}
- @item{@tt{#:title "Capitals"} is the name you see when you look for the command.}]
+ @item{@tt{(define-command (capitals ctx) …)} makes a command. @tt{ctx}, the context, says where it was run. The text in quotation marks says what the
+       command does, and shows while you look for a command.}
+ @item{@tt{#:title "Capitals"} is the name you see when you look for the command. Without it the name is made of @tt{capitals}.}
+ @item{The last line is what happens: @tt{(selected-text ctx)} is the words that are selected, @tt{(string-upcase …)} makes capitals of them, and
+       @tt{replace-selection!} puts those in their place.}]
 
 Rackmac helps with the names. From the second letter on it offers those that fit: Return or Tab puts in the one that is marked, and Escape closes the list. With the caret in a name,
 @menu{Format > Show Documentation}, or F1, says how it is used and what it does, and @menu{Format > Show Definition}, or F12, goes to where it is defined.
 
 @subsection{Change it}
 
-In the tab with the program, replace @tt{(string-upcase words)} with this:
+In the tab with the program, replace @tt{(string-upcase (selected-text ctx))} with this:
 
-@verbatim{(string-append "“" words "”")}
+@verbatim{(string-append "“" (selected-text ctx) "”")}
 
-Press @keys["Cmd+Shift+R" "Ctrl+Shift+R"] again. The window asks once more, because the part is not the one you allowed
-before. After that the same command puts quotation marks round the words. The new version took the place of the old one at once.
+Leave the caret there and choose @menu{Tools > Run This Definition}, or press @keys["Cmd+Alt+Return" "Ctrl+Alt+Enter"]. The same command puts
+quotation marks round the words now. Nothing was loaded again and nothing was asked: you ran it yourself, in a part that you had allowed already
+(@secref{live}).
 
-@subsection{What the other lines do}
+To keep the change, press @keys["Cmd+Shift+R" "Ctrl+Shift+R"]. That saves the part and loads it, and the window asks once more, because the part is not the one
+you allowed before.
 
-@itemlist[
- @item{@tt{#lang rackmac/part} has to be the first line, written exactly like this.}
- @item{@tt{(require rackmac/documents rackmac/text)} asks for the words that deal with documents and text, such as
-       @tt{snapshot-value} and @tt{text-change}.}
- @item{@tt{(provide start)} and @tt{(define (start _grants) …)}: Rackmac calls @tt{start} once, when the part is turned on.
-       It adds what the part has to offer. Here that is one command.}
- @item{@tt{#:help} is one sentence that says what the command does. It shows while you look for a command.}
- @item{@tt{#:applies} says when the command makes sense: here, only in a text.}
- @item{@tt{#:arguments} says what the command has to be given: here, the document you are in.}
- @item{@tt{(define (run context document) …)} is what happens when you choose the command.}]
+@tt{#lang rackmac/part} has to be the first line of the file, written exactly like this.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "asking"]{Asking for something, and a key}
@@ -79,9 +74,8 @@ before. After that the same command puts quotation marks round the words. The ne
 
 @program["docs/guide/parts/brackets/main.rkt"]
 
-A command says what it needs in @tt{#:arguments}, and Rackmac asks for what it does not have yet. The command itself never
-asks and never waits. By the time @tt{run} is called it has everything: @tt{context}, then one value for each argument, in
-the same order.
+A command says what it needs after @tt{ctx}, each as a name and a type, and Rackmac asks for what it does not have yet. The command itself never
+asks and never waits. By the time it runs, it has everything.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (list @bold{Type} @bold{What the command is given})
@@ -98,8 +92,10 @@ A file or a folder that you choose is given as a @tech{grant}: the command can u
 
 A title ends in @tt{…} when the command asks for something, so that you know it before you choose it.
 
-@bold{Keys.} @tt{(key-chord "Mod+Shift+J")} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
-@tt{Shift} and @tt{Alt}. Add the command before the key that runs it. Choose a key that
+@tt{#:applies in-text?} has the command grey where there is no text.
+
+@bold{Keys.} @tt{#:key "Mod+Shift+J"} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
+@tt{Shift} and @tt{Alt}. @racket[(bind-key! "Mod+Alt+U" 'undo)] gives a key to a command that is there already. Choose a key that
 nothing uses. When a command of Rackmac's or of another part has it, yours is there without a key, and a message says which command has it. To take
 the key over, put @tt{(replace (key-binding "Mod+Shift+J"))} into the @tt{needs} of @tt{part.rktd}.
 
@@ -109,7 +105,12 @@ the key over, put @tt{(replace (key-binding "Mod+Shift+J"))} into the @tt{needs}
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "document"]{Reading and changing the document}
 
-In both programs so far, @tt{run} does the same four things. They are worth knowing well.
+@tt{selected-text}, @tt{caret-position} and @tt{whole-text} read the document that the command is run in. @tt{replace-selection!}, @tt{insert-text!} and
+@racket[(replace-text! ctx from to words)] change it. For most commands that is all you need.
+
+Below them is a longer way, which @tt{define-command} uses too. You need it for documents that are no plain text, for many edits in one step, and for formatting. A command then
+says that it is given the document: @racket[(make-command 'name run #:title "…" #:help "…" #:arguments (list (make-argument 'document document-handle-type)))], which
+@racket[(register! 'command 'name …)] adds, and @tt{run} is called with @tt{context} and @tt{document}. It does four things.
 
 @itemlist[#:style 'ordered
  @item{@bold{Read.} @racket[(call-service 'documents 'read document)] gives the document as it is at this moment. It never changes
@@ -136,17 +137,20 @@ documents, a part has to ask (@secref{access}).
  @item{With any program, save a text file named @tt{signature.txt} in your Documents folder.}
  @item{Make a command called @tt{Signature}, and replace its program with the one below.}
  @item{Beside @tt{main.rkt}, in the same folder, is a file @tt{part.rktd}. Open it with @menu{File > Open…} and put in what
-       is shown here. Save it. The folder is in the list at @secref{where}.}
+       is shown here. Save it. The folder is in the list at @secref{where}. You can leave this step out: @menu{Load This Part} sees the request in the program, and adds it to
+       @tt{part.rktd} for you.}
  @item{Go back to the program and load it. The window now says: @italic{This one also asks to:} read the file, with the file's place.}]
 
 @program["docs/guide/parts/signature/part.rktd"]
 @program["docs/guide/parts/signature/main.rkt"]
 
 A part can reach nothing outside Rackmac that it did not ask for: no file, no other program, no web page. It asks in
-@tt{part.rktd}, and you see the list, in plain words, before any of the part runs. What you allow is handed to @tt{start} in
-@tt{grants}, and you take it out by writing the same request again:
+@tt{part.rktd}, and you see the list, in plain words, before any of the part runs. You get what was allowed by writing the same request again:
 
-@verbatim{(hash-ref grants '(file "~/Documents/signature.txt" read))}
+@verbatim{(granted '(file "~/Documents/signature.txt" read))}
+
+@menu{Load This Part} adds to @tt{part.rktd} what it finds in the program: each @tt{granted}, each command of others that the part runs or gives a key, and what the part steps in for.
+It does not add @tt{(full)}, or the taking of a name that is somebody else's. You are asked about all of it either way.
 
 The value you get is called a @deftech{grant}. @tt{file-read} takes the grant and not the name of a file. That is why the
 part can read this file and no other.
@@ -326,6 +330,25 @@ of a part, each in its own file.
 The Parts window lists what you changed. @menu{Compare} shows your version beside Rackmac's own, and @menu{Take Back} has Rackmac's own again. So has @menu{Tools > Use Rackmac's Own Definition}, with your version in front. When a new Rackmac changed the same definition,
 Rackmac's own part is used and a message says so: compare the two there, and then choose @menu{Keep Mine} or @menu{Take Back}. In safe mode none of your changes is used.
 
+@subsection[#:tag "round"]{Going round a command or a function}
+
+A part can step in before and after something that Rackmac does, without a copy of it.
+
+@verbatim|{
+(wrap-command! 'paste-text
+  (lambda (next ctx document from to words)
+    (next ctx document from to (string-replace words "\u00A0" " "))))
+}|
+
+The first argument, @tt{next}, does what was done before, and the others are what the command was given. The part decides whether to call @tt{next}, with what, and what comes after it.
+
+@racket[(wrap-function! 'markdown "look.rkt" 'heading-look (lambda (next . arguments) …))] does the same for any function that is defined at the top of a
+program in one of Rackmac's own parts: the part, the file, and the name. Rackmac loads its own part once more, in a form that can be changed, when yours is the first that steps in there.
+What your part steps in for ends when it is turned off.
+
+A function that deals with the controls of the window runs on the window's own thread, and yours runs beside it. So step in where words and values are worked out, and not where
+something is drawn.
+
 @subsection[#:tag "copy"]{Changing a copy of a whole part}
 
 To change much of a part, change a copy of it. This works for every part that Rackmac is made of, also for those that
@@ -380,6 +403,22 @@ Choose @menu{Tools > Racket Console…}. What you type there runs when you press
        procedure of yours with a few values, or look at what it keeps.}]
 
 @menu{Stop}, or ⌘., ends what runs. In a part, what you defined stays until the part is loaded again; Racket itself starts again without it.
+
+@subsection[#:tag "live"]{Changing a part while it goes on}
+
+With a program of a part of yours in front, @menu{Tools > Run This Definition}, or @keys["Cmd+Alt+Return" "Ctrl+Alt+Enter"], runs the definition at the caret inside the part. With words selected
+it runs those, and shows what they give. The file need not be saved.
+
+@itemlist[
+ @item{All that uses the function uses the new one from then on: a command, a key, a panel that is open. What the part keeps in its variables stays.}
+ @item{A command made with @tt{define-command} gets its new title, help and key as well.}
+ @item{A mistake is told with its line, and the part goes on as it was.}
+ @item{@tt{start} is not run again. For what it does, load the part.}]
+
+It works in your version of one of Rackmac's own definitions too (@secref{one-definition}), once that is loaded.
+
+The Parts window lists what you changed so under the part. @menu{Compare} shows it beside what the part had when it was loaded, and @menu{Take Back} has that again. All of it is gone when the part is
+loaded again, so load it to keep what is in the file.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "checks"]{Checking that it still works}
@@ -463,10 +502,12 @@ Rackmac can run a part in a process of its own, take parts only from people you 
  (id my-part)                              ; small letters, digits and hyphens
  (provides (service picker))               ; what it can stand in for
  (needs (clipboard-read) (view elements))  ; what it asks for
- (main "main.rkt"))                        ; the file with start; main.rkt when left out
+ (main "main.rkt"))                        ; the file that is run; main.rkt when left out
 }
 
 Only @tt{id} has to be there. The other files are programs, all in the folder itself and each beginning with @tt{#lang rackmac/part}.
+
+The main file runs from top to bottom when the part is turned on. One that defines a procedure @tt{start} has it called after that, with all that was allowed.
 
 What a part keeps in its own variables is gone when it is loaded again. What matters belongs in a document or a file.
 

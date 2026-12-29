@@ -344,6 +344,8 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
   A page's picture is made when its turn comes, and that of the next one meanwhile, so a file of any length can be printed at once. On macOS and Linux the system's dialog comes when all are made, on Windows before that.
   Stop ends it until then.
 - **A screen reader** hears the text of the pages that have been in view, moves through it by letters and lines, and can select.
+- **Read as Text** in the View menu opens the words of all pages in a tab of their own, since the pages have no place where the keyboard is. There it goes through them by letters and lines, with a screen reader or without.
+  It is refused where Copy is, and says so of a file whose pages are pictures.
 
 **Not there yet:** what #1022 still lists.
 

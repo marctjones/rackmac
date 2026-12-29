@@ -3,7 +3,7 @@
 ;; and gives data. It has no window, and reads and writes no file. How sheets look and what a person does with them is in the sheets part
 ;; (rackmac-parts/sheets), and what draws their charts and pictures in drawings.rkt.
 (require racket/contract/base (only-in racket/string non-empty-string?) (only-in "../rackmac-sheets/changes.rkt" change/c) (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) (only-in "../rackmac-kernel/part/text.rkt" rope?) "late.rkt"
-         (only-in "restrictions.rkt"))      ; whose setting is there from the start
+         (only-in "look.rkt" text-scale) (only-in "restrictions.rkt"))      ; whose setting is there from the start
 ;; What does the work is loaded when the first table needs it (late.rkt).
 (require-late "sheets-work.rkt" sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height
               placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-crop placed-picture-words workbook? workbook-names
@@ -88,3 +88,5 @@
          cell-shown cell-fitted cell-column look-at look-fill look-color look-size look-bold? look-italic? look-underline? look-strike? look-wrap?
          look-vertical look-font look-borders border-side border-color border-kind borders-at merges-in merge-top merge-left merge-bottom merge-right
          text-to-edit line-row line-cells)
+;; How much larger than usual the system wants the window's text, a signal: the rows and columns of a sheet are as much larger.
+(provide text-scale)

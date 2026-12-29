@@ -176,7 +176,8 @@
              (define its (layout-child! inside c))
              (place-child! inside 0 0)
              its)
-  #:focusable? (lambda (el) (and ((property el 'waits?)) #t))
+  ;; It keeps the keyboard until keep-keyboard! hands it on: let go earlier, it went to the first button of the view.
+  #:focusable? (lambda (el) (and (or ((property el 'waits?)) (let ([root (element-root-of el)]) (and root (eq? (root-focused root) el)))) #t))
   #:role 'group)
 
 (define (made-by e view attach)
@@ -191,7 +192,7 @@
       (call-view (element-view-build ((entry-value e) (pane-of view attach! (entry-owner e)))))))
   (cond [(element? made)
          (while-attached! made (lambda () (lambda () (forget! view))))
-         (set! ground (document-ground #:grow 1 #:name "Document" #:waits? (lambda () (not (for/or ([e (in-hash-keys takers)]) (element-root-of e)))) made))
+         (set! ground (document-ground #:grow 1 #:name (file-name view) #:waits? (lambda () (not (for/or ([e (in-hash-keys takers)]) (element-root-of e)))) made))
          ground]
         [else (text "The document could not be shown. It is still open, and its file is as it was." #:wrap? #t)]))
 

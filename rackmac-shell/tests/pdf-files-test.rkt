@@ -2,7 +2,7 @@
 ;; PDF files in Rackmac, opened and looked at as a person does, with a stand-in for the program that reads PDF (rackmac-pdf/tests/stand-in.rkt).
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match racket/string
                   (only-in "../../rally/rally/element.rkt" root-edits shortcut-mod)
-         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! window-root)
+         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! signal-peek window-root)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-pdf/main.rkt" program) "../../rackmac-pdf/tests/stand-in.rkt"
@@ -77,6 +77,23 @@
   (void (opened "free.pdf" '(page 200 300)))
   (until-says #rx"^Page 1 of 1$")
   (check-false (says? asks))
+  (close-all!))
+
+(test-case "Read as Text opens the words of the pages in a tab, unless the author's word is followed or there are none"
+  (define view (opened "letter.pdf" '(restricted "copy") '(page 200 300 (words "Hello world" 15 30)) '(page 200 300) '(page 200 300 (words "The end" 15 150))))
+  (until-says #rx"^Page 1 of 3$")
+  (set-setting! 'documents.follow-restrictions #t)
+  (check-exn #rx"asks readers not to copy from it, and Rackmac follows that" (lambda () (run! view 'pdf-read-as-text)))
+  (set-setting! 'documents.follow-restrictions #f)
+  (check-equal? (run! view 'pdf-read-as-text) 'done)
+  (until "the text" (lambda () (frame!) (= (length (open-views)) 2)))
+  (define its (first (remove view (open-views))))
+  (check-equal? (signal-peek (file-title its)) "letter as text.txt")
+  (check-equal? (text-in its) "Page 1 of 3\n\nHello world\n\nPage 2 of 3\n\nThis page has no words that can be read.\n\nPage 3 of 3\n\nThe end\n")
+  (close-all!)
+  (define scan (opened "scan.pdf" '(page 200 300)))
+  (until-says #rx"^Page 1 of 1$")
+  (check-exn #rx"This file has no words that can be read" (lambda () (run! scan 'pdf-read-as-text)))
   (close-all!))
 
 (test-case "the outline goes to a page"

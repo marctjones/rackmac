@@ -2,7 +2,7 @@
 ;; Loading a part (docs/REDESIGN.md §3.3): its manifest is read as data, its compartment and grants are made, and only then
 ;; is anything of it compiled or run.
 (require racket/match
-         "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt")
+         "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt" "trying.rkt")
 (provide load-part! load-source! compile-shipped! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
 
 ;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
@@ -35,8 +35,8 @@
         [(home-safe? h) (raise-refused "~a is not loaded: Rackmac is in safe mode" path)]
         [else from]))
 
-;; written: the part at that complete path, as it was read.
-(define (load-source! path written #:from [said 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [kept-in #f])
+;; written: the part at that complete path, as it was read. changeable?: that one of Rackmac's own is loaded as one of the person's is, so that its functions can be gone round.
+(define (load-source! path written #:from [said 'installed] #:changeable? [changeable? #f] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [kept-in #f])
   (when (held? (current-owner)) (raise-refused "~a may not load a part" (owner-id (current-owner))))
   (define from (origin path said))
   (define folder (or kept-in (let ([h (current-home)]) (and h (home-kept h)))))
@@ -58,24 +58,25 @@
   ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
   (define ordinary? (and (member '(full) given) (ordinary-part? written)))
   (define load-ms (limits-load-ms limits))
-  (define lines? (not (eq? from 'shipped)))   ; an error of a part that somebody writes here names its line
-  (define ours? (and (current-home) (eq? from 'shipped)))
+  (define live? (or changeable? (not (eq? from 'shipped))))   ; its definitions can be changed while it runs, and an error names its line
+  (define ours? (and (current-home) (eq? from 'shipped) (not live?)))
   (define kept (and (not ordinary?)
                     (or (and ours? (kept-part (compiled-folder (home-shipped (current-home))) written libraries))
-                        (and folder (kept-part folder written libraries #:lines? lines?)))))
+                        (and folder (kept-part folder written libraries #:live? live?)))))
   (define space (or (and kept ours? (shared-space written libraries))
                     ((if ordinary? ordinary-space part-space) libraries)))
   (define c (make-compartment id path space limits #:from from #:asked asked #:approved approved))
   (define o (compartment-owner c))
   (add-owner! o)
+  (when live? (keep-written! o written))
   (with-handlers ([(lambda (_) #t) (lambda (e) (unload! o) (raise e))])   ; stopped or failed half-way: nothing of it stays
     (cond
       [ordinary? (void)]
       [kept (declare-part! kept (compartment-space c))]
       [else
-       (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:lines? lines?)) #:deadline-ms load-ms #:subject 'compile))
-       (when folder (keep-or-say! folder written libraries forms lines?))])
-    (define (start) ((if ordinary? (start-of-ordinary written path #:lines? lines?) (start-of written)) (owner-grants o)))
+       (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:live? live?)) #:deadline-ms load-ms #:subject 'compile))
+       (when folder (keep-or-say! folder written libraries forms live?))])
+    (define (start) ((if ordinary? (start-of-ordinary written path #:live? live?) (start-of written)) (owner-grants o)))
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
 
 ;; For the package that people install: compiles these parts, which are folders in `shipped`, and keeps them there, so that no start on the person's machine
@@ -104,9 +105,9 @@
     (raise-refused "a part named ~a is loaded already, from ~a" id (owner-source o))))
 
 ;; A part that cannot be kept is only slower to load next time.
-(define (keep-or-say! folder written libraries forms lines?)
+(define (keep-or-say! folder written libraries forms live?)
   (with-handlers ([exn:fail:filesystem? (lambda (e) (log-kernel-problem "a compiled part was not kept: ~a" (exn-message e)))])
-    (keep-part! folder written libraries forms #:lines? lines?)))
+    (keep-part! folder written libraries forms #:live? live?)))
 
 ;; Calls a procedure of the part's, as the part, under a deadline.
 (define (call-part p proc #:deadline-ms [ms #f] . args)

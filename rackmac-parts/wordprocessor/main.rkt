@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "everyday-commands.rkt" "file.rkt" "format.rkt" "language-commands.rkt" "limits.rkt" "list-typing.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "margins.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "everyday-commands.rkt" "file.rkt" "format.rkt" "heard.rkt" "language-commands.rkt" "limits.rkt" "list-typing.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "margins.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -81,6 +81,8 @@
                (define all (append (or (its 'wordprocessor-notes record) '()) (or (its 'wordprocessor-old-reference-notes record) '())))
                (map (lambda (n) (apply margin-note n)) (sort all < #:key third)))
              #:scope here)
+  (register! 'derived 'wordprocessor-heard (derived what-is-heard 300 #:paper? #f) #:scope here #:doc "What a screen reader says of the places of a .docx document.")
+  (register! 'heard-at-caret 'wordprocessor (lambda (record place before) (heard-at (its 'wordprocessor-heard record) (document-record-value record) place before)) #:scope here)
   (register! 'text-links 'wordprocessor link-in #:scope here)
   (for ([kind (in-list '(docx open-text rtf doc))]) (register! 'prose kind (lambda (record from to) (prose (document-record-value record) from to))))
   (add-old-word!)

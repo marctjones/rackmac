@@ -10,8 +10,11 @@
 (define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:on-width [sized! #f] #:column-menu menu
                     #:marked marked #:on-copy copied! #:on-cut cut!)
   (define first-one (signal-peek now))
+  ;; A file's sizes are for text of the usual size. All that show here are as much larger as the system wants the window's text.
+  (define (larger size) (* size (signal-ref text-scale)))
   (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file: a box with each
-  (define (sized c w)
+  (define (sized c shown-width)
+    (define w (/ shown-width (signal-peek text-scale)))
     (define its (box w))
     (define column (column-number (signal-peek now) c))
     (define (last-one?) (eq? (hash-ref (signal-peek widths) column #f) its))
@@ -37,20 +40,26 @@
   (define shown-widths
     (computed (lambda ()
                 (define s (signal-ref now))
-                (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
-                  (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its))))))
+                (define all
+                  (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
+                    (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its))))
+                (if (= (signal-ref text-scale) 1) all (for/fold ([its (hasheqv)]) ([(c w) (in-hash all)]) (hash-set its c (larger w)))))))
+  (define usual-width (computed (lambda () (larger (sheet-width first-one)))))
   (define grid
-    (grid-view #:source (source-of now marked changes? shown-widths (sheet-width first-one) (lambda () (look-ref (element-look grid) 'font))) #:name name #:grow 1 #:empty "Nothing in it"
-               #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (signal-map columns-held now)
+    (grid-view #:source (source-of now marked changes? shown-widths usual-width (lambda () (look-ref (element-look grid) 'font))) #:name name #:grow 1 #:empty "Nothing in it"
+               #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (computed (lambda () (columns-held (signal-ref now) (signal-ref text-scale))))
                #:style-class (signal-map (lambda (s) (if (sheet-grid-lines? s) #f 'no-grid-lines)) now)     ; look.rkt has the class
                #:copy #f                 ; the table's, which knows formulas and looks
-               #:column-width (sheet-width first-one)
+               #:column-width usual-width
                #:column-widths shown-widths
                #:on-column-resize sized
-               #:row-height (signal-map (lambda (s)
-                                          (define-values (heights usual wrapped) (values (sheet-heights s) (sheet-height s) (rows-that-wrap s)))
-                                          (if (and (hash-empty? heights) (hash-empty? wrapped)) usual (lambda (r) (or (hash-ref heights r #f) (hash-ref wrapped r #f) usual))))
-                                        now)
+               #:row-height (computed (lambda ()
+                                        (define s (signal-ref now))
+                                        (define times (signal-ref text-scale))
+                                        (define-values (heights usual wrapped) (values (sheet-heights s) (* times (sheet-height s)) (rows-that-wrap s)))
+                                        (if (and (hash-empty? heights) (hash-empty? wrapped))
+                                            usual
+                                            (lambda (r) (let ([its (hash-ref heights r #f)]) (if its (* times its) (hash-ref wrapped r usual)))))))
                #:on-key pressed
                #:on-edit (lambda (e) (typed! (area-of (cell-edit-range e)) (cell-edit-text e)))
                #:on-clear (lambda (range) (when (signal-peek changes?) (cleared! (area-of range))))
@@ -68,9 +77,9 @@
                  (for ([settle! (in-list (hash-values settling))]) (settle!)))))
 ;; How many of the first columns stay while the others scroll: those that the file has frozen, as long as they leave room for the others.
 (define most-held 600)       ; pixels
-(define (columns-held s)
+(define (columns-held s times)
   (for/fold ([n 0] [wide 0] #:result n) ([c (in-range (sheet-frozen-columns s))])
-    (define now (+ wide (hash-ref (sheet-widths s) c (sheet-width s))))
+    (define now (+ wide (* times (hash-ref (sheet-widths s) c (sheet-width s)))))
     #:break (> now most-held)
     (values (add1 n) now)))
 (define (sheet-grid-go! grid row column)
@@ -80,7 +89,7 @@
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
-;; widths, usual-width: of the columns, in pixels. font: gives the grid's own.
+;; widths, usual-width: signals, of the columns, in pixels. font: gives the grid's own.
 (define (source-of now marked changes? widths usual-width font)
   (define styles (make-hash))         ; (list look colour borders words?) -> its cell-style or #f
   (define asked #f)                   ; the looks that were asked about last, and whether they are plain: the first bold cell can come at any time
@@ -106,7 +115,7 @@
       [(and found (or (real? (cell-value found)) (and (string? (cell-value found)) (plain-now? s) (eq? (cell-align s found) 'end))))
        (define its-style (style-at s r c))
        (define its-font (if its-style (text-style-font (font) (cell-style-text its-style)) (font)))
-       (define room (- (for/sum ([column (in-inclusive-range c (last-column s r c))]) (hash-ref widths column usual-width)) (* 2 cell-inset)))
+       (define room (- (for/sum ([column (in-inclusive-range c (last-column s r c))]) (hash-ref widths column (signal-peek usual-width))) (* 2 cell-inset)))
        (or (cell-fitted s found (lambda (text) (<= (text-wide text its-font) (+ room 1/2)))) (hashes (text-wide (cell-text s r c) its-font) its-font))]
       [else (cell-text s r c)]))
   ;; the marks come after the change that they are of, and go without one
