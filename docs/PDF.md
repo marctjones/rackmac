@@ -195,7 +195,7 @@ question  {"ask":"links","page":0,"turn":90}
 ### 2.8 Changing a file
 
 _Agreed with the Excise project on 2026-12-29, after Marc chose Excise for editing too ([DECISIONS.md](DECISIONS.md), entry 45). `version` stays 1. Excise builds highlights and notes first, for its 3.51.0, in files without a
-signature and without a password. Forms and pages have no release yet, so what is said of them here can still change._
+password, signed ones too. Forms and pages have no release yet, so what is said of them here can still change._
 
 **The idea: the file stays as it was opened, and there is a list of changes.** Rackmac keeps the list and always sends the whole of it. The program shows the file with exactly these changes. So Undo is the same list without its
 last change, and when the program was ended, Rackmac opens the file again and sends the list. The program keeps nothing that Rackmac does not know.
@@ -261,7 +261,9 @@ answer    {"marks":[{"mark":"12-0","kind":"highlight","boxes":[[72,100,180,114]]
 - `mark` is a name of up to 100 characters. For the file's own marks the program chooses it, the same each time the same bytes are opened. Names that begin with `new-` are Rackmac's.
   They hold until the file is saved: in the saved file, opened as a file, every mark has a name that the program chose.
 - `kind` is `highlight`, `note`, `underline`, `strike` or `other`. `other` can be read and taken out.
-- `reply-to` is there on a note that answers another mark of the page, and is that one's `mark`. When the other one is taken out, the answer stays and has no `reply-to` any more. (Agreed on 2026-12-29 at Excise's question; what becomes of the answers is Rackmac's proposal.)
+- `reply-to` is there on a note that answers another mark of the page, and is that one's `mark`. When the other one is taken out, the answer stays and has no `reply-to` any more. (That last part is Rackmac's proposal.)
+  It names the mark that is answered directly, which can be an answer itself, and is left out when that mark is not in the list. Marks come in the file's order, so an answer can come before its mark. In a damaged file two marks can answer
+  each other: Rackmac looks up one step and follows no chain.
 - Links and form fields are not among them. The question can have a `turn`, as `links` can.
 - It can be asked of a file without `changes` too, so that its notes can be read.
 
@@ -297,7 +299,7 @@ answer    {"signatures":"kept","old-content":true}      rest: the file
 - A file with a password stays protected with it, by AES-256 if it had something weaker. When it was opened with the password for readers, the one for its owner is lost. The restrictions stay in the file, so nobody can lift them any more. Excise leaves
   `changes` out for such files at first.
 - **Nothing about the person or the computer goes into the file:** no name, no path, no time but `when`, no author but `author`. Rackmac sends an author only when the person has set a name for it.
-- The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Whether a file of several hundred MB can be changed within the 1500 MB of section 1 is to be measured; if not, the answer is `too-large`.
+- The rest of this answer may be up to 1 GiB, and the answer may take 120 seconds. Excise measured 1,040 MB of memory for saving a file of 490 MB with large pictures, of the 1500 MB of section 1; a large file of many small objects was not tried. Where it is not enough, the answer is `too-large`.
 
 **What Rackmac refuses** (2.5) goes for these too: up to 20,000 marks on a page and 20,000 fields, a text or value of up to 100,000 characters, and at most 10,000 changes in a list, of which each has to be as above.
 
