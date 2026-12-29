@@ -78,7 +78,7 @@
 ;; ---- files and pictures -----------------------------------------------------------------------------
 
 ;; things: paths, and pictures without a file.
-(define (bring! view things from to version #:promised? [promised? #f])
+(define (bring! view things from to version #:promised? [promised? #f] #:paragraph? [paragraph? #f])
   (with-folder view #:else (lambda () (when promised? (forget! things)))
     (lambda (note)
       (void (thread (lambda ()
@@ -87,8 +87,14 @@
                       (call-soon (lambda ()
                                    (when (still-open? view)
                                      (define words (and (list? made) (said-of view 'files made from to)))
-                                     (cond [words (insert! view (list (list from to words)) version)]
+                                     (cond [words (insert! view (list (list from to (if paragraph? (apart view words from) words))) version)]
                                            [else (tell! (if (string? made) made "It could not be put in this text."))]))))))))))
+;; With an empty line before it, and after it where there is none.
+(define (apart view words at)
+  (define text (rope->string (text-of view)))
+  (define break (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
+  (define rest (substring text (min at (string-length text))))
+  (string-append break break words (if (regexp-match? #px"^[ \t]*(?:\r?\n[ \t]*(?:\r?\n|$)|$)" rest) "" (if (regexp-match? #px"^\r?\n" rest) break (string-append break break)))))
 (define (forget! promised) (delete-directory/files (path-only (first promised)) #:must-exist? #f))
 
 ;; Links start from the text's folder, so one without a file is saved first.
@@ -151,15 +157,15 @@
 (define (place-in ctx) (selection-main (or (view-state-selection (view-of (context-workspace ctx) (context-view ctx))) (selection-cursor 0))))
 (define (may-insert? ctx) (and (in-a-text? ctx) (not (read-only-document? (context-record ctx)))))
 ;; For a part: its kind says under `text-arrivals` what stands for the files.
-;; title: of the window that asks.
-(define-command (bring-files [title value-type])
+;; title: of the window that asks. below: where they go as a paragraph of their own, after what ends there; without it they go where the caret is.
+(define-command (bring-files [title value-type] [below number-type #:optional])
   #:title "Choose Files to Put in a Text" #:help "Asks for pictures and other files, and puts what stands for them in the text." #:repeatable? #f
   #:applies (lambda (ctx) (and (may-insert? ctx) (nearest 'text-arrivals (context-view ctx)) #t))
-  (let* ([view (context-view ctx)] [at (place-in ctx)] [version (document-record-version (context-record ctx))])
+  (let* ([view (context-view ctx)] [at (if below (selection-main (selection-cursor below)) (place-in ctx))] [version (document-record-version (context-record ctx))])
     (unless (string? title) (raise-argument-error 'bring-files "string?" title))
     (call-soon (lambda ()
                  (choose-file #f 'open #:multiple? #t #:title title
-                              (lambda (paths) (when (pair? paths) (bring! view (map (lambda (p) (if (path? p) p (string->path p))) paths) (sel-range-from at) (sel-range-to at) version))))))))
+                              (lambda (paths) (when (pair? paths) (bring! view (map (lambda (p) (if (path? p) p (string->path p))) paths) (sel-range-from at) (sel-range-to at) version #:paragraph? (and below #t)))))))))
 
 ;; ---- words with their formatting ----------------------------------------------------------------------
 

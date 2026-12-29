@@ -10,17 +10,20 @@
 (provide
  (contract-out
   ;; bytes: the .pptx file. steps: for each slide what comes later in a show: (cons place step), where place is the shape's among those of the slide, and step a number,
-  ;; or a list of one for each paragraph. missing: for each slide, sentences about what is not on it.
+  ;; or a list of one for each paragraph. missing: for each slide, sentences about what is not on it. sources: for each slide what its shapes are made of, (cons place source): by the
+  ;; 'source of a block (main.rkt) (list 'words id) with the first of its blocks, (list 'code id), (list 'table rows) with an id for each cell of a row, or #f, and
+  ;; (list 'picture id n), the n-th picture of that block. What is on the slide without being in its text, such as the footer, has none.
   [struct made-pptx ([bytes bytes?]
                      [steps (listof (listof (cons/c exact-nonnegative-integer? (or/c exact-nonnegative-integer? (listof exact-nonnegative-integer?)))))]
-                     [missing (listof (listof string?))])]
+                     [missing (listof (listof string?))]
+                     [sources (listof (listof (cons/c exact-nonnegative-integer? (cons/c (or/c 'words 'code 'table 'picture) list?))))])]
   ;; picture: gives for an address the bytes of a PNG, JPEG, GIF or BMP file and its width and height, or #f.
   [deck->pptx (->* (slides-view?) (#:picture (-> string? (or/c #f (list/c bytes? exact-positive-integer? exact-positive-integer?)))) made-pptx?)]
   [deck-picture-refs (-> deck? (listof string?))]        ; the addresses of the pictures that it asks for
   ;; A color of CSS as six digits: #rgb, #rrggbb, rgb(…) or one of the usual names.
   [css-color (-> any/c (or/c #f string?))]))
 
-(struct made-pptx (bytes steps missing))
+(struct made-pptx (bytes steps missing sources))
 
 ;; ---- themes -----------------------------------------------------------------------------------------
 
@@ -76,15 +79,15 @@
 (struct words (blocks) #:transparent)
 (struct program (block) #:transparent)
 (struct grid (block) #:transparent)
-(struct shown (ref words step) #:transparent)
+(struct shown (ref words step source) #:transparent)
 
 (define (pieces-of blocks)
-  (define (pictures-in b) (for/list ([i (in-list (text-block-content* b))] #:when (picture? i)) (shown (atom-value i) (or (atom-text i) "") (block-step b))))
+  (define (pictures-in b) (for/list ([i (in-list (filter picture? (text-block-content* b)))] [n (in-naturals)]) (shown (atom-value i) (or (atom-text i) "") (block-step b) (nth-picture b n))))
   (define-values (pieces run-of)
     (for/fold ([pieces '()] [together '()]) ([b (in-list blocks)])
       (define (close) (if (null? together) pieces (cons (words (reverse together)) pieces)))
       (match b
-        [(? image?) (values (cons (shown (image-ref b) (image-alt b) (block-step b)) (close)) '())]
+        [(? image?) (values (cons (shown (image-ref b) (image-alt b) (block-step b) (nth-picture b 0)) (close)) '())]
         [(? code?) (values (cons (program b) (close)) '())]
         [(? table?) (values (cons (grid b) (close)) '())]
         [(or (? para?) (? item?))
@@ -97,6 +100,13 @@
         [(? blockquote?) (values pieces (cons b together))]
         [_ (values pieces together)])))
   (reverse (if (null? run-of) pieces (cons (words (reverse run-of)) pieces))))
+(define (source-of b) (hash-ref (node-attrs b) 'source #f))
+(define (nth-picture b n) (let ([id (source-of b)]) (and id (list 'picture id n))))
+;; Of the first of these blocks, in a quotation too.
+;; Words that stand there instead of a picture are that picture's.
+(define (words-source blocks)
+  (or (and (pair? blocks) (para? (car blocks)) (hash-ref (node-attrs (car blocks)) 'instead #f)) (blocks-source blocks)))
+(define (blocks-source blocks) (let ([id (for/or ([b (in-list blocks)]) (if (blockquote? b) (let ([its (blocks-source (blockquote-children b))]) (and its (second its))) (source-of b)))]) (and id (list 'words id))))
 (define (picture? i) (and (atom? i) (eq? (atom-kind i) 'image) (string? (atom-value i))))
 
 (define (text-block-content* b) (if (para? b) (para-content b) (item-content b)))
@@ -160,7 +170,7 @@
 ;; ---- pictures ---------------------------------------------------------------------------------------
 
 ;; What Marp says in a picture's words: a size, and how a background lies. extent: the picture's own.
-(struct photo (bytes width height ref words step))
+(struct photo (bytes width height ref words step source))
 (define marp-words #px"(?:^|\\s+)(?:bg|fit|contain|cover|auto|vertical|(?:left|right)(?::[0-9.]+%)?|[0-9.]+%|(?:w|h|width|height):\\S+|(?:blur|brightness|contrast|drop-shadow|grayscale|hue-rotate|invert|opacity|saturate|sepia)(?::\\S+)?)(?=\\s|$)")
 (define (plain-words s) (string-trim (let on ([s s]) (let ([less (regexp-replace marp-words s "")]) (if (string=? less s) s (on less))))))
 (define (said-length s key)
@@ -207,13 +217,15 @@
           [else (define id (format "rId~a" (+ 2 (length links)))) (set! links (cons (list* id type target outside) links)) id]))
   (define shapes '())
   (define steps '())
-  (define (add! make step)                 ; make: from the shape's id
+  (define sources '())
+  (define (add! make step [source #f])     ; make: from the shape's id
     (define place (+ 2 (length shapes)))
+    (when source (set! sources (cons (cons place source) sources)))
     (set! shapes (cons (make place) shapes))
     (unless (if (list? step) (andmap zero? step) (zero? step)) (set! steps (cons (cons place step) steps))))
-  (define (photo-of ref its-words step)
+  (define (photo-of ref its-words step source)
     (define its (picture ref))
-    (cond [(and its (extension (car its))) (photo (car its) (cadr its) (caddr its) ref its-words step)]
+    (cond [(and its (extension (car its))) (photo (car its) (cadr its) (caddr its) ref its-words step source)]
           [else (miss! (format "A picture is not shown: ~a" ref)) #f]))
 
   ;; ---- words
@@ -261,7 +273,7 @@
           (for/list ([p (in-list inside)]) (cons (car p) (max step (cdr p))))]
          [_ '()]))))
   ;; holder: the ph element's attributes, or #f for a box of its own. scale: the part of their size that the letters have.
-  (define (words! blocks box holder scale anchor #:name name)
+  (define (words! blocks box holder scale anchor #:name name #:source [source (words-source blocks)])
     (define its (paragraphs blocks (not holder)))
     (add! (lambda (id)
             (format "<p:sp><p:nvSpPr><p:cNvPr id=\"~a\" name=\"~a ~a\"/><p:cNvSpPr~a/><p:nvPr>~a</p:nvPr></p:nvSpPr><p:spPr>~a~a</p:spPr><p:txBody><a:bodyPr wrap=\"square\"~a><a:normAutofit~a/></a:bodyPr><a:lstStyle/>~a</p:txBody></p:sp>"
@@ -269,7 +281,7 @@
                     (if holder "" "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>") (if anchor (format " anchor=\"~a\"" anchor) "")
                     (if (< scale 1.0) (format " fontScale=\"~a\"" (exact-round (* 100000 scale))) "")
                     (if (null? its) "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>" (joined (map car its)))))
-          (map cdr its)))
+          (map cdr its) source))
 
   ;; ---- the other pieces
   (define (code! b box scale)
@@ -281,7 +293,7 @@
                     (joined (for/list ([l (in-list lines)])
                               (define plain (string-replace l "\t" "    "))
                               (if (string=? plain "") (format "<a:p><a:endParaRPr lang=\"en-US\" sz=\"~a\"/></a:p>" (exact-round (* 100 code-size))) (format "<a:p>~a</a:p>" (run-xml plain marks code-size #:own? #t)))))))
-          (block-step b)))
+          (block-step b) (and (source-of b) (list 'code (source-of b)))))
   (define (table! t box scale)
     (define size (* table-size scale))
     (define columns (columns-of t))
@@ -302,7 +314,7 @@
                               (define cells (row-cells r))
                               (format "<a:tr h=\"~a\">~a</a:tr>" (emu high)
                                       (joined (for/list ([k (in-range columns)]) (cell-xml (and (< k (length cells)) (list-ref cells k)) k (zero? i)))))))))
-          (block-step t)))
+          (block-step t) (list 'table (for/list ([r (in-list (table-rows t))]) (for/list ([c (in-list (row-cells r))]) (for/or ([b (in-list (cell-children c))]) (source-of b)))))))
   ;; crop: parts of the picture that are cut off at the left and right, and at the top and bottom
   (define (picture! p box [crop-x 0.0] [crop-y 0.0])
     (define id-of (relation! "image" (string-append "../media/" (media! (photo-bytes p)))))
@@ -312,11 +324,11 @@
                     id (sub1 id) (escaped (plain-words (photo-words p))) id-of
                     (if (and (zero? crop-x) (zero? crop-y)) "" (format "<a:srcRect l=\"~a\" t=\"~a\" r=\"~a\" b=\"~a\"/>" (thousandths crop-x) (thousandths crop-y) (thousandths crop-x) (thousandths crop-y)))
                     (place-xml box)))
-          (photo-step p)))
+          (photo-step p) (photo-source p)))
 
   ;; ---- the background
   (define background-words (hash-ref attrs 'background-words ""))
-  (define behind (let ([ref (hash-ref attrs 'background-image #f)]) (and ref (photo-of ref background-words 0))))
+  (define behind (let ([ref (hash-ref attrs 'background-image #f)]) (and ref (photo-of ref background-words 0 (let ([id (hash-ref attrs 'background-source #f)]) (and id (list 'picture id 0)))))))
   (define side (cond [(not behind) #f] [(regexp-match #px"(?:^|\\s)(left|right)(?::([0-9.]+)%)?(?=\\s|$)" background-words) => cdr] [else #f]))
   (define part (if side (let ([n (and (cadr side) (string->number (cadr side)))]) (if n (max 0.1 (min 0.9 (/ n 100.0))) 0.5)) 0.0))
   (define picture-left? (and side (string=? (car side) "left")))
@@ -369,12 +381,12 @@
             (format "<p:sp><p:nvSpPr><p:cNvPr id=\"~a\" name=\"Title ~a\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph~a/></p:nvPr></p:nvSpPr><p:spPr>~a</p:spPr><p:txBody><a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>~a</p:txBody></p:sp>"
                     id (sub1 id) holder (if box (place-xml box) "")
                     (joined (for/list ([b (in-list its)] #:when (para? b)) (format "<a:p>~a~a</a:p>" (if centered? "<a:pPr algn=\"ctr\"/>" "") (content-xml (para-content b) #f))))))
-          0))
+          0 (words-source its)))
   ;; usual?: whether the layout's own place is this area
   (define (put! all area holder usual?)
     (define pieces
       (for*/list ([p (in-list all)]
-                  [its (in-value (if (shown? p) (or (photo-of (shown-ref p) (shown-words p) (shown-step p)) (instead p)) p))] #:when its)
+                  [its (in-value (if (shown? p) (or (photo-of (shown-ref p) (shown-words p) (shown-step p) (shown-source p)) (instead p)) p))] #:when its)
         its))
     (define photos (filter photo? pieces))
     (define others (filter (lambda (p) (not (photo? p))) pieces))
@@ -387,7 +399,7 @@
        (stack! others (if first? right left) holder #f)
        (stack! photos (if first? left right) #f #f)]
       [else (stack! pieces area holder usual?)]))
-  (define (instead p) (let ([its (plain-words (shown-words p))]) (words (list (para 0 (if (zero? (shown-step p)) (hasheq) (hasheq 'step (shown-step p))) 'body (list (run (format "[Picture: ~a]" (if (string=? its "") (shown-ref p) its)) (hasheq 'italic #t))))))))
+  (define (instead p) (let ([its (plain-words (shown-words p))]) (words (list (para 0 (let ([its (hasheq 'instead (shown-source p))]) (if (zero? (shown-step p)) its (hash-set its 'step (shown-step p)))) 'body (list (run (format "[Picture: ~a]" (if (string=? its "") (shown-ref p) its)) (hasheq 'italic #t))))))))
   (define (small-below? p others area)
     (define rest (- (rect-h area) (for/sum ([o (in-list others)]) (+ gap (piece-height o (rect-w area) 1.0)))))
     (define-values (_w high) (photo-size p (/ (- (rect-w area) 24.0) 2.0) (rect-h area)))
@@ -458,7 +470,7 @@
   (values
    (format "<p:sld ~a><p:cSld>~a<p:spTree>~a~a</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>" spaces ground-xml group-start (joined (reverse shapes)))
    (cons (list "rId1" "slideLayout" (format "../slideLayouts/slideLayout~a.xml" (layout-number layout))) (reverse links))
-   (reverse steps) (reverse missing)))
+   (reverse steps) (reverse missing) (reverse sources)))
 (define (plain-markdown s) (regexp-replace* #px"[*_`]" (regexp-replace* #px"!?\\[([^]]*)\\]\\([^)]*\\)" s "\\1") ""))
 (define color-map
   (string-append "bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\""
@@ -581,10 +593,10 @@
   (define (picture-once ref) (hash-ref! asked ref (lambda () (picture ref))))
   (define made
     (for/list ([s (in-list slides)] [n (in-naturals 1)])
-      (define-values (xml links steps missing) (slide->xml s d media! picture-once n))
+      (define-values (xml links steps missing sources) (slide->xml s d media! picture-once n))
       (define lines (notes-lines s))
       (define said (for/list ([l (in-list (slides-view-losses v))] #:when (and (flow-loss-node l) (= (flow-loss-node l) (slide-id s)))) (flow-loss-detail l)))
-      (list n xml (if (null? lines) links (append links (list (list (format "rId~a" (+ 1 (length links))) "notesSlide" (format "../notesSlides/notesSlide~a.xml" n))))) lines steps (append said missing))))
+      (list n xml (if (null? lines) links (append links (list (list (format "rId~a" (+ 1 (length links))) "notesSlide" (format "../notesSlides/notesSlide~a.xml" n))))) lines steps (append said missing) sources)))
   (define notes (filter (lambda (m) (pair? (fourth m))) made))
   (define layouts (length layout-names))
   (define title (hash-ref (deck-meta d) 'title #f))
@@ -638,4 +650,4 @@
     (append (for/list ([p (in-list parts)]) (cons (car p) (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (cdr p)))))
             (sort (for/list ([(bytes name) (in-hash media)]) (cons (string-append "ppt/media/" name) bytes)) string<? #:key car)))
   (zip->output (for/list ([f (in-list files)]) (make-zip-entry 'file (car f) (cdr f) (bytes-length (cdr f)) (hash) 6)) out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (made-pptx (get-output-bytes out) (map fifth made) (map sixth made)))
+  (made-pptx (get-output-bytes out) (map fifth made) (map sixth made) (map seventh made)))

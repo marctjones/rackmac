@@ -79,7 +79,7 @@
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [counted! (-> exact-positive-integer? any)] [margin! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
-  [struct beside-view ([when symbol?] [off symbol?] [make (-> document-pane? any/c (-> exact-nonnegative-integer? any) any/c)])]
+  [struct beside-view ([when symbol?] [off symbol?] [alone (or/c #f symbol?)] [make (-> document-pane? any/c (->* (exact-nonnegative-integer?) (exact-nonnegative-integer?) any) boolean? any/c)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
      [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
@@ -304,9 +304,9 @@
 (struct document-pane (view value derived chosen! commands! attach! run! goes! place-left keep-place! leaving! follow-link!))
 
 ;; What an entry of the kind `text-beside` gives (document-pane.rkt). when: the name of an entry of `derived`: it shows for a document of which that gives something. off: a mode of the view
-;; in which it does not. make: gives an element-view, from a document-pane, of which only the value, what is derived, attach!, run! and follow-link! do something here, a signal of where the
-;; caret is, and what puts the caret somewhere.
-(struct beside-view (when off make) #:guard (lambda (when off make _name) (values when off (hand make))))
+;; in which it does not. alone: a mode in which it shows in place of the text, or #f. make: gives an element-view, from a document-pane, of which only the value, what is derived, commands!, attach!,
+;; run! and follow-link! do something here, a signal of where the caret is, what puts the caret somewhere, or with a second place selects what is between them, and whether it shows alone.
+(struct beside-view (when off alone make) #:guard (lambda (when off alone make _name) (values when off alone (hand make))))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 

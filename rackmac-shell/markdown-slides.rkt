@@ -3,11 +3,13 @@
 ;; (rackmac-mdslides/pptx.rkt), and that is read as any other: so the slides beside the note, the show, the PDF and the exported file look the same.
 (require racket/contract/base racket/list racket/path
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-text rope->string [document? text?])
-         (only-in "../rackmac-flow/main.rkt" flow-doc flow-doc? flow-doc-blocks flow-loss flow-loss-node node-attrs para para?) "../rackmac-slides/main.rkt" "../rackmac-mdslides/main.rkt" "../rackmac-mdslides/pptx.rkt" (only-in "../rackmac-pptx/main.rkt" open-presentation read-presentation)
+         (only-in "../rackmac-flow/main.rkt" cell cell-attrs flow-doc flow-doc? flow-doc-blocks flow-loss flow-loss-node node-attrs para para? row row-cells table table-rows) "../rackmac-slides/main.rkt" "../rackmac-mdslides/main.rkt" "../rackmac-mdslides/pptx.rkt" (only-in "../rackmac-pptx/main.rkt" movable-place open-presentation read-presentation)
          "elsewhere.rkt" (only-in "../rackmac-notes/word.rkt" word-picture-bytes word-picture-height word-picture-width) "note-picture.rkt" "slide-reading.rkt")
 (provide
  (contract-out
-  ;; #f for a note that is no deck, or a sentence that says why there are no slides. Each slide's attrs say 'from, where its text starts in the note.
+  ;; #f for a note that is no deck, or a sentence that says why there are no slides. Each slide's attrs say 'from, where its text starts in the note, 'text, all of the note that they were made
+  ;; of, and 'choosable, the places on it that can be chosen, in the order of the note.
+  ;; What is on it says 'source, what of the note it is made of (rackmac-mdslides/pptx.rkt), and so does each cell of a table: (list 'cell id).
   [note-slides (-> document-record? (or/c #f string? slides-read?))]
   ;; What gives, on a thread of the caller's, the .pptx file of the note, and sentences about what is not in it; or a sentence that says why there is none.
   [note-slides-file (-> context? (-> (or/c string? (cons/c bytes? (listof string?)))))]
@@ -87,8 +89,12 @@
          (define read (read-presentation (open-presentation (made-pptx-bytes made))))
          (define d (slides-view-deck read))
          (define slides
-           (for/list ([s (in-list (deck-slides d))] [steps (in-list (made-pptx-steps made))] [from (in-list (starts-of its-deck view))])
-             (struct-copy slide s [frames (for/list ([f (in-list (slide-frames s))]) (frame-with-steps f steps))] [attrs (hash-set (slide-attrs s) 'from from)])))
+           (for/list ([s (in-list (deck-slides d))] [steps (in-list (made-pptx-steps made))] [sources (in-list (made-pptx-sources made))] [from (in-list (starts-of its-deck view))])
+             (define choosable (map (lambda (its) (list (car its))) (sort (filter (lambda (its) (exact-integer? (number-of (cdr its)))) sources) < #:key (lambda (its) (number-of (cdr its))))))
+             (define (picture? m) (let ([its (assv (first (movable-place m)) sources)]) (and its (eq? (second its) 'picture))))
+             (struct-copy slide s
+                          [frames (for/list ([f (in-list (slide-frames s))]) (frame-with-source (frame-with-steps f steps) sources))]
+                          [attrs (hash-set* (slide-attrs s) 'from from 'text (md-deck-text its-deck) 'choosable (if (null? choosable) (map (lambda (its) (list (car its))) sources) choosable) 'movables (filter picture? (hash-ref (slide-attrs s) 'movables '())))])))
          (define its-pictures
            (for/hash ([(name bytes) (in-hash (hash-ref (deck-meta d) 'pictures (hash)))])
              (define p (and (> (bytes-length bytes) (bytes-length mark)) (hash-ref pictures (bytes->string/utf-8 (subbytes bytes (bytes-length mark)) #\?) #f)))
@@ -118,6 +124,24 @@
   (if (= (length of-chunks) (length (deck-slides (slides-view-deck view)))) of-chunks (cons 0 of-chunks)))
 (define (slide-at-place r at)
   (or (for/last ([s (in-vector (slides-read-slides r))] [i (in-naturals)] #:when (<= (hash-ref (slide-attrs s) 'from 0) at)) i) 0))
+
+;; Of a source, the number of its first block.
+(define (number-of source) (let first-of ([its (second source)]) (if (pair? its) (first-of (first its)) its)))
+;; sources: as made-pptx has them, by the place of a shape on the slide. What has none is not to be typed in.
+(define (frame-with-source f sources)
+  (define place (hash-ref (frame-attrs f) 'place #f))
+  (define its (and place (assv (car place) sources)))
+  (define (with-its attrs source typed?) (let ([a (hash-set attrs 'source source)]) (if (and source typed?) a (hash-set* a 'words #f 'hint #f))))
+  (cond
+    [(not place) f]
+    [(and its (eq? (cadr its) 'table))
+     (define d (frame-content f))
+     (define t (first (flow-doc-blocks d)))
+     (define rows
+       (for/list ([r (in-list (table-rows t))] [ids (in-sequences (third its) (in-cycle '(())))])
+         (struct-copy row r [cells (for/list ([c (in-list (row-cells r))] [id (in-sequences ids (in-cycle '(#f)))]) (struct-copy cell c [attrs (with-its (cell-attrs c) (and id (list 'cell id)) #t)]))])))
+     (struct-copy frame f [content (struct-copy flow-doc d [blocks (list (struct-copy table t [rows rows]))])] [attrs (hash-set (frame-attrs f) 'source '(table))])]
+    [else (struct-copy frame f [attrs (with-its (frame-attrs f) (and its (cdr its)) (and its (memq (cadr its) '(words code)) #t))])]))
 
 ;; ---- step by step -----------------------------------------------------------------------------------
 

@@ -6,7 +6,7 @@
 ;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
-(require racket/contract/base racket/match (only-in racket/string string-join) racket/treelist
+(require racket/contract/base (only-in racket/list first second) racket/match (only-in racket/string string-join) racket/treelist
          (only-in "../rally/rally/main.rkt" call-after call-soon column computed element? focus! set-property! signal-map signal-peek signal-ref signal-set! signal-view signal-view-child split-pane text)
          (only-in "../rally/rally/draw.rkt" rect-w) (only-in "../rally/rally/editor.rkt" sel-range-head selection-main selection-single) (only-in "../rally/rally/element.rkt" define-element element-bounds element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
@@ -113,24 +113,25 @@
                 (and e v record (text? (document-record-value record))
                      (not (memq (beside-view-off (entry-value e)) (view-state-modes v)))
                      (hash-ref (document-record-derived record) (beside-view-when (entry-value e)) #f)
-                     e))
-              #:equal? eq?))
+                     (list e (and (memq (beside-view-alone (entry-value e)) (view-state-modes v)) #t))))
+              #:equal? (lambda (a b) (or (eq? a b) (and (pair? a) (pair? b) (eq? (first a) (first b)) (eq? (second a) (second b)))))))
   (define here
     (signal-view #:grow 1 shows
-                 (lambda (e)
+                 (lambda (now)
                    (keep-focus! here)
-                   (define its (and e (made-beside e view attach)))
-                   (if its (half-each (make-text) its) (make-text)))))
+                   (forget! view)
+                   (define its (and now (made-beside (first now) (second now) view attach)))
+                   (cond [(not its) (make-text)] [(second now) its] [else (half-each (make-text) its)]))))
   (signal-view-child here)
   here)
-(define (made-beside e view attach)
+(define (made-beside e alone? view attach)
   (with-handlers ([exn:fail? (lambda (x) (log-warning "rackmac: ~a: ~a" (entry-key e) (exn-message x)) #f)])
-    ;; what is chosen, and what Find and the others do, stays the text's
-    (define p (struct-copy document-pane (pane-of view attach (entry-owner e)) [chosen! void] [commands! void] [goes! void] [keep-place! void]))
+    ;; what is chosen stays the text's
+    (define p (struct-copy document-pane (pane-of view attach (entry-owner e)) [chosen! void] [goes! void] [keep-place! void]))
     (define caret
       (signal-map (lambda (w) (let ([v (view-of w view)]) (if (and v (view-state-selection v)) (sel-range-head (selection-main (view-state-selection v))) 0))) workspace-signal))
-    (define (go! position) (when (view-of (signal-peek workspace-signal) view) (update-view! view #:selection (selection-single position position))))
-    (define made (call-view (element-view-build ((beside-view-make (entry-value e)) p caret (handed go!)))))
+    (define (go! position [to position]) (when (view-of (signal-peek workspace-signal) view) (update-view! view #:selection (selection-single position to))))
+    (define made (call-view (element-view-build ((beside-view-make (entry-value e)) p caret (handed go!) alone?))))
     (and (element? made) made)))
 ;; What part of the width the text has; the person's, for the next one too.
 (define text-part 1/2)

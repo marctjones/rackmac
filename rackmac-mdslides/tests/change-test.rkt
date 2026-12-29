@@ -50,6 +50,7 @@
   (define two "## One\n\n:::: columns\n\n::: column\n\n- a\n\n:::\n\n::: column\n\n![](p.png)\n\n:::\n\n::::\n")
   (check-equal? (as "## One\n\n- a\n\n![](p.png)\n" 'two-columns) two)
   (check-equal? (as two 'text) "## One\n\n- a\n\n![](p.png)\n\n")
+  (check-equal? (as (as "## One\n\n- a\n" 'two-columns) 'text) "## One\n\n- a\n\n")       ; the place to type that the right column had goes with it
   (check-equal? (map (lambda (s) (slide-layout-of (deck s) 0)) (list "## One\n" "## One\n\n<!-- _class: lead -->\n" two)) '(text title two-columns))
   (parameterize ([head marp])
     (check-equal? (slide-layouts-of (deck "# One\n")) '(text title))

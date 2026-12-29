@@ -123,7 +123,7 @@
     (put! el 'later (call-after rest-ms (lambda () (box-told! el)))))
   #t)
 (define (choose-next! el back?)
-  (define all (map movable-place (shown-slide-movables (property el 'shown) (property el 'index))))
+  (define all (shown-slide-choosable (property el 'shown) (property el 'index)))
   (define at (index-of all (let ([c (slide-view-chosen el)]) (and c (take c 1)))))
   (define to (cond [(null? all) #f] [(not at) (if back? (last all) (first all))] [else (list-ref all (modulo ((if back? sub1 add1) at) (length all)))]))
   (tell-chosen! el to)

@@ -15,7 +15,7 @@
          everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
          (rename-out [part-log-info log-info] [part-log-warning log-warning] [part-log-error log-error])
          make-command make-command-limit make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
-         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-derived context-selection context-focus
+         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-derived context-selection context-modes context-focus
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type (rename-out [part-one-of-type one-of-type])
          invocation-template make-setting-spec (rename-out [part-mode-spec mode-spec]) kind-value? kind-value-data kind-change)
 
@@ -180,6 +180,10 @@
   (define s (and v (view-state-selection v)))
   (and (selection? s) (list (sel-range-from (selection-main s)) (sel-range-to (selection-main s)))))
 
+;; The ways of showing the document that are on in the view that the command was run in, by name.
+(define (context-modes ctx)
+  (define v (and (context-view ctx) (hash-ref (workspace-views (context-workspace ctx)) (context-view ctx) #f)))
+  (if v (view-state-modes v) '()))
 ;; What the person was at when they ran the command, such as the row of a panel that they clicked, or #f.
 (define (context-focus ctx)
   (define focus (subject-focus (context-subject ctx)))

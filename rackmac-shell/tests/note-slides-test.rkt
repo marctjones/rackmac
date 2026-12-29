@@ -35,7 +35,7 @@
   (until "the slides" large)
   (turns)
   (check-equal? (shown-slides-count (shown)) 3)
-  (check-equal? (length (all-of 'text-view)) 1)
+  (check-equal? (length (all-of 'text-view)) 2)       ; the other one is to type in on the slide, and does not show yet
   (check-false (eq? (root-focused (window-root shell)) (large)))
   (check-equal? (shown-slide-missing (shown) 1) '("A picture is not shown: gone.png"))
   (check-equal? (faults) '()))

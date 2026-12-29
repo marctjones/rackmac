@@ -269,7 +269,7 @@
     (case now
       [(two-columns)
        (define text (md-deck-text t))
-       (again (changed-slide t index (merged (for/list ([l (in-list (column-fences t (chunk-of t index)))]) (without-block text (first l) (second l))))
+       (again (changed-slide t index (merged (for/list ([l (in-list (append (column-fences t (chunk-of t index)) (places-to-type t (chunk-of t index))))]) (without-block text (first l) (second l))))
                              ;; a column without words leaves none
                              (lambda (before after) (equal? (remove* '("") before) (remove* '("") after)))))]
       [(title) (again (with-slide-class t index "lead" #f))]
@@ -282,6 +282,16 @@
 (define (merged edits)
   (for/fold ([out '()] #:result (reverse out)) ([e (in-list (sort edits < #:key first))])
     (if (and (pair? out) (< (first e) (second (car out)))) (cons (list (first (car out)) (max (second e) (second (car out))) "") (cdr out)) (cons e out))))
+;; The items without words that are all that their column has, but for one where no column has more.
+(define (places-to-type t c)
+  (define fences (column-fences t c))
+  (define-values (columns _)
+    (for/fold ([columns '()] [now #f]) ([l (in-list (text-lines t c))])
+      (cond [(memf (lambda (f) (= (first f) (first l))) fences) (values (if (pair? now) (cons now columns) columns) '())]
+            [(or (not now) (blank-line? l)) (values columns now)]
+            [else (values columns (cons l now))])))
+  (define empty (filter (lambda (ls) (and (null? (cdr ls)) (regexp-match? #px"^\\s*[-+*]\\s*$" (third (car ls))))) (reverse columns)))
+  (map car (if (and (pair? empty) (= (length empty) (length columns))) (cdr empty) empty)))
 ;; What is on the slide goes in the left column. A picture that ends it goes in the right one.
 (define (in-columns t index)
   (define c (chunk-of t index))

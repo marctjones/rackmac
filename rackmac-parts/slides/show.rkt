@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "edit.rkt" "shown.rkt" "talk.rkt" "view.rkt" "writer.rkt")
-(provide slides-in-pane follow-link-in! starts-show! starter-of add-show-commands! add-search! look-commands only-pptx-commands)
+(provide slides-in-pane follow-link-in! starts-show! starter-of add-show-commands! add-search! look-commands only-pptx-commands make-finder finder-bar finder-show! finder-next! finder-previous!)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed. without: the
 ;; commands of main.rkt that this kind of file does not have.

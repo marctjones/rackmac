@@ -5,7 +5,7 @@
 ;; A slide is always laid out in its own points and drawn as a picture as large as it shows, so lines end at the same words at every size.
 (require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "steps.rkt")
 (provide read->shown shown-slides? shown-slides-width shown-slides-height shown-slides-pictures shown-slides-small shown-slides-waiting set-shown-slides-waiting! shown-slides-views set-shown-slides-views!
-         shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio shown-slide-name shown-slide-steps shown-slide-from shown-slide-at shown-slides-as-read shown-slide-notes-words shown-slide-words
+         shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio shown-slide-name shown-slide-steps shown-slide-from shown-slides-text shown-slide-source shown-slide-place-of shown-slide-title? shown-slide-choosable shown-slide-at shown-slides-as-read shown-slide-notes-words shown-slide-words
          shown-slide-shape shown-slide-movables shown-slide-movable shown-slide-next-cell shown-slide-thing shown-slide-place-now shown-slide-come shown-slide-picture? shown-slides-changed!
          slide-selection slide-selection-in slide-selection-name slide-selection-place slide-selection-words slide-selection-range slide-selection-picture? slide-selection-thing slide-selection-cell? slide-selection-shape
          shown-slides-search slide->picture end-words shown-slide-picture-names shown-slide-find shown-slide-place-at shown-slide-link-at shown-slide-link-place shown-slide-shape-box
@@ -31,6 +31,17 @@
 ;; What comes one after the other on a slide in a show. Of a note's slides also where the text of one starts, and which one a place in the note belongs to.
 (define (shown-slide-steps v i) (slide-step-count (nth v i)))
 (define (shown-slide-from v i) (hash-ref (slide-attrs (nth v i)) 'from 0))
+;; The text of the note they were made of. What of it a shape is made of (rackmac/slides, note-slides), and the shape with that source, or #f. choosable: the places that Tab goes to.
+(define (shown-slides-text v) (if (zero? (shown-slides-count v)) "" (hash-ref (slide-attrs (nth v 0)) 'text "")))
+(define (shown-slide-source v i place) (shape-says v i place 'source))
+(define (shown-slide-place-of v i source)
+  (define (its? f) (equal? (hash-ref (frame-attrs f) 'source #f) source))
+  (for/or ([f (in-list (slide-frames (nth v i)))])
+    (cond [(its? f) (hash-ref (frame-attrs f) 'place #f)]
+          [(eq? (frame-kind f) 'table) (let ([c (findf its? (table-cell-frames f))]) (and c (hash-ref (frame-attrs c) 'place #f)))]
+          [else #f])))
+(define (shown-slide-title? v i place) (let ([f (shown-slide-shape v i place)]) (and f (eq? (frame-kind f) 'title))))
+(define (shown-slide-choosable v i) (hash-ref (slide-attrs (nth v i)) 'choosable (lambda () (map movable-place (shown-slide-movables v i)))))
 (define (shown-slide-at v place) (slide-at-place (shown-slides-read v) place))
 (define (shown-slides-as-read v) (and (shown-slides? v) (shown-slides-read v)))
 (define (shown-slide-notes-words v i) (hash-ref (slide-attrs (nth v i)) 'notes-words ""))
@@ -77,9 +88,9 @@
     (define before (hash-ref places (hash-ref (slide-attrs s) 'part #f) #f))
     (when (and before (looks-the-same? (nth old before) s))
       (for ([(key kept) (in-hash small)] #:when (and (= (car key) before) (cdr kept))) (hash-set! (shown-slides-small new) (cons i (cdr key)) kept)))))
-;; But for its number, which changes when one before it comes or goes, and shows only where the slide says it.
+;; But for its number, which changes when one before it comes or goes, and shows only where the slide says it, and for where it is in a note.
 (define (looks-the-same? a b)
-  (define (rest-of s) (hash-remove (slide-attrs s) 'number))
+  (define (rest-of s) (hash-remove (hash-remove (hash-remove (slide-attrs s) 'number) 'from) 'text))
   (and (equal? (slide-frames a) (slide-frames b)) (equal? (rest-of a) (rest-of b))))
 (define (shown-slide-ratio v) (/ (shown-slides-width v) (shown-slides-height v)))
 

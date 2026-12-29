@@ -3,7 +3,7 @@
 ;; values and gives others; a drawing goes to the surface that the part was given. How slides show, what is chosen on them, and what a command does to them is
 ;; the slides part's (rackmac-parts/slides), whose code runs as that part.
 (require racket/contract/base racket/list (only-in racket/string string-join)
-         "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt" (only-in "../rackmac-odf/main.rkt" empty-odf-bytes) (only-in "../rackmac-odf/slides-edit.rkt" open-odf-slides)
+         "../rackmac-flow/main.rkt" "../rackmac-mdslides/design.rkt" "../rackmac-slides/main.rkt" (only-in "../rackmac-odf/main.rkt" empty-odf-bytes) (only-in "../rackmac-odf/slides-edit.rkt" open-odf-slides)
          "../rackmac-pptx/main.rkt" (only-in "../rackmac-pptx/file.rkt" open-presentation) (only-in "../rackmac-pptx/edit.rkt" file-layout-name file-layout-part) "../rackmac-pptx/paint.rkt" (only-in "../rackmac-pptx/things.rkt" most-cells new-thing/c)
          (only-in "../rally/rally/main.rkt" menu?) (only-in "../rally/rally/element.rkt" element-descendants element-root-of element? has-state? root-focused)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-elements/handed.rkt" provide-handed)
@@ -23,6 +23,7 @@
  typed-address picture-upright picture-extent
  slide-color-type slide-color-code slide-paint-type slide-paint-code
  ;; what was read, and what is on a slide
+ (struct-out deck-facts) deck-facts-at deck-changed deck-place place-for-new-picture                  ; rackmac-mdslides/design.rkt
  note-slides note-slides-file note-title read-only-here? slide-at-place deck-edit slide-step-count slide-up-to
  slides-read? slides-read-width slides-read-height slides-read-slides slides-read-texts slides-read-notes slides-read-missing slides-read-pictures
  slide-title slide-id slide-attrs slide-frames frame-id frame-kind frame-attrs frame-content
