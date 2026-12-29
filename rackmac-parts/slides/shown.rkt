@@ -5,7 +5,7 @@
 ;; A slide is always laid out in its own points and drawn as a picture as large as it shows, so lines end at the same words at every size.
 (require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "steps.rkt")
 (provide read->shown shown-slides? shown-slides-width shown-slides-height shown-slides-pictures shown-slides-small shown-slides-waiting set-shown-slides-waiting! shown-slides-views set-shown-slides-views!
-         shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio shown-slide-name shown-slide-notes-words shown-slide-words
+         shown-slides-count shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio shown-slide-name shown-slide-steps shown-slide-from shown-slide-at shown-slides-as-read shown-slide-notes-words shown-slide-words
          shown-slide-shape shown-slide-movables shown-slide-movable shown-slide-next-cell shown-slide-thing shown-slide-place-now shown-slide-come shown-slide-picture? shown-slides-changed!
          slide-selection slide-selection-in slide-selection-name slide-selection-place slide-selection-words slide-selection-range slide-selection-picture? slide-selection-thing slide-selection-cell? slide-selection-shape
          shown-slides-search slide->picture end-words shown-slide-picture-names shown-slide-find shown-slide-place-at shown-slide-link-at shown-slide-link-place shown-slide-shape-box
@@ -28,6 +28,11 @@
 (define (shown-slide-hidden? v i) (and (hash-ref (slide-attrs (nth v i)) 'hidden? #f) #t))
 (define (shown-slide-missing v i) (hash-ref (slides-read-missing (shown-slides-read v)) (slide-id (nth v i)) '()))
 (define (shown-slide-name v i) (hash-ref (slide-attrs (nth v i)) 'part ""))       ; "" for one that is damaged
+;; What comes one after the other on a slide in a show. Of a note's slides also where the text of one starts, and which one a place in the note belongs to.
+(define (shown-slide-steps v i) (slide-step-count (nth v i)))
+(define (shown-slide-from v i) (hash-ref (slide-attrs (nth v i)) 'from 0))
+(define (shown-slide-at v place) (slide-at-place (shown-slides-read v) place))
+(define (shown-slides-as-read v) (and (shown-slides? v) (shown-slides-read v)))
 (define (shown-slide-notes-words v i) (hash-ref (slide-attrs (nth v i)) 'notes-words ""))
 (define (shown-slide-shape v i place)
   (define frames (slide-frames (nth v i)))
@@ -118,13 +123,14 @@
 ;; ---- a slide as a picture ---------------------------------------------------------------------------
 
 ;; A slide so many device pixels wide, and whether it has all its pictures. picture-of: as slide-picture! gives them, for a width in those pixels.
-(define (slide->picture v i wide picture-of find [hints? #f])
+;; step: how far a show is on the slide, or #f for all that is on it.
+(define (slide->picture v i wide picture-of find [hints? #f] #:step [step #f])
   (define scale (/ wide (shown-slides-width v)))
   (define whole? #t)
   (define picture
     (render-picture (inexact->exact (ceiling (shown-slides-width v))) (inexact->exact (ceiling (shown-slides-height v)))
                     (lambda (g)
-                      (paint-slide! g (nth v i) (shown-slides-width v) (shown-slides-height v) #:find find #:hints? hints?
+                      (paint-slide! g (if step (slide-up-to (nth v i) step) (nth v i)) (shown-slides-width v) (shown-slides-height v) #:find find #:hints? hints?
                                     #:picture-of (lambda (name points)
                                                    (define-values (p all?) (picture-of name (* scale points)))
                                                    (unless all? (set! whole? #f))

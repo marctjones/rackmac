@@ -6,7 +6,7 @@
 (require-late "../rackmac-iwork/keynote.rkt" check-keynote empty-keynote-bytes read-keynote)
 (require-late "../rackmac-iwork/numbers.rkt" check-numbers empty-numbers-bytes read-numbers)
 (require-late "../rackmac-iwork/pages.rkt" check-pages empty-pages-bytes pages->text)
-(require-late "../rackmac-odf/main.rkt" empty-odf-bytes open-odf read-odf-sheets read-odf-slides)
+(require-late "../rackmac-odf/main.rkt" empty-odf-bytes open-odf read-odf-sheets)
 (require-late "../rackmac-old-office/ppt.rkt" check-ppt empty-ppt-bytes read-ppt)
 (require-late "../rackmac-old-office/xls.rkt" check-xls empty-xls-bytes read-xls)
 (require-late "slide-reading.rkt" slides-view->read)
@@ -46,9 +46,7 @@
 ;; Here a reader gives a slides-view, as read-presentation does for a .pptx. What is shown is made of it, on the same processor.
 (define (made-slides name files doc empty check read) (made name files doc empty check (lambda (bytes) (slides-view->read (read bytes))) #:keep? #f))
 (define slides-to-read
-  (list (made-slides 'open-slides '("*.odp" "*.otp") "An OpenDocument presentation, as LibreOffice writes it: slides, to read."
-                     (lambda () (empty-odf-bytes 'slides)) (lambda (bytes) (open-odf bytes 'slides)) read-odf-slides)
-        (made-slides 'ppt '("*.ppt" "*.pps") "A .ppt file, as PowerPoint wrote before 2007: slides, to read." empty-ppt-bytes check-ppt read-ppt)
+  (list (made-slides 'ppt '("*.ppt" "*.pps") "A .ppt file, as PowerPoint wrote before 2007: slides, to read." empty-ppt-bytes check-ppt read-ppt)
         (made-slides 'apple-keynote '("*.key") "A Keynote presentation: slides, to read." empty-keynote-bytes check-keynote read-keynote)))
 (define texts-to-read
   (list (made 'apple-pages '("*.pages") "A Pages document: its text, and the text boxes, pictures and tables of its pages, to read." #:keep? #f

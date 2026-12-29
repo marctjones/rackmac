@@ -1,19 +1,21 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/match racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "edit.rkt" "shown.rkt" "talk.rkt" "view.rkt" "writer.rkt")
-(provide slides-in-pane follow-link-in! add-show-commands! add-search! look-commands)
+(provide slides-in-pane follow-link-in! starts-show! starter-of add-show-commands! add-search! look-commands only-pptx-commands)
 
-;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
-(define (slides-in-pane p name #:to-read? [to-read? #f])
-  (element-view "Slides" (lambda () (slides p name to-read?))))
+;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed. without: the
+;; commands of main.rkt that this kind of file does not have.
+(define (slides-in-pane p name #:to-read? [to-read? #f] #:without [without '()])
+  (element-view "Slides" (lambda () (slides p name to-read? without))))
 
-(define (add-show-commands! here)
+;; applies: whether there are slides to show. start: what starts a show where no pane does, given the command's context and 'first or 'here.
+(define (add-show-commands! here #:applies [applies #f] #:start [start void])
   ;; A command runs on the kernel's loop, and what it does here on the window's thread, after it.
   (define (add! name title help from order chord)
     (define (run ctx)
       (define view (context-view ctx))
-      (call-soon (lambda () (start-show! view from))))
-    (register! 'command name (make-command name run #:title title #:help help) #:scope here)
+      (call-soon (lambda () (if (starter-of view) (start-show! view from) (start ctx from)))))
+    (register! 'command name (if applies (make-command name run #:title title #:help help #:applies applies) (make-command name run #:title title #:help help)) #:scope here)
     (register! 'menu-item name (menu-item name 'view 6 order) #:scope here)
     (register! 'key-binding (key-chord chord) (invocation-template name '()) #:scope here))
   (add! 'start-slide-show "Start S&lide Show" "Shows the slides full screen from the first, with the notes on a second display where there is one." 'first 10 "Mod+Shift+Enter")
@@ -33,9 +35,13 @@
 ;; view -> what starts a slide show of what it shows, from the slide it is at or from the first; and what follows a link there. Only the window's thread uses them.
 (define-values (starters followers) (values (hash) (hash)))
 (define (follow-link-in! view target words) (let ([follow! (hash-ref followers view #f)]) (when follow! (follow! target words))))
+(define (starter-of view) (hash-ref starters view #f))
+(define (starts-show! view start)            ; gives what ends that
+  (set! starters (hash-set starters view start))
+  (lambda () (when (eq? (starter-of view) start) (set! starters (hash-remove starters view)))))
 (define (start-show! view from) (let ([start (hash-ref starters view #f)]) (when start (start from))))
 
-(define (slides p name to-read?)
+(define (slides p name to-read? without)
   ;; While the file is read again after a change, the slides of before stay.
   (define last-read #f)
   (define read
@@ -64,7 +70,7 @@
                                 (said-instead "This presentation has no slides.")
                                 (column #:grow 1 #:padding 24 #:gap 12 (text "This presentation has no slides." #:wrap? #t #:live 'polite)
                                         (row (button "New Slide" #:action (lambda () ((document-pane-run! p) 'slide-new))))))]
-                   [(slides) (go-back! (signal-peek read)) (slides-pane p read at to-read?)]
+                   [(slides) (go-back! (signal-peek read)) (slides-pane p read at to-read? without)]
                    [else (said-instead now)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
@@ -78,12 +84,17 @@
   '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing slide-row-above slide-row-below slide-column-left slide-column-right slide-delete-row slide-delete-column
     slide-fill-color slide-line-color slide-line-width))
 
+;; What an OpenDocument presentation has no command for here.
+(define only-pptx-commands
+  '(slide-new-with-layout slide-replace-picture slide-add-shape slide-add-table slide-row-above slide-row-below slide-column-left slide-column-right slide-delete-row slide-delete-column
+    slide-bullets slide-numbering slide-list-in slide-list-out slide-link slide-remove-link slide-fill-color slide-line-color slide-line-width))
+
 ;; What was copied last, in whichever pane, with the mark that is on the clipboard as long as nothing else was copied since.
 (define own-form "org.rackmac.slide-thing")
 (define last-copied #f)
 
 (define thumb-width 144)
-(define (slides-pane p read at to-read?)
+(define (slides-pane p read at to-read? without)
   (define shown (signal (signal-peek read)))         ; with a slide at least
   (define (now) (signal-peek shown))
   (define (count) (shown-slides-count (now)))
@@ -315,7 +326,7 @@
       ((document-pane-commands! p)
        (for/fold ([its (let ([finds (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
                          (if to-read? finds (hash-set* finds 'finish-typing flush-all! 'copy copy! 'cut cut! 'paste paste! 'paste-forms (lambda () (list own-form 'text 'picture)))))])
-                 ([name (in-list (if to-read? '() (append look-commands add-commands thing-commands)))])
+                 ([name (in-list (if to-read? '() (filter (lambda (n) (not (memq n without))) (append look-commands add-commands thing-commands))))])
          (hash-set its name
                    (cond [(memq name add-commands) (adds name)] [(memq name thing-commands) (on-thing name)] [else (on-words name)]))))
       (tell! (signal-peek at))

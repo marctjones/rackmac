@@ -62,7 +62,8 @@
       (define (gap key) (let ([v (its key '(points . 0))]) (* (if (eq? (car v) 'points) times 1) (- 1 less) (part-of-height v usual))))
       (define start (+ y (if (zero? i) 0 (+ after (gap 'before)))))
       (define-values (its-lines end) (set-paragraph b attrs start room times less size))
-      (values (append its-lines lines) end (gap 'after))))
+      ;; what comes later in a show has its room already
+      (values (if (its 'unseen? #f) lines (append its-lines lines)) end (gap 'after))))
   (set-text (reverse lines) height))
 
 (define (line-within l) (list-ref (text-layout-lines (set-line-layout l)) (set-line-i l)))

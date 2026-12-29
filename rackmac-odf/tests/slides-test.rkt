@@ -227,7 +227,7 @@
   (define s
     (first (deck-slides (deck-of (odf 'slides (page (format "<draw:frame ~a presentation:class=\"title\" presentation:placeholder=\"true\"><draw:text-box/></draw:frame>" box)
                                                     (format "<presentation:notes><draw:page-thumbnail ~a/><draw:frame ~a presentation:class=\"notes\"><draw:text-box><text:p>Say hello</text:p><text:list><text:list-item><text:p>and wait</text:p></text:list-item></text:list></draw:text-box></draw:frame></presentation:notes>" box box)))))))
-  (check-equal? (slide-frames s) '())
+  (check-equal? (for/list ([f (slide-frames s)]) (list (frame-kind f) (attr f 'words) (attr f 'hint) (attr f 'place))) '((title "" "Click to add a title" (0))))
   (check-equal? (map words (flow-doc-blocks (slide-notes s))) '("Say hello" "and wait"))
   (check-equal? (hash-ref (slide-attrs s) 'notes-words) "Say hello\nand wait"))
 

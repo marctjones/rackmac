@@ -1,10 +1,10 @@
 #lang racket/base
 ;; What reads a file format is loaded when a file of it first needs that, and not when Rackmac starts (#1077, late.rkt).
-(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "support.rkt")
+(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "support.rkt" (only-in "../printing.rkt"))
 (define-runtime-path root "../..")
 
 (define libraries '("rackmac-docx/main.rkt" "rackmac-odf/main.rkt" "rackmac-rtf/main.rkt" "rackmac-iwork/main.rkt" "rackmac-old-office/doc.rkt" "rackmac-docling/main.rkt"
-                    "rackmac-pptx/main.rkt" "rackmac-slides/main.rkt" "rackmac-flow/main.rkt" "rackmac-sheets/main.rkt" "rackmac-svg/main.rkt"))
+                    "rackmac-mdslides/main.rkt" "rackmac-pptx/main.rkt" "rackmac-slides/main.rkt" "rackmac-flow/main.rkt" "rackmac-sheets/main.rkt" "rackmac-svg/main.rkt"))
 (define (loaded) (for/list ([l (in-list libraries)] #:when (module-declared? (simple-form-path (build-path root l)) #f)) l))
 
 (test-case "Rackmac starts, with all of its parts, without any of them"
@@ -16,6 +16,15 @@
   (open-file! (put! "table.csv" "Name,Price\nTea,3.50\n"))
   (until "the table" (lambda () (member "rackmac-sheets/main.rkt" (loaded))))
   (check-false (member "rackmac-docx/main.rkt" (loaded))))
+
+(test-case "a note loads what makes slides when it is a deck"
+  (open-file! (put! "plain.md" "---\ntitle: Tea\n---\n\n# Tea\n\n---\n\nGreen\n"))
+  (turns)
+  (sleep 0.5)
+  (turns)
+  (for ([l (in-list '("rackmac-mdslides/main.rkt" "rackmac-pptx/main.rkt"))]) (check-false (member l (loaded)) l))
+  (open-file! (put! "talk.md" "---\nslides: true\n---\n\n# Tea\n\n# Green\n"))
+  (until "the slides" (lambda () (member "rackmac-pptx/main.rkt" (loaded)))))
 
 (test-case "whoever is ended while it waits for one leaves it whole for the next, and two can ask at once"
   (define first-one (thread (lambda () (new-docx))))

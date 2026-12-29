@@ -1,4 +1,4 @@
-# .pptx files: how they are shown, and in which steps
+# Slides: .pptx files and Markdown decks
 
 _Written by Claude on 2026-12-24, on Rally 0.11. What is decided is in [FORMATS.md](FORMATS.md): a reader first, very good and not perfect. The choices below are Claude's; Marc can overrule any of them.
 The last section says what is done and what nobody has tried._
@@ -26,7 +26,8 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
   Fill Color, Line Color and Line Width are about the chosen shape, line, picture or cell.
 - **A line above the slide says what it does not show**, such as a film, and that a slide is hidden.
 
-.ppt files, from before 2007, are shown in the same way, to read only ([OLD-OFFICE.md](OLD-OFFICE.md)).
+OpenDocument presentations (.odp) are shown and changed in the same way, with fewer commands ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 6). .ppt files, from before 2007, and Keynote files are shown in the same way, to read only ([OLD-OFFICE.md](OLD-OFFICE.md), [IWORK.md](IWORK.md)).
+**Export as PDF** and **Print** make a page of each slide.
 
 ## 2. The choices
 
@@ -73,7 +74,7 @@ or as far as it goes, with a sentence; the others show. A shape that cannot be d
 
 ## 4. Left for later
 
-Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, and hiding a slide. After each change the whole file is read again in the background, which a large one may show.
+Making pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, and hiding a slide. After each change the whole file is read again in the background, which a large one may show.
 During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
@@ -87,3 +88,16 @@ at slides in the window.** **A slide show has been tried on no real display:** n
 Changing files has tests too: `rackmac-pptx/tests/edit-test.rkt` changes made-up files and looks whether the package of each still holds together and whether anything deleted can still be read in it, `objects-test.rkt`, `things-test.rkt`, `table-edit-test.rkt`, `paint-test.rkt`, `paste-test.rkt` and `look-test.rkt` do so for frames, pictures, cells, what is added and deleted, and how words look, and `slides-test.rkt` types, formats, drags, copies, deletes, undoes and saves in a window that is not on the screen. LibreOffice 24.2 opened eight changed files and showed them as they should be. **No changed file has been opened in PowerPoint**, and nobody has typed on a slide in the real window.
 
 Where it is: `rackmac-pptx/` reads and changes files (`edit.rkt`, `objects.rkt`, `things.rkt`, `table-edit.rkt`, `paint.rkt`, `paste.rkt`, `look.rkt`) and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-reading.rkt`, `slide-paint.rkt`, `slide-text.rkt`, `slide-pictures.rkt`, `box-grips.rkt`, `photo.rkt` and `full-screen.rkt` beside it: they read, draw and open windows, and know nothing of the part. `rackmac-parts/slides/` is the part: the kind and the commands (`main.rkt`), the pane (`show.rkt`), a slide (`view.rkt`), the box for its words (`edit.rkt`), what is on a slide and what is chosen (`shown.rkt`), changes (`change.rkt`, `growing.rkt`) and the slide show (`talk.rkt`, `steps.rkt`).
+
+## 6. Slides from Markdown
+
+A note that says so in the fields at its top is a deck, and its slides show beside its text. `slides: true` or pandoc's `slide-level` makes one in pandoc's way, `marp: true` in Marp's ([Marc's choice](FORMATS.md), 2026-12-21). A `---` alone never does. **Make Slides of This Note** in the View menu writes the line. The conventions are in the manual of `rackmac-mdslides`.
+
+- **Beside the text**: the slide that the caret is in, drawn again as a person types. Show Slides Beside, in the View menu, hides and shows them. The note stays a note, with its keys and its commands, and everything is changed in its text.
+- **The slide show** is the one of section 1, with the notes for the speaker, and with what comes step by step (`. . .`, and lists that build).
+- **Export Slides as PowerPoint** writes a .pptx file with a master, layouts, a theme, pictures, tables and notes. **Export Slides as PDF** and **Print Slides** make a page of each slide.
+- All of these are made from the same .pptx file, in memory (`rackmac-mdslides/pptx.rkt`), so they look alike. What does not fit on a slide is made smaller.
+
+**What does not come along:** what comes step by step in a show is all there at once in the exported .pptx file. Of several backgrounds of Marp only the first shows. Marp's `style` and `math` and filters on pictures do nothing. Charts and diagrams show as their code. Slidev's slides (#744) are not read. Slides are not reordered by dragging: the text is.
+
+`rackmac-shell/markdown-slides.rkt` makes the slides of a note, `rackmac-parts/slides/note-slides.rkt` has the pane and the commands, and `rackmac-shell/slides-paper.rkt` the pages for a PDF. The tests are `rackmac-mdslides/tests/pptx-test.rkt` and `rackmac-shell/tests/note-slides-test.rkt`. **No exported file has been opened in PowerPoint or Keynote.**

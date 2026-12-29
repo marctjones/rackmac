@@ -34,7 +34,7 @@
     ("rackmac-svg"      ("base" "rackmac-docx") ())
     ("rackmac-sheets"   ("base" "rackmac-docx" "rackmac-svg") ())
     ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
-    ("rackmac-odf"      ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
+    ("rackmac-odf"      ("base" "rackmac-docx" "rackmac-pptx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
     ("rackmac-rtf"      ("base" "rackmac-docx" "rackmac-svg") ())
     ("rackmac-markdown" ("base" "rally-text" "rackmac-flow") ())
     ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))

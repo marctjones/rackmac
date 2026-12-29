@@ -27,12 +27,16 @@
   (define count (shown-slides-count shown))
   (define (hidden? i) (shown-slide-hidden? shown i))
   (define at (signal index))
+  (define step (signal 0))         ; how much there is of what comes one after the other on it
   ;; the slide that is drawn: at the end, the last one that was
   (define drawn (signal index))
-  (define (go to) (signal-set! at (show-step (signal-peek at) to #:count count #:hidden? hidden?)))
+  (define (go-to! i its-step) (with-transaction (signal-set! step its-step) (signal-set! at i)))
+  (define (go to)
+    (define-values (i its-step) (show-move (signal-peek at) (signal-peek step) to #:count count #:hidden? hidden? #:steps (lambda (i) (shown-slide-steps shown i))))
+    (go-to! i its-step))
   (define (follow! target words)
     (define place (shown-slide-link-place shown (signal-peek drawn) target))
-    (cond [place (signal-set! at place)] [on-link (on-link target words)]))
+    (cond [place (go-to! place 0)] [on-link (on-link target words)]))
   (define following (signal-map (lambda (i) (show-step i 'next #:count count #:hidden? hidden?)) at))
 
   (define ended? #f)
@@ -51,12 +55,14 @@
                           (prepare!))))
   ;; the next slide's pictures are decoded while this one shows
   (define (prepare!) (let ([i (signal-peek following)]) (unless (eq? i 'end) (slide-view-prepare! slides i))))
+  ;; at the end the last slide is drawn as it was
+  (define its-step (computed (lambda () (if (eq? (signal-ref at) 'end) (shown-slide-steps shown (signal-ref drawn)) (signal-ref step)))))
   (define (words i) (if (eq? i 'end) end-words (string-join (list (place i count) (shown-slide-text shown i)) ". ")))
 
   (define slides
-    (slide-view shown #:index drawn #:name (signal-map words at) #:on-go go #:on-link follow! #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
+    (slide-view shown #:index drawn #:step its-step #:name (signal-map words at) #:on-go go #:on-link follow! #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))
   (define-values (notes-page its-slide)
-    (if for-notes (speakers-page shown at drawn following go follow! keys began leave! swap! (lambda () ended?)) (values #f #f)))
+    (if for-notes (speakers-page shown at drawn its-step following go follow! keys began leave! swap! (lambda () ended?)) (values #f #f)))
   (define its (show at leave!))
   (define windows
     (open-full-screen! (cons (list "Slide Show" (column #:grow 1 #:align 'stretch #:keys keys slides) for-slides slides)
@@ -69,7 +75,7 @@
 (define (place i count) (format "Slide ~a of ~a" (add1 i) count))
 
 ;; What the speaker sees: the slide that shows, the next one, the notes and how long it has been.
-(define (speakers-page shown at drawn following go on-link keys began leave! swap! ended?)
+(define (speakers-page shown at drawn step following go on-link keys began leave! swap! ended?)
   (define count (shown-slides-count shown))
   (define passed (signal 0))
   (let tick ()
@@ -79,7 +85,7 @@
   (define more? (signal-map (lambda (i) (not (eq? i 'end))) following))
   (define next-slide (computed (lambda () (let ([i (signal-ref following)]) (if (eq? i 'end) (signal-ref drawn) i)))))
   (define notes (signal-map (lambda (i) (let ([s (shown-slide-notes shown i)]) (if (string=? s "") "This slide has no notes." s))) drawn))
-  (define large (slide-view shown #:index drawn #:name (signal-map (lambda (i) (place i count)) drawn) #:on-go go #:on-link on-link))
+  (define large (slide-view shown #:index drawn #:step step #:name (signal-map (lambda (i) (place i count)) drawn) #:on-go go #:on-link on-link))
   (define page
     (column #:grow 1 #:align 'stretch #:keys keys
             (row #:padding 8 #:gap 8 #:align 'center

@@ -7,13 +7,13 @@
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
 (require racket/contract/base racket/match (only-in racket/string string-join) racket/treelist
-         (only-in "../rally/rally/main.rkt" call-after call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text)
-         (only-in "../rally/rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
+         (only-in "../rally/rally/main.rkt" call-after call-soon column computed element? focus! set-property! signal-map signal-peek signal-ref signal-set! signal-view signal-view-child split-pane text)
+         (only-in "../rally/rally/draw.rkt" rect-w) (only-in "../rally/rally/editor.rkt" sel-range-head selection-main selection-single) (only-in "../rally/rally/element.rkt" define-element element-bounds element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "entries.rkt" "files.rkt" "jumps.rkt" (only-in "links.rkt" follow-target!) "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
+         "entries.rkt" "files.rkt" "jumps.rkt" (only-in "links.rkt" follow-target!) "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout! while-attached!))
 (provide
  (contract-out
   ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.
@@ -32,6 +32,11 @@
 (define-registry-kind document-view
   #:key symbol? #:value (-> document-pane? element-view?) #:access '(documents read)
   #:doc "Shows the documents of a kind in a way of its own, in place of the text editor.")
+
+;; Beside a text, such as the slides that a note makes (rackmac-parts/slides). The text stays as it is, with its keys and its commands.
+(define-registry-kind text-beside
+  #:key symbol? #:value beside-view? #:access '(documents read)
+  #:doc "Shows something beside the text of a document, such as the slides it makes.")
 
 ;; Its procedure is given a document's record and look!, and calls (look! place name text) for each thing with words, such as a cell. place: what the view of that
 ;; kind takes to go there (document-pane-goes!). name: where it is, for the person. It gives #f when the file has not been read yet. It runs away from the window's thread.
@@ -94,6 +99,52 @@
 (void (register! 'menu-item 'show-as-text (menu-item 'show-as-text 'view 10 20))
       (register! 'menu-item 'show-as-table (menu-item 'show-as-table 'view 10 30)))
 
+;; ---- beside a text ----------------------------------------------------------------------------------
+
+;; The nearest entry that has something to show. The text's pane is made anew when that begins or ends, which loses nothing (text-pane.rkt).
+(define (text-with-beside view attach make-text)
+  (define offered
+    (following (lambda (chain) (let ([all (resolve-every 'text-beside chain)]) (and (pair? all) (car all)))) (lambda (w) (and (view-of w view) view))))
+  (define shows
+    (computed (lambda ()
+                (define e (signal-ref offered))
+                (define w (signal-ref workspace-signal))
+                (define-values (v record) (values (view-of w view) (view-record w view)))
+                (and e v record (text? (document-record-value record))
+                     (not (memq (beside-view-off (entry-value e)) (view-state-modes v)))
+                     (hash-ref (document-record-derived record) (beside-view-when (entry-value e)) #f)
+                     e))
+              #:equal? eq?))
+  (define here
+    (signal-view #:grow 1 shows
+                 (lambda (e)
+                   (keep-focus! here)
+                   (define its (and e (made-beside e view attach)))
+                   (if its (half-each (make-text) its) (make-text)))))
+  (signal-view-child here)
+  here)
+(define (made-beside e view attach)
+  (with-handlers ([exn:fail? (lambda (x) (log-warning "rackmac: ~a: ~a" (entry-key e) (exn-message x)) #f)])
+    ;; what is chosen, and what Find and the others do, stays the text's
+    (define p (struct-copy document-pane (pane-of view attach (entry-owner e)) [chosen! void] [commands! void] [goes! void] [keep-place! void]))
+    (define caret
+      (signal-map (lambda (w) (let ([v (view-of w view)]) (if (and v (view-state-selection v)) (sel-range-head (selection-main (view-state-selection v))) 0))) workspace-signal))
+    (define (go! position) (when (view-of (signal-peek workspace-signal) view) (update-view! view #:selection (selection-single position position))))
+    (define made (call-view (element-view-build ((beside-view-make (entry-value e)) p caret (handed go!)))))
+    (and (element? made) made)))
+;; What part of the width the text has; the person's, for the next one too.
+(define text-part 1/2)
+(define (half-each text its)
+  (define both
+    (split-pane #:grow 1 #:min 200 #:position 480
+                #:on-change (lambda (at) (define w (rect-w (element-bounds both))) (when (positive? w) (set! text-part (/ at w))))
+                text (column #:grow 1 #:align 'stretch its)))
+  (while-attached! both
+    (lambda ()
+      (element-after-layout! both (lambda () (define w (rect-w (element-bounds both))) (when (positive? w) (set-property! both 'position (max 200 (* text-part w))))))
+      void))
+  both)
+
 ;; ---- the pane ---------------------------------------------------------------------------------------
 
 (define (document-view-pane view #:attach attach #:text make-text)
@@ -110,7 +161,7 @@
                  (lambda (e)
                    (keep-focus! here)
                    (forget! view)
-                   (if e (made-by e view attach) (make-text)))))
+                   (if e (made-by e view attach) (text-with-beside view attach make-text)))))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
   here)
 

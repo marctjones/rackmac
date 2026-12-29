@@ -1,51 +1,61 @@
 #lang rackmac/part
-;; .pptx files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
-(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "show.rkt" "shown.rkt" "to-read.rkt")
+;; .pptx files (docs/SLIDES.md) and OpenDocument presentations (docs/OPEN-DOCUMENT.md): shown, given as a talk, and changed.
+(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "change.rkt" "note-slides.rkt" "show.rkt" "shown.rkt" "to-read.rkt")
 (provide start)
 
-(define here (in-kind 'pptx))
 (define (start _grants)
-  (register! 'kind-words 'pptx (kind-words ".pptx" #f #f 0))
-  (register! 'document-kind 'pptx
-             (make-document-kind 'pptx #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A .pptx presentation: slides."
+  (add-slide-files! 'pptx 'pptx ".pptx" "A .pptx presentation: slides." '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") 'pptx-slides '())
+  (add-slide-files! 'open-slides 'odp ".odp" "An OpenDocument presentation, as LibreOffice writes it: slides." '("*.odp" "*.otp") 'open-slides only-pptx-commands)
+  (add-slides-to-read!)
+  (add-note-slides!))
+
+;; A kind of file whose slides can be changed. format: as the library has it. computed: under which its slides are in what was worked out. without: the commands that it lacks.
+(define (add-slide-files! kind format ending doc files computed without)
+  (define here (in-kind kind))
+  (register! 'kind-words kind (kind-words ending #f #f 0))
+  (register! 'document-kind kind
+             (make-document-kind kind #:files files #:doc doc
                                  #:keeps-file? #t #:round-trip 'lossy
-                                 #:empty empty-slide-file
-                                 #:present (lambda (p) (let ([n (slide-file-count p)]) (format "~a slide~a" n (if (= n 1) "" "s"))))
+                                 #:empty (lambda () (empty-slide-file format))
+                                 #:present (lambda (p) (let ([n (slide-file-count p)]) (string-append (number->string n) (if (= n 1) " slide" " slides"))))
                                  #:apply slide-file-apply
-                                 #:decode bytes->slide-file
+                                 #:decode (lambda (bytes) (bytes->slide-file bytes format))
                                  #:encode (lambda (p _file) (slide-file->bytes p))))
-  (register! 'reason-to-read 'pptx (lambda (value) (slide-file-held (kind-value-data value))))
-  (register! 'derived 'pptx-slides (derived (lambda (value) (read->shown (read-slides (kind-value-data value)))) 0) #:scope here #:doc "The slides of a .pptx file.")
-  (register! 'document-view 'pptx (lambda (p) (slides-in-pane p 'pptx-slides)) #:scope here #:doc "Shows a .pptx file as slides.")
+  (register! 'reason-to-read kind (lambda (value) (slide-file-held (kind-value-data value))))
+  (register! 'derived computed (derived (lambda (value) (read->shown (read-slides (kind-value-data value)))) 0) #:scope here #:doc "The slides of the file.")
+  (register! 'document-view kind (lambda (p) (slides-in-pane p computed #:without without)) #:scope here #:doc "Shows the file as slides.")
   (add-show-commands! here)
-  (add-search! here 'pptx 'pptx-slides)
-  (add-changes!)
-  (add-slides-to-read!))
+  (add-search! here kind computed)
+  (register! 'paper-slides kind (lambda (record) (shown-slides-as-read (hash-ref (document-record-derived record) computed #f))) #:scope here #:doc "The slides of the file.")
+  (add-changes! kind here without))
 
 ;; ---- changes ----------------------------------------------------------------------------------------
 
 ;; change: the file as it is -> the new one, or a string that says why not. One that changes nothing is no step of Undo.
-(define (commit! ctx label change)
+(define (commit-as! kind ctx label change)
   (define s (call-service 'documents 'read (context-document ctx)))
   (define old (kind-value-data (snapshot-value s)))
   (define new (change old))
   (cond
     [(string? new) (error new)]
     [(equal? new old) (void)]
-    [else (unless (call-service 'documents 'commit-one (context-document ctx) (snapshot-version s) (kind-change 'pptx (slide-file-difference old new)) (hasheq 'label label))
+    [else (unless (call-service 'documents 'commit-one (context-document ctx) (snapshot-version s) (kind-change kind (slide-file-difference old new)) (hasheq 'label label))
             (error (if (= (snapshot-version (call-service 'documents 'read (context-document ctx))) (snapshot-version s))
                        "The slides cannot be changed here."
                        "The slides have changed since. Try it again.")))]))
 
 ;; A slide is the one that shows, which is what is chosen in the pane, or the one whose name the pane gives.
-(define (add-changes!)
+(define (add-changes! kind here without)
+  (define (its? name) (not (memq name without)))
+  (define (commit! ctx label change) (commit-as! kind ctx label change))
   (register! 'menu 'slides (menu-title "&Slide" 26) #:scope here)
   (define slide (make-argument 'slide value-type #:from-subject? #t))
   ;; after the slide that shows, or the first one of all
   (define (add-new! name title help arguments run group order #:key [key #f])
-    (register! 'command name (make-command name run #:title title #:help help #:arguments arguments) #:scope here)
-    (register! 'menu-item name (menu-item name 'slides group order) #:scope here)
-    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+    (when (its? name)
+      (register! 'command name (make-command name run #:title title #:help help #:arguments arguments) #:scope here)
+      (register! 'menu-item name (menu-item name 'slides group order) #:scope here)
+      (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here))))
   (define after (make-argument 'slide value-type #:from-subject? #t #:optional? #t))
   (define ((adds slide layout) p) (slide-file-with-added p (and slide (slide-selection-name slide)) layout))
   (add-new! 'slide-new "&New Slide" "Puts an empty slide after this one, laid out like it." (list after)
@@ -55,9 +65,10 @@
             (lambda (ctx layout v) (commit! ctx "New Slide" (adds v layout))) 5 20)
   (define (named v) (or (slide-selection-name v) (error "Choose a slide first.")))
   (define (add! name title help label group order change #:key [key #f])
-    (register! 'command name (make-command name (lambda (ctx v) (commit! ctx label (lambda (p) (change p (named v))))) #:title title #:help help #:arguments (list slide)) #:scope here)
-    (register! 'menu-item name (menu-item name 'slides group order) #:scope here)
-    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+    (when (its? name)
+      (register! 'command name (make-command name (lambda (ctx v) (commit! ctx label (lambda (p) (change p (named v))))) #:title title #:help help #:arguments (list slide)) #:scope here)
+      (register! 'menu-item name (menu-item name 'slides group order) #:scope here)
+      (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here))))
   (add! 'slide-duplicate "&Duplicate Slide" "Puts a copy of this slide after it, with its notes and comments." "Duplicate Slide" 10 10 slide-file-with-copied #:key "Mod+Shift+D")
   (add! 'slide-delete "D&elete Slide" "Takes this slide out, with its notes." "Delete Slide" 10 20 slide-file-without)
   (define ((moved by) p name)
@@ -70,22 +81,24 @@
   (define chosen (make-argument 'chosen value-type #:from-subject? #t))
   (define (of-chosen ctx) (slide-selection-in ctx))
   (define (picture? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-picture? c))))
-  (register! 'command 'slide-replace-picture
-             (make-command 'slide-replace-picture (lambda (ctx c file) (commit! ctx "Replace Picture" (lambda (p) (slide-file-with-picture p c (file-read file)))))
-                           #:title "Replace &Picture\u2026" #:help "Puts another picture in the place of the chosen one." #:applies picture?
-                           #:arguments (list chosen (make-argument 'file file-to-read-type #:prompt "The new picture")))
-             #:scope here)
-  (register! 'menu-item 'slide-replace-picture (menu-item 'slide-replace-picture 'slides 30 10) #:scope here)
-  (register! 'menu-item 'slide-replace-picture-here (menu-item 'slide-replace-picture 'context 6 10) #:scope here)
+  (when (its? 'slide-replace-picture)
+    (register! 'command 'slide-replace-picture
+               (make-command 'slide-replace-picture (lambda (ctx c file) (commit! ctx "Replace Picture" (lambda (p) (slide-file-with-picture p c (file-read file)))))
+                             #:title "Replace &Picture\u2026" #:help "Puts another picture in the place of the chosen one." #:applies picture?
+                             #:arguments (list chosen (make-argument 'file file-to-read-type #:prompt "The new picture")))
+               #:scope here)
+    (register! 'menu-item 'slide-replace-picture (menu-item 'slide-replace-picture 'slides 30 10) #:scope here)
+    (register! 'menu-item 'slide-replace-picture-here (menu-item 'slide-replace-picture 'context 6 10) #:scope here))
 
   ;; What is put on the slide that shows. The names are in show.rkt too.
   (register! 'menu 'slide-insert (menu-title "&Insert" 24) #:scope here)
   (define (add-thing! name title help label order change . asks)      ; change: of the file, the slide's name and the answers
-    (register! 'command name
-               (make-command name (lambda (ctx v . answers) (commit! ctx label (let ([its (apply change answers)]) (lambda (p) (its p (named v))))))
-                             #:title title #:help help #:arguments (cons slide asks))
-               #:scope here)
-    (register! 'menu-item name (menu-item name 'slide-insert 10 order) #:scope here))
+    (when (its? name)
+      (register! 'command name
+                 (make-command name (lambda (ctx v . answers) (commit! ctx label (let ([its (apply change answers)]) (lambda (p) (its p (named v))))))
+                               #:title title #:help help #:arguments (cons slide asks))
+                 #:scope here)
+      (register! 'menu-item name (menu-item name 'slide-insert 10 order) #:scope here)))
   (define ((adds-thing thing) p name) (slide-file-with-thing p name thing))
   (add-thing! 'slide-add-text "&Text Box" "Puts a text box on the slide, to type in." "Text Box" 10 (lambda () (adds-thing 'text-box)))
   (add-thing! 'slide-add-picture "&Picture\u2026" "Puts a picture from a file on the slide." "Picture" 20
@@ -96,10 +109,11 @@
   ;; What is chosen, whatever it is.
   (define (thing? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-thing c) #t)))
   (define (add-to-chosen! name title help label order change #:key [key #f] #:context [in-context #f])
-    (register! 'command name (make-command name (lambda (ctx c) (commit! ctx label (lambda (p) (change p c)))) #:title title #:help help #:applies thing? #:arguments (list chosen)) #:scope here)
-    (register! 'menu-item name (menu-item name 'slides 40 order) #:scope here)
-    (when in-context (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context 7 in-context) #:scope here))
-    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+    (when (its? name)
+      (register! 'command name (make-command name (lambda (ctx c) (commit! ctx label (lambda (p) (change p c)))) #:title title #:help help #:applies thing? #:arguments (list chosen)) #:scope here)
+      (register! 'menu-item name (menu-item name 'slides 40 order) #:scope here)
+      (when in-context (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context 7 in-context) #:scope here))
+      (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here))))
   (define ((ordered to) p c) (slide-file-with-thing-order p c to))
   (add-to-chosen! 'slide-to-front "Bring to &Front" "Puts what is chosen on top of everything else on the slide." "Bring to Front" 10 (ordered 'front) #:key "Mod+Shift+]" #:context 10)
   (add-to-chosen! 'slide-to-back "Send to &Back" "Puts what is chosen behind everything else on the slide." "Send to Back" 20 (ordered 'back) #:key "Mod+Shift+[" #:context 20)
@@ -108,12 +122,13 @@
   (add-to-chosen! 'slide-remove-thing "Delete from Sl&ide" "Takes what is chosen off the slide." "Delete" 50 slide-file-without-thing #:context 30)
 
   ;; The rows and columns of the table that the chosen cell is in. The names are in show.rkt too.
-  (register! 'menu 'slide-table (menu-title "T&able" 27) #:scope here)
+  (when (its? 'slide-row-above) (register! 'menu 'slide-table (menu-title "T&able" 27) #:scope here))
   (define (cell? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-cell? c))))
   (define (add-to-table! name title help label group order change)
-    (register! 'command name (make-command name (lambda (ctx c) (commit! ctx label (lambda (p) (slide-file-with-table p c change)))) #:title title #:help help #:applies cell? #:arguments (list chosen)) #:scope here)
-    (register! 'menu-item name (menu-item name 'slide-table group order) #:scope here)
-    (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context (+ 7 (quotient group 10)) order) #:scope here))
+    (when (its? name)
+      (register! 'command name (make-command name (lambda (ctx c) (commit! ctx label (lambda (p) (slide-file-with-table p c change)))) #:title title #:help help #:applies cell? #:arguments (list chosen)) #:scope here)
+      (register! 'menu-item name (menu-item name 'slide-table group order) #:scope here)
+      (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context (+ 7 (quotient group 10)) order) #:scope here)))
   (add-to-table! 'slide-row-above "Insert Row &Above" "Puts an empty row above this one." "Insert Row" 10 10 'row-above)
   (add-to-table! 'slide-row-below "Insert Row &Below" "Puts an empty row below this one." "Insert Row" 10 20 'row-below)
   (add-to-table! 'slide-column-left "Insert Column &Left" "Puts an empty column left of this one." "Insert Column" 10 30 'column-left)
@@ -125,14 +140,15 @@
   (register! 'menu 'slide-format (menu-title "F&ormat" 25) #:scope here)
   (define (words? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-words c) #t)))
   (define (add-look! name title help label change group order #:key [key #f] #:asks [asks '()])      ; change: of the answer, if it asks
-    (register! 'command name
-               (make-command name (if (null? asks)
-                                      (lambda (ctx c) (commit! ctx label (lambda (p) (slide-file-with-look p c change))))
-                                      (lambda (ctx c answer) (commit! ctx label (let ([its (change answer)]) (lambda (p) (slide-file-with-look p c its))))))
-                             #:title title #:help help #:applies words? #:arguments (cons chosen asks))
-               #:scope here)
-    (register! 'menu-item name (menu-item name 'slide-format group order) #:scope here)
-    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+    (when (its? name)
+      (register! 'command name
+                 (make-command name (if (null? asks)
+                                        (lambda (ctx c) (commit! ctx label (lambda (p) (slide-file-with-look p c change))))
+                                        (lambda (ctx c answer) (commit! ctx label (let ([its (change answer)]) (lambda (p) (slide-file-with-look p c its))))))
+                               #:title title #:help help #:applies words? #:arguments (cons chosen asks))
+                 #:scope here)
+      (register! 'menu-item name (menu-item name 'slide-format group order) #:scope here)
+      (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here))))
   (add-look! 'slide-bold "&Bold" "Makes the chosen words bold, or no longer bold." "Bold" 'bold 10 10 #:key "Mod+B")
   (add-look! 'slide-italic "&Italic" "Makes the chosen words italic, or no longer italic." "Italic" 'italic 10 20 #:key "Mod+I")
   (add-look! 'slide-underline "&Underline" "Underlines the chosen words, or no longer." "Underline" 'underline 10 30 #:key "Mod+U")
@@ -152,11 +168,12 @@
   (add-look! 'slide-list-out "&Decrease List Level" "Moves the chosen paragraphs one level out." "List Level" '(level . -1) 40 40 #:key "Mod+[")
   ;; Links on words, and the colors of what is chosen, whatever it is.
   (define (add-format! name title help label applies? arguments group order change #:key [key #f])      ; change: of the file, what is chosen and the answers
-    (register! 'command name
-               (make-command name (lambda (ctx c . answers) (commit! ctx label (lambda (p) (apply change p c answers)))) #:title title #:help help #:applies applies? #:arguments (cons chosen arguments))
-               #:scope here)
-    (register! 'menu-item name (menu-item name 'slide-format group order) #:scope here)
-    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+    (when (its? name)
+      (register! 'command name
+                 (make-command name (lambda (ctx c . answers) (commit! ctx label (lambda (p) (apply change p c answers)))) #:title title #:help help #:applies applies? #:arguments (cons chosen arguments))
+                 #:scope here)
+      (register! 'menu-item name (menu-item name 'slide-format group order) #:scope here)
+      (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here))))
   (define (link-here ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-link c))))
   (add-format! 'slide-link "Lin&k\u2026" "Makes the chosen words a link, or gives the link here another address." "Link" words?
                (list (make-argument 'address string-type #:prompt "Address of a web page or an email address" #:default link-here)) 50 10 slide-file-with-link #:key "Mod+K")
@@ -181,7 +198,7 @@
                (list (make-argument 'width number-type #:prompt "Width in points")) 60 30 (lambda (p c n) (slide-file-with-paint p c (cons 'line-width n))))
   (register! 'toolbar-item 'slide-bold (toolbar-item 'slide-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'slide-italic (toolbar-item 'slide-italic 'text-italic 30 20) #:scope here)
-  (register! 'toolbar-item 'slide-bullets (toolbar-item 'slide-bullets 'text-bullet-list 30 30) #:scope here)
+  (when (its? 'slide-bullets) (register! 'toolbar-item 'slide-bullets (toolbar-item 'slide-bullets 'text-bullet-list 30 30) #:scope here))
 
   ;; Paste is the pane's, which knows what is on the clipboard.
   (register! 'command 'slide-paste

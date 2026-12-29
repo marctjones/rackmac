@@ -5,6 +5,7 @@
 (provide
  (contract-out
   [kind/c flat-contract?]
+  [type-of-kind (-> kind/c string?)]                     ; as the file says it
   ;; Its package, when it is of this kind and has no password; or exn:fail:user, in words for the person.
   [open-odf (-> bytes? kind/c office-file?)]
   [content-most exact-positive-integer?]               ; bytes of a content.xml that is not read as one tree
@@ -20,6 +21,7 @@
 
 (define kind/c (or/c 'text 'sheets 'slides))
 (define (type-of kind) (case kind [(text) "text"] [(sheets) "spreadsheet"] [else "presentation"]))
+(define (type-of-kind kind) (string-append prefix (type-of kind)))
 (define prefix "application/vnd.oasis.opendocument.")
 (define content-most (* 512 1024 1024))
 
@@ -66,7 +68,7 @@
 (define (odf-bytes kind parts #:type [type #f])
   (define out (open-output-bytes))
   (zip->output
-   (for/list ([p (in-list (cons (cons "mimetype" (or type (string-append prefix (type-of kind)))) parts))] [i (in-naturals)])
+   (for/list ([p (in-list (cons (cons "mimetype" (or type (type-of-kind kind))) parts))] [i (in-naturals)])
      (define b (if (string? (cdr p)) (string->bytes/utf-8 (cdr p)) (cdr p)))
      (make-zip-entry 'file (car p) b (bytes-length b) (hash) (if (zero? i) 0 6)))
    out #:timestamp 1577880000 #:utc-timestamps? #t)

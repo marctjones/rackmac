@@ -10,6 +10,9 @@
   ;; The txBody with these words. It raises exn:fail:user where they cannot be put in. New lines look like the line above them, but those that end where `above` says
   ;; in the new words were made at the start of the line there, and look like that one.
   [body-with-words (->* (x? string?) (#:above (or/c #f exact-nonnegative-integer?)) x?)]
+  ;; What turns the first words into the second, the last of it first: each (list from to words), what is to be there instead. above: as before. For other formats too.
+  [edits (-> string? string? (or/c #f exact-nonnegative-integer?) (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+  [plain (-> string? string?)]                           ; without what an XML file cannot hold
   ;; Its paragraphs, each with the pieces of text in it and how many letters each has: 'other for one that is no text.
   [body-pieces (-> (or/c #f x?) (listof (cons/c x? (listof (list/c x? exact-nonnegative-integer? (or/c 'text 'break 'field 'other))))))]
   ;; The txBody with another look from one letter to another. letters: is given the rPr of each piece there, empty where it has none, and the place of its

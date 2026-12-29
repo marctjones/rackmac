@@ -2,19 +2,19 @@
 ;; What a note is written as in another format, and read from (rackmac #613, #902), for the Markdown part (rackmac/markdown), which has the commands and says what goes into the file
 ;; (rackmac-parts/markdown/exports.rkt, imports.rkt). rackmac-notes/ makes the formats; here is what a part cannot do: the files of the pictures, the template that the person chose, and
 ;; the work that takes long, which is done away from the window's thread and is not counted as the part's.
-(require racket/contract/base racket/file racket/match racket/path
+(require racket/contract/base racket/match racket/path
          (only-in "../rally/rally/main.rkt" call-soon choose-file) (only-in "../rally/rally/draw.rkt" write-picture)
          (only-in "../rally/rally/platform/paper.rkt" default-paper-size paper-size-height paper-size-width)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-images)
          (only-in "../rackmac-notes/view-query.rkt" answer?) (only-in "docx.rkt" chart-shown drawing-shown format-of-file other-format->docx)
-         "elsewhere.rkt" "entries.rkt" "exporting.rkt" "late.rkt" "links.rkt" (only-in "brought-in.rkt" assets-folder path->target) (only-in "note-views.rkt" ask-notes!) (only-in "old-office.rkt" old-doc->docx)
-         (only-in "photo.rkt" jpeg-turn) (only-in "picture-change.rkt" no-change) (only-in "picture-made.rkt" changed-file) (only-in "settings.rkt" set-setting! setting-now)
-         "shown-picture.rkt" (only-in "text-picture.rkt" names-local-picture?))
+         "elsewhere.rkt" "entries.rkt" "exporting.rkt" "late.rkt" (only-in "brought-in.rkt" assets-folder path->target) (only-in "note-views.rkt" ask-notes!) (only-in "old-office.rkt" old-doc->docx)
+         (only-in "settings.rkt" set-setting! setting-now) "shown-picture.rkt")
 (require-late "../rackmac-docx/main.rkt" docx? open-docx)
 (require-late "../rackmac-notes/from-word.rkt" docx->note)
 (require-late "../rackmac-notes/web.rkt" note->web-page)
 (require-late "../rackmac-notes/word.rkt" note->docx template-refused word-picture word-picture?)
+(require-late "note-picture.rkt" note-picture)
 (provide word-picture word-picture?       ; bytes of a PNG, JPEG, GIF or BMP, and how wide and high it is shown
          (contract-out
           [note-name (-> context? (or/c #f string?))]                ; of the note of a context, as its file is called, without the ending; #f for one that is in no file
@@ -53,28 +53,9 @@
      (define all
        (elsewhere 'read-pictures #:parallel? #f      ; Rally draws one thing at a time
          (lambda ()
-           (for*/hash ([i (in-list (document-images (tree-of text)))] [target (in-value (md:image-dest i))] #:when (names-local-picture? target) [its (in-value (read-for-word target path))] #:when its)
+           (for*/hash ([i (in-list (document-images (tree-of text)))] [target (in-value (md:image-dest i))] [its (in-value (note-picture target path))] #:when its)
              (values target its)))))
      (if (hash? all) all (hash)))))
-
-(define most-bytes (* 100 1024 1024))
-;; A picture's file as Word shows it, or #f. Word knows no SVG drawing, or not every Word does, and it does not turn a photo as its camera says.
-(define (read-for-word target path)
-  (match (link-place target path)
-    [(list 'path file _)
-     (with-handlers ([exn:fail? (lambda (e) (log-info "rackmac: a picture is not in a Word file: ~a" (exn-message e)) #f)])
-       (define size (file-size file))
-       (and (< 0 size most-bytes)
-            (let* ([bytes (call-with-input-file file (lambda (in) (read-bytes size in)))]
-                   [as-it-is? (regexp-match? #rx#"^(?:\211PNG\r\n\32\n|\377\330\377|GIF8[79]a|BM)" bytes)]
-                   [upright (cond [(not as-it-is?) (drawing->png bytes)] [(= (jpeg-turn bytes) 1) (cons bytes #f)] [else (cons (changed-file bytes 'jpeg no-change) #f)])]
-                   [extent (or (cdr upright) (picture-extent (car upright)))])
-              (and extent (let* ([density (picture-density (car upright))] [on-paper (lambda (n) (max 1 (quotient (+ n density -1) density)))])
-                            (word-picture (car upright) (on-paper (car extent)) (on-paper (cdr extent))))))))]
-    [_ #f]))
-(define (drawing->png bytes)       ; and how large it is shown
-  (define shown (with-levels (read-shown bytes)))
-  (cons (write-picture (vector-ref (shown-picture-levels shown) 0) 'png) (cons (shown-picture-width shown) (shown-picture-height shown))))
 
 ;; ---- the template -----------------------------------------------------------------------------------
 

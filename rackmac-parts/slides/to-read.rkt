@@ -17,6 +17,7 @@
                                    #:encode (lambda (bytes _file) bytes)))
     (register! 'derived name (derived (lambda (value) (read->shown (read (kind-value-data value)))) 0) #:scope here #:doc "The slides of the file.")
     (register! 'document-view name (lambda (p) (slides-in-pane p name #:to-read? #t)) #:scope here #:doc "Shows the file as slides.")
+    (register! 'paper-slides name (lambda (record) (shown-slides-as-read (hash-ref (document-record-derived record) name #f))) #:scope here #:doc "The slides of the file.")
     (add-show-commands! here)
     (add-search! here name name))
   ;; private keys have Keynote's ending too

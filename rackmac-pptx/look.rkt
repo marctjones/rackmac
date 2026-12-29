@@ -13,7 +13,8 @@
   ;; A txBody whose words say themselves how they look, and no longer have it from a layout or a master. For paste.rkt.
   [body-with-own-looks (-> x? (listof paragraph-look?) x?)]
   [look-change/c flat-contract?]
-  [text-sizes (listof real?)]))
+  [text-sizes (listof real?)]
+  [next-size (-> real? real?)] [size-before (-> real? real?)]))
 
 ;; The first three are taken back where all of the words have them, and so are bullets. A size is in points.
 (define look-change/c
