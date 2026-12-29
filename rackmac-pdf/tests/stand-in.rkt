@@ -92,8 +92,12 @@
     [("highlight") (add (its 'page) (list 'mark (its 'mark) "highlight" (first (its 'boxes)) (its 'text) (or (its 'author) "") (color (its 'color))))]
     [("note") (add (its 'page) (list 'mark (its 'mark) "note" (list (its 'x) (its 'y) (+ (its 'x) 18) (+ (its 'y) 18)) (its 'text) (or (its 'author) "") '(255 200 0)))]
     [("set-mark") (replaced (lambda (v) (list (list-set v 4 (its 'text)))))]
-    [("remove-mark") (replaced (lambda (_) '()))]
+    [("remove-mark") (if at (with-page at (without (list (its 'mark)) (list-ref pages at))) "no-such-mark")]
     [else "unsupported"]))
+;; A page without these marks, and without those that answer them.
+(define (without names page)
+  (define-values (gone kept) (partition (lambda (v) (and (pair? v) (eq? (car v) 'mark) (or (member (second v) names) (and (= (length v) 8) (member (eighth v) names))))) page))
+  (if (null? gone) kept (without (map second gone) kept)))
 (define (assoc-mark name page) (findf (lambda (v) (and (pair? v) (eq? (car v) 'mark) (equal? (second v) name))) page))
 
 (define (draw id page scale left top w h turned answer)
