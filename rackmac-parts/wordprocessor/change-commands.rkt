@@ -15,7 +15,7 @@
   (add! 'wordprocessor-reject-all "Reject All Cha&nges" "Takes every change in the document back." (all #f "Reject All Changes") 50)
   (add! 'wordprocessor-next-change "Ne&xt Change" "Goes to the next tracked change." (go-to-change #t) 60)
   (add! 'wordprocessor-previous-change "&Previous Change" "Goes to the tracked change before this one." (go-to-change #f) 70)
-  (add! 'wordprocessor-remove-restriction "Remove Restri&ction\u2026" "Opens a copy that can be changed freely, without what its author restricted. The document itself stays as it is." remove-restriction! 80 #:menu #f)
+  (add! 'wordprocessor-remove-restriction "Remove Restri&ction\u2026" "Opens a copy that can be changed freely, when the author allows only reading, comments, tracked changes or filling in a form. The document itself stays as it is." remove-restriction! 80 #:menu #f)
   (register! 'command 'wordprocessor-remove-restriction-with
              (make-command 'wordprocessor-remove-restriction-with remove-restriction-with! #:title "Remove Restriction with Password\u2026" #:repeatable? #f
                            #:help "Opens a copy without what its author restricted with a password. The document itself stays as it is."

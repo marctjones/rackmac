@@ -118,7 +118,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   files, and tracked in .docx files.
 - What a format has no place for, and what cannot be tracked, is said in `limits.rkt` of the part, one line for a command: it is grey there, with the reason.
 - What office work seldom needs is in no menu, only in Find a Command (`#:menu #f`; PRODUCT.md, "what gets a place"): Language, the section breaks, Logo Width and Description, Start Page
-  Numbers At, the headers and footers of first and even pages, Separate Header and Footer from Here, Remove Table of Contents and Remove Restriction.
+  Numbers At, the header and footer of even pages, Separate Header and Footer from Here, Remove Table of Contents and Remove Restriction.
 - Not there yet: with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
   by typing or by Replace, look like the first of them. New .docx Document in the File menu (`kind-words` in the part's `main.rkt`) makes one with

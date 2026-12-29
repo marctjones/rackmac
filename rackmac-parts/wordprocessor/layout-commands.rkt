@@ -44,9 +44,9 @@
   (add! 'wordprocessor-page-start "Start Page Numbers &At…" "Gives the first page of this section a number, or lets the numbers go on from the section before." page-start! 30 35 #:menu #f
         #:arguments (list (make-argument 'number string-type #:prompt "Number of the first page, or nothing to go on from the section before"
                                          #:default (lambda (ctx) (let ([n (word-section-starts-at (section-here ctx))]) (if n (number->string n) ""))))))
-  (add! 'wordprocessor-first-page "&Different First Page" "Gives the first page a header and footer of its own, or no longer." first-page! 30 40)
-  (add-story! 'wordprocessor-first-header "Header of First Page…" "Changes what stands above the text on the first page." 'header 'first 50 first-pages? #:menu #f)
-  (add-story! 'wordprocessor-first-footer "Footer of First Page…" "Changes what stands below the text on the first page." 'footer 'first 60 first-pages? #:menu #f)
+  (add! 'wordprocessor-first-page "&Different First Page" "Gives the first page a header and footer of its own, or no longer. For a letterhead on page one alone, or a cover page without a page number." first-page! 30 40)
+  (add-story! 'wordprocessor-first-header "H&eader of First Page…" "Changes what stands above the text on the first page alone, such as a letterhead. Different First Page has to be on." 'header 'first 50 first-pages?)
+  (add-story! 'wordprocessor-first-footer "Foo&ter of First Page…" "Changes what stands below the text on the first page alone, such as a firm's address. Different First Page has to be on." 'footer 'first 60 first-pages?)
   (add-story! 'wordprocessor-even-header "Header of Even Pages…" "Changes what stands above the text on even pages." 'header 'even 70 even-pages? #:menu #f)
   (add-story! 'wordprocessor-even-footer "Footer of Even Pages…" "Changes what stands below the text on even pages." 'footer 'even 80 even-pages? #:menu #f)
   (add! 'wordprocessor-own-header "Separate Header and Footer from Here" "Lets this section have another header and footer than the one before." separate! 30 90 #:menu #f #:applies several?)
