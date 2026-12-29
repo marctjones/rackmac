@@ -163,8 +163,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: âŒ
 
 ### In force: look
 
-- **The look is the system's** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 27), with the accent chosen in the system.
-- **Colours have names and no values.** Rally's theme for the system has the colours, in light, dark and high contrast, with the accent the person chose in the system.
+- **The look is Rally's own** since Rally 0.55 (2026-12-29; before that it was the system's, [DECISIONS.md](DECISIONS.md), entry 27), with Rally's accent and not the one chosen in the system.
+- **Colours have names and no values.** Rally's theme has the colours, in light, dark and high contrast, as the system is.
   Code writes a name (`'accent`, `'dim`, `'window`) or a style (`'strong`, `'link`). A picture made in code has no theme, so its grey has to be seen on light and dark.
 - **Light and dark for the whole app** (owner, 2026-10-20): Settings > Appearance, as the system or one of the two.
 - **Text has a contrast of at least 4.5:1** in both. The colours are Rally's, and so is the test of it. Nothing is told by colour alone: a task is a box with a mark in it.
