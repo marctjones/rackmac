@@ -825,6 +825,7 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.52 | Taken on 2026-12-29 with 0.54. A new set of native libraries | What screen readers say (rally #13). A question that goes when its reason does (rally #669), and requests that only read and are not for every reader (rally #670), for Claude Code | The question about a program goes when the program does, and reading the code of parts is no longer said to ask something |
 | 0.53 | Taken on 2026-12-29 with 0.54 | Nothing: the Rally language (rally #597) | Nothing |
 | 0.54 | Taken on 2026-12-29 | A sooner start (rally #681), pictures for font, size, color, highlighting, numbered lists and line spacing | `rally/startup` runs before the rest is read (#1079). The word processor's toolbar has pictures only, and Line Spacing too |
+| 0.55 | Taken on 2026-12-29 | A new look, in the families of themes that Rally has; the accent is Rally's own unless a program asks for the person's. A packaged program no longer looks for Rally's libraries where it was built (rally's notes for 0.55) | Rackmac has the new look as it is. Nothing had to change |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 
