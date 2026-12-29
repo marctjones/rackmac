@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/math racket/path racket/string
          (only-in "../../rally/rally/main.rkt" call-soon print-page-draw print-page-height print-page-width)
          (only-in "../../rally/rally/test.rkt" current-print-answer press!) (only-in "../../rally/rally/editor.rkt" selection-cursor selection-single)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
@@ -140,6 +140,26 @@
   (define-values (high usual) (values (second (where-coloured first-page red?)) (second (where-coloured second-page red?))))
   (check-= usual 72 3)
   (check-true (> high 150) (format "~a" high)))
+
+;; Before Word 2013 a table's edge is out by the margin of its cells, and Rally draws nothing that far out (#1071).
+(test-case "a table has its line at the side where it starts"
+  (define red (string-append* (for/list ([side (in-list '("top" "left" "bottom" "right" "insideH" "insideV"))]) (format "<w:~a w:val=\"single\" w:sz=\"12\" w:color=\"FF0000\"/>" side))))
+  (define cell "<w:tc><w:tcPr/><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>")
+  (define view
+    (docx "lines.docx" (string-append "<w:tbl><w:tblPr><w:tblBorders>" red "</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w=\"1500\"/><w:gridCol w:w=\"1500\"/></w:tblGrid>"
+                                      (string-append* (for/list ([_ 4]) (string-append "<w:tr>" cell cell "</w:tr>"))) "</w:tbl>" (p "") (section 11906 16838 1440))))
+  (define page (first (pages view)))
+  (define place (where-coloured page red?))
+  (define-values (across _down pixels) (picture-pixels (as-picture page)))
+  ;; how much of the table's height is red within two points of a place across
+  (define (red-at x)
+    (define ys
+      (for*/list ([y (in-range (exact-round (* 2 (second place))) (exact-round (* 2 (fourth place))))] #:when (for/or ([i (in-range (exact-round (* 2 x)) (exact-round (* 2 (+ x 2))))])
+                   (define at (* 4 (+ (* y across) i)))
+                   (red? (bytes-ref pixels at) (bytes-ref pixels (+ at 1)) (bytes-ref pixels (+ at 2))))) y))
+    (/ (length ys) (* 2 (- (fourth place) (second place)))))
+  (check-true (> (red-at (first place)) 9/10) "at the start")
+  (check-true (> (red-at (- (third place) 1)) 9/10) "at the end"))
 
 (define sheets
   (string-append (p "One") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 11906 16838 1440)) (p "Two") (format "<w:p><w:pPr>~a</w:pPr></w:p>" (section 16838 11906 1440))
