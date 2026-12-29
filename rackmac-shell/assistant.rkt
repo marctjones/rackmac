@@ -8,8 +8,8 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon)
          (only-in "../rally/rally/text.rkt" sel-range-empty? sel-range-from sel-range-to selection-main)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?] document-text rope-length rope-line->offset rope-offset->line)
-         "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
+         "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "document-words.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
          "stop.rkt" "workspace.rkt")
 (provide assistant-show-sent assistant-new assistant-read-only assistant-programming assistant-add-document assistant-remove-documents
  (contract-out
@@ -76,7 +76,11 @@
           'documents (for/list ([d (in-list (documents-of t))]) (string->immutable-string (document-title d)))
           'lines (reverse (let ([w (talk-writing t)]) (if (and w (not (string=? w ""))) (cons (cons 'assistant w) (talk-lines t)) (talk-lines t))))
           'busy? (busy? t) 'doing (talk-doing t) 'asks-first? (not (changes-at-once?))
-          'changes (for*/list ([c (in-list (changed-documents))] [title (in-value (document-title (car c)))] #:when title) (cons (string->immutable-string title) (cdr c)))))
+          'changes (for*/list ([c (in-list (changed-documents))] [title (in-value (document-title (car c)))] #:when title) (cons (string->immutable-string title) (cdr c)))
+          ;; those of this conversation that changed something, newest first
+          'requests (for/list ([r (in-list (requests))])
+                      (hasheq 'number (asked-number r) 'words (string->immutable-string (asked-words r)) 'state (asked-state r)
+                              'documents (for*/list ([d (in-list (sort (hash-keys (asked-documents r)) <))] [title (in-value (document-title d))] #:when title) (string->immutable-string title))))))
 
 ;; ---- a question and its answer ----------------------------------------------------------------------------
 
@@ -103,6 +107,9 @@
    "You work in the document itself, as somebody who sits at it, and not beside it as an adviser. Whatever the person wants done to its text, such as a correction, a rewrite, an addition, a deletion, a translation or a draft, do in the document with change_document. "
    "Do not put the corrected version or a list of suggestions here instead, and do not ask whether to go ahead: they see each change and can take it back. If what they want can be read in more than one way, make the most likely change. "
    "Write text here only when they ask a question about the document or ask to see something here. If a document can only be read, say so in one sentence. "
+   "In a Word document each line is a paragraph, and what stands in \u27e6 \u27e7 is a mark for something that is no text, such as a picture, a footnote or the end of a table's cell. Leave these marks as and where they are, and change the text beside them. "
+   "You can change words and paragraphs there, and not fonts, styles, pictures or the rows and columns of tables: if that is asked for, say so. "
+   "A spreadsheet reads as a line for each cell that has something in it, and is changed with change_cells. You can change what is in its cells, and not their looks, or the number of rows, columns and sheets. "
    "Read a document before you change it, and change nothing that they did not ask for. "
    (if (changes-at-once?)
        "Your changes go into the document at once, where the person sees them marked and can take all of them back with one button. So call change_document once for each place, all in one answer, from the top of the document down, and afterwards say in one short sentence what you did."
@@ -120,7 +127,7 @@
          (define its (string-append (if (equal? documents (talk-told t)) "" (documents-in-words documents)) (news-in-words t documents) (place-in-words documents) said-words))
          (define asked
            (add-line (struct-copy talk t [documents documents] [told documents] [untold 0] [model m] [writing ""] [doing #f] [turns (cons (said its) (talk-turns t))]) 'person said-words))
-         (cond [(box-cas! now t asked) (begin-request!) (semaphore-post changed) (thread-send keeper (cons 'answer m)) (void)]
+         (cond [(box-cas! now t asked) (begin-request! said-words) (semaphore-post changed) (thread-send keeper (cons 'answer m)) (void)]
                [else (send! words)])]))
 (define (documents-in-words documents)
   (if (null? documents)
@@ -144,9 +151,10 @@
   (cond
     [(not selection) ""]
     [else
-     (define text (document-text (document-record-value record)))
+     (define reading (reading-of (document-record-value record)))
+     (define text (reading-words reading))
      (define main (selection-main selection))
-     (define (place at) (let* ([at (min at (rope-length text))] [line (rope-offset->line text at)]) (format "line ~a, column ~a" line (add1 (- at (rope-line->offset text line))))))
+     (define (place at) (let ([lines (regexp-split #rx"\n" (substring text 0 (reading-place reading at)))]) (format "line ~a, column ~a" (length lines) (add1 (string-length (last lines))))))
      (if (sel-range-empty? main)
          (format "[The caret is in document ~a at ~a.]\n\n" (view-state-ref v) (place (sel-range-from main)))
          (format "[Selected in document ~a: from ~a to ~a. \u201cThis\u201d may mean that.]\n\n" (view-state-ref v) (place (sel-range-from main)) (place (sel-range-to main))))]))
@@ -226,12 +234,14 @@
   (stop-assistant!)
   (let wait ([n 100]) (when (and (busy? (talk-now)) (positive? n)) (sleep 0.02) (wait (sub1 n)))))
 (before-undo! stop-and-wait!)
-(on-marks-changed! (lambda () (semaphore-post changed)))
+(on-changes! (lambda () (semaphore-post changed)))
+(on-words-kept! (lambda (words) (note! words)))
 
 ;; ---- the person's commands ----------------------------------------------------------------------------------
 
 (define (begin-anew! level)
   (stop-and-wait!)
+  (begin-queue!)
   (change! (lambda (_) (new-talk level))))
 
 (define-command (assistant-new)
@@ -269,15 +279,18 @@
 
 ;; ---- the service --------------------------------------------------------------------------------------------
 
+(define ((from-panel name) . arguments)
+  (call-soon (lambda () (apply run-from-window! (active-view (current-workspace)) name arguments)))
+  (void))
 (define slot-doc "The conversation with the assistant: how it stands, a question for it, stopping it, and beginning another.")
 (void
  (register! 'service-slot 'assistant
             (make-service-slot 'assistant
                                (hash/dc [operation ;; do: runs one of the commands above for the document in front, as the button of a panel does
-                                         (or/c 'now 'send 'stop 'do)]
-                                        [_ (operation) (case operation [(now) (-> hash?)] [(send) (-> string? any)] [(do) (-> (or/c 'assistant-new 'assistant-programming 'assistant-add-document 'assistant-undo-changes 'assistant-keep-changes 'assistant-next-change 'assistant-show-sent) any)] [else (-> any)])]
+                                         (or/c 'now 'send 'stop 'do 'undo-from 'redo-to)]     ; the last two take a request's number, as `now` gives it
+                                        [_ (operation) (case operation [(now) (-> hash?)] [(send) (-> string? any)] [(do) (-> (or/c 'assistant-new 'assistant-programming 'assistant-add-document 'assistant-undo-changes 'assistant-redo-changes 'assistant-keep-changes 'assistant-next-change 'assistant-show-sent) any)] [(undo-from redo-to) (-> exact-positive-integer? any)] [else (-> any)])]
                                         #:immutable #t #:kind 'impersonator)
-                               (hasheq 'now assistant-now 'send send! 'stop stop-assistant!
-                                       'do (lambda (name) (call-soon (lambda () (run-from-window! (active-view (current-workspace)) name))) (void))) #:deadline 5000 #:doc slot-doc)
+                               (hasheq 'now assistant-now 'send send! 'stop stop-assistant! 'undo-from (from-panel 'assistant-undo-from) 'redo-to (from-panel 'assistant-redo-to)
+                                       'do (lambda (name) ((from-panel name)))) #:deadline 5000 #:doc slot-doc)
             #:doc slot-doc)
  (register! 'setting 'services.assistant (make-setting-spec 'services.assistant symbol? 'default #:doc "Which provider the service assistant uses.")))

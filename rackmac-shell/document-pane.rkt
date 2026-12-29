@@ -6,7 +6,7 @@
 ;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
-(require racket/contract/base racket/match racket/treelist
+(require racket/contract/base racket/match (only-in racket/string string-join) racket/treelist
          (only-in "../rally/rally/main.rkt" call-after call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text)
          (only-in "../rally/rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
@@ -22,6 +22,8 @@
   [shows-own-view? (-> workspace? view-id? boolean?)]
   ;; What finds the words of what a view shows in a way of its own, for a search: an entry of searched-places. #f for a view without one.
   [searched-in (-> workspace? view-id? (or/c #f procedure?))]
+  ;; All that the document says, for one who reads it as text, such as the assistant. #f while its file is still being read, or when its kind says nothing.
+  [words-of-view (-> workspace? view-id? (or/c #f string?))]
   ;; Goes to a place that the entry named, now or once the view has read its file. The view is the one in front.
   [show-place! (-> view-id? any/c void?)]
   ;; The focus went to this view, or with #f to something that is no document. What the view chose and does itself then holds for the menus.
@@ -37,6 +39,10 @@
   #:key symbol? #:value (-> document-record? procedure? any/c) #:access '(documents read)
   #:doc "Gives the words of the documents of a kind that has a view of its own, for Search Open Tabs.")
 
+(define-registry-kind words-to-read
+  #:key symbol? #:value (-> document-record? (or/c #f string?)) #:access '(documents read)
+  #:doc "Gives all that a document of a kind with a view of its own says, for the assistant. Without one it reads what searched-places gives.")
+
 ;; ---- which way --------------------------------------------------------------------------------------
 
 (define (offered-view chain) (let ([all (resolve-every 'document-view chain)]) (and (pair? all) (car all))))
@@ -48,6 +54,17 @@
 (define (searched-in w view)
   (define all (if (shows-own-view? w view) (resolve-every 'searched-places (chain-at w view)) '()))
   (and (pair? all) (entry-value (car all))))
+
+(define (words-of-view w view)
+  (define record (view-record w view))
+  (define all (resolve-every 'words-to-read (chain-at w view)))
+  (cond
+    [(pair? all) ((entry-value (car all)) record)]
+    [(searched-in w view)
+     => (lambda (look-through)
+          (define lines '())
+          (and (look-through record (lambda (_place name text) (set! lines (cons (string-append name ": " text) lines)))) (string-join (reverse lines) "\n")))]
+    [else #f]))
 
 (void (register! 'mode 'as-text (mode-spec 'as-text "As Text" "Shows the text of a file that is shown as a table or a page otherwise." '())))
 (define ((applies-when own?) ctx)

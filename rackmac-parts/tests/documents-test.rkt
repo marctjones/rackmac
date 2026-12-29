@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The documents and history parts through their services: changes, undo as a model, taking a run back, and a kind that is no text.
-(require rackunit racket/list rackcheck "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/tests/support.rkt"
-         "../../rackmac-kernel/part/documents.rkt"
+(require rackunit racket/list racket/string rackcheck "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/tests/support.rkt"
+         "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-kernel/part/undo.rkt" assistant-source)
          (only-in "../../rackmac-kernel/part/text.rkt" text-change) (only-in "../../rally/rally/text.rkt" gen:change))
 
 (define (edit-of number at s #:base [base (version-now number)])
@@ -33,6 +33,67 @@
   (check-equal? (text-now d) ">>abc")
   (redo! d)
   (check-equal? (text-now d) ">>abcd"))
+
+;; ---- what one source did -----------------------------------------------------------------------------
+
+(define (asked! d n edits) (edit! d edits #:note (hasheq 'label "Asked" 'source (assistant-source n))))
+(define (undo-of! d n) (call-service 'history 'undo-of d (assistant-source n)))
+(define (redo-of! d n) (call-service 'history 'redo-of d (assistant-source n)))
+
+(test-case "all that one request changed is undone and redone by itself, and what was typed stays"
+  (define d (open! "one two three"))
+  (asked! d 1 '((0 3 "1")))
+  (insert! d 0 "So: ")
+  (asked! d 1 '((6 9 "2")))
+  (asked! d 2 '((8 13 "3")))
+  (check-equal? (text-now d) "So: 1 2 3")
+  (insert! d 9 "!")
+  (check-equal? (undo-of! d 2) 'done)
+  (check-equal? (text-now d) "So: 1 2 three!")
+  (check-equal? (undo-of! d 1) 'done)
+  (check-equal? (text-now d) "So: one two three!")
+  (check-false (undo-of! d 1) "it is undone")
+  (check-false (redo-of! d 2) "the one before comes first")
+  (insert! d 0 "- ")
+  (check-equal? (redo-of! d 1) 'done "typing does not take it away")
+  (check-equal? (text-now d) "- So: 1 2 three!")
+  (check-equal? (redo-of! d 2) 'done)
+  (check-equal? (text-now d) "- So: 1 2 3!")
+  (undo-of! d 2)
+  (asked! d 3 '((0 2 "")))
+  (check-false (redo-of! d 2) "a new request does"))
+
+(test-case "one request is one step of the Undo key, which passes over what was undone by itself"
+  (define d (open! "a b c"))
+  (asked! d 1 '((0 1 "A")))
+  (insert! d 5 "!")
+  (asked! d 1 '((4 5 "C")))
+  (undo! d)
+  (check-equal? (text-now d) "a b c!")
+  (redo! d)
+  (check-equal? (text-now d) "A b C!")
+  (undo-of! d 1)
+  (undo! d)
+  (check-equal? (text-now d) "a b c" "the typing is next")
+  (redo! d) (redo! d)
+  (check-equal? (text-now d) "A b C!"))
+
+(test-case "that the person changed the same words is said, and their words stay"
+  (define d (open! "Pay in thirty days."))
+  (asked! d 1 '((7 13 "forty-five")))
+  (insert! d 9 "XY")
+  (check-equal? (undo-of! d 1) 'beside)
+  (check-true (string-contains? (text-now d) "XY"))
+  (check-true (string-contains? (text-now d) "thirty")))
+
+(test-case "a request of which nothing is left is undone without a change"
+  (define d (open! "a"))
+  (asked! d 1 '((1 1 "bc")))
+  (edit! d '((1 3 "")))
+  (define version (version-now d))
+  (check-not-false (undo-of! d 1))
+  (check-equal? (version-now d) version)
+  (check-false (undo-of! d 1)))
 
 ;; ---- a model of undo ------------------------------------------------------------------------------
 
@@ -66,6 +127,21 @@
   #:transparent
   #:methods gen:change [(define (change-apply c t) (values (tally (+ (tally-count t) (count-up-by c))) (count-up (- (count-up-by c)))))
                         (define (change-rebase a b [_back #f]) (values a b))])
+(struct set-to (count) #:transparent
+  #:methods gen:change [(define (change-apply c t) (values (tally (set-to-count c)) (set-to (tally-count t))))])
+(test-case "a request whose changes cannot be told from later ones is undone while it is the last, and is stuck after that"
+  (define d (open! (tally 1) #:kind 'tally))
+  (define (now) (tally-count (snapshot-value (call-service 'documents 'read d))))
+  (define (set-it! n note) (call-service 'documents 'commit-one d (version-now d) (set-to n) note))
+  (set-it! 2 (hasheq 'label "Asked" 'source (assistant-source 1)))
+  (check-equal? (undo-of! d 1) 'done)
+  (check-equal? (now) 1)
+  (check-equal? (redo-of! d 1) 'done)
+  (check-equal? (now) 2)
+  (set-it! 3 (hasheq 'label "Mine"))
+  (check-equal? (undo-of! d 1) 'stuck)
+  (check-equal? (now) 3))
+
 (test-case "undo and redo of a kind that is no text"
   (check-property
    (make-config #:tests 40)

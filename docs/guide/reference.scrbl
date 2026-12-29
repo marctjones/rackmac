@@ -168,6 +168,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
        (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
+       (list @tt{words-to-read} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record that gives all that it says as one string, or @tt{#f} while it cannot be read. The assistant reads the document so. Without one it reads what @tt{searched-places} gives.} @tt{(documents read)})
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
@@ -251,6 +252,7 @@ it on in the view that it is run in, or off again. A part calls that one with th
            [#:decode decode (-> bytes? any/c)]
            [#:doc doc string?]
            [#:rebase rebase (-> any/c any/c any/c) (lambda (_change _over) #f)]
+           [#:compose compose (-> any/c any/c any/c) (lambda (_change _later) #f)]
            [#:examples examples list? '()]
            [#:files files (listof string?) '()]
            [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
@@ -261,6 +263,7 @@ A kind of document whose value is the part's own plain data. It has other argume
  @item{@tt{apply} is given a change and the value, and gives the new value and the change that takes it back.}
  @item{@tt{present} gives the value as text, and @tt{encode} and @tt{decode} write and read a file.}
  @item{@tt{rebase} is given two changes made to the same value, and gives the first as it is after the second, or @tt{#f} when they cannot both be made.}
+ @item{@tt{compose} is given a change and the one made after it, and gives one that does both, or @tt{#f}. With it the changes of one command, or of one group, are one step of undo.}
  @item{The empty value and every example are shown, written and read again when the kind is made. What comes back has to be the same, unless
        @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}
  @item{With @tt{keeps-file?} the bytes of the file are kept: @tt{encode} is given the data and those bytes, or @tt{#f} for a document in no file yet, and
@@ -443,7 +446,8 @@ The result is a grant for the value that the service keeps, or @tt{#f} for a ser
 
 @example[#:provides '(history)]|{
 (define (undo document) #f)
-(provide-service! 'history #:undo undo #:redo undo #:steps (lambda (document) '()))
+(provide-service! 'history #:undo undo #:redo undo #:steps (lambda (document) '())
+                   #:undo-of (lambda (document source) #f) #:redo-of (lambda (document source) #f))
 }|
 
 This is a part that provides a service in earnest, the one with Undo that comes with Rackmac. The parts for @tt{documents} and @tt{settings} are
@@ -469,7 +473,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
        (list @tt{files} @elem{@tt{open}: a grant for a file; gives its bytes. @tt{save}: the grant and the bytes; returns when the file has them} "60000")
        (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand}, @tt{take-back} and @tt{change-kind}} "20")
-       (list @tt{history} @elem{@tt{undo}, @tt{redo} and @tt{steps}} "20")
+       (list @tt{history} @elem{@tt{undo}, @tt{redo}, @tt{steps}, @tt{undo-of} and @tt{redo-of}} "20")
        (list @tt{settings} @elem{@tt{open}, @tt{text}, @tt{set}, @tt{remove}, @tt{lines}, @tt{problems}, @tt{hand} and @tt{resume}} "20"))]
 
 An @deftech{entry} of a menu or the toolbar is the key of something that was offered, @racket['separator], or for menus also a @racket[menu-section].
@@ -488,6 +492,8 @@ An @deftech{entry} of a menu or the toolbar is the key of something that was off
        (list @tt{(history undo document)} @elem{the new version, or @tt{#f} when there is nothing to undo} "a handle that opens the document, or the grant for it")
        (list @tt{(history redo document)} "the same" "the same")
        (list @tt{(history steps document)} "the names of what Undo would take back, newest first" "the same")
+       (list @tt{(history undo-of document source)} @elem{takes back every step of that source: @tt{'done}, @tt{'beside} when the person has since changed what it did, which stays, @tt{'stuck} when it cannot be told from what came after, @tt{'busy} when the document changed meanwhile, or @tt{#f} when there is none} "the same")
+       (list @tt{(history redo-of document source)} "does them again: the same answers" "the same")
        (list @tt{(settings text)} "the settings as text" @tt{(call (service settings))})
        (list @tt{(settings set name value scope)} "nothing" "the same")
        (list @tt{(settings remove name scope)} "nothing" "the same")
@@ -720,9 +726,15 @@ What the provider of @tt{documents} keeps for each open document. @tt{log} has i
 @section[#:tag "undo"]{rackmac/undo}
 @declare-exporting[rackmac-kernel/part/undo]
 
-For a part that provides @tt{history}. But for @tt{past} the names are Rally's: @tt{empty-history}, @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
+For a part that provides @tt{history}. But for those with an entry here the names are Rally's: @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
 @tt{history-can-undo?}, @tt{history-can-redo?}, @tt{history-undo-step}, @tt{history-redo-step}, @tt{history-current}, @tt{history-steps}, @tt{history-node-label}, @tt{history-node-time} and
-@tt{history-node-count}. A history that a part makes has one queue, for the steps whose source is @racket['person].
+@tt{history-node-count}, @tt{history-node-source}, @tt{history-undo-at}, @tt{history-undo-plan} and @tt{undo-plan-dependents}. A history that a part makes has two queues. The first, which
+these take when none is given, has the steps whose source is @racket['person] and those of the assistant. The other, @tt{assistants}, has only the assistant's.
+
+@defthing[empty-history history?]{A history without steps, with these two queues.}
+@defthing[assistants undo-queue?]{The queue of what the assistant did, for @tt{#:queue}.}
+@defproc[(assistant-source [request exact-positive-integer?]) list?]{The source of all that one request to the assistant changed.}
+@defproc[(assistant-source? [v any/c]) boolean?]{Whether @tt{v} is such a source.}
 
 @defproc[(history? [v any/c]) boolean?]{Whether @tt{v} is a history.}
 @defstruct*[past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c] [before any/c])]{
@@ -733,6 +745,8 @@ keeps to give back what was there before the last run, when that is stopped or f
 (define nothing-yet (past 0 empty-history #f #f #f))
 (past-version nothing-yet)
 (history-can-undo? (past-history nothing-yet))
+(assistant-source? (assistant-source 3))
+(history-can-redo? empty-history #:queue assistants)
 }|
 
 @; ------------------------------------------------------------------------------------------------

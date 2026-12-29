@@ -15,8 +15,8 @@
              (make-command 'show-assistant (lambda (ctx) (set-box! asked-for? #t) (run-named-command 'show-panel ctx 'assistant) (void))
                            #:title "&Show the Assistant" #:help "Opens the panel in which you ask the assistant." #:repeatable? #f))
   (register! 'menu 'assistant (menu-title "&Assistant" 65))
-  (for ([name (in-list '(show-assistant assistant-undo-changes assistant-keep-changes assistant-next-change assistant-show-sent assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
-        [group (in-list '(10 15 15 15 18 20 20 30 30 30))] [order (in-naturals)])
+  (for ([name (in-list '(show-assistant assistant-undo-changes assistant-redo-changes assistant-keep-changes assistant-next-change assistant-show-sent assistant-add-document assistant-remove-documents assistant-new assistant-read-only assistant-programming))]
+        [group (in-list '(10 15 15 15 15 18 20 20 30 30 30))] [order (in-naturals)])
     (register! 'menu-item name (menu-item name 'assistant group order))))
 
 (define (part-of key) (lambda (now) (hash-ref now key)))
@@ -32,13 +32,48 @@
 (define (state-in-words now)
   (define doing (hash-ref now 'doing))
   (cond [(not (hash-ref now 'busy?)) ""] [(not doing) "Answering\u2026"]
-        [(and (string=? doing "change_document") (not (hash-ref now 'asks-first?))) "Changing the document\u2026"]
-        [(member doing '("change_document" "propose_part" "change_setting" "run_command")) "Waiting for you: a window asks whether to allow a change."]
+        [(and (member doing '("change_document" "change_cells")) (not (hash-ref now 'asks-first?))) "Changing the document\u2026"]
+        [(member doing '("change_document" "change_cells" "propose_part" "change_setting" "run_command")) "Waiting for you: a window asks whether to allow a change."]
         [else "Looking something up\u2026"]))
 
 (define (changes-in-words now)
   (string-append "Changed: "
                  (string-join (for/list ([c (in-list (hash-ref now 'changes))]) (format "~a, ~a" (car c) (if (= (cdr c) 1) "1 place" (format "~a places" (cdr c))))) "; ")))
+
+(define (requests-in now state) (filter (lambda (r) (eq? (hash-ref r 'state) state)) (hash-ref now 'requests)))
+(define (any-in? state) (lambda (now) (pair? (requests-in now state))))
+
+;; The requests of this conversation that changed something, newest first, each with a button that goes back to before it or on to after it. One alone needs no
+;; list: the buttons above do the same.
+(define most-listed 6)
+(define (requests-list shown go!)
+  (define listed (signal-map (lambda (now) (hash-ref now 'requests)) shown))
+  (define (row-of r newest)
+    (define n (hash-ref r 'number))
+    (define words (shortened (hash-ref r 'words)))
+    (define state (hash-ref r 'state))
+    (define where (string-join (hash-ref r 'documents) ", "))
+    (column #:gap 2 #:align 'stretch
+            (text (if (eq? state 'done) (format "\u201c~a\u201d in ~a" words where) (format "Undone: \u201c~a\u201d in ~a" words where))
+                  #:font 'caption #:foreground (if (eq? state 'done) 'text 'text-2) #:wrap? #t)
+            (case state
+              [(done) (wrap-row (button (if (eqv? n newest) "Undo This" "Undo Back to Here") #:action (go! 'undo-from n)))]
+              [(undone) (wrap-row (button "Redo to Here" #:action (go! 'redo-to n)))]
+              [else (row)])))
+  (signal-view listed
+               (lambda (all)
+                 (define newest (for/first ([r (in-list all)] #:when (eq? (hash-ref r 'state) 'done)) (hash-ref r 'number)))
+                 (define more (- (length all) most-listed))
+                 (if (or (null? all) (null? (rest all)))
+                     (column)
+                     (scroll-area #:height 150
+                                  (apply column #:role 'group #:name "What You Asked the Assistant to Change" #:gap 8 #:align 'stretch
+                                         (append (for/list ([r (in-list (if (positive? more) (take all most-listed) all))]) (row-of r newest))
+                                                 (if (positive? more) (list (text (format "And ~a before these." more) #:font 'caption #:foreground 'text-2)) '()))))))))
+(define most-letters 60)
+(define (shortened words)
+  (define line (string-normalize-spaces words))
+  (if (> (string-length line) most-letters) (string-append (substring line 0 most-letters) "\u2026") line))
 
 (define (assistant-panel shown asked-for?)
   (define typed (signal ""))
@@ -74,8 +109,11 @@
           conversation-view
           (column #:gap 6 #:align 'stretch #:visible? (signal-map (lambda (now) (pair? (hash-ref now 'changes))) shown)
                   (text (signal-map changes-in-words shown) #:live 'polite #:font 'caption #:wrap? #t)
-                  (wrap-row #:gap 8 #:line-gap 8 (button "Undo Changes" #:action (run 'assistant-undo-changes)) (button "Keep" #:action (run 'assistant-keep-changes))
-                            (button "Next" #:action (run 'assistant-next-change))))
+                  (wrap-row #:gap 8 #:line-gap 8 (button "Next" #:action (run 'assistant-next-change)) (button "Keep" #:action (run 'assistant-keep-changes))))
+          (wrap-row #:gap 8 #:line-gap 8 #:visible? (signal-map (lambda (now) (or ((any-in? 'done) now) ((any-in? 'undone) now))) shown)
+                    (button "Undo Changes" #:enabled? (signal-map (any-in? 'done) shown) #:action (run 'assistant-undo-changes))
+                    (button "Redo Changes" #:enabled? (signal-map (any-in? 'undone) shown) #:action (run 'assistant-redo-changes)))
+          (requests-list shown (lambda (operation n) (lambda () (try (lambda () (call-service 'assistant operation n))))))
           (text (signal-map (lambda (wrong now) (if (string=? wrong "") (state-in-words now) wrong)) problem shown) #:live 'polite #:font 'caption #:wrap? #t)
           question
           (row #:gap 8

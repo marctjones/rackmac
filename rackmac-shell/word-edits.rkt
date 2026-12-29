@@ -41,7 +41,8 @@
          (cons (list (first last) (second e) (string-append (third last) between (third e))) (rest done))
          (cons e done)))))
 
-(define (pieces s) (regexp-match* #px"(?:\\p{L}|\\p{M}|\\p{N})+|[ \t]+|(?s:.)" s))
+;; What stands in \u27e6 \u27e7 is one (document-words.rkt).
+(define (pieces s) (regexp-match* #px"\u27e6[^\u27e6\u27e7\n]*\u27e7|(?:\\p{L}|\\p{M}|\\p{N})+|[ \t]+|(?s:.)" s))
 
 (define (whole a b)
   (define-values (n m) (values (string-length a) (string-length b)))

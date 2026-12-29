@@ -37,19 +37,24 @@
      (define kind (kind-change-kind a))
      (define (moved c over) ((method kind 'rebase) (kind-change-data c) (kind-change-data over)))
      (define-values (a* b*) (if (and (kind-change? b) (eq? (kind-change-kind b) kind)) (values (moved a b) (moved b a)) (values #f #f)))
-     (if (and a* b*) (values (kind-change kind a*) (kind-change kind b*)) (values #f #f)))])
+     (if (and a* b*) (values (kind-change kind a*) (kind-change kind b*)) (values #f #f)))
+   (define (change-compose a b [_undone #f])
+     (define kind (kind-change-kind a))
+     (define both (and (kind-change? b) (eq? (kind-change-kind b) kind) ((method kind 'compose) (kind-change-data a) (kind-change-data b))))
+     (and both (kind-change kind both)))])
 
 ;; The kernel's own check, so it does not enter the part.
 (define ((value-of-kind? name) v) (and (kind-value? v) (eq? (kind-value-kind v) name)))
 
 ;; apply: (change-data data) -> (values data inverse-change-data). present: data -> string. encode: data -> bytes; decode:
 ;; bytes -> data. With keeps-file? they are as a text kind's below: encode is (data bytes) -> bytes, and either may give a string that says why
-;; not. rebase: (change-data over-data) -> change-data or #f. empty, examples: data.
+;; not. rebase: (change-data over-data) -> change-data or #f. compose: (change-data later-data) -> both as one, or #f. empty, examples: data.
 (define (make-part-kind name #:empty empty #:apply apply #:present present #:encode encode #:decode decode #:doc doc
                         #:rebase [rebase (lambda (_c _over) #f)]
+                        #:compose [compose (lambda (_c _later) #f)]
                         #:examples [examples '()] #:files [files '()] #:round-trip [round-trip 'exact]
                         #:keeps-file? [keeps-file? #f] #:read-only? [read-only? #f])
-  (define methods (hasheq 'apply apply 'present present 'encode encode 'rebase rebase))
+  (define methods (hasheq 'apply apply 'present present 'encode encode 'rebase rebase 'compose compose))
   (define (made data) (kind-value name data))
   (define kind
     (parameterize ([being-made (cons name methods)])
