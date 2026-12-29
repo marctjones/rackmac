@@ -77,7 +77,7 @@
     [else
      (define all
        ;; in one order, so that the same changes always give the same file
-       (for/fold ([all (read-package (presentation-file p))]) ([key (in-list (sort (hash-keys changes) string<?))])
+       (for/fold ([all (read-package (presentation-file p) #:read-before? #t)]) ([key (in-list (sort (hash-keys changes) string<?))])
          (define c (hash-ref changes key))
          (if c (package-set all (car c) (cdr c)) (package-without all key))))
      (define unsigned (package-without-signature all))

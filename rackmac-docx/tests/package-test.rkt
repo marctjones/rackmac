@@ -90,3 +90,10 @@
   (check-not-equal? (sum wrong) (sum with-photo))
   (check-equal? (sum right) (sum with-photo))
   (check-equal? (package-ref (read-package right) "word/media/a.png") photo))
+
+(test-case "a file that was read before is written the same without unpacking what nobody asks for"
+  (define (changed p) (package->bytes (package-set p "word/document.xml" #"<x/>")))
+  (define p (read-package with-photo #:read-before? #t))
+  (check-equal? (changed p) (changed (read-package with-photo)))
+  (check-equal? (package-ref p "word/media/a.png") photo)
+  (check-equal? (map part-data (pkg-parts p)) (map part-data (pkg-parts (read-package with-photo)))))

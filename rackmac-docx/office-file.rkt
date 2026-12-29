@@ -17,6 +17,7 @@
   [relations-name (-> string? string?)]                                        ; of the part that says what a part refers to
   [resolve-target (-> string? string? string?)]                                ; what a target in a part's relations names
   [office-part (-> office-file? (or/c #f string?) bytes/c (or/c #f bytes?))]   ; its bytes, or #f when there is no such part
+  [office-packed (-> office-file? string? (or/c #f packed?))]                  ; where it stands packed in the file; #f for one that was changed or cannot be taken over
   [office-tree (->* (office-file? (or/c #f string?)) (bytes/c) (or/c #f x?))]  ; its outermost element, with the usual prefixes
   ;; What a part refers to: id -> (cons type target). type: the last word of the address that names it, the same in both of the standard's
   ;; editions. "" for the package itself. What is outside the file is left out, but for links, whose target is given as it is written.
@@ -80,6 +81,9 @@
   (cond [(pair? changed) (when (> (bytes-length (cdr changed)) most) (refuse-file "it is too large when it is unpacked.")) (cdr changed)]
         [(eq? changed 'as-it-was) (unpacked f (hash-ref (office-file-entries f) key #f) most)]
         [else #f]))
+(define (office-packed f name)
+  (define key (part-key name))
+  (and (not (hash-has-key? (office-file-changes f) key)) (hash-ref (force (office-file-packed f)) (hash-ref (office-file-entries f) key #f) #f)))
 (define (unpacked f entry most)
   (define content #f)
   (when entry

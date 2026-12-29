@@ -5,7 +5,7 @@
 (require racket/contract/base racket/fixnum file/gzip)
 (provide
  (contract-out
-  [zip-bytes (->* ((listof (cons/c string? bytes?))) (#:stored? (-> string? any/c)) bytes?)]  ; name and content; stored?: which are not packed
+  [zip-bytes (->* ((listof (cons/c string? (or/c bytes? packed?)))) (#:stored? (-> string? any/c)) bytes?)]  ; name and content, or where that stands packed; stored?: which are not packed
   [struct packed ([file bytes?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]     ; where it stands packed in the bytes of a file
                   [method (or/c 0 8)] [crc exact-nonnegative-integer?] [size exact-nonnegative-integer?])]
   [packed-parts (-> bytes? (hash/c bytes? packed?))]   ; of a zip that ends with its directory: by the names in it. What cannot be taken over is left out
@@ -68,8 +68,8 @@
   (define written
     (for/list ([p (in-list parts)])
       (define-values (name content) (values (string->bytes/utf-8 (car p)) (cdr p)))
-      (define before (as-before content))
-      (define its (cond [(stored? (car p)) (if (and before (eqv? (packed-method before) 0)) before (stored content))] [else (or before (deflated content))]))
+      (define before (if (packed? content) content (as-before content)))
+      (define its (cond [(and (bytes? content) (stored? (car p))) (if (and before (eqv? (packed-method before) 0)) before (stored content))] [else (or before (deflated content))]))
       (define at (file-position out))
       (put #x04034b50 4 20 2)
       (put-what its name)
