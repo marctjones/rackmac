@@ -342,6 +342,12 @@
   (cond [(eq? (first n) 'ended) (list said (second n))]
         [else (rest-of p kind (if (eq? (first n) kind) (bytes-append said (second n)) said))]))
 (define (process-there? id) (zero? (call-as-the-person* (lambda () (let-values ([(p out in err) (subprocess #f #f #f "/bin/sh" "-c" (format "kill -0 ~a" id))]) (close-output-port in) (subprocess-wait p) (close-input-port out) (close-input-port err) (subprocess-status p))))))
+;; What ps says of it: "Z" for one that has ended and was not collected yet.
+(define (process-state id)
+  (call-as-the-person* (lambda ()
+                         (define-values (p out in err) (subprocess #f #f #f "/bin/ps" "-o" "stat=,ppid=,command=" "-p" (number->string id)))
+                         (close-output-port in)
+                         (begin0 (port->string out) (subprocess-wait p) (close-input-port out) (close-input-port err)))))
 (define (call-as-the-person* thunk) (define answer (box #f)) (call-as-the-person (lambda () (set-box! answer (thunk)))) (unbox answer))
 (define (soon? there?) (let loop ([left 200]) (or (there?) (and (positive? left) (begin (sleep 0.05) (loop (sub1 left)))))))
 (define (number-in said) (string->number (string-trim (bytes->string/utf-8 said))))
@@ -410,7 +416,7 @@
        (program-stop! p)
        (define end (next p))
        (program-stop! p)
-       (list there? end (soon? (lambda () (not (process-there? id))))
+       (list there? end (or (soon? (lambda () (not (process-there? id)))) (process-state id))     ; a zombie, Z, has ended (#1072)
              (with-handlers ([exn:fail? (lambda (e) (regexp-match? #rx"was ended" (exn-message e)))]) (program-write! p #"x")))))
    '(#t (ended #f) #t #t)))
 (test-on-unix "what the program started ends with it"
