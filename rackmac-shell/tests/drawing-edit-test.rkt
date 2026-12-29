@@ -401,7 +401,7 @@
   (define offered #f)
   (define path (parameterize ([current-file-choice (lambda (_mode _title _dir name . _) (set! offered name) (list (path->string (file "drawn.svg"))))]) (save! (file-of view)) (turns) (file "drawn.svg")))
   (check-equal? offered "Untitled.svg")
-  (check-equal? (file->bytes path) empty-drawing)
+  (check-equal? (file->bytes path) (empty-drawing))
   (check-equal? (run! view 'drawing-add-rectangle) 'done)
   (void (ready view))
   (check-equal? (run! view 'drawing-add-diamond) 'done)
