@@ -123,10 +123,10 @@
 
 ;; ---- in words ------------------------------------------------------------------------------------
 
-;; What saying yes to a request allows, for the person.
+;; What saying yes to a request allows, for the person: also what is not the point of it, since it is all they are told. SECURITY.md, "What a part is allowed", says the same.
 (define (request-words q)
   (define (named n) (format "~a ~a" (car n) (cadr n)))
-  (define (reads mode) (if (eq? mode 'read) "Read" "Read and change"))
+  (define (reads mode) (if (eq? mode 'read) "Read" "Read, change and delete"))
   (match q
     [(list 'file path mode) (format "~a the file ~a" (reads mode) path)]
     [(list 'folder path mode) (format "~a everything in the folder ~a" (reads mode) path)]
@@ -134,24 +134,31 @@
     [(or (list 'program (? written-path path)) (list 'program _ path)) (format "Run the program ~a, which can do all that you can" path)]
     [(list 'program name) (format "Run the program ~a that you point to, which can do all that you can" name)]
     [(list 'environment name) (format "Read the environment variable ~a" name)]
-    ['(clipboard-read) "Read what you copied, in any program"]
-    ['(open-with-system) "Open links and files in other programs"]
+    ['(clipboard-read) "Read what you copy in any program, at any time"]
+    ['(open-with-system) "Open links and files in other programs. A link can carry what the part knows to a website"]
     ['(documents titles) "See the names of your open documents"]
-    ['(documents read) "Read every open document"]
-    ['(documents change) "Read and change every open document"]
-    ['(notes tasks) "Read the files of its own kinds in your folders of notes, and change them when you change a task in Today, capture one or move a heading"]
+    ['(documents read) "Read every open document and your settings, and change how documents look and what keys type in them"]
+    ['(documents change) "Read and change every open document and your settings"]
+    ['(notes tasks) "Read the files of its own kinds in your folders of notes, and change them when you change a task in Today, capture one, or move or archive a heading. See the tasks, headings and properties in all your notes, and tick tasks off"]
     ['(notes names) "See the names of your notes and of the headings in them, and whether a file is beside an open document"]
-    ['(provide documents) "Keep all your open documents. A fault in it can damage them; the copy from before stays until you accept it"]
-    ['(provide history) "Keep all that you can undo. The copy from before stays until you accept it"]
-    [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given" name name)]
+    ['(provide documents) "Keep all your open documents, and read and change them. A fault in it can damage them; the copy from before stays until you accept it"]
+    ['(provide history) "Keep all that you can undo, and decide what Undo changes. The copy from before stays until you accept it"]
+    ['(provide settings) "Keep all your settings, and read and change them. The copy from before stays until you accept it"]
+    ['(provide files) "Open and save your files. It sees all that is in them, and what it gives is what is saved"]
+    [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given, and its answers are used" name name)]
     [(list 'replace (list 'part name)) (format "Take the place of Rackmac's own part \u201c~a\u201d. All that Rackmac's own is trusted with, it is trusted with" name)]
     [(list 'replace (list 'key-binding key)) (format "Use the key ~a, which another command has too" key)]
+    [(list 'replace (list 'setting name)) (format "Give the setting ~a another value" name)]
     [(list 'replace n) (format "Replace the ~a" (named n))]
-    [(list 'wrap n) (format "Step in before and after the ~a" (named n))]
+    [(list 'wrap (list 'hook name)) (format "Hear all that the hook ~a is told" name)]
+    [(list 'wrap n) (format "Step in before and after the ~a. It sees what that is given, and can change or stop it" (named n))]
+    ['(call (service settings)) "Read and change your settings"]
     ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]
     ['(call (service assistant)) "Read your conversation with the assistant, and ask its model anything, also with what is in your documents. The model may be on another computer"]
+    [(list 'call (list 'setting name)) (format "Read the setting ~a" name)]
     [(list 'call n) (format "Use the ~a" (named n))]
     ['(view data) "Show a panel of its own"]
-    ['(view elements) "Draw its own controls. If it hangs, the window hangs, and Stop cannot end it"]
+    ['(view elements) (string-append "Draw its own controls. They can cover the rest of the window, take over the keyboard, and read or replace what you copied. "
+                                   "They can also make the window hang, and Stop cannot end that")]
     ['(observe-input) "See everything you type"]
-    ['(full) "Full access. Rackmac cannot hold this part to its list"]))
+    ['(full) "Full access. It can do all that you can on this computer, also read, delete and send your files. Rackmac cannot hold this part to its list"]))

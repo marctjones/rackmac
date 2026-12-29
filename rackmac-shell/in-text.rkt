@@ -9,7 +9,7 @@
          (only-in "../rally/rally/element.rkt" element-absolute-bounds element-ancestors element-data element-root-of element? event-type fire! look-properties make-wheel-event pointer-event-button pointer-event? root-focused semantics wheel-step)
          (only-in "../rally/rally/editor.rkt" text-view-select! text-view?)
          (only-in "../rackmac-kernel/window.rkt" call-window handed-over-ended?)
-         (only-in "../rackmac-elements/handed.rkt" hand) (only-in "../rackmac-kernel/main.rkt" view-state-modes view-state-selection)
+         (only-in "../rackmac-elements/handed.rkt" hand) (only-in "../rackmac-kernel/main.rkt" current-owner holds? owner-id view-state-modes view-state-selection)
          "completing.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" (only-in "menus.rkt" context-menu-for) "note-drawings.rkt" "on-paper.rkt" "text-picture.rkt" "typing.rkt" "workspace.rkt")
 (provide look-properties                     ; what every element has, for the front of an element's own #:properties
          ;; The element of a picture that a text names, for the inputs of an inline-view: #:target as it is written, #:words. The file is found from where the document is, and nothing is fetched.
@@ -30,7 +30,7 @@
           [text-round-marks (-> text-round? (or/c #f signal?))]
           [text-round-font (-> text-round? signal?)]
           [text-round-line-spacing (-> text-round? signal?)]
-          ;; edits: from, to and the text that goes there, each. As typing there does it: the window does not wait, and what was typed shows. Whether it was taken.
+          ;; For a part with (documents change). edits: from, to and the text that goes there, each. As typing there does it: the window does not wait, and what was typed shows. Whether it was taken.
           [edit-round! (-> text-round? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)) boolean?)]
           [select-round! (-> text-round? any/c void?)]                 ; while the element has the keyboard: where in the text the commands act
           [hear-round! (-> text-round? (-> any) (-> any))]             ; calls it when the text gets the keyboard, until what this gives is called
@@ -63,7 +63,12 @@
               (marks-round el) (signal-map text-look-font look) (signal-map text-look-line-spacing look)))
 (define (outer r) (findf text-view? (element-ancestors (text-round-element r))))
 
-(define-as-kernels (edit-round! r edits) (and (memq (send-edits! (text-round-view r) 'edit-text edits) '(done running)) #t))
+;; Asked before the kernel does it, since elements alone give no part the right to change a document.
+(define (edit-round! r edits)
+  (define o (current-owner))
+  (unless (holds? o '(documents change)) (raise-user-error 'edit-round! "~a may not change the text round its element: it was not given (documents change)" (owner-id o)))
+  (edit-as-typed! r edits))
+(define-as-kernels (edit-as-typed! r edits) (and (memq (send-edits! (text-round-view r) 'edit-text edits) '(done running)) #t))
 (define-as-kernels (select-round! r selection) (select-inside! (text-round-view r) selection))
 ;; Handed over here and not inside, or it would run as the kernel.
 (define (hear-round! r proc)

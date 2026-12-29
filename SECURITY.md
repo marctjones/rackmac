@@ -65,10 +65,21 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 **A part's compartment protects against mistakes, and not against a program that means harm.** A part gets only what it asked for and the person allowed, and it can be ended. But it runs inside
 Rackmac's own process. Until a part can have a process of its own in the system's sandbox (#911), turn on only parts from people you trust.
 
-- **`(full)`** is held to no list, and the approval says so.
-- **`(view elements)`** lets a part draw its own controls. What it gives them, such as how they draw and what a click does, runs as the part, with only what it was given. The approval says that
-  it can hang the window. It does not say what else a control can do past its own place: draw over the rest of the window, take the keyboard, and replace what is on the clipboard
-  (docs/ELEMENTS.md, section 5).
+### What a part is allowed
+
+The approval says for each request what it allows, also where that is more than its name says (`request-words`, `rackmac-kernel/private/question.rkt`). These allow the most:
+
+- **`(full)`** is held to no list. The part can do all that the person can on the computer, also read, delete and send files.
+- **`(view elements)`** lets a part draw its own controls. What it gives them, such as how they draw and what a click does, runs as the part, with only what it was given. But a control
+  reaches past its own place: it can draw over the rest of the window, take over the keyboard, and read or replace what was copied (docs/ELEMENTS.md, section 5). Reading it takes no
+  `(clipboard-read)`, since a part can paste into a text view of its own (#1063). It can also make the window hang, and Stop cannot end that. The part's own code is ended after some seconds, but not what it has the
+  window do (#940).
+- **`(documents read)`** gives the settings too, which are a document. It lets a part change how documents look and what a key types in them, so a part can change a text as the person types.
+  **`(documents change)`** and **`(call (service settings))`** let it change the settings, except the kernel's own and which part provides a service.
+- **`(notes tasks)`** gives a part the tasks, headings and properties in all notes, and lets it tick tasks off, besides what it does with files of its own kinds.
+- **`(open-with-system)`** opens any web address, and an address can carry what the part knows to a website.
+- **`(file ... read-write)`** and **`(folder ... read-write)`** let a part delete too.
+- **A part that asks for nothing** sees the document in front. It can change that document once the person uses one of its commands.
 
 The old core (`rackmac/`, frozen and not in use) has a guard for extensions that is no security boundary: it was got round in seven ways (#851 to #856, #859). It is deleted at the cut (#907).
 

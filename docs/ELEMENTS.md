@@ -116,6 +116,7 @@ that are handed on. For that `passed.rkt` writes a handed name out where the par
 | `popup`, `choice`, `combo-box`, `menu`, a context menu, a tooltip | Draw over the rest of the window. `popup` with `#:kind 'modal` holds the window until it is closed | Hardly a control does without one. So the prompt for a part's grants has to be in a window of its own |
 | `focus!` | Takes the keys from where the person types. It takes one of the part's own elements, and no window | A picker has to put the caret in its field |
 | `set-clipboard!`, `set-clipboard-text!` | Replace what is on the clipboard | Copy is an action of the control's own |
+| `text-view-run!` with `'paste`, and a key of a text view's that gives it | Reads the clipboard into a text view of the part's own, without the grant `(clipboard-read)` | Not on purpose: #1063 |
 | `action` with `#:edit` | On a button or in a menu, runs Copy, Paste or Undo on whatever has the focus, also outside the part's place | Only the person's click does it, and it is how a toolbar has Copy |
 | Any element that Rally itself hands to a procedure of the part's | Is as the part's own: its children can be read and changed | Rally gives such procedures the element they belong to |
 
@@ -181,7 +182,7 @@ made once for each text. `link-at`, `document-footnotes` and `outline-items` fin
 `rackmac/in-text` (`rackmac-shell/in-text.rkt`) needs `(view elements)`. It is for an element of a part's own that stands in a text, in an `inline-view` of its decorations, and gives what a part has no name of Rally's for (section 5), as narrow as it can be:
 `look-properties` for the front of its `#:properties`; `(picture-semantics name)` for `#:semantics`; `caret-after-click` as its `#:on-event`; `picture-in-text-type`, the element of a picture that a text names, with `names-local-picture?`; and `draw-chart!` and `draw-diagram!`
 for what `rackmac/markdown` read. `(text-round-of element)` is the text that the element stands in, for one that is laid out: `text-round-record`, `text-round-selection`, `text-round-modes`, `text-round-marks`, `text-round-font` and
-`text-round-line-spacing` are signals of what shows there, and `text-round-paper?` says whether it is laid out for paper. `edit-round!` types in it, `select-round!` says where in it the commands act while the element has the keyboard, `focus-round!` gives the keyboard
+`text-round-line-spacing` are signals of what shows there, and `text-round-paper?` says whether it is laid out for paper. `edit-round!` types in it, for a part that also has `(documents change)`, `select-round!` says where in it the commands act while the element has the keyboard, `focus-round!` gives the keyboard
 back to it, `round-focused?` and `hear-round!` say that it has it, `show-in-round!` scrolls it, and `complete-as-round!` and `menu-of-round` give a text view inside the element the text's completions and its menu. A table of a note is made with these
 (`rackmac-parts/markdown/table.rkt`).
 

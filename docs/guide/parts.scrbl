@@ -153,18 +153,18 @@ part can read this file and no other.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (list @bold{Request} @bold{What it gives} @bold{Used with})
-       (list @tt{(file "~/Documents/a.txt" read)} "one file; read-write to change it too" @tt{file-read file-write! file-facts file-trash! file-delete!})
-       (list @tt{(folder "~/Documents/Notes" read)} "all in a folder; read-write to change it too" @tt{folder-list folder-file folder-subfolder folder-make! folder-rename!})
+       (list @tt{(file "~/Documents/a.txt" read)} "one file; read-write to change or delete it too" @tt{file-read file-write! file-facts file-trash! file-delete!})
+       (list @tt{(folder "~/Documents/Notes" read)} "all in a folder; read-write to change and delete too" @tt{folder-list folder-file folder-subfolder folder-make! folder-rename!})
        (list @tt{(network "example.com" 443)} "one place on the network" @tt{network-connect})
        (list @tt{(program "/usr/bin/git")} "one program, which can do all that you can. With a name alone, as in (program \"git\"), you are asked where it is" @tt{program-run program-start})
        (list @tt{(environment "HOME")} "one environment variable" @tt{environment-read})
        (list @tt{(clipboard-read)} "what you copied, in any program" @tt{clipboard-text})
        (list @tt{(open-with-system)} "opening links and files in other programs" @tt{open-with-system})
-       (list @tt{(notes tasks)} "the files of the part's own kinds in your folders of notes, to show and change their tasks in Today, remind of times and move headings" @tt{text-tasks text-sections text-archives})
+       (list @tt{(notes tasks)} "the files of the part's own kinds in your folders of notes, to show and change their tasks in Today, remind of times and move headings; and the tasks, headings and properties in all your notes" @tt{text-tasks text-sections text-archives})
        (list @tt{(notes names)} "the names of your notes and of the headings in them, for a link that leads there" @tt{rackmac/notes})
-       (list @tt{(documents titles)} "the names of the open documents; read or change for what is in them" @tt{call-service})
+       (list @tt{(documents titles)} "the names of the open documents; read or change for what is in them and in your settings" @tt{call-service})
        (list @tt{(call (command undo))} "running a command that is not the part's own" @tt{run-named-command ask-for-command})
-       (list @tt{(view elements)} "drawing its own controls" @secref{showing})
+       (list @tt{(view elements)} "drawing its own controls, which reach past its own place" @secref{showing})
        (list @tt{(observe-input)} "everything you type" "the kernel's manual")
        (list @tt{(full)} "everything: Rackmac cannot hold the part to a list" "the kernel's manual"))]
 
@@ -351,8 +351,8 @@ what the person did. After each thing the person does, the view is described aga
 works on it.
 
 @bold{A view of elements} is drawn by your part, with Rally, the toolkit that Rackmac is built on. It can do anything a
-window can: move the caret in a list while you type in a field, or draw a chart. It needs the request @tt{(view elements)}, and the window that asks you says why that matters: if it
-hangs, the window hangs, and Stop cannot end it. Rackmac's own picker is one:
+window can: move the caret in a list while you type in a field, or draw a chart. It needs the request @tt{(view elements)}, and the window that asks you says why that matters: its
+controls can cover the rest of the window, take over the keyboard, and read or replace what you copied, and they can make the window hang, which Stop cannot end. Rackmac's own picker is one:
 
 @program["rackmac-parts/picker/main.rkt"]
 

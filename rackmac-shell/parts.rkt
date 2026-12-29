@@ -38,7 +38,7 @@
 (struct replaceable (service doc offers chosen trial?) #:transparent)
 
 (define every-part
-  "Every part can add commands, menu items, toolbar buttons and a panel of its own, and sees the document in front.")
+  "Every part can add commands, menu items, toolbar buttons and a panel of its own. It sees the document in front, and can change it once you use one of its commands.")
 
 (define (folders) (app-paths application-name))
 (define (parts-folder) (simple-form-path (build-path (app-dirs-config (folders)) "parts")))
