@@ -45,10 +45,10 @@
   [with-slide-picture (-> presentation? string? place/c bytes? (cons/c exact-positive-integer? exact-positive-integer?) box/c presentation?)]
   ;; Of a frame that is a table: a frame for each cell, with the cell's words and what the file says of it.
   [table-cell-frames (-> frame? (listof frame?))]
-  [frame-font-size (-> frame? real?)]                                   ; that of its first words
-  [slide-keyboard-in? (-> element? boolean?)]))                         ; whether an element, or something in it, has the keyboard
-;; Drawing a slide may take a while: that is not held against the part, whose own time on the window's thread is short.
-(provide-handed paint-slide! open-full-screen!)
+  [frame-font-size (-> frame? real?)]))                                 ; that of its first words
+;; Drawing a slide may take a while: that is not held against the part, whose own time on the window's thread is short. slide-keyboard-in?: whether an element, or something
+;; in it, has the keyboard. It looks at the whole window, which Rally shows to Rackmac's code alone.
+(provide-handed paint-slide! open-full-screen! slide-keyboard-in?)
 
 (define (bytes->slide-file bytes)
   (with-handlers ([exn:fail:user? exn-message]
