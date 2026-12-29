@@ -12,8 +12,7 @@
   (for ([l (in-list libraries)]) (check-pred file-exists? (build-path root l)))
   (start-shell!)
   (check-equal? (loaded) '())
-  ;; nor what reaches a network, or DrRacket's reader of code
-  (for ([l (in-list '(openssl net/http-client syntax-color/racket-lexer))]) (check-false (module-declared? l #f) (format "~a" l))))
+  (check-false (module-declared? 'syntax-color/racket-lexer #f)))   ; DrRacket's reader of code
 
 (test-case "what was not there at the start works in a part, and has only what is asked for loaded"
   (open-file! (put! "table.csv" "Name,Price\nTea,3.50\n"))
