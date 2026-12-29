@@ -35,7 +35,7 @@ that records what they approved; the integrity of the app as shipped.
 **Out of scope.** Someone who already controls the person's operating-system account, or code the person chose to
 trust. A trusted extension, like an Emacs package, can do anything the person can.
 
-## The five trust boundaries
+## The six trust boundaries
 
 | Boundary | What crosses it | Threat | Controls | Open issues |
 |---|---|---|---|---|
@@ -43,6 +43,7 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 | Extension to kernel | Extension code and its callbacks | A mistake reaches files, other extensions or private data; a loop or leak freezes the editor | A manifest as data, approval of exactly these files, grants as values, a compartment with limits for each part, one owned invoker (docs/KERNEL.md §9) | Core 4 milestone: #908 to #911, #857, #860, #134 |
 | Kernel to Rally and native code | Callbacks from the platform; foreign calls in Rally's hosts and `rally-platform` | A callback runs without its owner's limits; a foreign-call bug corrupts memory | Foreign calls only in Rally's `host/` and `rally-platform`; one guarded invoker for every host callback | rally #117, #118 |
 | App to operating system | File writes, processes, opening files and links, the clipboard | A partial write loses a document; a shell string is injected; a file opens a program | Atomic saves that keep permissions; every subprocess takes an argument vector, never a shell string; the recovery store is 0700/0600; no telemetry and no network client | flush before rename #865; recovery retention #869 |
+| Another program to Rackmac | Requests of Claude Code or the like, over the loopback | A program reads documents unnoticed, or a model that a document steered changes something | Off until the person turns it on, and at each start; a token in a file of the person's alone; the person is asked about each program; no request acts, and each part that is offered goes through the person's two answers ([docs/CLAUDE-CODE.md](docs/CLAUDE-CODE.md)). A program that runs as the person is out of scope | #1067 |
 | Build to shipped app | Racket, packages, CI actions, the macOS bundle | A tampered dependency or an unsigned app | Standard Racket distribution only, no new dependencies without the owner's approval; CI is manual-only | action pins and dependency record #864; signing and notarization #676 |
 
 ## Rules for anyone changing Rackmac

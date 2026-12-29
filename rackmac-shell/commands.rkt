@@ -15,7 +15,7 @@
                        [why-to-read (-> document-number? (or/c #f why-to-read/c))]
                        [why-to-read/c flat-contract?]
                        [no-longer-only-to-read! (-> document-number? void?)]
-                       [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean? #:carets (or/c #f selection?)) void?)]))
+                       [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean? #:carets (or/c #f selection?) #:group any/c) void?)]))
 
 (define (read-only-document? record)
   (define kind (registry-lookup 'document-kind (document-record-kind record)))
@@ -54,9 +54,10 @@
 
 ;; Makes the edits in the command's document. base: the version of the document they were made for; the documents service moves
 ;; them past what was changed since. Typing in a document with nothing to save begins a step, so that Undo can stop at what was saved:
-;; a save is no commit, and the history knows only those. carets: where the view's go, when no view put them there itself.
+;; a save is no commit, and the history knows only those. carets: where the view's go, when no view put them there itself. group: plain data; changes of one group
+;; that come one after another are one step of Undo.
 (define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f]
-                        #:carets [carets #f])
+                        #:carets [carets #f] #:group [group #f])
   (define number (context-document ctx))
   (define record (context-record ctx))
   (when (read-only-document? record) (raise-user-error "This document can be read here, and not changed."))
@@ -65,7 +66,7 @@
           [(call-service 'documents 'since number base) => (lambda (missed) (and (pair? missed) (commit-before (first missed))))]
           [else #f]))
 ;; a kind that tracks changes asks who made them
-  (define note (hasheq 'label label 'author (author ctx)))
+  (define note (let ([n (hasheq 'label label 'author (author ctx))]) (if group (hash-set n 'group group) n)))
   (define version
     (and then (call-service 'documents 'commit-one number base (text-change then edits)
                             (if typing? (hash-set* note 'typing? #t 'new-step? (not (document-modified? record))) note))))

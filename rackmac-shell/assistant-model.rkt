@@ -14,15 +14,32 @@
   [set-key! (-> string? (or/c #f string?) void?)]))  ; for an address; #f takes it away
 
 (define (declare! name contract default doc) (void (register! 'setting name (make-setting-spec name contract default #:doc doc #:scopes '(everywhere)))))
-(declare! 'assistant.service (or/c 'none 'anthropic 'openai) 'none "Which model the assistant asks: none, Claude, or one behind an address of yours.")
+(declare! 'assistant.service (or/c 'none 'anthropic 'claude-code 'openai) 'none "Which model the assistant asks: none, Claude with a key, Claude through the Claude Code on this computer, or one behind an address of yours.")
 (declare! 'assistant.claude-model string? "claude-opus-5-6" "Which Claude model the assistant asks.")
+(declare! 'assistant.claude-code-model string? "" "Which model Claude Code is asked for. Empty: the one that it uses by itself.")
 (declare! 'assistant.address string? "http://localhost:11434/v1" "Where the assistant's other model is: the address of a program or a service that speaks OpenAI's chat completions.")
 (declare! 'assistant.model string? "" "The name of the assistant's other model, as the program or the service at the address calls it.")
 
 (define (address-now) (if (eq? (setting-now 'assistant.service) 'anthropic) anthropic-address (string-trim (setting-now 'assistant.address))))
 (define (chosen-model)
   (define service (setting-now 'assistant.service))
-  (when (eq? service 'none) (raise-user-error "No model is chosen yet. Choose one in Settings, under Assistant."))
+  (case service
+    [(none) (raise-user-error "No model is chosen yet. Choose one in Settings, under Assistant.")]
+    [(claude-code) (model 'claude-code (path->string (claude-code)) (string-trim (setting-now 'assistant.claude-code-model)) #f)]
+    [else (model-at-address service)]))
+;; The program that the person installed, where its installers put it: an application that was not started from a terminal has a short PATH on macOS. There is no
+;; setting for the place, since whatever changed that would choose a program that Rackmac runs.
+(define (claude-code)
+  (define home (find-system-path 'home-dir))
+  (define windows? (eq? (system-type 'os) 'windows))
+  (or (find-executable-path (if windows? "claude.exe" "claude"))
+      (for/first ([p (in-list (if windows?
+                                  (list (build-path home ".local" "bin" "claude.exe"))
+                                  (list (build-path home ".local" "bin" "claude") (build-path home ".claude" "local" "claude") "/opt/homebrew/bin/claude" "/usr/local/bin/claude")))]
+                  #:when (file-exists? p))
+        (if (path? p) p (string->path p)))
+      (raise-user-error "Claude Code was not found on this computer. Install it and sign in to it first, or choose another model in Settings, under Assistant.")))
+(define (model-at-address service)
   (define address (address-now))
   (define problem (address-problem address))
   (when problem (raise-user-error problem))
@@ -30,7 +47,8 @@
   (when (string=? name "") (raise-user-error "Give the name of the model in Settings, under Assistant."))
   (model service address name #f))
 ;; The store may ask the person or take a moment, so it is asked only when something is sent. A model on this computer goes on without a store.
-(define (with-key m)
+(define (with-key m) (if (eq? (model-service m) 'claude-code) m (with-its-key m)))      ; which signs in by itself
+(define (with-its-key m)
   (define key (if (address-on-this-computer? m) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (key-of (model-address m))) (key-of (model-address m))))
   (when (and (eq? (model-service m) 'anthropic) (not key)) (raise-user-error "Claude needs a key of yours. Put it in with Settings, Assistant, Key."))
   (struct-copy model m [key key]))
@@ -39,7 +57,11 @@
 
 (define (host-of address) (url-host (string->url address)))
 (define (where-it-goes m)
-  (cond [(not m) "No model is chosen, and nothing is sent anywhere."]
+  (cond [(not m)
+         (define why (with-handlers ([exn:fail:user? exn-message]) (chosen-model) "No model is chosen."))
+         (string-append why " Until then nothing is sent anywhere.")]
+        [(eq? (model-service m) 'claude-code)
+         "What you ask and what it reads leaves this computer: Claude Code sends it to Anthropic, or wherever you set it up to, as the account that you signed in to there."]
         [(stays-here? m) (format "What you ask and what it reads goes to ~a, by the program at ~a on this computer." (model-name m) (model-address m))]
         [(address-on-this-computer? m) (format "~a is a cloud model: what you ask and what it reads leaves this computer, through the program at ~a." (model-name m) (model-address m))]
         [else (format "What you ask and what it reads leaves this computer and goes to ~a, for ~a." (host-of (model-address m)) (model-name m))]))
@@ -60,11 +82,13 @@
   (define typed (signal ""))
   (define problem (signal #f))
   (define address (address-now))
+  (define own-sign-in? (eq? (setting-now 'assistant.service) 'claude-code))
   (define (try! thunk) (with-handlers ([exn:fail:user? (lambda (e) (signal-set! problem (exn-message e)))]) (thunk) (window-close! window)))
   (define (keep!)
     (define key (string-trim (signal-peek typed)))
     (if (regexp-match? #px"^[!-~]+$" key) (try! (lambda () (set-key! address key))) (signal-set! problem "That is no key. It is one word, without spaces.")))
-  (define its-problem (address-problem address))
+  (define its-problem
+    (if own-sign-in? "Claude Code takes no key here: you sign in to it yourself, in a terminal. Rackmac does not see that sign-in." (address-problem address)))
   (define window
     (open-window
      (if its-problem
@@ -82,9 +106,10 @@
 ;; ---- in Settings -----------------------------------------------------------------------------------------
 
 (define (line! name label help order control) (void (register! 'settings-item name (settings-item label help "Assistant" order control))))
-(line! 'assistant.service "Model" "Nothing is sent anywhere before you choose one and press Send. Claude runs on Anthropic\u2019s computers. For a model on this computer, choose the address." 80
-       '(choice (none . "None") (anthropic . "Claude, by Anthropic") (openai . "At the address below")))
+(line! 'assistant.service "Model" "Nothing is sent anywhere before you choose one and press Send. Claude runs on Anthropic\u2019s computers: with a key of yours, or through a Claude Code that you installed and signed in to yourself. For a model on this computer, choose the address." 80
+       '(choice (none . "None") (anthropic . "Claude, with an API key") (claude-code . "Claude, through Claude Code on this computer") (openai . "At the address below")))
 (line! 'assistant.claude-model "Claude model" "Such as claude-opus-5-6. Anthropic keeps what is sent to that one for 30 days." 81 'text)
-(line! 'assistant.address "Address" "Of a program or a service that speaks OpenAI\u2019s chat completions. Ollama on this computer is at http://localhost:11434/v1." 82 'text)
-(line! 'assistant.model "Model at the address" "Its name, as that program or service calls it." 83 'text)
-(line! 'assistant.key "Key" "For the model chosen above. A model on this computer mostly needs none." 84 (list 'button "Key\u2026" ask-for-key!))
+(line! 'assistant.claude-code-model "Model in Claude Code" "Such as opus or sonnet. Empty: the one that Claude Code uses by itself." 82 'text)
+(line! 'assistant.address "Address" "Of a program or a service that speaks OpenAI\u2019s chat completions. Ollama on this computer is at http://localhost:11434/v1." 83 'text)
+(line! 'assistant.model "Model at the address" "Its name, as that program or service calls it." 84 'text)
+(line! 'assistant.key "Key" "For the model chosen above. A model on this computer mostly needs none." 85 (list 'button "Key\u2026" ask-for-key!))

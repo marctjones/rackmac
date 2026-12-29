@@ -607,6 +607,37 @@ loosened later.
 
 **Where.** Marc, 2026-12-25: "Can you build in deeply integrated llm integration that can have access to the entire dynamic and program able system with permissions controls to determine if an ai session is limited by default to content or if it has access to adjust programming".
 
+## 40. Claude Code connects to Rackmac from outside, and can only read and offer (2026-12-29)
+
+**Decision.** Claude Code can connect to Rackmac. It is off by default and reads only at first. It can offer extensions, which the person approves in Rackmac before they run. There is no tool that runs any code.
+
+**Reason.** A tool that runs any code would go round the permissions.
+
+**Replaces or amends.** REDESIGN.md §12, question 7. How it is built is in [CLAUDE-CODE.md](CLAUDE-CODE.md); the rest there is the builder's choice: it reads all that is open, it is off again at each start, and it offers no changes to documents.
+
+**Where.** Marc, 2026-12-29: "Yes", to this as it was recommended.
+
+## 41. The assistant changes the open document at once, with marks and one step back (2026-12-29)
+
+**Decision.** The assistant's changes go straight into the open document as the model writes them. They are marked in the text, and can be undone at once.
+
+**Reason.** The owner wants to talk with the assistant beside a document and see it change.
+
+**Replaces or amends.** Entry 39, where each change was shown before it was made. That is a setting now. The rest is the builder's choice: Undo Changes takes out all that was not kept and leaves what the person typed; Undo takes back
+a request as one step; the files of the person's own parts are still shown first. How it works is in [ASSISTANT.md](ASSISTANT.md).
+
+**Where.** Marc, 2026-12-29: "I love the idea of having a chat window next to a text document and telling it to make changes and having the AI make changes live to the text document instantly with some visual indication of the changes and a ln ability to undo the changes promptly".
+
+## 42. The assistant reaches Claude with an API key, or through a Claude Code that is signed in (2026-12-29)
+
+**Decision.** Settings offers both. Claude Code is used only when the person chose it, and only as they installed it and signed in to it.
+
+**Reason.** The builder had recommended the key alone, because Anthropic's terms for Claude Code in other products can be read in two ways. The owner chose both.
+
+**Replaces or amends.** The table of models in [ASSISTANT.md](ASSISTANT.md). A model at an address stays as it is. The rest is the builder's choice: Rackmac never sees the sign-in, and Claude Code gets no tools, files or settings of the person's.
+
+**Where.** Marc, 2026-12-29: "Add Claude Code too", on a decision card, and: "For rack.sv use of Claude code we only want it to have the option to configure it to use alu keys or option on Ally use an already logged in Claude code instance", typed on a phone and read as: API keys, or optionally an already logged in Claude Code. And: "Rackmac should once configured to use Claude code automatically use the Claude connection as it was configured".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

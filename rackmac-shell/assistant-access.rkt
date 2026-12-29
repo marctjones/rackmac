@@ -17,5 +17,5 @@
 (define (level-words l)
   (case l
     [(read) "It reads the documents that you give it, and changes nothing."]
-    [(content) "It reads the documents that you give it, and offers changes to their text. It cannot reach how Rackmac works."]
+    [(content) "It reads the documents that you give it, and changes their text when you ask for it. It cannot reach how Rackmac works."]
     [else "It also sees how Rackmac works, and offers new parts, changed parts and settings, and commands to run. You are shown each one before it is put in."]))
