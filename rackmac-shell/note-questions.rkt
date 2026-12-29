@@ -8,8 +8,9 @@
          "../rackmac-notes/view-query.rkt" (only-in "../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../rackmac-notes/habits.rkt" streak)
          (only-in "../rackmac-elements/handed.rkt" hand) (only-in "../rackmac-elements/owners.rkt" while-attached!)
          (only-in "../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "../rackmac-kernel/window.rkt" call-window handed-over-ended? kernels-own)
-         "date-words.rkt" (only-in "files.rkt" open-file!) "link-layer.rkt" "markdown-parse.rkt" (only-in "note-blocks.rkt" view-block?) "note-tasks.rkt" "note-views.rkt" "on-paper.rkt" "workspace.rkt")
-(provide answer? answer-layout answer-columns answer-grouped-by answer-groups answer-found answer-totals group group-name group-rows group-totals day? value-words
+         "date-words.rkt" (only-in "files.rkt" open-file!) "link-layer.rkt" "markdown-parse.rkt" (only-in "note-blocks.rkt" view-block?) "note-tasks.rkt" "note-views.rkt" "on-paper.rkt" "text-readers.rkt" "workspace.rkt")
+(provide texts-read read-text? read-text-name read-text-kind read-text-data read-text-text (struct-out found-in-text) found-in-text-type found-in-text-in change-read-text!        ; the files of the part's own kinds (text-readers.rkt)
+         answer? answer-layout answer-columns answer-grouped-by answer-groups answer-found answer-totals group group-name group-rows group-totals day? value-words
          cell-words today day-in-words iso->number number->iso streak date-add-months parse-date       ; a day is "2027-01-08", and a number for reckoning
          (rename-out [row? found?] [row-cells found-cells] [row-days found-days])
          (contract-out

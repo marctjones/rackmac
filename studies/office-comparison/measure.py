@@ -1,5 +1,5 @@
 """One run of one program with one file (or none), watched from outside. Prints one line of JSON.
-   python3 measure.py rackmac|libreoffice FILE|- HOME-FOLDER [--shots DIR] [--steps open,idle,type,scroll,save]
+   python3 measure.py rackmac|libreoffice|emacs FILE|- HOME-FOLDER [--shots DIR] [--steps openin,idle,type,scroll,save] [--second FILE, for openin] [--label NAME]
 Needs DISPLAY with a window manager. The file is copied first, so that Save changes only the copy."""
 import ctypes, json, os, shutil, signal, subprocess, sys, time
 import numpy as np
@@ -18,7 +18,7 @@ def wait_change(a, min_width, ms):
     box = (ctypes.c_int*4)(); n = ctypes.c_int()
     t = L.wait_change(a.ctypes.data, min_width, now()+ms, box, ctypes.byref(n)); return t, list(box), n.value
 def shot(name):
-    if shots: os.makedirs(shots, exist_ok=True); Image.fromarray((grab() & 0xffffff).astype(np.uint32).view(np.uint8).reshape(H, W, 4)[:, :, 2::-1].copy()).save(f"{shots}/{app}-{name}.png")
+    if shots: os.makedirs(shots, exist_ok=True); Image.fromarray((grab() & 0xffffff).astype(np.uint32).view(np.uint8).reshape(H, W, 4)[:, :, 2::-1].copy()).save(f"{shots}/{label}-{name}.png")
 def quiet(ms, limit, min_width=4):
     """The changes until the screen has kept still for ms: a list of (time, pixels)."""
     a = grab(); seen = []; end = now()+limit
@@ -51,16 +51,19 @@ def memory():
     return {k: v if k == "processes" else round(v/1000) for k, v in m.items()}
 def dist(xs): xs = sorted(xs); n = len(xs); return {"median": round(xs[n//2], 1), "p90": round(xs[int(n*.9)], 1), "worst": round(xs[-1], 1), "n": n} if n else None
 
-commands = {"rackmac": os.environ.get("RACKMAC", "").split(), "libreoffice": ["soffice", "--norestore", "--nologo"]}
+commands = {"rackmac": os.environ.get("RACKMAC", "").split(), "libreoffice": ["soffice", "--norestore", "--nologo"],
+            "emacs": os.environ.get("EMACS", "emacs").split()}
 kind = "none" if file == "-" else os.path.basename(file)
 command = list(commands[app])
 if app == "libreoffice" and file == "-": command.append("--writer")
+if app == "emacs" and file != "-": command.append("--no-splash")   # its page would take half the window beside the file
 if file != "-":
     work = os.path.join(home, "work"); os.makedirs(work, exist_ok=True)
     mine = os.path.join(work, os.path.basename(file)); shutil.copy(file, mine); command.append(mine)
 env = dict(os.environ, HOME=home, SAL_USE_VCLPLUGIN="gtk3", GDK_BACKEND="x11", LC_ALL="C.UTF-8")
 for k in [k for k in env if k.startswith("XDG_") and k != "XDG_RUNTIME_DIR"]: del env[k]
-result = {"app": app, "file": kind}
+label = sys.argv[sys.argv.index("--label")+1] if "--label" in sys.argv else app
+result = {"app": label, "file": kind}
 L.move(W-3, H-3); base = grab(); t0 = now()
 proc = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(home, "stderr.txt"), "a"), start_new_session=True)
 try:
@@ -88,7 +91,9 @@ try:
         quiet(1500, 15000)
     if "openin" in steps:   # the program runs already: Ctrl+O, the file's path typed into the system's dialog, Return; from Return until the page is there
         other = os.path.join(home, "work", os.path.basename(second)); os.makedirs(os.path.dirname(other), exist_ok=True); shutil.copy(second, other)
-        L.key(ord("o"), 1, 0); quiet(1500, 8000)
+        if app == "emacs": L.key(ord("x"), 1, 0); time.sleep(.1); L.key(ord("f"), 1, 0)
+        else: L.key(ord("o"), 1, 0)
+        quiet(1500, 8000)
         for ch in other: L.key(ord(ch), 0, 0); time.sleep(.02)
         quiet(1500, 8000); shot(os.path.basename(second)+"-0-dialog")
         if app == "rackmac": L.key(0xff0d, 0, 0); quiet(1500, 8000)   # GTK 4's dialog goes to the folder first, and opens with the next Return
@@ -98,7 +103,7 @@ try:
                 u, _, _ = wait_change(a, 4, 60000 if not frames else 2500 if cpu()-c < 200 else 4500)
                 if u < 0: break
                 frames.append((u-t, a[::2, ::2].copy()))
-            if cpu()-c >= 200: break
+            if app == "emacs" or cpu()-c >= 200: break
         last = frames[-1][1]
         for u, f in reversed(frames):
             if (((f ^ last) & 0xffffff)[y0:y1, x0:x1] != 0).mean() > 0.005: break
@@ -122,8 +127,10 @@ try:
         if "pptx" in kind: L.key(0xff1b, 0, 0); time.sleep(.3); L.key(0xff1b, 0, 0)
         time.sleep(1)
     if "save" in steps and kind != "none" and "pdf" not in kind:
-        def state(): return {n: (s.st_ino, s.st_size, s.st_mtime_ns) for n in os.listdir(work) for s in [os.stat(os.path.join(work, n))]}
-        before = state(); t = now(); L.key(ord("s"), 1, 0); last_t = None; seen = before
+        def state(): return {n: (s.st_ino, s.st_size, s.st_mtime_ns) for n in os.listdir(work) if not n.startswith(".#") for s in [os.stat(os.path.join(work, n))]}
+        before = state(); t = now()
+        if app == "emacs": L.key(ord("x"), 1, 0); t = now()   # Ctrl+X Ctrl+S, from the second of them
+        L.key(ord("s"), 1, 0); last_t = None; seen = before
         while now()-t < 90000 and (last_t is None or now()-last_t < 2500):
             try: s = state()
             except FileNotFoundError: continue

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The zip package: entries in order, sizes in the local headers (no data descriptors, which ODF's
 ;; mimetype rule needs), stored entries on request, and relationship and content-type lookups.
-(require racket/list rackunit "../model.rkt" "../package.rkt" "build.rkt")
+(require racket/list rackunit "../model.rkt" "../package.rkt" "../zipped.rkt" "build.rkt")
 
 ;; Every local file header's general-purpose flags, in archive order.
 (define (local-header-flags bs)
@@ -65,3 +65,35 @@
   (check-equal? (words its) (words plain))
   (check-equal? (package-names (read-package (docx->bytes (open-docx its)))) (package-names (read-package plain)))
   (check-equal? (words (renamed string-downcase)) (words plain)))
+
+;; ---- what was not changed is written as it stood packed ----
+(define (noise n) (let ([g (make-pseudo-random-generator)]) (parameterize ([current-pseudo-random-generator g]) (random-seed 5) (apply bytes (for/list ([_ (in-range n)]) (random 256))))))
+(define (stream-of bytes name) (let ([its (hash-ref (packed-parts bytes) (string->bytes/utf-8 name))]) (subbytes (packed-file its) (packed-from its) (packed-to its))))
+(define photo (noise 5000))
+(define with-photo (package->bytes (package-set (make-package (doc-xml "<w:p/>")) "word/media/a.png" photo) #:stored '("word/media/a.png")))
+
+(test-case "a part that nobody changed keeps its packed bytes, and a changed one gets new ones"
+  (define changed (package->bytes (package-set (read-package with-photo) "word/document.xml" #"<x/>")))
+  (check-equal? (stream-of changed "word/media/a.png") photo "still stored, though nobody asked for it")
+  (check-equal? (stream-of changed "_rels/.rels") (stream-of with-photo "_rels/.rels"))
+  (check-equal? (package-ref (read-package changed) "word/document.xml") #"<x/>")
+  (check-equal? (package-ref (read-package changed) "word/media/a.png") photo)
+  (check-equal? (package->bytes (read-package with-photo)) with-photo))
+
+(test-case "a part whose file gives a wrong sum for it is packed anew"
+  (define wrong (bytes-copy with-photo))
+  (define at (caar (regexp-match-positions #rx#"PK\1\2.*?word/media/a.png" wrong)))
+  (define name-at (let loop ([i at]) (if (regexp-match? #rx#"^word/media/a.png" wrong (+ i 46)) i (loop (add1 i)))))
+  (bytes-set! wrong (+ name-at 16) (bitwise-xor 255 (bytes-ref wrong (+ name-at 16))))
+  (define right (package->bytes (read-package wrong)))
+  (define (sum bytes) (packed-crc (hash-ref (packed-parts bytes) #"word/media/a.png")))
+  (check-not-equal? (sum wrong) (sum with-photo))
+  (check-equal? (sum right) (sum with-photo))
+  (check-equal? (package-ref (read-package right) "word/media/a.png") photo))
+
+(test-case "a file that was read before is written the same without unpacking what nobody asks for"
+  (define (changed p) (package->bytes (package-set p "word/document.xml" #"<x/>")))
+  (define p (read-package with-photo #:read-before? #t))
+  (check-equal? (changed p) (changed (read-package with-photo)))
+  (check-equal? (package-ref p "word/media/a.png") photo)
+  (check-equal? (map part-data (pkg-parts p)) (map part-data (pkg-parts (read-package with-photo)))))

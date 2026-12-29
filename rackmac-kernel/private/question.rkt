@@ -139,7 +139,7 @@
     ['(documents titles) "See the names of your open documents"]
     ['(documents read) "Read every open document and your settings, and change how documents look and what keys type in them"]
     ['(documents change) "Read and change every open document and your settings"]
-    ['(notes tasks) "Read the files of its own kinds in your folders of notes, and change them when you change a task in Today, capture one, or move or archive a heading. See the tasks, headings and properties in all your notes, and tick tasks off"]
+    ['(notes tasks) "Read and change the files of its own kinds in your folders of notes. See the tasks, headings and properties in all your notes, and tick tasks off"]
     ['(notes names) "See the names of your notes and of the headings in them, and whether a file is beside an open document"]
     ['(provide documents) "Keep all your open documents, and read and change them. A fault in it can damage them; the copy from before stays until you accept it"]
     ['(provide history) "Keep all that you can undo, and decide what Undo changes. The copy from before stays until you accept it"]
