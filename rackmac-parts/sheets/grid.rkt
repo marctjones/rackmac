@@ -175,9 +175,10 @@
          (cell-line #:color (let ([c (border-color its)]) (if (and c (not (string=? c "#000000"))) c ink))
                     #:width (case (border-kind its)
                               [(medium mediumDashed mediumDashDot mediumDashDotDot slantDashDot) 2]
-                              [(thick double) 3]         ; Rally draws no double line
+                              [(thick double) 3]
                               [else 1])
                     #:kind (case (border-kind its)
+                             [(double) 'double]
                              [(hair dotted) 'dotted]
                              [(dashed mediumDashed dashDot mediumDashDot dashDotDot mediumDashDotDot slantDashDot) 'dashed]
                              [else 'solid]))))

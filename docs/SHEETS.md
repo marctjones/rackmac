@@ -141,7 +141,7 @@ says so. What a file says of its own dimensions is not believed. Nothing outside
 Seen on 2026-12-25, when ten workbooks that Excel saved were drawn off screen and laid beside LibreOffice's pages: **the indent of a text** in its cell (rally #515), and a mark on a cell that has a comment (rally #500).
 
 Since 2026-12-28 **words that are longer than their column go on over the empty cells beside them** and **cells have their borders** (rally #484, #485; `style-of` in `rackmac-parts/sheets/grid.rkt`). Numbers do not go on. A border keeps the kind that Excel's files name
-(`border` in `sheet.rkt`), also from `.xls` and `.ods` files and into a new workbook. Rally draws three widths, and lines that are whole, dashed or dotted, so a double line is one thick line until Rally has one (rally #623), and dashes with dots are dashes. A black border is in the window's ink,
+(`border` in `sheet.rkt`), also from `.xls` and `.ods` files and into a new workbook. Rally draws three widths, and lines that are whole, double, dashed or dotted; dashes with dots are dashes. A black border is in the window's ink,
 so that it shows in a dark window, unless its cell has a fill. Merged cells have the lines that the file keeps with the outer ones of them (`borders-at`). Lines from corner to corner are not read. A sheet whose file hides the grid lines has none here either (`sheet-grid-lines?`, from `.xlsx`, `.xls` and `.ods` files, and into a new workbook).
 
 A width in characters is 8 pixels for each and 8 for the cell's margins (`width->pixels` in `sheet.rkt`), so that a number that Excel shows whole is whole here too. Columns under one character shrink to 4 pixels.

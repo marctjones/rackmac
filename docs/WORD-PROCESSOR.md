@@ -233,8 +233,9 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
 - **Tables have the file's lines, margins and fills**, by what the cell, the row, the table and its style say, with the parts that a style tells apart, such as the first row and the bands (`rackmac-docx/table-looks.rkt`,
   #1025). Rows that the file marks as a heading stand on every page that the table goes on to. A line that is automatic or nearly black is as dark as the text. A person who edits sees faintly where the cells are of a table without lines.
-  Read only: saving leaves what the file says. All cells of a table have the same margins, those that most have; double, dashed and dotted lines are plain ones; and the height that a file gives a row, where words stand
-  in a high cell and how far a table is from the margin do not show (rally #628).
+  Rows are as high as the file says, words stand at the top, in the middle or at the bottom of a cell, a cell can have margins of its own, and a table is indented, in the middle or at the end as in the file. Before Word 2013 a table's words
+  are in line with those around it, so its edge is further out (`tables-out-by-margin?`). Lines are whole, double, dashed or dotted, and Word's rarer kinds are the nearest of these. So it is for RTF and OpenDocument files.
+  Read only: saving leaves what the file says.
 - **Print and Export as PDF** (`rackmac-shell/printing.rkt`) lay the text out in the same pixels and draw it at the paper's true size, in the light look, whether the window shows pages or not. Marks for
   whoever writes, under misspelled words, comments and references that are out of date, are not on paper: they are `selection-decorations`. Tracked changes are, as in Word. The pages are made a piece at a time, so the window goes on and Stop is reached (#1061).
 - **On paper too each section has its own paper, headers and footers.** Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of

@@ -1059,7 +1059,7 @@ What the window says of a kind of document, for @tt{kind-words}. @tt{name} is wh
 documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
 that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
 
-@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))]])]{
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))])]{
 A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places
 and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin.
 One with a distance that needs more than its margin moves the text of its page away.}
