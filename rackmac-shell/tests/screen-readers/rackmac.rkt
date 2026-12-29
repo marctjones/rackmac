@@ -3,7 +3,7 @@
 ;; the keys of steps.rkt and writes what the reader says after each. It is no test by itself: somebody reads what was said.
 ;;   racket rackmac.rkt READER HEARD OUT DOCUMENT      reader: orca, voiceover or nvda; heard: the file in which what is spoken arrives
 (module+ main
-  (require "../real-window/only-on-github.rkt" (only-in "../real-window/person.rkt" person) racket/list racket/match racket/runtime-path racket/string (only-in racket/system system*)
+  (require "../real-window/only-on-github.rkt" (only-in "../real-window/person.rkt" person) racket/list racket/match racket/runtime-path racket/string
            (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data) (only-in "../../../rally/rally/main.rkt" call-now)
            "../../parts.rkt" (only-in "../../window.rkt" open-shell!) "../real-window/documents.rkt" "../real-window/hands.rkt" "steps.rkt")
   (define-runtime-path main.rkt "../../main.rkt")
@@ -51,8 +51,18 @@
 
   ;; ---- the keys. VoiceOver is told of the system's own keys only, so there the system presses them and not AppKit's queue.
   (define codes (hasheq 'enter 36 'escape 53 'tab 48 'left 123 'right 124 'up 126 'down 125 'home 115 'end 119 'f6 97))
+  ;; voiceover.sh presses them, in the order of their numbers, which go on from one document to the next.
   (define (system-events! . what)
-    (void (system* "/usr/bin/osascript" "-e" (format "tell application \"System Events\" to ~a" (string-append* what)))))
+    (define presses (getenv "RACKMAC_PRESSES"))
+    (define n (for/first ([n (in-naturals)] #:unless (file-exists? (build-path presses (format "~a.scpt" n)))) n))
+    (define made (build-path presses "next"))
+    (call-with-output-file made (lambda (o) (write-string (format "tell application \"System Events\" to ~a\n" (string-append* what)) o)))
+    (rename-file-or-directory made (build-path presses (format "~a.scpt" n)))
+    (define done (build-path presses (format "~a.done" n)))
+    (let loop ([tries 600])
+      (cond [(file-exists? done) (void)]
+            [(zero? tries) (error 'system-events! "it was not pressed: ~a" (string-append* what))]
+            [else (sleep 0.05) (loop (sub1 tries))])))
   (define (press! key)
     (define-values (k mods) (if (pair? key) (values (last key) (drop-right key 1)) (values key '())))
     (define typed? (and (string? k) (> (string-length k) 1)))

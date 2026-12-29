@@ -4,7 +4,7 @@
 param([string]$out, [Parameter(ValueFromRemainingArguments)][string[]]$documents)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This takes the keyboard and the desktop, so it runs on GitHub''s machines only.' }
-if (-not $documents) { $documents = 'note', 'word', 'sheet', 'slides', 'pdf', 'picture' }
+if (-not $documents) { $documents = 'note', 'word', 'sheet', 'slides', 'pdf', 'settings', 'picture' }
 $here = $PSScriptRoot
 $work = Join-Path $env:RUNNER_TEMP 'nvda'
 New-Item -ItemType Directory -Force $work | Out-Null

@@ -6,7 +6,7 @@
 set -u
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "This changes macOS's privacy settings, so it runs on GitHub's machines only."; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
-out=$1; shift; [ $# -gt 0 ] || set -- note word sheet slides pdf picture
+out=$1; shift; [ $# -gt 0 ] || set -- note word sheet slides pdf settings picture
 work=$(mktemp -d); export RACKMAC_TEST_PERSON=$work/person; mkdir "$RACKMAC_TEST_PERSON"; trap 'kill $(jobs -p) 2>/dev/null' EXIT
 sw_vers; csrutil status
 
@@ -45,6 +45,12 @@ repeat
   end try
   delay 0.03
 end repeat' 2>"$work/heard.txt" &
+# What rackmac.rkt wants pressed, a file for each. It is pressed from here, since what a program with a window of its own starts would be asked for a permission that
+# nobody is there to give.
+export RACKMAC_PRESSES=$work/presses; mkdir "$RACKMAC_PRESSES"
+{ n=0; while true; do
+    if [ -f "$RACKMAC_PRESSES/$n.scpt" ]; then osascript "$RACKMAC_PRESSES/$n.scpt"; touch "$RACKMAC_PRESSES/$n.done"; n=$((n + 1)); else sleep 0.03; fi
+  done; } &
 sleep 3
 for document in "$@"; do racket "$here/rackmac.rkt" voiceover "$work/heard.txt" "$out" "$document"; screencapture -x "$out-$document.png" || true; done
 cp "$work/heard.txt" "$out.heard"

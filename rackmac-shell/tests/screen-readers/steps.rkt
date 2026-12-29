@@ -34,7 +34,11 @@
      ("The slide show" (command shift enter)) ("The next slide" right) ("Over" escape))
    'pdf
    `("Leaflet.pdf"
-     ("Down" down) ("Down" down) ("On" tab) ("On" tab) ("On" tab))
+     ("Down" down) ("Down" down) ("On" tab) ("On" tab) ("On" tab)
+     ("Find a Command" (command shift "p")) ("Read as Text" "read as text") ("Its text" enter) ("Down" down) ("Down" down) ("Down" down))
+   'settings
+   `("Garden Open Day.md"
+     ("Settings" (command ",")) ("On" tab) ("On" tab) ("On" tab) ("On" tab) ("On" tab))
    'picture
    `("Orders.svg"
      ("On" tab) ("On" tab) ("On" tab))))

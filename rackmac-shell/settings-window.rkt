@@ -16,8 +16,10 @@
 (define (open-settings! owner)
   (if (and shown (not (window-closed? shown)))
       (window-to-front! shown)
-      (set! shown (open-window (hear-stop! (settings-page)) #:title "Settings" #:width 520 #:height 620 #:min-width 380 #:min-height 240
-                               #:menu-bar? #f #:follow-appearance window-theme #:owner (owner))))
+      (begin
+        (set! shown (open-window (hear-stop! (settings-page)) #:title "Settings" #:width 520 #:height 620 #:min-width 380 #:min-height 240
+                                 #:menu-bar? #f #:follow-appearance window-theme #:owner (owner)))
+        (focus! (named-in (window-content shown) "Find a Setting"))))      ; so a screen reader says more than the window's name, and a setting is found by typing
   shown)
 
 (define (items)

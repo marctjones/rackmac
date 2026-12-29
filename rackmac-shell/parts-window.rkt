@@ -12,8 +12,10 @@
 (define (open-parts-window!)
   (if (and shown (not (window-closed? shown)))
       (window-to-front! shown)
-      (set! shown (open-window (hear-stop! (page)) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
-                               #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))
+      (begin
+        (set! shown (open-window (hear-stop! (page)) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
+                                 #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!)))
+        (focus! (named-in (window-content shown) "Find a Part"))))
   shown)
 
 (define-command (show-parts)

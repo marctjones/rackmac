@@ -4,7 +4,7 @@
 # The documents are those of steps.rkt. As Rally's rally-tests/screen-readers/orca.sh, which has this for a window of its own. It makes no sound.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-out=$(realpath "$1"); shift; [ $# -gt 0 ] || set -- note word sheet slides pdf picture
+out=$(realpath "$1"); shift; [ $# -gt 0 ] || set -- note word sheet slides pdf settings picture
 export LANG=${LANG:-C.UTF-8} RALLY_HOST=gtk GTK_IM_MODULE=gtk-im-context-simple
 work=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$work"' EXIT
 python=$(command -v python3.12 || command -v python3)
