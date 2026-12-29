@@ -84,8 +84,8 @@ Estimates, for the packaged application on the machine of the comparison, except
 
 | | This morning, measured | After steps 1 to 3 | After all steps, estimate | LibreOffice, measured |
 |---|---|---|---|---|
-| Start, nothing open | 6.0 s | @START@ | 2 to 2.5 s | 1.0 s |
-| Memory, nothing open | 594 MB | @MEM@ | 330 to 380 MB | 259 MB |
+| Start, nothing open | 6.0 s | 3.0 s, one run | 2 to 2.5 s | 1.0 s |
+| Memory, nothing open | 594 MB | 406 MB, one run | 330 to 380 MB | 259 MB |
 | A letter in a long Word file | 41 ms | to be measured | 20 to 30 ms | 5 ms |
 | Saving a long Word file | 1.3 s | to be measured | 0.4 to 0.8 s | 0.3 s |
 
