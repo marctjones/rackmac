@@ -446,7 +446,8 @@ The result is a grant for the value that the service keeps, or @tt{#f} for a ser
 
 @example[#:provides '(history)]|{
 (define (undo document) #f)
-(provide-service! 'history #:undo undo #:redo undo #:steps (lambda (document) '()))
+(provide-service! 'history #:undo undo #:redo undo #:steps (lambda (document) '())
+                   #:undo-of (lambda (document source) #f) #:redo-of (lambda (document source) #f))
 }|
 
 This is a part that provides a service in earnest, the one with Undo that comes with Rackmac. The parts for @tt{documents} and @tt{settings} are
@@ -472,7 +473,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
        (list @tt{files} @elem{@tt{open}: a grant for a file; gives its bytes. @tt{save}: the grant and the bytes; returns when the file has them} "60000")
        (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand}, @tt{take-back} and @tt{change-kind}} "20")
-       (list @tt{history} @elem{@tt{undo}, @tt{redo} and @tt{steps}} "20")
+       (list @tt{history} @elem{@tt{undo}, @tt{redo}, @tt{steps}, @tt{undo-of} and @tt{redo-of}} "20")
        (list @tt{settings} @elem{@tt{open}, @tt{text}, @tt{set}, @tt{remove}, @tt{lines}, @tt{problems}, @tt{hand} and @tt{resume}} "20"))]
 
 An @deftech{entry} of a menu or the toolbar is the key of something that was offered, @racket['separator], or for menus also a @racket[menu-section].
@@ -491,6 +492,8 @@ An @deftech{entry} of a menu or the toolbar is the key of something that was off
        (list @tt{(history undo document)} @elem{the new version, or @tt{#f} when there is nothing to undo} "a handle that opens the document, or the grant for it")
        (list @tt{(history redo document)} "the same" "the same")
        (list @tt{(history steps document)} "the names of what Undo would take back, newest first" "the same")
+       (list @tt{(history undo-of document source)} @elem{takes back every step of that source: @tt{'done}, @tt{'beside} when the person has since changed what it did, which stays, @tt{'stuck} when it cannot be told from what came after, @tt{'busy} when the document changed meanwhile, or @tt{#f} when there is none} "the same")
+       (list @tt{(history redo-of document source)} "does them again: the same answers" "the same")
        (list @tt{(settings text)} "the settings as text" @tt{(call (service settings))})
        (list @tt{(settings set name value scope)} "nothing" "the same")
        (list @tt{(settings remove name scope)} "nothing" "the same")
@@ -725,7 +728,11 @@ What the provider of @tt{documents} keeps for each open document. @tt{log} has i
 
 For a part that provides @tt{history}. But for @tt{past} the names are Rally's: @tt{empty-history}, @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
 @tt{history-can-undo?}, @tt{history-can-redo?}, @tt{history-undo-step}, @tt{history-redo-step}, @tt{history-current}, @tt{history-steps}, @tt{history-node-label}, @tt{history-node-time} and
-@tt{history-node-count}. A history that a part makes has one queue, for the steps whose source is @racket['person].
+@tt{history-node-count}, @tt{history-node-source}, @tt{history-undo-at}, @tt{history-undo-plan} and @tt{undo-plan-dependents}. A history that a part makes has two queues. The first, which
+these take when none is given, has the steps whose source is @racket['person] and those of the assistant. The other, @tt{assistants}, has only the assistant's.
+
+@defproc[(assistant-source [request exact-positive-integer?]) list?]{The source of all that one request to the assistant changed.}
+@defproc[(assistant-source? [v any/c]) boolean?]{Whether @tt{v} is such a source.}
 
 @defproc[(history? [v any/c]) boolean?]{Whether @tt{v} is a history.}
 @defstruct*[past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c] [before any/c])]{

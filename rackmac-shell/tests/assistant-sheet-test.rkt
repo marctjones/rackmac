@@ -68,6 +68,37 @@
   (check-true (string-contains? (read! view) "B5: =B4*2 (shows 50)"))
   (close-all!))
 
+(test-case "Undo Changes takes back a request and leaves other cells of the person's; the changed cells are marked"
+  (define view (opened "back.xlsx" book))
+  (define n (number-of view))
+  (define (marks) (hash-ref (document-record-derived (view-record (current-workspace) view)) 'assistant-changes #f))
+  (define (typed! row column text) (check-equal? (run! view 'change-sheet (list "Goods" (list 'cells (list (list row column text)))) "Typing") 'done) (turns))
+  (ask! (calls (cells-of n "Goods" "A1" "Green tea" "B1" "20") (cells-of n "Other" "C2" "Note")))
+  (define all '(("Goods" 0 0) ("Goods" 0 1) ("Other" 1 2)))
+  (define (in-order its) (sort its string<? #:key (lambda (m) (format "~s" m))))
+  (check-equal? (in-order (until "all marks" (lambda () (let ([m (marks)]) (and (pair? m) (= (length m) 3) m))))) all)
+  (check-equal? (map cdr (hash-ref (assistant-now) 'changes)) '(3))
+  (typed! 1 1 "7")
+  (check-equal? (in-order (marks)) all "what the person did is not marked")
+  (check-equal? (run! view 'assistant-next-change) 'done) (turns)
+  (check-equal? (run! view 'assistant-undo-changes) 'done) (turns)
+  (check-true (string-contains? (read! view) "A1: Tea\nB1: 10\nA2: 007\nB2: 7\n"))
+  (check-true (string-contains? (read! view) "B4: =SUM(B1:B2) (shows 17)\n\nSheet \"Other\", empty"))
+  (check-false (pair? (marks)))
+  (close-all!))
+
+(test-case "Redo Changes, and a cell that the person changed after the assistant"
+  (define view (opened "again.xlsx" book))
+  (define n (number-of view))
+  (ask! (calls (cells-of n "Goods" "B1" "20")))
+  (check-equal? (run! view 'assistant-undo-changes) 'done) (turns)
+  (check-equal? (run! view 'assistant-redo-changes) 'done) (turns)
+  (check-true (string-contains? (read! view) "B1: 20\n"))
+  (check-equal? (run! view 'change-sheet (list "Goods" '(cells ((0 1 "30")))) "Typing") 'done) (turns)
+  (check-exn #rx"same place was changed again" (lambda () (run! view 'assistant-undo-changes) (turns)))
+  (check-true (string-contains? (read! view) "B1: 30\n") "it stays")
+  (close-all!))
+
 (test-case "what cannot be done is said"
   (define view (opened "goods.xlsx" book))
   (define n (number-of view))

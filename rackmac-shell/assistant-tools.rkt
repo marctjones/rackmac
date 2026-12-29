@@ -3,7 +3,7 @@
 ;; file but those of parts; what changes something shows the person what it is and waits for the answer. A tool raises an exn:fail:user for what went wrong,
 ;; and the model is told that.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document?)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-kernel/part/undo.rkt" assistant-source?)
          "../rackmac-kernel/part/documents.rkt" "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "document-pane.rkt" "document-words.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
          "versions.rkt" "what-does-this.rkt" "window.rkt" "workspace.rkt")
 (provide
@@ -168,7 +168,7 @@
 
 ;; Whether the document says now what it was to say. When the person did something to it meanwhile that is not known, and is taken to be so.
 (define (as-asked? commits words)
-  (or (null? commits) (ormap (lambda (c) (not (pair? (hash-ref (commit-note c) 'group #f)))) commits)
+  (or (null? commits) (ormap (lambda (c) (not (assistant-source? (hash-ref (commit-note c) 'source #f)))) commits)
       (equal? (reading-words (reading-of (commit-after (last commits)))) words)))
 
 ;; ---- how Rackmac works -----------------------------------------------------------------------------------

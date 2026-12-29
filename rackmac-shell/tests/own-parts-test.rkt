@@ -90,7 +90,7 @@
 
 (test-case "a part that cannot start with what it was allowed is asked about again"
   (define at (part-folder 'must-have '((provides (service history)) (needs)) '(provide start)
-                          '(define (start grants) (provide-service! 'history #:undo void #:redo void #:steps void))))
+                          '(define (start grants) (provide-service! 'history #:undo void #:redo void #:steps void #:undo-of void #:redo-of void))))
   (load-with-approval! at #:owner shell)
   (question!)
   (click! (find (asking-window) #:role 'checkbox #:name #rx"Keep all that you can undo"))

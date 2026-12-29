@@ -75,6 +75,24 @@
   (check-equal? (all-of view) before "one step of Undo, with all formatting")
   (close-all!))
 
+(test-case "Undo Changes brings back what was there with its formatting, leaves what the person typed, and Redo makes the change again"
+  (define view (opened "back.docx" memo))
+  (define (typed! at words) (check-equal? (run! view 'replace-text (list (list at at words))) 'done) (turns))
+  (typed! 0 "Our ")
+  (define before (all-of view))
+  (run! view 'undo) (turns)
+  (change! view "closes at noon on Friday" "shuts at one on Monday" "Second thing\n" "")
+  (typed! 0 "Our ")
+  (define changed (all-of view))
+  (check-equal? (run! view 'assistant-undo-changes) 'done) (turns)
+  (check-equal? (text-in view) "Our Terms\nThe office closes at noon on Friday.\nSecond thing\nRegards\n")
+  (check-equal? (all-of view) before)
+  (check-equal? (hash-ref (assistant-now) 'changes) '())
+  (save-and-check! view "back.docx")
+  (check-equal? (run! view 'assistant-redo-changes) 'done) (turns)
+  (check-equal? (all-of view) changed)
+  (close-all!))
+
 (test-case "what it changed is marked in the document"
   (define view (opened "marked.docx" memo))
   (change! view "noon" "one")
