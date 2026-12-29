@@ -429,7 +429,7 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 | | How |
 |---|---|
 | **Redefine a command or a named function** | Register it again. The name is looked up at each call, so the next call gets the new one |
-| **Go round one** | A wrap is an entry with its own name and part, shown in Explain, removed with its part. It needs `wrap` |
+| **Go round one** | A wrap is an entry with its own name and part, shown in Explain, removed with its part. It needs `wrap`. A command can be gone round, and so can each function at the top of a part's module |
 | **Replace a whole part** | Give another part its names. The person chooses, and the shipped one stays as the fallback |
 | **Change one definition inside a part** | A patch: one definition, in a file of the person's. The loader makes a patched copy of the part, which takes its place. It keeps the hash of what it replaced, so an update that changed that shows both. |
 | **Load a changed part again** | The steps of replacing. The kernel holds the documents, so ending the part that shows them loses nothing |
@@ -440,8 +440,21 @@ private, and the technique is copied). Shipped parts are compiled closed, for sp
 
 **As built (#1060).** Tools > Change This Definition, with the caret in a program of Rackmac's own, makes the patch. A folder in the person's parts has all patches of one part, each in a file of its
 own ([KERNEL.md](KERNEL.md) 9.6). The Parts window lists them, compares each with Rackmac's own, and takes it back. When an update changed a patched definition, no patch of that part is used until
-the person keeps theirs or takes it back. A definition is one at the start of a module's forms; one inside another is changed with that. What is not built is giving a definition a new value in a part
-that goes on: Load This Part replaces the part.
+the person keeps theirs or takes it back. A definition is one at the start of a module's forms; one inside another is changed with that.
+
+**In a part that goes on.** Each function at the top of a module of a person's part stands behind a procedure that looks up the present one at each call (`rackmac-kernel/private/live.rkt`), and the module is compiled so that
+its names can be given new values. Tools > Run This Definition, with the caret in it, runs the definition inside the part, and all that was given the function before uses the new one: a command, a key, an open panel.
+Only the person can choose it. The Parts window lists what was changed so, compares it with what the part had when it was loaded, and takes it back. It ends when the part is loaded again. It is not Keep: that is saving the
+file and Load This Part.
+
+The same procedures are where another part's wrap of a function goes. Rackmac's own parts are compiled closed and share the program's namespace, for speed and memory. When a part that the person allowed goes round a function
+of one, that one part is loaded in the changeable form, at the start or when the person's part is turned on. A wrap runs as its own part, beside the thread that called, so a function that touches elements or signals of the
+window cannot be gone round yet.
+
+**Fewer words.** `define-command` makes a command at the top of a module, with its help and its key, and `start` can be left out. `selected-text`, `replace-selection!` and the like work on the document that the command was handed,
+so they reach no more than the longer forms (`rackmac-kernel/part/short.rkt`). Load This Part adds to the manifest what the program plainly needs (`private/unasked.rkt`). The person is asked about that as about all of it.
+
+**What is not built.** Features whose code is still in the shell and not in a part cannot be changed so ([#1045](https://github.com/marctjones/rackmac/issues/1045)), and neither can the kernel.
 
 ### 3.11 What Racket gives that Emacs Lisp cannot
 
@@ -826,6 +839,8 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.53 | Taken on 2026-12-29 with 0.54 | Nothing: the Rally language (rally #597) | Nothing |
 | 0.54 | Taken on 2026-12-29 | A sooner start (rally #681), pictures for font, size, color, highlighting, numbered lists and line spacing | `rally/startup` runs before the rest is read (#1079). The word processor's toolbar has pictures only, and Line Spacing too |
 | 0.55 | Taken on 2026-12-29 | A new look, in the families of themes that Rally has; the accent is Rally's own unless a program asks for the person's. A packaged program no longer looks for Rally's libraries where it was built (rally's notes for 0.55) | Rackmac has the new look as it is. Nothing had to change |
+| 0.56 | Taken on 2026-12-29 with 0.57. A new set of native libraries | Web pages in a window of their own (rally #673), more fills and masks (rally #658), pages side by side (rally #521) | Nothing |
+| 0.57 | Taken on 2026-12-29 | The system's libraries are no longer looked for in the folder that a program was started in. A packaged program has its modules as files (rally #652). A table of records that sorts and is edited (rally #678). The scroll thumbs of a sheet can be seen | The TLS library, which Racket loads for Rackmac, is not looked for there either (`late.rkt`, and the kernel's door to the network). No part is given anything of the installed application, whatever was approved |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 

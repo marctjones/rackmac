@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The forms in the text of a part's module, and the definitions among them (docs/REDESIGN.md §3.10). They are read as data: nothing of the part runs.
 (require racket/port racket/string)
-(provide read-forms read-form (struct-out part-definition) definitions-in-module replace-definitions form-name)
+(provide read-forms read-form (struct-out part-definition) definitions-in-module replace-definitions form-name form-around)
 
 ;; The forms after the first line, which must name the language. Every reader extension is off, so nothing of the file runs
 ;; while it is read (#851).
@@ -37,6 +37,19 @@
 (define (form-hash form)
   (define written (parameterize ([print-graph #f]) (format "~s" (syntax->datum form))))
   (apply string-append (for/list ([b (in-bytes (sha256-bytes (string->bytes/utf-8 written)))]) (string-append (if (< b 16) "0" "") (number->string b 16)))))
+
+;; The form at the top of a module's text that a place is in, or that ends there: (list name from to), the name #f for one that is no definition; or #f. What comes
+;; after it may be unfinished.
+(define (form-around text at)
+  (define in (open-input-string text))
+  (port-count-lines! in)
+  (when (regexp-match-peek #rx"^#lang " in) (void (read-line in 'any)))
+  (let next ()
+    (define form (with-handlers ([exn:fail:read? (lambda (_) eof)]) (read-form 'program in)))
+    (define from (and (syntax? form) (sub1 (syntax-position form))))
+    (cond [(or (not from) (< at from)) #f]
+          [(<= at (+ from (syntax-span form))) (list (form-name form) from (+ from (syntax-span form)))]
+          [else (next)])))
 
 ;; The forms with others in the place of some definitions: name -> forms.
 (define (replace-definitions forms new)

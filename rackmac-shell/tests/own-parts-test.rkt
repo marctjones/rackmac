@@ -51,9 +51,9 @@
   (check-equal? (run! note 'undo) 'done)
   (check-equal? (text-in note) "dear jo")
   ;; the change of the guide
-  (define old "(string-upcase words)")
+  (define old "(string-upcase (selected-text ctx))")
   (define place (caar (regexp-match-positions (regexp-quote old) (text-in program))))
-  (check-equal? (run! program 'edit-text (list (list place (+ place (string-length old)) "(string-append \"\u201C\" words \"\u201D\")"))) 'done)
+  (check-equal? (run! program 'edit-text (list (list place (+ place (string-length old)) "(string-append \"\u201C\" (selected-text ctx) \"\u201D\")"))) 'done)
   (check-equal? (run! program 'load-this-part) 'done)
   (question!)
   (check-true (says? (asking-window) #rx"changed since you allowed it"))

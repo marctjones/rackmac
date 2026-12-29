@@ -43,9 +43,9 @@
 (define (joined . parts) (string->symbol (apply string-append (map (lambda (p) (if (symbol? p) (symbol->string p) p)) parts))))
 
 (define (entries-of page)
-  (for/fold ([found (seteq)]) ([f (in-list (forms-named '(defproc defproc* defthing defstruct*) page))])
+  (for/fold ([found (seteq)]) ([f (in-list (forms-named '(defproc defproc* defform defthing defstruct*) page))])
     (match f
-      [(list 'defproc head _ ...) (set-add found (car head))]
+      [(list (or 'defproc 'defform) head _ ...) (set-add found (car head))]
       [(list 'defproc* (list (list head _) ...) _ ...) (set-union found (list->seteq (map car head)))]
       [(list 'defthing name _ ...) (set-add found name)]
       [(list 'defstruct* name fields _ ...)

@@ -53,6 +53,10 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
   person does, and takes pictures. Anywhere else each of its files says that it was skipped. When Marc asks for tests, push a tag: `try-macos-N`, `try-linux-N`,
   `try-windows-N`, or `try-all-N` for the three; where no tag can be pushed, `.github/workflows/window.yml` says how to start it by hand, and there `mac-app` makes the application for macOS and opens it (`package-test.rkt`). What a person does is a scene in `scenes.rkt`, and `window-test.rkt` plays each in a run of its own. The
   pictures are in the run's files for a day; delete them there once you have them, since that space is shared.
+- **Screen readers** (#967): the same workflow with `readers-macos`, `readers-linux` or `readers-windows` starts Rackmac under VoiceOver, Orca or NVDA, presses the keys of `rackmac-shell/tests/screen-readers/steps.rkt`
+  in a note, a Word document, a sheet, slides, a PDF file, Settings and a picture, and writes what the reader said after each into the job's log. Somebody reads that: it passes whenever the reader could be started.
+  Orca also runs in a container, with one `dbus-run-session` and `xvfb-run` for each; several at once only in process namespaces of their own, since a new Orca ends the others.
+  What is said, for who makes something that is drawn: give it a name, make a text that changes `#:live`, and don't do both for what has the keyboard, since a reader says a new name of that by itself.
 - **Never on the person's own settings.** A test that reads a setting or makes files requires `rackmac-shell/tests/isolated.rkt` first.
 - A test of something in a window uses Rally's host without a screen. Assert what is so, and not how it is drawn.
 

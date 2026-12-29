@@ -9,10 +9,18 @@ done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issu
 
 **Editing**, in the menus Format and Table: marks, headings and their levels, states, priorities, tags, scheduled days and deadlines, dates, lists, boxes (a click ticks one), and tables. A task that repeats goes to its next date when it is done. Each command is one step of Undo, and changes only the lines it is about.
 
+**Tables work out their formulas**, those under the table after `#+TBLFM:`. Column Formula and Cell Formula, in the menu Table, write one, and Calculate Table and Calculate All Tables work them out again. That happens only when you ask, as in Emacs. Known are cells
+(`$2`, `@3$2`, `@>`, `@-1`), ranges (`@2$1..@4$3`, `@I..@II`), names (`$total`, `#+CONSTANTS:`, the properties of the heading), other tables (`remote(NAME, …)`), days and durations (`;T`), ways to write a number (`;%.2f`), and some fifty functions such as `vsum`, `vmean` and `if`.
+A formula in Emacs Lisp, or with something else that is not known, leaves its cells as they are, and you are told which one and why. Rows and columns can be added, moved and taken away in a table with formulas, and the formulas go along.
+
 **Collapsing** a section to its heading is Rackmac's own, in the menu View and by the triangle beside the heading, and works from the outline that this gives. A heading that is moved while it is collapsed opens.
 
 **Tasks in Today:** the `.org` files in your folders of notes are listed there, and the panel Today has their open tasks among those of your notes. There a task can be done, started, cancelled or given another day. A deadline is the day
 that it is due, or else the scheduled day. Under one that says `COMMENT`, or has the tag `ARCHIVE`, nothing is a task.
+
+**The agenda** is the panel Org Agenda, over all `.org` files in your folders of notes. In the menu View, Org Agenda shows what the next seven days have, and Org Agenda from a Day those from another day on. A day has deadlines, scheduled days and other dates in `<>`, with their
+repeats and ranges; today also has what is overdue and what is due soon, within 14 days or as the deadline says (`-3d`). Open Org Tasks lists every heading that is not done, and Search Org Headings finds headings as Org's own searches do: `+work-later`, `boss|urgent`,
+`PRIORITY="A"`, `EFFORT>2`, `DEADLINE<="<+1w>"`, `Owner={^J}`, `+work/WAIT|NEXT`, `/!`. A click goes to the heading. The menu of a row gives it its next state, a scheduled day or a deadline, in a file that is open or not.
 
 **Moving a heading:** Move Heading To, in the menu Edit, moves the heading at the caret with all under it to the end of another heading, in this file or in another `.org` file in your folders of notes, or to the end of a file. Its levels
 change with it. A state that the other file does not know is said, and then nothing moves. Links to the heading are not changed. In Emacs this is `org-refile`.
@@ -31,17 +39,38 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 
 **Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
 
-**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; show an agenda of its own; run code; export; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
+**Export**, in the menu File, makes a Word file, a web page or a Markdown file; the Org file stays as it is. Export as PDF and Print are Rackmac's own and print the text as it shows. What goes along is as in Emacs: nothing under `:noexport:` or `COMMENT`, only
+what has the tag `export` if anything has, no properties, planned days or `LOGBOOK`, and of a block of code what `:exports` says. Of `#+OPTIONS:` it follows `title`, `author`, `date`, `email`, `todo`, `tags`, `pri`, `tasks`, `stat`, `arch`, `d`, `p`, `c`, `prop`, `^`, `-`,
+`*`, `<`, `f`, `|`, `:`, `e` and `\n`. Macros of the file are filled in. No code is run, so a result that is not in the file yet is missing, and you are told. Otherwise than in Emacs there is no table of contents, headings have no numbers, and a formula of LaTeX is only its text.
+What is written for HTML alone goes only into the Markdown file. Bibliographies and `\to` and other names that only Org has are not filled in.
+Files that `#+INCLUDE:` names go along, whole, as a block, or the part after `::` or of `:lines`, when they are in the folder of the Org file or in one of your folders of notes. One that cannot be read is said when the export is done.
+
+**Code:** Run Code Block, in the menu Format, runs the block of Python or Racket at the caret and puts its result below it under `#+RESULTS:`, as Emacs writes it. Rackmac shows the code and asks before it runs it for the first time, and again when a character of it
+changed. The code runs apart from Rackmac: it cannot reach your files, the network or other programs, and ends after a minute. Followed are `:results` (`value`, `output`, `raw`, `drawer`, `code`, `org`, `html`, `list`, `table`, `verbatim`, `silent`, `append`, `prepend`), `:wrap`,
+`:eval no`, and `:var` with a number, a text in quotes, or the name of a table, a list or a result in the file. As in Org, a Python block gives what it returns, and with `:results output` what it prints. A Racket block always gives what it prints. A block whose header asks for
+something else that would change what runs, such as `:session`, `:dir`, `:file` or a cell of a table, is not run, and you are told why. With `:noweb`, `<<name>>` stands for the code of the block with that name, or of all with `:noweb-ref name`, where it is run, written to a file or exported.
+
+**Code to files** (tangling): Write Code to Files, in the menu Format, writes each block to the file that `:tangle` in its header names, as `org-babel-tangle` does. You choose the folder, and nothing is written outside it. A name that starts with `~/` works when that folder has it in it.
+Rackmac asks before it replaces a file that it did not write itself or that was changed since, and before it makes a hidden file or a program. Folders that are not there are made. Followed are `:shebang`, `:padline`, `:prologue`, `:epilogue`, `:var` for Python, Racket and shells, and `:noweb`.
+Nothing is run. Comments that lead back to the Org file (`:comments`) are not written, and changes in the files are not brought back.
+
+**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; code in other languages, code within a line and `#+CALL:`; export to LaTeX, OpenDocument or slides; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|
 | `parser.rkt` | Reads Org text, and after an edit only what the edit touched. Knows nothing of Rackmac |
 | `edits.rkt`, `lists.rkt`, `tables.rkt`, `dates.rkt` | What each command changes, as a list of replacements. They know nothing of Rackmac |
+| `formulas.rkt`, `calculate.rkt`, `numbers.rkt` | What the formulas of a table come to: which cells they are about, what an expression is worth, and how a number is written |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
 | `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
+| `agenda.rkt`, `match.rkt` | What each day has, and what a search finds |
+| `agenda-panel.rkt` | The panel Org Agenda and its commands |
+| `export.rkt`, `exports.rkt` | An Org file as Markdown, and the commands that make a Word file, a web page or a Markdown file of it |
+| `code.rkt` | What is in a block of code, what its header says, and where its result stands |
+| `running.rkt`, `code-commands.rkt` | Which code a block runs and how its result stands in the file, and the command that has Rackmac run it |
 | `sections.rkt` | What a heading has under it, how it reads under another one, and what an archive has |
 | `clocks.rkt` | What is being timed, how long headings took, and tables of that |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |
 
-**Tests** are in `extensions/tests/org/`, for `raco test`. They open no window and need no Emacs: what Emacs answered is kept in `trees/`. `run.sh trees` asks an installed Emacs again.
+**Tests** are in `extensions/tests/org/`, for `raco test`. They open no window and need no Emacs: what Emacs answered is kept in `trees/`, for formulas in `formulas.rktd` and for the agenda in `agenda.rktd`. `run.sh trees` asks an installed Emacs again.

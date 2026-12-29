@@ -205,6 +205,10 @@ back to it, `round-focused?` and `hear-round!` say that it has it, `show-in-roun
 the next one when the notes change, while the element is in the window. An `answer` has `group`s of rows, each with its `found-kind`, `found-fields`, `found-cells` and `found-days`; `cell-words` says a value as a person reads it. `go-to-found!` shows
 one in its note, `finish-found!` ticks a task there, and `change-question!` asks the person for another question. The part opens no file and is given no path.
 
+The same library has all files of the part's own kind in those folders (`rackmac-shell/text-readers.rkt`), for a panel over them such as an agenda. The part registers a `text-readers` entry under the name of the kind, a procedure of a file's name and text, beside
+its `text-tasks` entry. `(texts-read ctx kind)`, asked in what a panel shows, gives a `read-text` for each file with what the procedure made of it, or `#f` while they are read, and the panel is asked again when a file changes. A row's value can be a
+`found-in-text`, a place in one, with the panel's type `found-in-text`: a click goes there (`open-found-in-text`), and a command of the part's takes it as its argument (`found-in-text-type`, `found-in-text-in`). `change-read-text!` changes such a file, open or not. `extensions/org/agenda-panel.rkt` does all of this.
+
 `rackmac/notes` (`rackmac-shell/note-names.rkt`) needs `(notes names)`. For a view of a document it gives `note-names`, which `[[ ]]` can name, `note-headings` of one of them, `file-target`, what a link to a file beside the
 document says, and `link-refusal`, why Rackmac would not open a link. It gives names and never a path.
 
@@ -216,6 +220,8 @@ with the functions of all parts, and `view-question-type`, for an argument that 
 `put-answer` puts what a view finds now into the note as a table, and `open-or-make-note` opens a note in the first folder of notes, and makes it when it is not there.
 
 The commands for tasks, code, export and import need more that is Rackmac's, and `rackmac/markdown` has it as well. `task-on`, `line-edits` and the names beside them (`note-tasks.rkt`) find the task that a place is in and say what a change of it comes to.
+`named-texts` (`rackmac-shell/named-texts.rkt`) gives the texts of files that the document of a context names, such as those of `#+INCLUDE:`, when they are in its folder or in a folder of notes and are not hidden. The part gets no path.
+
 `note->word`, `note->web` and `document->note` (`rackmac-shell/note-copies.rkt`) turn a note into the bytes of a .docx file or a web page, and a word processor's document into a note. They are Rackmac's own work, in the background, and do not count
 against the part, since a long note takes longer and more memory than a callback may. What is given to them and comes back are texts, bytes and places: a tree of a note cannot leave the part, because it holds tables that can still change.
 
@@ -224,6 +230,7 @@ What a command of a part's cannot do itself, it calls, each with its grant `(cal
 | Command | What it does |
 |---|---|
 | `choose-new-file` | Asks where a new file goes, and then runs a command of the part's that is given a grant to write it, and one for the folder of its pictures if it asked for that (`rackmac-shell/exporting.rkt`) |
+| `write-files` | Asks for a folder and writes several files in it, each a `file-to-make` with its name, its text and whether it is a program. All stay in that folder, and the person is asked before one is replaced that Rackmac did not write (`rackmac-shell/written-files.rkt`) |
 | `open-new-file` | Shows the file that the part has just written in a tab |
 | `run-code-apart` | Runs a block of code in the system's sandbox, after the person's yes for exactly that text, and then the part's command with what it printed. `stop-code-block` ends it, and `forget-allowed-code` takes every yes back (`rackmac-shell/code-apart.rkt`) |
 | `show-explanation` | Shows a title and words in a window of their own, with a button for a command if it is given one (`rackmac-shell/explanation.rkt`) |

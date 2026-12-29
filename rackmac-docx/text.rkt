@@ -382,7 +382,7 @@
     (define its (drawing-of e))
     (and its (list name (* 4/3 (drawing-width its)) (* 4/3 (drawing-height its)) name (drawing->data its) 'drawing)))
   ;; One copy of a part, however often it is shown.
-  (define (bytes-of part) (and part (hash-ref! pictures part (lambda () (let ([b (package-ref (docx-pkg d) part)]) (and b (bytes->immutable-bytes b)))))))
+  (define (bytes-of part) (and part (hash-ref! pictures part (lambda () (package-picture (docx-pkg d) part)))))
   ;; The first part of this type that a part leads to.
   (define (part-of-type from type)
     (for/first ([r (in-list (part-rels (docx-pkg d) from))] #:when (and (rel-type r) (string-suffix? (rel-type r) type) (rel-target r) (not (equal? (rel-mode r) "External"))))

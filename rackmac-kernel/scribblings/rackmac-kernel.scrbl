@@ -1833,11 +1833,16 @@ on trial that no longer fit.
 (delete-directory/files asking)
 ]}
 
-@defproc[(try-in-part [part owner?] [text string?] [out output-port?]) (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?))))]{
+@defproc[(try-in-part [part owner?] [text string?] [out output-port?] [#:module module (or/c #f string?) #f] [#:source source (or/c #f string?) #f]
+                      [#:line line exact-positive-integer? 1]) (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?))))]{
 Runs the expressions and definitions that a person typed, inside a part that is loaded: with the names of its main module, the part
 language and the part's grants, and no more. What they print goes to @racket[out], and so does each result. It gives @racket[#f], or the
 message of what was raised, which ends it, with the file and the line of the part where that was, if it was in the part. There is no deadline: ending the
 thread that called it ends it. No part may call it.
+
+@racket[module] is the file of the part whose names it has, and the main one when it is @racket[#f]. @racket[source] and @racket[line] say which file the
+text is from and at which line it begins there, for the place of an error. A definition of a name that the module has takes the place of the one there, for all
+that call it, also those that were given the function before. @racket[live-changes] lists what was changed so.
 
 @examples[#:eval ev
 (define trying (make-temporary-directory))
@@ -1849,6 +1854,57 @@ thread that called it ends it. No part may call it.
 (try-in-part (part-owner tried) "(half 'a)" (current-output-port))
 (end-part! tried)
 (delete-directory/files trying)
+]}
+
+@defproc[(form-around [text string?] [at exact-nonnegative-integer?]) (or/c #f (list/c (or/c symbol? #f) exact-nonnegative-integer? exact-nonnegative-integer?))]{
+The form at the top of a module's text that the place is in, or that ends there: what it defines, or @racket[#f], and from where to where it is. It gives @racket[#f] between two
+forms. What comes after the form may be unfinished.
+
+@examples[#:eval ev
+(form-around "#lang rackmac/part\n(define n 5)\n(display n" 25)
+(form-around "#lang rackmac/part\n(define n 5)\n(display n" 34)
+]}
+
+@defproc[(unasked-requests [path path-string?]) (listof known-request?)]{
+What the program of the part at @racket[path] plainly needs and its manifest does not ask for: what it takes with @racket[granted] or out of its grants, commands of others that it runs or gives a
+key, what it goes round, and what the libraries and kinds that it uses need. The program is read and not run. Nothing is given by this: whoever adds the requests to the manifest is asked
+about them as always. It never gives @racket['(full)], or the taking of a name.
+
+@examples[#:eval ev
+(define asks (make-temporary-directory))
+(with-output-to-file (build-path asks "part.rktd") (lambda () (write '(part 1 (id asks)))))
+(with-output-to-file (build-path asks "main.rkt")
+  (lambda () (displayln "#lang rackmac/part\n(define-command (words ctx) (insert-text! ctx (clipboard-text (granted '(clipboard-read)))))")))
+(unasked-requests asks)
+(delete-directory/files asks)
+]}
+
+@deftogether[(
+@defproc[(live-changes [part owner?]) (listof live-change?)]
+@defproc[(take-back-change! [part owner?] [change live-change?]) (or/c #f (cons/c string? (or/c #f (cons/c string? exact-positive-integer?))))]
+@defstruct*[live-change ([module string?] [name (or/c symbol? #f)] [text string?] [before (or/c string? #f)] [entries list?]) #:omit-constructor]
+)]{
+What @racket[try-in-part] changed in a part since it was loaded, the newest first. Each is in @racket[module]. @racket[name] is what was defined, and
+@racket[#f] for an expression that registered something, whose entries are @racket[entries]. @racket[before] is the text of the definition when the part was
+loaded, or @racket[#f] when there was none. @racket[take-back-change!] runs that text again, takes away the entries, and gives what @racket[try-in-part] gives.
+A change is gone when the part is loaded again.
+
+@examples[#:eval ev
+(define greeting (make-temporary-directory))
+(with-output-to-file (build-path greeting "part.rktd") (lambda () (write '(part 1 (id greeting)))))
+(with-output-to-file (build-path greeting "main.rkt")
+  (lambda () (displayln "#lang rackmac/part\n(provide start)\n(define (greet) \"Hello\")\n(define (start granted) greet)")))
+(define greeter (load-part! greeting #:from 'person))
+((part-started greeter))
+(try-in-part (part-owner greeter) "(define (greet) \"Hi\")" (current-output-port))
+((part-started greeter))
+(define change (car (live-changes (part-owner greeter))))
+(live-change? change)
+(list (live-change-module change) (live-change-name change) (live-change-text change) (live-change-before change) (live-change-entries change))
+(take-back-change! (part-owner greeter) change)
+((part-started greeter))
+(end-part! greeter)
+(delete-directory/files greeting)
 ]}
 
 @deftogether[(
@@ -1887,6 +1943,22 @@ Whether a part may be handed the file at all. What is Rackmac's own, such as the
 
 @examples[#:eval ev
 (may-be-granted? (build-path (find-system-path 'temp-dir) "rackmac-note.txt"))
+]}
+
+@defproc[(real-place [path path?]) path?]{
+The same place with no link in it, for a complete path. The file need not exist. Raises when a link on the way leads to something that is not there.
+
+@examples[#:eval ev
+(path? (real-place (build-path (find-system-path 'temp-dir) "not" "there")))
+]}
+
+@defproc[(below? [path path?] [folder path?]) boolean?]{
+Whether the path is the folder or in it, wherever links lead. A program that writes files whose names somebody else chose asks this first.
+
+@examples[#:eval ev
+(define temp (find-system-path 'temp-dir))
+(below? (build-path temp "a" "b.txt") temp)
+(below? (build-path temp 'up "b.txt") temp)
 ]}
 
 @; ===================================================================================================

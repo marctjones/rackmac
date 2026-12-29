@@ -3,9 +3,10 @@
 ;; nothing, and says so to the browser. It is light or dark as the reader's system is, and prints.
 ;;
 ;; As in the Word file (word.rkt), what only means something beside the note's other files is there as its words alone: a link to another note or to a file. A link to a heading of the
-;; note leads there. The fields at the top of the note and hidden comments (<!-- -->) are not in it; other HTML is there as it is written, as the note shows it.
+;; note leads there. The fields at the top of the note and hidden comments (<!-- -->) are not in it. <u>, <sub> and <sup> do what they say; other HTML is there as it is
+;; written, as the note shows it.
 (require racket/contract/base racket/list racket/string net/base64 net/uri-codec xml
-         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/footnotes.rkt" "html-marks.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
          (only-in "word.rkt" web-address word-picture-bytes word-picture-height word-picture-width word-picture?))
 (provide
  (contract-out
@@ -102,9 +103,10 @@ css
                    (width . ,(number->string (word-picture-width its))) (height . ,(number->string (word-picture-height its)))
                    ,@more)))
   (define (inlines is link?)
-    (for/list ([i (in-list is)])
+    (for/list ([i (in-list (html-marks is written))])
       (define (within name children) (e name (inlines children link?)))
       (cond
+        [(html-mark? i) (within (string->symbol (html-mark-name i)) (html-mark-children i))]
         [(md:text? i) (md:text-value i)]
         [(md:soft-break? i) "\n"]
         [(md:hard-break? i) (e 'br)]

@@ -66,6 +66,11 @@
                            #:arguments (list (make-argument 'page string-type #:prompt "Number of the page")))
              #:scope here)
   (register! 'menu-item 'pdf-go-to-page (menu-item 'pdf-go-to-page 'view 7 10) #:scope here)
+  (register! 'command 'pdf-read-as-text
+             (make-command 'pdf-read-as-text read-as-text! #:applies read-here?
+                           #:title "Read as &Text" #:help "Opens the words of all pages in a tab of their own, where the keyboard and a screen reader go through them by letters and lines.")
+             #:scope here)
+  (register! 'menu-item 'pdf-read-as-text (menu-item 'pdf-read-as-text 'view 9 10) #:scope here)
   (add-command! 'pdf-turn-right "Turn Page &Right" "Turns the page that shows a quarter to the right, to read it. The file does not change." (turn 90) 8 10)
   (add-command! 'pdf-turn-left "Turn Page &Left" "Turns the page that shows a quarter to the left, to read it. The file does not change." (turn -90) 8 20))
 (define ((turn by) v) (unless (pdf-view-turn! v by) (tell-person! "The program that reads PDF files here cannot turn pages.")))
@@ -120,6 +125,16 @@
   (when (string? made) (error made))
   (define words (string-append "This copy is without the restrictions." (if (second made) " The signatures in it no longer hold. Those in the file itself still do." "")))
   (void (run-named-command 'open-copy ctx (copy-name ctx " without restriction.pdf") (first made) #f (string->immutable-string words))))
+;; The words of the pages as a text, since the pages themselves have no place where the keyboard is.
+(define (read-as-text! ctx)
+  (define s (read-already (context-value ctx)))
+  (when (shown-pdf-refuses? s 'copy) (error (refused-words 'copy)))
+  (define pages (for/list ([i (in-range (shown-pdf-count s))]) (string-trim (shown-pdf-text s i))))
+  (when (andmap (lambda (words) (string=? words "")) pages) (error "This file has no words that can be read. Its pages may be pictures, as those of a scan are."))
+  (define all (string-join (for/list ([words (in-list pages)] [i (in-naturals)])
+                             (string-append (shown-pdf-page-words s i) "\n\n" (if (string=? words "") "This page has no words that can be read." words) "\n"))
+                           "\n"))
+  (void (run-named-command 'open-copy ctx (copy-name ctx " as text.txt") (string->bytes/utf-8 all) #t)))
 (define (read-here? ctx) (and (kind-value? (context-value ctx)) (read-already (context-value ctx)) #t))
 (define (add-change! name title help run applies group order #:arguments [arguments '()] #:key [key #f] #:context [in-context #f])
   (define (run-unless-refused ctx . given)

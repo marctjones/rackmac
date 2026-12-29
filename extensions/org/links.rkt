@@ -3,7 +3,7 @@
 ;; address of the web, a file or a place in this file. Links that would run something, such as shell: and elisp:, stay what they are,
 ;; and Rackmac says that it does not open them.
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide link-at-place title-of)
+(provide link-at-place title-of commented? unescaped whole-address place-of)
 
 (define (inside-text s n) (substring s (node-inside n) (node-inside-end n)))
 (define (stop n) (- (node-end n) (node-blank n)))
@@ -12,6 +12,11 @@
   (define state (cadr (node-facts h)))
   (define words (string-trim (regexp-replace #px"[ \t]+:[^ \t]+:[ \t]*\r?$" (regexp-replace #px"^\\*+[ \t]*" line "") "")))
   (string-trim (regexp-replace #px"^\\[#[A-Za-z0-9]+\\]" (string-trim (if state (substring words (string-length state)) words)) "")))
+
+;; The agenda of Emacs takes a heading for commented out by its line, also where the parser does not because a priority comes after the word.
+(define (commented? s h)
+  (define state (cadr (node-facts h)))
+  (regexp-match? (pregexp (string-append "^\\*+[ \t]+" (if state (string-append (regexp-quote state) "[ \t]+") "") "COMMENT(?:[ \t\r\n]|$)")) s (node-begin h)))
 
 ;; -> (list from to where words) or #f. where: a target for document-link, or a place in this text.
 (define (link-at-place d place)

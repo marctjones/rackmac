@@ -38,3 +38,13 @@ for i in range(30):
     for _ in range(4): b.text_frame.add_paragraph().text = sentence(9)
     sl.shapes.add_picture(picture(i), In(7.3), In(2), width=In(5.5))
 p.save(out / "deck.pptx")
+# the long document's words as plain text, Markdown and Org
+def words(head, bold, italic):
+    lines = []
+    for q in docx.Document(out / "long.docx").paragraphs:
+        kind = q.style.name
+        if kind.startswith("Heading"): lines.append(head * int(kind[-1]) + (" " if head else "") + q.text.strip()); continue
+        t = "".join(((m := bold if r.bold else italic if r.italic else "") + r.text.strip() + m + " ") for r in q.runs if r.text.strip())
+        if t: lines.append(("1. " if "List" in kind else "") + t.strip())
+    return "\n\n".join(lines) + "\n"
+for name, marks in (("long.txt", ("", "", "")), ("long.md", ("#", "**", "*")), ("long.org", ("*", "*", "/"))): (out / name).write_text(words(*marks))

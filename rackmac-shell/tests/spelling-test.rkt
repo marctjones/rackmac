@@ -110,7 +110,7 @@
   (define view (open-file! (put! "k.txt" (string-append "mzt\n" (string-append* (make-list 2400 "caat "))))))
   (turns 30)
   (caret! view 1)
-  (click! (last (find-all shell #:name "Document")) #:button 'right)
+  (click! (last (find-all shell #:role 'text-input #:name "k.txt")) #:button 'right)
   (turns 20)
   (check-equal? (for/list ([h (in-list (find-all shell #:role 'menu-item))] #:when (member (accessibility-node-name (handle-node h)) '("cat" "mat" "sat"))) (accessibility-node-name (handle-node h)))
                 '("cat" "mat" "sat") "for mzt, mat would be the first")

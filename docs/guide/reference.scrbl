@@ -12,7 +12,7 @@
 This page has every name that is Rackmac's own in the language of a part and in the libraries a part can require. How to
 make a part is in the guide, @tt{docs/guide/parts.scrbl}, and its programs, in @tt{docs/guide/parts}, show most of these names at work.
 
-A @italic{part} begins with @tt{#lang rackmac/part}, and provides a procedure @tt{start} that is called with the part's grants.
+A @italic{part} begins with @tt{#lang rackmac/part}. Its main file runs when the part is turned on, and a procedure @tt{start} that it defines is called then with the part's grants.
 Everything a part registers is taken away when the part is turned off or loaded again.
 
 @table-of-contents[]
@@ -51,7 +51,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
-and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}, and @tt{rackmac/note-questions}, for what a view finds in all notes, which needs @tt{(notes tasks)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}, and @tt{rackmac/note-questions}, for what a view finds in all notes, and for the texts of all files of the part's own kinds, which needs @tt{(notes tasks)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -91,7 +91,7 @@ is called with a hash from each request to its grant. A command that needs less 
        (list @tt{(clipboard-read)} "Reading the clipboard")
        (list @tt{(open-with-system)} "Opening links and files in other programs")
        (list @tt{(observe-input)} "Being told of the keys that are pressed")
-       (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes")
+       (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes, and reading and changing those files")
        (list @tt{(notes names)} "The names of the notes that a link can lead to, and of the headings in them, and whether a file is beside an open document")
        (list @tt{(documents titles)} "The names of the open documents")
        (list @tt{(documents read)} "The above, and what is in every open document")
@@ -138,6 +138,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-pages} "a symbol" @elem{a procedure of a document's record that gives a @racket[paper-look], to have it shown on pages, or @tt{#f}. It is asked on every key} @tt{(documents read)})
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
+       (list @tt{text-readers} "the kind of document, the part's own" @elem{a procedure of a file's name and its text, which gives what a panel or a search of the part's own needs of it (@tt{texts-read} in @tt{rackmac/note-questions})} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
        (list @tt{line-break} "a symbol" @elem{a procedure of the document's record and the place where a single line break is typed, that gives a @racket[line-break] to make in its place, or @tt{#f}} @tt{(documents read)})
@@ -183,6 +184,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{margin-typing} "a symbol" @elem{what makes the headers, footers and texts of @tt{page-feet} ones that are edited in the page. A procedure of a document's record, the place as @racket[margin-of] has it, a list of edits of the text there, each a list of from, to and new words, and what goes with the change. It gives the change of the document that they are, or @tt{#f}. The document of a text that is edited so ends with a line break} @tt{(documents change)})
        (list @tt{page-decorations} "a symbol" @elem{the same, also given whether the view shows the document on its pages} @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
+       (list @tt{heard-at-caret} "a symbol" @elem{what a screen reader says of the place where the caret is, besides the text, such as @tt{"Heading 2"}: a procedure of a document's record, the place, and where the caret was before, or @tt{#f}. @tt{""} says nothing, and @tt{#f} that it is not known yet, so that it is asked again} @tt{(documents read)})
        (list @tt{prose} "the kind of document" @elem{a procedure of a document's record and two places, where a line starts and where one ends. It says what is to be known of ranges between them, each a list of two places and @tt{'other} for what is not prose, such as code, @tt{'gone} for what is not part of the words, such as deleted text, or a language, such as @tt{"en-GB"}; or it gives @tt{#f} when nothing in the document is prose. Spelling is checked in the rest, in the system's own language where none is named. A kind without one is not checked} @tt{(documents read)})
        (list @tt{change-listener} "a symbol" @elem{a procedure of a @tt{commit}} @tt{(documents read)})
        (list @tt{change-filter} "a symbol" @elem{a procedure of an @tt{edit} and the document's value, that gives a change, or @tt{#f} to refuse it}
@@ -207,6 +209,49 @@ A command has to be registered before the key, menu item or button that runs it.
 (register! 'key-binding (key-chord "Mod+Alt+Shift+3") shout #:scope (in-mode 'drafting #:kind 'markdown))
 (register! 'key-binding (key-chord "Mod+Alt+Shift+4") shout #:scope (in-region 'code-block))
 (register! 'key-binding (key-chord "Mod+Alt+Shift+5") shout #:scope (in-document 1))
+}|
+
+@bold{In fewer words}
+
+These are made of the names above and below, and do nothing that those cannot do. Running one again in a part that goes on takes the place of what it added before.
+
+@defform[(define-command (name ctx [argument type option ...] ...) help option ... body ...)]{
+Defines the procedure @tt{name}, and registers a command that calls it. @tt{help} is a string and may be left out. The options are @tt{#:title}, which is made of the name when it is left out; @tt{#:key}, a string as for
+@racket[key-chord]; @tt{#:applies}, @tt{#:repeatable?} and @tt{#:scope}. An argument's options are those of @racket[make-argument]. What the body gives is ignored, unless it is an invocation or a list of them.}
+@defproc[(selected-text [ctx context?]) string?]{What is selected in the text that the command is run in, and @tt{""} when only the caret is there.}
+@defproc[(caret-position [ctx context?]) exact-nonnegative-integer?]{Where the selection ends, which is where the caret is when nothing is selected.}
+@defproc[(whole-text [ctx context?]) string?]{All of the text, as it is now.}
+@defproc[(replace-selection! [ctx context?] [words string?]) void?]{Puts the words in the place of what is selected.}
+@defproc[(insert-text! [ctx context?] [words string?]) void?]{Puts the words where the selection ends.}
+@defproc[(replace-text! [ctx context?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [words string?]) void?]{Puts the words in the place of what is between the two positions, in the text as it is now.}
+@defproc[(in-text? [ctx context?]) boolean?]{Whether a text is in front: for @tt{#:applies}.}
+
+These work in a command made with @racket[define-command], and in what that calls. What is selected is found again after each change, and all the changes are one step for Undo.
+
+@example[#:runs 'frame #:in "tea"]|{
+(define-command (frame ctx)
+  "Puts a line in a frame of dashes."
+  #:key "Mod+Alt+Shift+6" #:applies in-text?
+  (define words (whole-text ctx))
+  (replace-text! ctx 0 (string-length words) (string-append "- " words))
+  (insert-text! ctx (if (= 0 (caret-position ctx)) "" " -")))
+(define-command (loud ctx)
+  (replace-selection! ctx (string-upcase (selected-text ctx))))
+}|
+
+@defproc[(bind-key! [key string?] [command symbol?] [#:scope scope scope? everywhere]) void?]{Gives the command that key. For a command of somebody else's it needs the grant to call it.}
+@defproc[(wrap-command! [command symbol?] [around procedure?]) void?]{Has @tt{around} called in the place of the command, with a procedure that does what the command did, the context and the command's arguments.
+For a command of somebody else's it needs the grant @tt{(wrap (command name))}.}
+@defproc[(wrap-function! [part symbol?] [file string?] [name symbol?] [around procedure?]) void?]{The same for a function that is defined at the top of a file of a part, with that function and its arguments.
+It needs the grant @tt{(wrap (function "part/file.rkt/name"))}.}
+@defproc[(granted [request list?]) grant?]{What the part was given for that request. It raises an exception when that was not allowed.}
+
+@example[#:needs '((wrap (function "text/main.rkt/replace")) (clipboard-read))]|{
+(define-command (hello ctx) (void))
+(bind-key! "Mod+Alt+Shift+7" 'hello)
+(wrap-command! 'hello (lambda (next ctx . arguments) (apply next ctx arguments)))
+(wrap-function! 'text "main.rkt" 'replace (lambda (next . arguments) (apply next arguments)))
+(grant-request (granted '(clipboard-read)))
 }|
 
 @bold{Settings and kinds of document}
@@ -1032,11 +1077,11 @@ text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racke
 @example[#:libraries '(rackmac/shell)]|{
 (define (say-where context)
   (define open (margin-of context))
-  (tell-person! (if open (format "The caret is at ~a of a text in the margin." (third open)) "The caret is in the text.")))
+  (tell-person! (if open (format "The caret is at ~a of a text in the margin." (list-ref open 2)) "The caret is in the text.")))
 (register! 'command 'say-where (make-command 'say-where say-where #:title "Say Where" #:help "Says which text is edited."))
 }|
 
-@example[#:libraries '(racket/list rackmac/shell rackmac/text) #:needs '((documents read))]|{
+@example[#:libraries '(racket/list rackmac/elements rackmac/shell rackmac/text) #:needs '((documents read) (view elements))]|{
 (register! 'command 'tidy-lines
            (make-command 'tidy-lines (lambda (context) (void)) #:title "Tidy Lines" #:help "Puts the chosen lines in order."))
 (register! 'setting 'example.sort (make-setting-spec 'example.sort symbol? 'up #:doc "Which way lines are sorted."))
@@ -1057,8 +1102,9 @@ text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racke
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
-(register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
-(list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
+(define log-words (kind-words "Log" "Logs" "New &Log" 50))
+(register! 'kind-words 'log log-words)
+(list (kind-words-name log-words) (kind-words-order log-words))
 (define counted (beside-view 'line-count 'without-count #f (lambda (p caret go! alone?) (element-view "Line count" (lambda () (text "3 lines"))))))
 (register! 'text-beside 'log counted #:scope (in-kind 'log))
 (list (beside-view? counted) (beside-view-when counted) (beside-view-off counted) (beside-view-alone counted) (procedure? (beside-view-make counted)))
@@ -1349,7 +1395,7 @@ the other's: Rackmac writes no other. Archive Heading needs a @tt{text-sections}
 What an entry of the kind @tt{line-break} gives for a line break that is typed: the @tt{edits} that are made in its place, each from, to and the words there, as one step of Undo that is called @tt{label}, and where the caret is then, in the text
 after them. The first entry that gives one is taken. With @racket[#f] from all of them, and where one fails, Enter is a line break.}
 
-@example[#:libraries '(rackmac/shell) #:needs '((documents read))]|{
+@example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
 ;; Enter in a line that begins with > begins the next one so too
 (register! 'document-kind 'quotes (make-text-kind 'quotes #:doc "Quotes." #:files '("*.quotes")))
 (define (next-quote record at)

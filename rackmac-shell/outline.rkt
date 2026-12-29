@@ -65,14 +65,15 @@
     [(null? readers) '()]
     [else
      (define reader (entry-value (first readers)))
+     (define asked (cons (entry-id (first readers)) (functions-now)))
      (define last-read (hash-ref read-headings record #f))
      (cond
-       [(and last-read (eq? (car last-read) reader)) (cdr last-read)]
+       [(and last-read (equal? (car last-read) asked)) (cdr last-read)]
        [else
         (define headings (reader record))
-        (hash-set! read-headings record (cons reader headings))
+        (hash-set! read-headings record (cons asked headings))
         headings])]))
-;; The menus and the toolbar ask at every move of the caret whether there are any, and the document is the same then: record -> (cons reader headings)
+;; The menus and the toolbar ask at every move of the caret whether there are any, and the document is the same then: record -> (cons asked headings), where asked says which reader it was, and how its functions stood
 (define read-headings (make-weak-hasheq))
 (define (headings-in w view) (headings-of (view-record w view) (chain-at w view)))
 
@@ -82,7 +83,7 @@
 ;; Both what the panel shows and where the caret is in it are asked for one record, one after the other.
 (define last-rows (cons #f '()))
 (define (outline-rows ctx)
-  (define asked (list (context-record ctx) (signal-ref provider)))
+  (define asked (list (context-record ctx) (cons (signal-ref provider) (functions-now))))
   (unless (and (car last-rows) (eq? (first asked) (first (car last-rows))) (equal? (second asked) (second (car last-rows))))
     (set! last-rows (cons asked (rows ctx))))
   (cdr last-rows))

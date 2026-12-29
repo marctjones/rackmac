@@ -36,7 +36,9 @@
   ;; What the document would be if its file had these bytes; and the file that it would be now, a text in UTF-8. Both raise what is for the person.
   [content-from-bytes (-> document-record? bytes? any/c)]
   [bytes-to-save (-> document-record? bytes?)]
-  [file-title (-> view-id? signal?)]                          ; for its tab
+  [file-title (-> view-id? signal?)]                          ; for the menu Window
+  [file-name (-> view-id? signal?)]                           ; the same, without the mark of what is not saved
+  [file-unsaved (-> view-id? signal?)]
   ;; Reads the view's file again, by the way of showing it that the view has now. Whether it was read; the person is told when it was not.
   [read-again! (-> view-id? boolean?)]
   ;; Whether the view shows its file by another kind than the one of its source (text-source below): #f, or 'page, or 'source.
@@ -515,6 +517,9 @@
                   (define its (signal-ref title))
                   (if (and name (not (signal-ref (document-path d)))) (string-append name (if (signal-ref (document-unsaved d)) " \u2022" "")) its)))
       title))
+;; For who hears it: a name that changes is said, and that a text has unsaved changes is no news to who types it.
+(define (file-name view) (signal-map (lambda (title) (regexp-replace #rx" \u2022$" title "")) (file-title view)))
+(define (file-unsaved view) (let ([d (document-set-ref files view)]) (if d (signal-map (lambda (its) (and its #t)) (document-unsaved d)) (signal #f))))
 (define-presentation-type file-content
   #:contract bytes? #:noun "content of a file" #:parent #f #:examples (list #"a") #:doc "The bytes of a file.")
 ;; For a part that has a file inside another one. The kind of file decides what shows it, and one that Rackmac has nothing for is not opened by anything else.

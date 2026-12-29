@@ -609,6 +609,8 @@ Writing a file is the one piece of I/O the kernel owns, because recovery and sav
 |---|---|---|
 | `write-whole-file!` | `(-> path-string? bytes? void?)` | S: raises when it could not, and then the file is as it was |
 | `may-be-granted?` | `(-> path? boolean?)` | S: whether a part may be handed the file at all (§9.5, "never given") |
+| `real-place` | `(-> path? path?)` | S: a complete path with no link in it. It need not exist; raises for a link to what is not there |
+| `below?` | `(-> path? path? boolean?)` | S: whether the first is the second, or in it, wherever links lead |
 
 It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
 not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,
@@ -964,7 +966,7 @@ minor collection first. It is not known whether the large one is then avoided or
 
 - **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
   another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
-- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
+- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`: its settings and data, and the whole of an installed application, whose compiled files run as Rackmac's own code.
 - **A program by its name.** Git and Python are elsewhere on each computer, so a manifest can ask for `(program "git")`. The person points to the program, and what is approved is
   `(program "git" "/opt/homebrew/bin/git")`; the grant still goes by the request as the part wrote it. Without a path nothing is given. A part cannot write the path itself, and an update of the part offers the one from before.
 - **A program that keeps running** (`program-start`) belongs to its grant. It ends with the grant, with the part, with the run that started it when that is stopped, and with `(stop-programs!)`, which
@@ -1056,6 +1058,10 @@ A part’s code runs as that part, with the grants it was given. The kernel does
   memory limit. Typing it is the approval ([TRUST.md](TRUST.md) §8). It has no deadline: ending the thread that called it ends it. A mistake is given back and is no failure of the part's,
   so the part is not turned off for it. No part may call it.
 - What was defined there goes when the part is loaded again.
+- **In which module, and from which file.** `#:module` says which module's names it has, and `#:source` and `#:line` where the text is from, for the place of a mistake.
+- **A definition of a name that is there takes its place** for all that were given the function before (`private/live.rkt`). `live-changes` lists what was changed, with what the part had when it was loaded, and
+  `take-back-change!` has that again. What an expression registered is listed too, and goes when it is taken back.
+- **Going round a function.** A `wrap` under the key `(function . "part/file.rkt/name")` is asked about as `(wrap (function "part/file.rkt/name"))`. The oldest wrap is innermost, and one that fails as it is put round is left out.
 
 ## 10. Time (`time.rkt`)
 

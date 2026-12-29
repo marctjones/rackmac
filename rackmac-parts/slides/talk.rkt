@@ -57,7 +57,7 @@
   (define (prepare!) (let ([i (signal-peek following)]) (unless (eq? i 'end) (slide-view-prepare! slides i))))
   ;; at the end the last slide is drawn as it was
   (define its-step (computed (lambda () (if (eq? (signal-ref at) 'end) (shown-slide-steps shown (signal-ref drawn)) (signal-ref step)))))
-  (define (words i) (if (eq? i 'end) end-words (string-join (list (place i count) (shown-slide-text shown i)) ". ")))
+  (define (words i) (if (eq? i 'end) end-words (shown-slide-said shown i)))
 
   (define slides
     (slide-view shown #:index drawn #:step its-step #:name (signal-map words at) #:on-go go #:on-link follow! #:ground (signal-map (lambda (i) (if (eq? i 'end) 'end 'black)) at)))

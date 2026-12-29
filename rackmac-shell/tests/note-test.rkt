@@ -160,7 +160,7 @@
   (check-true (< (busy) 250) "it ends by itself too")
   (look-badly!)
   (select! view 61 61)
-  (click! (find shell #:name "Document"))
+  (click! (find shell #:role 'text-input #:name "bad.txt"))
   (typing "x")
   (until "what was typed" (lambda () (= (string-length (text-in view)) 62)))
   (press! (field-named "Find") 'escape)

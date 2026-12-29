@@ -3,9 +3,10 @@
 ;; a person can change there, so its outline, a table of contents and the numbers of a list work.
 ;;
 ;; What only means something beside the note's other files is there as its words alone: a link to another note or to a file. A link to a heading of the note leads there. The fields at
-;; the top of the note and hidden comments (<!-- -->) are not in it; other HTML is there as it is written, as the note shows it.
+;; the top of the note and hidden comments (<!-- -->) are not in it. Markdown has no marks of its own for <u>, <sub> and <sup>, so those do here what they say; other HTML is there as it
+;; is written, as the note shows it.
 (require racket/contract/base racket/list racket/string net/url-string net/url-structs
-         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/footnotes.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
+         (prefix-in md: "../rackmac-markdown/main.rkt") "../rackmac-markdown/footnotes.rkt" "html-marks.rkt" (only-in "../rackmac-markdown/headings.rkt" inlines->text slug)
          (only-in "../rackmac-docx/main.rkt" docx docx? docx-body docx-main docx-pkg open-docx plain-docx-bytes run-items struct:docx) (only-in "../rackmac-docx/leftovers.rkt" without-leftovers)
          (only-in "../rackmac-docx/ops.rkt" call-with-id-source) "../rackmac-docx/package.rkt" (only-in "../rackmac-docx/pictures.rkt" picture-run with-picture-part) "../rackmac-docx/xml.rkt")
 (provide
@@ -159,14 +160,17 @@
 (struct place (left levels quoted? loose? mark))
 (define outermost (place 0 0 #f #t #f))
 ;; Letters: bold? italic? struck? code? link?
-(struct letters (bold? italic? struck? code? link?))
-(define plain (letters #f #f #f #f #f))
+;; html: the names of the HTML marks around it, "u", "sub" and "sup".
+(struct letters (bold? italic? struck? code? link? html))
+(define plain (letters #f #f #f #f #f '()))
 (define (letters->x l styled)
   (define its
     (filter values
             (list (cond [(letters-link? l) (val 'w:rStyle (styled "Hyperlink"))] [(letters-code? l) (val 'w:rStyle (styled "CodeLetters"))] [else #f])
                   (and (letters-link? l) (letters-code? l) (e 'w:rFonts #:at code-font))
-                  (and (letters-bold? l) (e 'w:b)) (and (letters-italic? l) (e 'w:i)) (and (letters-struck? l) (e 'w:strike)))))
+                  (and (letters-bold? l) (e 'w:b)) (and (letters-italic? l) (e 'w:i)) (and (letters-struck? l) (e 'w:strike))
+                  (and (member "u" (letters-html l)) (e 'w:u #:at '((w:val . "single"))))
+                  (cond [(findf (lambda (n) (member n '("sub" "sup"))) (letters-html l)) => (lambda (n) (val 'w:vertAlign (if (string=? n "sub") "subscript" "superscript")))] [else #f]))))
   (and (pair? its) (e 'w:rPr its)))
 (define line-break (e 'w:br))
 (define (comment? html) (regexp-match? #px"^\\s*(?:<!--.*?-->\\s*)+$" html))
@@ -285,9 +289,10 @@
     (e 'w:r (run-items (picture-run (picture-id (word-picture-bytes its)) (cons (word-picture-width its) (word-picture-height its))
                                     #:most-wide wide #:most-high most-high #:about (writable about)))))
   (define (inlines is l wide)
-    (for/list ([i (in-list is)])
+    (for/list ([i (in-list (html-marks is written))])
       (define (within l children) (inlines children l wide))
       (cond
+        [(html-mark? i) (within (struct-copy letters l [html (cons (html-mark-name i) (letters-html l))]) (html-mark-children i))]
         [(md:text? i) (words->run (md:text-value i) l)]
         [(md:soft-break? i) (words->run " " l)]
         [(md:hard-break? i) (words->run "\n" l)]

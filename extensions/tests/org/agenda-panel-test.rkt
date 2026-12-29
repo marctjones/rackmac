@@ -1,0 +1,81 @@
+#lang racket/base
+;; The panel Org Agenda over the Org files in the folders of notes, and what is done to a heading there. In Rackmac without a window.
+(require "../../../rackmac-shell/tests/isolated.rkt" "../../../rackmac-shell/tests/support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
+         (only-in "../../../rally/rally/editor.rkt" sel-range-from selection-main selection-single)
+         "../../../rackmac-kernel/main.rkt" (only-in "../../../rackmac-markdown/outline.rkt" date-add-days)
+         (only-in "../../../rackmac-shell/date-words.rkt" day-in-words today) (except-in "../../../rackmac-shell/entries.rkt" panel)
+         "../../../rackmac-shell/files.rkt" (only-in "../../../rackmac-shell/links.rkt" link-in-view) (only-in "../../../rackmac-shell/note-tasks.rkt") "../../../rackmac-shell/panel.rkt" "../../../rackmac-shell/settings.rkt"
+         "../../../rackmac-shell/text-tasks.rkt" "../../../rackmac-shell/workspace.rkt")
+(define-runtime-path extension "../../org")
+(start-shell!)
+
+(define notes (build-path folder "Notes"))
+(define (note name) (build-path notes name))
+(define (write! name words) (make-directory* notes) (call-with-output-file (note name) #:exists 'truncate (lambda (out) (void (write-string words out)))))
+(define (now-in name) (if (file-exists? (note name)) (file->string (note name)) ""))
+(define day (today))
+(define (days n) (date-add-days day n))
+(define (rows [panel 'org-agenda]) ((panel-content (panel-named panel)) (make-context (current-workspace) #:source 'menu #:view (active-view (current-workspace)))))
+(define (all-rows rows) (append-map (lambda (r) (cons r (all-rows (panel-item-children r)))) rows))
+(define (row-of words [panel 'org-agenda]) (findf (lambda (r) (string-prefix? (first (panel-item-cells r)) words)) (all-rows (rows panel))))
+(define (shown) (for/list ([g (in-list (rows))]) (cons (first (panel-item-cells g)) (map panel-item-cells (panel-item-children g)))))
+(define (on r command . arguments)
+  (apply run! #f command #:subject (chosen-subject (list (presented (panel-item-value r) (address 'workspace '(org-agenda)) 0 #f))) '#:subject arguments))
+(define (on-row command words . arguments) (check-equal? (apply on (until words (lambda () (row-of words))) command arguments) 'done))
+(define (holds? name words) (until words (lambda () (string-contains? (now-in name) words))) (void))
+(define (caret view) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
+
+(write! "work.org"
+        (string-append "* TODO [#A] Sign the lease :home:\nDEADLINE: <" day " Fri 10:00>\n"
+                       "* Plans :trip:\n** TODO Water the plants\nSCHEDULED: <" (days -2) " Thu ++1w>\n"
+                       "** Fair <" (days 1) " Mon 14:00>--<" (days 2) " Tue>\n** DONE Old\n* COMMENT Not now\n** TODO In a comment\n"))
+(write! "home.org" "* WAITING no state\n* TODO See [[https://e.com][the bank]]\n:PROPERTIES:\n:EFFORT: 3\n:END:\n")
+(void (choosing notes (run! #f 'add-notes-folder)))
+(define at (build-path test-temp-dir "parts" "org"))
+(make-directory* at)
+(for ([f (in-list (directory-list extension))] #:when (regexp-match? #rx"[.]rktd?$" (path->string f))) (copy-file (build-path extension f) (build-path at f)))
+(void (load-approved! at #:callback-ms 100))
+(define (title n) (first (panel-item-cells (list-ref (rows) n))))
+
+(test-case "the agenda has the days, with what each has"
+  (check-equal? (run! #f 'org-agenda) 'done)
+  (void (until "the lease" (lambda () (row-of "TODO Sign"))))
+  (check-equal? (shown)
+                (list (list (title 0) '("TODO Sign the lease" "10:00, due") '("TODO Water the plants" "scheduled 2 days ago"))
+                      (list (title 1) '("Fair" "14:00, day 1 of 2"))
+                      (list (title 2) '("Fair" "day 2 of 2"))
+                      (list (title 3) '("TODO Water the plants" "scheduled"))))
+  (check-true (string-prefix? (title 0) "Today, "))
+  (check-true (string-suffix? (title 3) (days 5))))
+(test-case "the open tasks, by file"
+  (check-equal? (run! #f 'org-open-tasks) 'done)
+  (turns)
+  (check-equal? (shown) (list '("home (1)" ("TODO See the bank" "")) (list "work (2)" (list "TODO Sign the lease" (string-append "due " day)) (list "TODO Water the plants" (string-append "from " (days -2)))))))
+(test-case "a search, and one that cannot be read"
+  (check-equal? (run! #f 'org-search "+trip-TODO=\"DONE\"") 'done)
+  (turns)
+  (check-equal? (map car (shown)) '("+trip-TODO=\"DONE\": 3" "work (3)"))
+  (check-equal? (run! #f 'org-search "EFFORT>2") 'done)
+  (turns)
+  (check-equal? (cdr (shown)) '(("home (1)" ("TODO See the bank" ""))))
+  (check-not-equal? (with-handlers ([exn:fail? exn-message]) (run! #f 'org-search "(what)")) 'done)
+  (turns)
+  (check-equal? (first (first (shown))) "EFFORT>2: 1"))
+(test-case "a row goes to its heading, also when lines were typed above it"
+  (check-equal? (run! #f 'org-open-tasks) 'done)
+  (define row (until "it" (lambda () (row-of "TODO Water"))))
+  (define view (open-file! (note "work.org")))
+  (type! view "one\ntwo\n")
+  (check-equal? (on row 'open-found-in-text) 'done)
+  (define (there) (caar (regexp-match-positions #rx"[*][*] TODO Water" (text-in view))))
+  (void (until "the caret" (lambda () (= (caret view) (there)))))
+  (close-all!))
+(test-case "the state and the days change in the file, which need not be open"
+  (write! "home.org" "* TODO Call the bank\n")
+  (check-equal? (run! #f 'refresh-notes) 'done)
+  (on-row 'org-schedule-there "TODO Call the bank" "tomorrow")
+  (holds? "home.org" (string-append "* TODO Call the bank\nSCHEDULED: <" (days 1)))
+  (void (until "the row" (lambda () (let ([r (row-of "TODO Call the bank")]) (and r (string-contains? (second (panel-item-cells r)) (days 1)))))))
+  (on-row 'org-next-state-there "TODO Call the bank")
+  (holds? "home.org" "* DONE Call the bank\n")
+  (void (until "it to be gone" (lambda () (not (row-of "TODO Call the bank"))))))

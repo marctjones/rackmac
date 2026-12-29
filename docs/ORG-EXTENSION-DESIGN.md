@@ -1,6 +1,6 @@
 # An extension for Org files: design and spike
 
-Status: the spike was done on 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 32; [#1016](https://github.com/marctjones/rackmac/issues/1016)). All five questions were answered yes, with the limits under "What the spike found". Nothing beyond the spike is decided.
+Status: the spike was done on 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 32; [#1016](https://github.com/marctjones/rackmac/issues/1016)). All five questions were answered yes, with the limits under "What the spike found". Since then the extension was built out: what it does now is in [its README](../extensions/org/README.md).
 
 ## In short
 

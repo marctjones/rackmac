@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Writing a command of one's own without leaving Rackmac: New Command makes a part with a command that works and opens it, and Load This Part
 ;; saves it, asks whether to allow it, and puts it in the place of the version that was loaded.
-(require racket/contract/base racket/file racket/list racket/path racket/string
+(require racket/contract/base racket/file racket/list racket/path racket/port racket/string
          (only-in "../rally/rally/main.rkt" call-soon)
          (only-in "../rally/rally/documents.rkt" document-save! document-set-ref)
          "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "recording.rkt" "start.rkt" "window.rkt" "workspace.rkt")
@@ -13,6 +13,8 @@
           [copy-of-shipped! (-> symbol? path?)]
           [free-folder (-> string? path?)]                    ; in the parts folder, with this name or one like it
           [its-part (-> context? (or/c #f path?))]            ; the folder of the person's part whose file is in front
+          ;; Writes what the part's program plainly needs into its manifest, where the person is asked about it. Gives what was missing.
+          [ask-for-what-it-needs! (-> path? (listof request?))]
           [customize! (-> symbol? void?)]))           ; makes it and opens it
 
 (define (make-own-command! title #:steps [steps #f])
@@ -39,26 +41,11 @@
 (define (source-of id title)
   (string-append
    "#lang rackmac/part\n"
-   ";; Your command. Change it, then choose Tools > Load This Part: the new version takes the place of this one at once.\n"
-   "(require rackmac/documents rackmac/text)\n"
-   "(provide start)\n\n"
-   ";; What is put in place of the words that are selected.\n"
-   "(define (change words)\n"
-   "  (if (string=? words \"\") \"Hello!\" (string-upcase words)))\n\n"
-   "(define (start _grants)\n"
-   (format "  (register! 'command '~a\n" id)
-   (format "             (make-command '~a run #:title ~s #:help \"Puts the selected words in capitals.\"\n" id title)
-   "                           #:applies (lambda (context) (document? (context-value context)))\n"
-   "                           #:arguments (list (make-argument 'document document-handle-type)))))\n\n"
-   ";; Runs when you choose the command, with the document that you are in.\n"
-   "(define (run context document)\n"
-   "  (define now (call-service 'documents 'read document))\n"
-   "  (define content (snapshot-value now))\n"
-   "  (define place (or (context-selection context) (list 0 0)))\n"
-   "  (define words (substring (rope->string (document-text content)) (car place) (cadr place)))\n"
-   "  (define edits (list (list (car place) (cadr place) (change words))))\n"
-   (format "  (call-service 'documents 'commit-one document (snapshot-version now) (text-change content edits) (hasheq 'label ~s))\n" title)
-   "  (void))\n"))
+   ";; Your command. Change it, then choose Tools > Load This Part. While it is on, Tools > Run This Definition puts a change to use at once.\n\n"
+   (format "(define-command (~a ctx)\n" id)
+   "  \"Puts the selected words in capitals.\"\n"
+   (format "  #:title ~s\n" title)
+   "  (replace-selection! ctx (string-upcase (selected-text ctx))))\n"))
 
 (define-command (new-command [title string-type #:prompt "What the command is called"])
   #:title "New &Command\u2026" #:help "Makes a command of your own, which you can change while Rackmac runs." #:repeatable? #f
@@ -69,6 +56,22 @@
   #:applies (lambda (_ctx) (and (not (recording?)) (pair? (recorded-steps))))
   (let ([folder (make-own-command! title #:steps (recorded-steps))])
     (call-soon (lambda () (void (open-file! (build-path folder "main.rkt")))))))
+
+;; ---- what it asks for --------------------------------------------------------------------------------
+
+;; The rest of the file stays as the person wrote it.
+(define (ask-for-what-it-needs! folder)
+  (define missing (with-handlers ([exn:fail? (lambda (_) '())]) (unasked-requests folder)))   ; loading it tells what is wrong
+  (unless (null? missing)
+    (define file (build-path folder "part.rktd"))
+    (define text (file->string file))
+    (define form (call-with-input-string text (lambda (in) (port-count-lines! in) (read-syntax file in))))
+    (define (end-of stx) (+ (sub1 (syntax-position stx)) (syntax-span stx) -1))
+    (define needs (findf (lambda (f) (let ([parts (syntax->list f)]) (and parts (pair? parts) (eq? 'needs (syntax-e (car parts)))))) (syntax->list form)))
+    (define at (end-of (or needs form)))
+    (define words (string-join (map (lambda (q) (format "~s" q)) missing) "\n        "))
+    (display-to-file (string-append (substring text 0 at) (if needs (string-append "\n        " words) (format "\n (needs ~a)" words)) (substring text at)) file #:exists 'truncate))
+  missing)
 
 ;; ---- a copy of one of Rackmac's own parts --------------------------------------------------------------
 
@@ -124,12 +127,14 @@
   (and source (part-of-file source)))
 
 (define-command (load-this-part)
-  #:title "&Load This Part" #:help "Saves the part you are writing and turns it on, in place of the version before." #:repeatable? #f
+  #:title "&Load This Part" #:help "Saves the part you are writing and turns it on, in place of the version before. What its program needs is added to what it asks for." #:repeatable? #f
   #:applies (lambda (ctx) (and (not (safe-mode?)) (its-part ctx) #t))
   (let ([folder (its-part ctx)] [view (context-view ctx)])
     (call-soon (lambda ()
                  (define d (document-set-ref files view))
-                 (when d (document-save! d (lambda () (load-with-approval! folder #:owner (open-shell!) #:on-allowed told!))))))))
+                 (when d (document-save! d (lambda ()
+                                             (void (ask-for-what-it-needs! folder))
+                                             (load-with-approval! folder #:owner (open-shell!) #:on-allowed told!))))))))
 (define (told! id)
   (change-workspace! (message-change (make-message (format (if (memq id (shipped-parts)) "Your copy of \u201c~a\u201d is used now, in place of Rackmac\u2019s own." "Your part \u201c~a\u201d is on.") (part-name id)) #:level 'info))))
 

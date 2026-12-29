@@ -9,6 +9,7 @@
          (only-in "../private/compartment.rkt" start-work)
          "../private/part-doors.rkt"
          "../private/doors.rkt"
+         "short.rkt"
          ;; Required so that they are there to be attached to a part's namespace with this module.
          (only-in racket/list) (only-in racket/math) (only-in racket/string) (only-in "match.rkt") (only-in "set.rkt")
          (only-in "text.rkt") (only-in "undo.rkt") (only-in "documents.rkt") (only-in "data.rkt")
@@ -17,6 +18,8 @@
 (provide (rename-out [#%plain-module-begin #%module-begin] [part-require require])
          ;; What the kernel gives: names, services, commands, grants (REDESIGN.md §3.4).
          (all-from-out "../private/part-doors.rkt")
+         ;; The same in fewer words, for a small part.
+         (all-from-out "short.rkt")
          ;; What is outside Rackmac, each with its grant.
          (all-from-out "../private/doors.rkt")
          provide struct-out all-defined-out rename-out except-out

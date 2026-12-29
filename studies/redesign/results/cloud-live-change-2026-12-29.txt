@@ -1,0 +1,15 @@
+Start, memory and typing with functions of parts that can be changed while they run, 2026-12-29
+Linux cloud machine, 4 cores, not packaged, no window: rackmac-shell/bench/start.rkt, six starts of each in turn, medians. Rally 0.55.
+"before" is develop at a107793.
+
+                                          before    now
+Loading modules, ms                       1218      1183
+Loading Rackmac's parts, ms               321       323
+All, to the first frame, ms               1571      1534
+Most memory, MB                           377       370 (runs of both between 361 and 378)
+A key in a document, median, ms           3.7       3.7
+The differences are within what one run differs from another.
+
+A part that steps in round a function of Rackmac's Markdown part, which is then loaded in the form that can be changed:
+the first time ever 4.3-4.9 s, while the window waits; after that 66-74 ms, and at most 4 MB more.
+A call of a function in a part of the person's: 14.5 ns, against 11.5 ns for one that is not looked up.

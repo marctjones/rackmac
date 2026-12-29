@@ -1,9 +1,9 @@
 #lang rackmac/part
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
-;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
+;; looks.rkt shows it, links.rkt says where a link leads, tasks.rkt which tasks it has for Today, sections.rkt how a heading reads elsewhere, agenda-panel.rkt shows the days and tasks of all files, exports.rkt makes files of other kinds, code-commands.rkt runs a block when it is asked to, clocks.rkt how long it took, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
 (require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/characters rackmac/editor rackmac/days
-         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt")
+         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt" "tasks.rkt" "sections.rkt" "clocks.rkt" "agenda-panel.rkt" "exports.rkt" "code-commands.rkt" "tangle-command.rkt")
 (provide start)
 
 (define here (in-kind 'org))
@@ -75,11 +75,12 @@
 ;; What a command asks for begins with what is there now.
 (define ((now-there find) context) (or (find (reading (text-of (context-value context))) (place-in context)) ""))
 
-;; edit: a reading and a place -> what edits.rkt says: changes, those in a `moved`, a text that says why not, or #f, for which the person
-;; is told `nothing`. They become one step of Undo.
+;; edit: a reading and a place -> what edits.rkt says: changes, those in a `moved`, either in a `noted` with what the person is told as well, a text that says why not, or #f, for which
+;; the person is told `nothing`. They become one step of Undo.
 (define (change! context document label nothing edit)
   (define now (call-service 'documents 'read document))
-  (define result (edit (reading (text-of (snapshot-value now))) (place-in context)))
+  (define its (edit (reading (text-of (snapshot-value now))) (place-in context)))
+  (define result (if (noted? its) (noted-answer its) its))
   (define changes (if (moved? result) (moved-changes result) result))
   (cond [(not changes) (error nothing)]
         [(string? changes) (error changes)]
@@ -87,6 +88,7 @@
          (unless (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) changes) (hasheq 'label label))
            (error "The text cannot be changed here."))
          (when (moved? result) (go-to context (moved-caret result)))])
+  (when (noted? its) (tell-person! (noted-words its)))
   (void))
 (define document-argument (make-argument 'document document-handle-type))
 (define (plain-title title) (string-replace (string-replace title "&" "") "\u2026" ""))
@@ -152,6 +154,7 @@
 ;; ---- tasks --------------------------------------------------------------------------------------------
 
 (define (in-states d place word) (state-changed d place word (today) (clock-time)))
+(define (to-next-state d place) (define word (next-state d place)) (if (eq? word 'nowhere) #f (in-states d place word)))
 (define priorities '("A" "B" "C" "None"))
 (define (day-edit word)
   (lambda (d place words)
@@ -160,7 +163,7 @@
 (define day-prompt "(tomorrow, Friday, in 2 weeks, Dec 21, none)")
 (define (add-task-commands!)
   (add-edit! 'org-next-state "Ne&xt State" "Gives the task at the caret its next state. One that repeats goes to its next date when it is done." no-heading '(org-format 30 10)
-             (lambda (d place) (define word (next-state d place)) (if (eq? word 'nowhere) #f (in-states d place word))) #:key "Mod+Shift+U")
+             to-next-state #:key "Mod+Shift+U")
   (add-edit! 'org-set-state "St&ate\u2026" "Gives the task at the caret the state that you choose." no-heading '(org-format 30 20)
              (lambda (d place word) (in-states d place (if (string=? word "None") #f word)))
              (make-argument 'state (one-of-type "state" (lambda (context) (append (settings-todo (org-text-settings (reading (text-of (context-value context))))) '("None")))) #:prompt "State"))
@@ -226,6 +229,7 @@
 (define (add-list-commands!)
   (add-edit! 'org-new-item "&New Item" "Puts a list item below the one at the caret and all under it." no-item '(org-format 40 10) new-item #:key "Mod+Enter")
   (add-edit! 'org-tick "Tic&k" "Ticks the box of the item at the caret, or unticks it, and counts again what is done." "There is no box here." '(org-format 40 20) toggle-checkbox))
+(define (this-moment) (string-append (today) " " (clock-time)))
 (define (add-table-commands!)
   (register! 'menu 'org-table (menu-title "T&able" 28) #:scope here)
   (add-edit! 'org-new-table "&Insert Table\u2026" "Puts an empty table at the caret." "Say how many columns, from 1 to 50." '(org-table 10 10)
@@ -238,6 +242,19 @@
   (add-edit! 'org-row-below "Insert Row &Below" "Puts an empty row below this one." no-table '(org-table 20 20) (insert-row #f))
   (add-edit! 'org-column-left "Insert Column &Left" "Puts an empty column left of this one." no-table '(org-table 20 30) (insert-column #t))
   (add-edit! 'org-column-right "Insert Column &Right" "Puts an empty column right of this one." no-table '(org-table 20 40) (insert-column #f))
+  (add-edit! 'org-row-up "Move Row &Up" "Moves this row above the one before it." no-table '(org-table 25 10) (move-row #t))
+  (add-edit! 'org-row-down "Move Row &Down" "Moves this row below the one after it." no-table '(org-table 25 20) (move-row #f))
+  (add-edit! 'org-move-column-left "Move Column Le&ft" "Moves this column before the one left of it." no-table '(org-table 25 30) (move-column #t))
+  (add-edit! 'org-move-column-right "Move Column Ri&ght" "Moves this column after the one right of it." no-table '(org-table 25 40) (move-column #f))
+  (add-edit! 'org-column-formula "Column &Formula\u2026" "Says how the column at the caret is worked out, and works out the table. An empty formula takes it away." no-table '(org-table 40 10)
+             (lambda (d place words) ((set-table-formula #f) d place words (this-moment)))
+             (make-argument 'formula string-type #:prompt "Formula for this column, such as $2*$3" #:default (now-there (formula-at #f))))
+  (add-edit! 'org-cell-formula "Cell For&mula\u2026" "Says how the cell at the caret is worked out, and works out the table. An empty formula takes it away." "There is no table cell here." '(org-table 40 20)
+             (lambda (d place words) ((set-table-formula #t) d place words (this-moment)))
+             (make-argument 'formula string-type #:prompt "Formula for this cell, such as vsum(@2..@-1)" #:default (now-there (formula-at #t))))
+  (add-edit! 'org-calculate-table "&Calculate Table" "Works out the formulas of the table at the caret." no-table '(org-table 40 30) (lambda (d place) (calculate-table d place (this-moment))))
+  (add-edit! 'org-calculate-tables "Calculate All &Tables" "Works out the formulas of all tables of this file, one after another." "No table of this file has formulas." '(org-table 40 40)
+             (lambda (d place) (calculate-tables d place (this-moment))))
   (add-edit! 'org-rule-below "Insert Li&ne Below" "Draws a line below this row." no-table '(org-table 20 50) insert-rule)
   (add-edit! 'org-delete-row "Delete Ro&w" "Takes away this row, with what is in it." no-table '(org-table 30 10) delete-row)
   (add-edit! 'org-delete-column "Delete Col&umn" "Takes away this column, with what is in it." no-table '(org-table 30 20) delete-column))
@@ -286,4 +303,8 @@
   (add-task-commands!)
   (add-time-commands!)
   (add-list-commands!)
-  (add-table-commands!))
+  (add-table-commands!)
+  (add-agenda! (lambda (s) (read-document s with-characters)) to-next-state (day-edit "SCHEDULED") (day-edit "DEADLINE"))
+  (add-exports! (lambda (s) (read-document s with-characters)) here org?)
+  (add-code! reading change! here org?)
+  (add-tangling! reading here org?))

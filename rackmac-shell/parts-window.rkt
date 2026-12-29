@@ -5,15 +5,17 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed focus! has-the-words? list-source list-view open-window row scroll-area signal signal-peek signal-ref
                   signal-map signal-set! signal-view text text-field window-closed? window-content window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "error-place.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "own-definitions.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "error-place.rkt" "files.rkt" "live-change.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "own-definitions.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
 (define (open-parts-window!)
   (if (and shown (not (window-closed? shown)))
       (window-to-front! shown)
-      (set! shown (open-window (hear-stop! (page)) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
-                               #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))
+      (begin
+        (set! shown (open-window (hear-stop! (page)) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
+                                 #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!)))
+        (focus! (named-in (window-content shown) "Find a Part"))))
   shown)
 
 (define-command (show-parts)
@@ -60,7 +62,7 @@
                        (signal-view words
                                     (lambda (typed)
                                       (column #:padding 20 #:gap 24 #:align 'stretch
-                                              (following (lambda () (filter-own typed (own-parts))) own-section)
+                                              (following (lambda () (let ([its (filter-own typed (own-parts))]) (cons its (map (lambda (p) (changes-in-place (own-part-id p))) its)))) (lambda (now) (own-section (car now))))
                                               (following replaceables provider-section)
                                               (following (lambda () (map approval-part (stray-approvals))) stray-section)
                                               (following (lambda () (filter-shipped typed (shipped-parts))) shipped-section)))))))
@@ -111,7 +113,24 @@
                   (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
                       (list (act "Withdraw Approval" (lambda () (withdraw! id))))
                       '())))
-          (apply column #:gap 8 #:align 'stretch (map (lambda (its) (definition-line p (car its) (cdr its))) (own-part-patches p)))))
+          (apply column #:gap 8 #:align 'stretch (map (lambda (its) (definition-line p (car its) (cdr its))) (own-part-patches p)))
+          (if (memq state '(on changed)) (in-place-lines id) #f)))
+;; What the person ran inside the part since it was loaded (live-change.rkt).
+(define (in-place-lines id)
+  (define its (changes-in-place id))
+  (and (pair? its)
+       (column #:gap 8 #:align 'stretch
+               (note "Changed while it runs, and used as it is now until the part is loaded again:")
+               (apply column #:gap 8 #:align 'stretch
+                      (for/list ([c (in-list its)])
+                        (define name (or (live-change-name c) (let ([words (string-normalize-spaces (live-change-text c))]) (if (> (string-length words) 40) (string-append (substring words 0 40) "\u2026") words))))
+                        (define (act label thunk) (button label #:name (format "~a: ~a" label name) #:action (doing thunk)))
+                        (row #:gap 8 #:align 'center
+                             (text (format "~a, in ~a" name (live-change-module c)) #:grow 1)
+                             (and (live-change-name c) (live-change-before c) (act "Compare" (lambda () (compare-change! c))))
+                             (act "Take Back" (lambda () (put-back! id c))))))
+               (and (pair? (rest its))
+                    (row (button "Take All Back" #:name (format "Take All Back: ~a" id) #:action (doing (lambda () (for ([c (in-list its)]) (put-back! id c))))))))))
 ;; now: the definition as Rackmac's own has it now, or #f.
 (define (definition-line part p now)
   (define name (patch-name p))
