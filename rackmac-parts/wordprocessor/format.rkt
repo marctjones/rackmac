@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a .docx document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "margins.rkt" "tracked.rkt" "typing.rkt")
-(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! document-at selection-at author stamp chosen-words words-in ends-in breaks-of)
+(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! document-at selection-at author stamp chosen-words words-in letters-said! ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-letter-commands! here)
@@ -23,9 +23,10 @@
 
 ;; applies?: whether it is of any use, of a context. The menus ask after each key, and commands with the same procedure once: so it is made once with for-documents, and not for
 ;; each command.
+;; menu: #f for one that office work seldom needs: Find a Command has it, and no menu (docs/PRODUCT.md, "What gets a place").
 (define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'wordprocessor-format] #:applies [applies? in-text?] #:margins? [margins? #f])
   (register! 'command name (make-command name (if margins? run (in-the-text run)) #:title title #:help help #:arguments arguments #:applies applies?) #:scope here)
-  (register! 'menu-item name (menu-item name menu group order) #:scope here)
+  (when menu (register! 'menu-item name (menu-item name menu group order) #:scope here))
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 
 ;; Where there is a caret, and in documents that are so.
@@ -95,16 +96,19 @@
   (define on? (for/and ([s (in-list stretches)]) (all-of? document key (car s) (cdr s))))
   (cond
     [(null? stretches) (when (< from to) (error "That part of the document cannot be changed here."))]
-    [else
-     (define-values (marks unmarks)
-       (if (tracking? document)
-           (letters-marked document stretches (lambda (said) (if on? (hash-remove said key) (hash-set said key #t))) (author ctx) (time-stamp))
-           (values '() '())))
-     (when (pair? marks) (need-record! document))
-     (define its (for/list ([s (in-list stretches)]) (list (car s) (cdr s) key)))
-     (if on?
-         (commit-formatting! ctx label marks (append its unmarks))
-         (commit-formatting! ctx label (append (map (lambda (s) (append s '(#t))) its) marks) unmarks))]))
+    [else (letters-said! ctx label stretches key (not on?))]))
+;; Has all letters of these stretches, (from . to) each, say this, or no longer say anything of it for #f. While changes are tracked each also says what it was before.
+(define (letters-said! ctx label stretches key value)
+  (define document (document-at ctx))
+  (define-values (marks unmarks)
+    (if (tracking? document)
+        (letters-marked document stretches (lambda (said) (if value (hash-set said key value) (hash-remove said key))) (author ctx) (time-stamp))
+        (values '() '())))
+  (when (pair? marks) (need-record! document))
+  (define its (for/list ([s (in-list stretches)]) (list (car s) (cdr s) key)))
+  (if value
+      (commit-formatting! ctx label (append (map (lambda (s) (append s (list value))) its) marks) unmarks)
+      (commit-formatting! ctx label marks (append its unmarks))))
 
 ;; With nothing chosen it is the word that the caret is in, as in Word.
 (define (chosen-words document selection)

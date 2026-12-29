@@ -13,7 +13,7 @@
   (add-command! here 'wordprocessor-contents "Table of &Contents" "Puts in a list of the headings, in front of the paragraph here. Word adds the page numbers when it opens the file."
                 contents! #f 20 10 #:menu 'wordprocessor-references)
   (add-command! here 'wordprocessor-remove-contents "Re&move Table of Contents" "Takes out the table of contents."
-                (lambda (ctx) (untracked! ctx) (remake! ctx "Remove Table of Contents" contents-removed)) #f 20 20 #:menu 'wordprocessor-references)
+                (lambda (ctx) (untracked! ctx) (remake! ctx "Remove Table of Contents" contents-removed)) #f 20 20 #:menu #f)
   ;; for a click on an entry of the table: a link can only name a command of the part's own
   (register! 'command 'wordprocessor-go-to-entry
              (make-command 'wordprocessor-go-to-entry go-to-entry! #:title "Go to Heading of Entry" #:help "Puts the caret at the heading that the entry of the table of contents here is about."

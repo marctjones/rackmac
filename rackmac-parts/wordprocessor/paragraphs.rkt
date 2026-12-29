@@ -9,7 +9,7 @@
   (define (add! name title help run keys group order) (add-command! here name title help run keys group order #:margins? #t))
   (define (style name title order keys)
     (add! (string->symbol (string-append "wordprocessor-" (string-replace (string-downcase name) " " "-"))) title
-          (string-append "Gives the selected paragraphs the style " (string-titlecase name) ".") (restyle name) keys 30 order))
+          (string-append (if (string=? name "normal") "Makes the selected paragraphs ordinary text." (format "Makes the selected paragraphs a ~a." (if (string=? name "title") "title" (string-append "heading of level " (last (string-split name))))))) (restyle name) keys 30 order))
   (style "normal" "&Normal Text" 10 "Mod+Alt+0")
   (style "title" "&Title" 20 #f)
   (style "heading 1" "Heading &1" 30 "Mod+Alt+1")
@@ -57,7 +57,7 @@
 ;; What the old style gave becomes what the new one gives. What differs from the old style was given by hand, and stays.
 (define ((restyle name) ctx)
   (define new (style-of-name (document-at ctx) name))
-  (unless new (error "This document has no such style."))
+  (unless new (error (if (string=? name "title") "This document has no look for a title." "This document has no look for a heading like that.")))
   (change-paragraphs! ctx (string-titlecase name) (chosen ctx) (lambda (document end) (with-style document end new))))
 (define (style-of-name document name)      ; or #f
   (define looks (style-looks (file-of document)))

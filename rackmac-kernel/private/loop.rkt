@@ -160,6 +160,7 @@
      (define c (entry-value e))
      (check-may-run e (invocation-by inv))
      (cond
+       [((limits-at ctx) name) => (lambda (l) (raise-refused "~a" (not-here c l)))]      ; so that whoever chose it is told, as of a command that fails
        [(not (applies? c ctx))
         ;; without the mark of the letter that a menu underlines
         (tell (format "~a does not apply here" (regexp-replace* #rx"&(.)" (command-title c) "\\1")))

@@ -52,6 +52,7 @@
 
 ;; The letter that a menu underlines, or else one of the title's that is free, or any that is.
 (define (offers-of commands ctx)
+  (define limit (limits-at ctx))
   (define-values (offers _taken)
     (for/fold ([offers '()] [taken '()] #:result (values (reverse offers) taken)) ([c (in-list commands)])
       (define title (command-title c))
@@ -60,7 +61,7 @@
       (define letter (for/first ([l (in-list wanted)] #:when (let ([l (char-downcase l)]) (and (char<=? #\a l #\z) (not (memv l taken))))) (char-downcase l)))
       (if letter
           (values (cons (offer letter (string-trim (menu-label-text title) "\u2026" #:left? #f) (command-name c)
-                               (let ([applies? (command-applies c)]) (with-handlers ([exn:fail? (lambda (_) #f)]) (and (applies? ctx) #t))))
+                               (let ([applies? (command-applies c)]) (and (not (limit (command-name c))) (with-handlers ([exn:fail? (lambda (_) #f)]) (and (applies? ctx) #t)))))
                         offers)
                   (cons letter taken))
           (values offers taken))))
