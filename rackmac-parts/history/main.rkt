@@ -4,12 +4,13 @@
 ;;
 ;; What is recorded depends on the commits alone (steps.rkt). So a history that is behind, or was put back with the documents
 ;; (#938), comes right by hearing the commits after the one it knows, whether they are told, asked for or played again.
-(require rackmac/documents rackmac/undo "steps.rkt")
+(require rackmac/documents rackmac/undo rackmac/text "steps.rkt")
 (provide start)
 
 (define (start _grants)
   (define cell
-    (provide-service! 'history #:undo (lambda (d) (move d 'undo)) #:redo (lambda (d) (move d 'redo)) #:steps (lambda (d) (steps d))))
+    (provide-service! 'history #:undo (lambda (d) (move d 'undo)) #:redo (lambda (d) (move d 'redo)) #:steps (lambda (d) (steps d))
+                      #:undo-of (lambda (d source) (move-all d 'undo source)) #:redo-of (lambda (d source) (move-all d 'redo source))))
 
   (define (update! number f)
     (define now (cell-ref cell))
@@ -52,10 +53,28 @@
   (define (move d purpose)
     (check-caller d 'commit-one)
     (define-values (s p) (now-and-past d))
-    (define-values (change label) (change-for p purpose (snapshot-value s)))
+    (define-values (change label source) (change-for p purpose (snapshot-value s)))
     (and change
          (call-service 'documents 'commit-one d (snapshot-version s) change
-                       (if label (hasheq 'purpose purpose 'label label) (hasheq 'purpose purpose)))))
+                       (note-for purpose label source))))
+  ;; 'moves tells who listens whose steps these were.
+  (define (note-for purpose label source)
+    (define note (hasheq 'purpose purpose 'moves source))
+    (if label (hash-set note 'label label) note))
+  (define (move-all d purpose source)
+    (check-caller d 'commit-one)
+    (define-values (s p) (now-and-past d))
+    (define-values (there? change label after beside?) (change-of p purpose (snapshot-value s) source))
+    (define done (if beside? 'beside 'done))
+    (cond
+      [(not there?) #f]
+      [(not change) 'stuck]
+      ;; Others have taken out all that it did: that is no commit, and the steps are undone all the same.
+      [(change-empty? change)
+       (define kept (update! (snapshot-document s) (lambda (known) (if (eq? known p) after known))))
+       (if (eq? kept after) done 'busy)]
+      [(call-service 'documents 'commit-one d (snapshot-version s) change (hash-set (note-for purpose label source) 'only-of source)) done]
+      [else 'busy]))
   (define (steps d)
     (check-caller d 'read)
     (define-values (_s p) (now-and-past d))

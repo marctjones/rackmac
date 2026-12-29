@@ -40,9 +40,14 @@
 ;; caller itself, since the handles that open a document are of the other service.
 ;;   (undo document), (redo document) -> version, or #f when there is nothing to undo
 ;;   (steps document)                 -> labels of what Undo would take back, newest first
-(declare-service! 'history (provides? '(undo . 1) '(redo . 1) '(steps . 1))
+;;   (undo-of document source)        -> takes back every step of that source (rackmac/undo), whatever came after: 'done; 'beside when the person has since
+;;                                       changed what it did, which stays; 'stuck when
+;;                                       it cannot be told from what came after; 'busy when the document changed meanwhile or refused; or #f when there is none
+;;   (redo-of document source)        -> does them again, when they are the last of the assistant's that were undone: the same answers but 'beside
+(declare-service! 'history (provides? '(undo . 1) '(redo . 1) '(steps . 1) '(undo-of . 2) '(redo-of . 2))
                   "Undo and redo for the open documents."
-                  #:operations (hasheq 'undo (operation 'anyone #f) 'redo (operation 'anyone #f) 'steps (operation 'anyone #f))
+                  #:operations (hasheq 'undo (operation 'anyone #f) 'redo (operation 'anyone #f) 'steps (operation 'anyone #f)
+                                       'undo-of (operation 'anyone #f) 'redo-of (operation 'anyone #f))
                   #:follows 'documents)
 
 (define-registry-kind change-filter

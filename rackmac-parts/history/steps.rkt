@@ -2,7 +2,7 @@
 ;; What a commit does to a document's past. Pure, and it takes nothing on trust: a commit that says it is an undo is one only if
 ;; it is the change that undo would make here. So the same commits always give the same past.
 (require racket/list rackmac/documents rackmac/text rackmac/undo)
-(provide past-from record-commit change-for step-labels)
+(provide past-from record-commit change-for change-of step-labels)
 
 (define (past-from version) (past version empty-history #f #f #f))
 
@@ -12,16 +12,18 @@
       (past (commit-version c) (past-history whole) (past-group whole) (past-last whole) #f)
       (recorded p c (begun p c))))
 (define (recorded p c before)
-  (define moved (and (memq (purpose-of c) '(undo redo)) (history-after p (purpose-of c) (commit-before c) (commit-change c))))
+  (define moved (and (memq (purpose-of c) '(undo redo)) (history-after p c)))
   (cond
     [moved (past (commit-version c) moved #f #f before)]
     [(eq? (purpose-of c) 'background)
      (past (commit-version c) (history-map (past-history p) (commit-change c) (commit-before c)) (past-group p) #f before)]
     [else
-     (define group (if (joins? (past-last p) c) (past-group p) (commit-version c)))
+     ;; All that one request to the assistant changed is one group, also where the person typed in between.
+     (define asked (let ([source (hash-ref (commit-note c) 'source #f)]) (and (assistant-source? source) source)))
+     (define group (cond [asked asked] [(joins? (past-last p) c) (past-group p)] [else (commit-version c)]))
      (past (commit-version c)
            (history-record (past-history p) (commit-change c) (commit-before c)
-                           #:label (hash-ref (commit-note c) 'label #f) #:group group #:time (commit-time c))
+                           #:source (or asked 'person) #:label (hash-ref (commit-note c) 'label #f) #:group group #:time (commit-time c))
            group c before)]))
 (define (purpose-of c) (hash-ref (commit-note c) 'purpose 'edit))
 
@@ -44,25 +46,45 @@
 (define (takes-back c) (and (eq? (commit-by c) 'kernel) (hash-ref (commit-note c) 'takes-back #f)))
 
 ;; The history after this very undo or redo, or #f when it would have been another change.
-(define (history-after p purpose value change)
-  (define-values (h expected _selection) (step (past-history p) purpose value))
-  (and expected (equal? expected change) h))
-(define (step h purpose value) ((if (eq? purpose 'undo) history-undo history-redo) h value))
+(define (history-after p c)
+  (define-values (h expected _selection) (step (past-history p) (purpose-of c) (commit-before c) (hash-ref (commit-note c) 'only-of #f)))
+  (and expected (equal? expected (commit-change c)) h))
+;; of: #f for the last step, or the source whose steps are meant.
+(define (step h purpose value of)
+  (cond
+    [(not of) ((if (eq? purpose 'undo) history-undo history-redo) h value)]
+    [(eq? purpose 'undo)
+     (define id (step-of h of))
+     (if id (history-undo-at h value id #:dependents 'only #:source of) (values #f #f #f))]
+    [(equal? (redone-next h of) of) (history-redo h value #:queue assistants)]
+    [else (values #f #f #f)]))
+(define (step-of h of) (findf (lambda (id) (equal? (history-node-source h id) of)) (history-steps h)))
+(define (redone-next h of)
+  (define id (history-redo-step h #:queue assistants))
+  (and id (history-node-source h id)))
 
-;; The change that undoes or redoes, with the step's label; two #f when there is nothing to do.
+;; The change that undoes or redoes, with the step's label and source; three #f when there is nothing to do.
 (define (change-for p purpose value)
   (define h (past-history p))
-  (define-values (_h change _selection) (step h purpose value))
+  (define-values (_h change _selection) (step h purpose value #f))
   (define id (and change ((if (eq? purpose 'undo) history-undo-step history-redo-step) h)))
-  (values change (and id (history-node-label h id))))
+  (values change (and id (history-node-label h id)) (and id (history-node-source h id))))
+;; The same for all steps of one source: whether there are any, the change or #f when it cannot be told from what came after, their label, the past after it, and whether the person has since changed what they did.
+(define (change-of p purpose value of)
+  (define h (past-history p))
+  (define-values (after change _selection) (step h purpose value of))
+  (define id (if (eq? purpose 'undo) (step-of h of) (and (equal? (redone-next h of) of) (history-redo-step h #:queue assistants))))
+  (define beside?
+    (and change (eq? purpose 'undo)
+         (for/or ([d (in-list (undo-plan-dependents (history-undo-plan h value id #:dependents 'only)))]) (eq? (history-node-source h d) 'person))))
+  (values (and id #t) change (and id (history-node-label h id)) (and after (past (past-version p) after #f #f #f)) beside?))
 
-;; One command's changes are one step. So are those that come one after another and say that they are of one group. So is typing without a pause, where each change touches the one before and none says that it
+;; One command's changes are one step. So is typing without a pause, where each change touches the one before and none says that it
 ;; begins a step.
 (define longest-pause-ms 500)
 (define (joins? last c)
   (and last
        (or (and (commit-run c) (eqv? (commit-run c) (commit-run last)))
-           (let ([group (hash-ref (commit-note c) 'group #f)]) (and group (equal? group (hash-ref (commit-note last) 'group #f))))
            (and (typing? last) (typing? c) (not (hash-ref (commit-note c) 'new-step? #f))
                 (<= 0 (- (commit-time c) (commit-time last)) longest-pause-ms)
                 (touch? (commit-inverse last) (commit-change c))))))

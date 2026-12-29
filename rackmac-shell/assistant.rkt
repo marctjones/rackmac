@@ -76,7 +76,11 @@
           'documents (for/list ([d (in-list (documents-of t))]) (string->immutable-string (document-title d)))
           'lines (reverse (let ([w (talk-writing t)]) (if (and w (not (string=? w ""))) (cons (cons 'assistant w) (talk-lines t)) (talk-lines t))))
           'busy? (busy? t) 'doing (talk-doing t) 'asks-first? (not (changes-at-once?))
-          'changes (for*/list ([c (in-list (changed-documents))] [title (in-value (document-title (car c)))] #:when title) (cons (string->immutable-string title) (cdr c)))))
+          'changes (for*/list ([c (in-list (changed-documents))] [title (in-value (document-title (car c)))] #:when title) (cons (string->immutable-string title) (cdr c)))
+          ;; those of this conversation that changed something, newest first
+          'requests (for/list ([r (in-list (requests))])
+                      (hasheq 'number (asked-number r) 'words (string->immutable-string (asked-words r)) 'state (asked-state r)
+                              'documents (for*/list ([d (in-list (sort (hash-keys (asked-documents r)) <))] [title (in-value (document-title d))] #:when title) (string->immutable-string title))))))
 
 ;; ---- a question and its answer ----------------------------------------------------------------------------
 
@@ -120,7 +124,7 @@
          (define its (string-append (if (equal? documents (talk-told t)) "" (documents-in-words documents)) (news-in-words t documents) (place-in-words documents) said-words))
          (define asked
            (add-line (struct-copy talk t [documents documents] [told documents] [untold 0] [model m] [writing ""] [doing #f] [turns (cons (said its) (talk-turns t))]) 'person said-words))
-         (cond [(box-cas! now t asked) (begin-request!) (semaphore-post changed) (thread-send keeper (cons 'answer m)) (void)]
+         (cond [(box-cas! now t asked) (begin-request! said-words) (semaphore-post changed) (thread-send keeper (cons 'answer m)) (void)]
                [else (send! words)])]))
 (define (documents-in-words documents)
   (if (null? documents)
@@ -226,12 +230,14 @@
   (stop-assistant!)
   (let wait ([n 100]) (when (and (busy? (talk-now)) (positive? n)) (sleep 0.02) (wait (sub1 n)))))
 (before-undo! stop-and-wait!)
-(on-marks-changed! (lambda () (semaphore-post changed)))
+(on-changes! (lambda () (semaphore-post changed)))
+(on-words-kept! (lambda (words) (note! words)))
 
 ;; ---- the person's commands ----------------------------------------------------------------------------------
 
 (define (begin-anew! level)
   (stop-and-wait!)
+  (begin-queue!)
   (change! (lambda (_) (new-talk level))))
 
 (define-command (assistant-new)
@@ -269,15 +275,18 @@
 
 ;; ---- the service --------------------------------------------------------------------------------------------
 
+(define ((from-panel name) . arguments)
+  (call-soon (lambda () (apply run-from-window! (active-view (current-workspace)) name arguments)))
+  (void))
 (define slot-doc "The conversation with the assistant: how it stands, a question for it, stopping it, and beginning another.")
 (void
  (register! 'service-slot 'assistant
             (make-service-slot 'assistant
                                (hash/dc [operation ;; do: runs one of the commands above for the document in front, as the button of a panel does
-                                         (or/c 'now 'send 'stop 'do)]
-                                        [_ (operation) (case operation [(now) (-> hash?)] [(send) (-> string? any)] [(do) (-> (or/c 'assistant-new 'assistant-programming 'assistant-add-document 'assistant-undo-changes 'assistant-keep-changes 'assistant-next-change 'assistant-show-sent) any)] [else (-> any)])]
+                                         (or/c 'now 'send 'stop 'do 'undo-from 'redo-to)]     ; the last two take a request's number, as `now` gives it
+                                        [_ (operation) (case operation [(now) (-> hash?)] [(send) (-> string? any)] [(do) (-> (or/c 'assistant-new 'assistant-programming 'assistant-add-document 'assistant-undo-changes 'assistant-redo-changes 'assistant-keep-changes 'assistant-next-change 'assistant-show-sent) any)] [(undo-from redo-to) (-> exact-positive-integer? any)] [else (-> any)])]
                                         #:immutable #t #:kind 'impersonator)
-                               (hasheq 'now assistant-now 'send send! 'stop stop-assistant!
-                                       'do (lambda (name) (call-soon (lambda () (run-from-window! (active-view (current-workspace)) name))) (void))) #:deadline 5000 #:doc slot-doc)
+                               (hasheq 'now assistant-now 'send send! 'stop stop-assistant! 'undo-from (from-panel 'assistant-undo-from) 'redo-to (from-panel 'assistant-redo-to)
+                                       'do (lambda (name) ((from-panel name)))) #:deadline 5000 #:doc slot-doc)
             #:doc slot-doc)
  (register! 'setting 'services.assistant (make-setting-spec 'services.assistant symbol? 'default #:doc "Which provider the service assistant uses.")))
