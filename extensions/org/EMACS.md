@@ -43,12 +43,24 @@ Where ours differ on purpose:
 - Emacs goes from a state of `#+TYP_TODO` to the done one at once; ours goes to the next.
 - Tags stay lined up at the right where they were.
 - Emacs gives every row of a table the indentation of the first; ours leaves each row where it begins.
-- Ours refuses to add or take away rows and columns where a table has formulas, and to take away its only column.
+- Ours refuses to take away the only column of a table, and a row or a column that a formula needs, where Emacs writes `INVALID` into the formula. A range gets shorter when a row at its end goes. When a row or a column moves, a range stays on the places it named.
 - Emacs moves a whole list out when its first item is; ours only moves an item out from under another one.
 - An archive begins with a title and the file's own states, not with a line for Emacs. `ARCHIVE_FILE` has the file's name without its folder, and in an archive of the same file the tags of the headings above are only in `ARCHIVE_ITAGS`.
 - Of finished headings Emacs asks one after another among those directly under the caret's; ours takes all of the file, but no step of a task that is still open.
 - Time is counted by the clock on the wall, also over a night in which the clocks are changed. When a heading has `CLOCK:` lines and no drawer for them, Emacs moves them into the new one; ours leaves them below it.
 - In a table of time, a bar in a title is written `\vert{}`, where Emacs lets it make a new cell, and of a title with a link or marks nothing is changed. A table with formulas, or with a parameter that ours does not know, is left as it is.
 - What a state asks to have noted, as in `WAIT(w@)`, is not noted.
+
+**Table formulas** were compared with Emacs 29.3 and Org 9.6.15 (`org-table-recalculate`, by `formulas.el`): some 300 formulas in one table, 343 tables with several formulas, and about 1,200 insertions, moves and removals of rows and columns in tables with formulas. What Emacs does, and ours too:
+
+- Numbers have 12 digits and show 8. Whole numbers stay exact, and one that only came out whole ends in a dot: `2.`.
+- `*` binds tighter than `/`, so `$1/$2*$3` divides by the product. `10%` is a tenth, but `10%+3` is a remainder.
+- An empty cell in a range is left out, and counts as 0 alone. A formula for a cell wins over one for its column, and column formulas leave the rows above the first line alone.
+
+Where ours differ on purpose:
+
+- What cannot be worked out, such as `1/0` or a sum with words in it, is `#ERROR` with the reason told, where Emacs leaves algebra such as `1/0` or `x + 2` in the cell. Ours has no algebra.
+- A formula in Emacs Lisp, or with a function that ours does not know, changes nothing in its cells.
+- Formulas that need each other are worked out up to ten times and then stop.
 
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.
