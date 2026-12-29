@@ -5,7 +5,7 @@
 ;; Whoever calls this has asked the person first (code-approvals.rkt).
 (require racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
          (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess)
-         (only-in "../rackmac-kernel/time.rkt" awake-alarm-evt) "application.rkt" "embedded-text.rkt")
+         (only-in "../rackmac-kernel/time.rkt" awake-alarm-evt) "application.rkt" "embedded-text.rkt" (only-in "program.rkt" packaged-racket))
 (provide
  (contract-out
   [code-languages (listof string?)]                 ; as a block is called
@@ -52,9 +52,14 @@
                          #:when (string-prefix? (path->string (file-name-from-path p)) name)) p))
       (list folder)))
 
-;; -> the program, its arguments before the file, and what it reads; or #f three times when the language is not on this computer
+;; -> the program, its arguments before the file, and what it reads; or #f three times when the language is not on this computer.
+;; A packaged Rackmac is a Racket itself (tools/package/start.rkt), so nobody has to install one.
 (define (program-for language)
   (cond
+    [(and (string=? language "racket") (packaged-racket))
+     => (lambda (own)
+          (define exe (followed (car own)))
+          (values exe (cdr own) (list (up (path-only exe) (case (system-type) [(windows) 0] [(macosx) 2] [else 1])))))]
     [(string=? language "racket")
      (define exe (first-program (list (find-exe) "racket" (string->path "/opt/homebrew/bin/racket") (string->path "/usr/local/bin/racket"))))
      (define folder (and exe (if (eq? (system-type) 'windows) (path-only exe) (up (path-only exe) 1))))
@@ -76,7 +81,7 @@
 ;; In a terminal the system's own python3 of macOS will do as well.
 (define (program-in-terminal language)
   (define-values (exe _arguments _read) (program-for language))
-  (cond [(string=? language "racket") (if exe (values exe (if (eq? (system-type) 'windows) '("-t") '())) (values #f #f))]
+  (cond [(string=? language "racket") (cond [(packaged-racket) => (lambda (own) (values exe (cdr own)))] [exe (values exe (if (eq? (system-type) 'windows) '("-t") '()))] [else (values #f #f)])]
         [else (define its (or exe (and (not (eq? (system-type) 'windows)) (first-program '("python3")))))
               (values its (and its '()))]))
 
@@ -105,7 +110,7 @@
   (define began
     (start-apart language
                  (cons (cons block (if racket? (as-module text) text)) (if racket? (list (cons "start.rkt" (starter block)) (cons "line-marks.rkt" line-marks)) '()))
-                 (lambda (path) (if racket? (list "-t" (path "start.rkt") "-u" (path block)) (list (path block))))
+                 (lambda (path) (cond [(not racket?) (list (path block))] [(packaged-racket) (list (path "start.rkt") (path block))] [else (list "-t" (path "start.rkt") "-u" (path block))]))
                  private))
   (if (string? began)
       (values "" began)

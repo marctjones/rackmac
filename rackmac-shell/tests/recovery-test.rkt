@@ -220,5 +220,6 @@
   (define-values (racket main) (apply values (program-and-arguments)))
   (check-true (and (file-exists? racket) (file-exists? main)))
   (define application (build-path test-temp-dir "Rackmac"))
-  (run-by! application)
-  (check-equal? (program-and-arguments) (list application)))
+  (run-by! application '("--racket"))
+  (check-equal? (program-and-arguments) (list application))
+  (check-equal? (packaged-racket) (list application "--racket")))
