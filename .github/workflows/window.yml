@@ -18,7 +18,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, quit]
+        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows]
         required: true
 
 permissions:
@@ -30,7 +30,7 @@ defaults:
 
 jobs:
   window:
-    if: inputs.what != 'mac-app' && inputs.what != 'quit' && !startsWith(inputs.what, 'mcp-')
+    if: inputs.what != 'mac-app' && !startsWith(inputs.what, 'mcp-')
     strategy:
       fail-fast: false
       matrix:
@@ -185,67 +185,3 @@ jobs:
           RACKMAC_PACKAGE: ${{ github.workspace }}/dist
           RALLY_HOST: headless
         run: raco test rackmac-shell/tests/real-window/packaged-mcp-test.rkt
-
-  # for rally #664 only, and not to stay
-  quit:
-    if: inputs.what == 'quit'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {rally: '0.40', commit: 427098ab, fix: ''}
-          - {rally: '0.41.1', fix: ''}
-          - {rally: '0.41.1 with the correction', fix: e08e525b}
-    name: quitting often, on Rally ${{ matrix.rally }}
-    runs-on: macos-latest
-    timeout-minutes: 90
-    env:
-      RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - run: |
-          if [ -n "${{ matrix.commit }}" ]; then
-            git checkout -q ${{ matrix.commit }}
-            git checkout -q ${{ github.sha }} -- rackmac-shell/tests/real-window/quit-often.rkt
-            # the one scene, into the scenes as they were then
-            git show ${{ github.sha }}:rackmac-shell/tests/real-window/scenes.rkt | awk '/^\(scene marked$/{on=1} /^\(scene return$/{on=0} on' > marked.txt
-            awk '/^\(scene return$/{while ((getline l < "marked.txt") > 0) print l} {print}' rackmac-shell/tests/real-window/scenes.rkt > scenes.txt
-            mv scenes.txt rackmac-shell/tests/real-window/scenes.rkt
-          fi
-          git submodule update --init rally
-          if [ -n "${{ matrix.fix }}" ]; then git -C rally fetch -q origin claude/project-thread-2nilka; git -C rally cherry-pick -n ${{ matrix.fix }}; git -C rally status --short; fi
-          git log -1 --oneline; git -C rally log -1 --oneline; sw_vers
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          version: '9.3'
-          architecture: arm64
-          variant: CS
-          distribution: full
-      - run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
-      - run: |
-          mkdir logs pictures
-          raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt rackmac-shell/tests/real-window/quit-often.rkt
-      - name: Notes whose spelling is marked
-        run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 20 marked 2>&1 | tee logs/marked.txt
-      - name: Two short notes
-        if: always()
-        run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 8 leave 2>&1 | tee logs/leave.txt
-      # the system then stops a program at the first pool that is left out of order
-      - name: With pools checked
-        if: always()
-        run: set -o pipefail; OBJC_DEBUG_POOL_ALLOCATION=YES racket rackmac-shell/tests/real-window/quit-often.rkt 6 marked 2>&1 | tee logs/checked.txt
-      - if: always()
-        run: |
-          sleep 20
-          cp -R ~/Library/Logs/DiagnosticReports logs/ || true
-          ls -R logs
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: quit ${{ matrix.rally }}
-          path: |
-            logs
-            pictures
-          retention-days: 5

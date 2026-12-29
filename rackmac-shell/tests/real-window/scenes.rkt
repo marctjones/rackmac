@@ -587,23 +587,6 @@
   (call-now (lambda () (quit-application!)))
   (sleep 60)
   (error 'scene "it did not end"))
-;; For rally #664: notes with many misspelled words are opened and typed in, and it quits while the last one is being marked.
-(scene marked
-  ;; each word once: what is known of a word is kept
-  (define (letters i) (list->string (for/list ([p '(1 7 49 343)]) (string-ref "aeioust" (remainder (quotient i p) 7)))))
-  (define (words n) (apply string-append (for/list ([i 100]) (format "The gardn~a opens and the wrng~a is shut.\n\n" (letters (+ i (* 300 n))) (letters (+ i (* 300 n)))))))
-  (for ([n 3])
-    (define-values (_path view) (open-text! (format "Marked ~a.md" n) (words n)))
-    (type! "teh ")
-    (until "the misspelled words" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'spelling #f)))
-    (type! "wrod ")
-    (key! "s" #:mods '(command))
-    (until "it to be saved" (lambda () (not (call-now (lambda () (unsaved? view)))))))
-  (open-text! "Last.md" (words 6))
-  (sleep 0.45)
-  (call-now (lambda () (quit-application!)))
-  (sleep 30)
-  (error 'scene "it did not end"))
 (scene return
   (the-shell!)
   (check "both notes are open" (equal? '("One" "Two") (sort (call-now (lambda () (map text-in (signal-peek (document-set-ids files))))) string<?)))
