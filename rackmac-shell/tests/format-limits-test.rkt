@@ -65,6 +65,19 @@
   (check-false (for/or ([c (in-list (all-commands))]) (string-contains? (menu-label-text (menu-command*-label c)) "(not in")))
   (close-all!))
 
+(test-case "the first page's header and footer are in the menu, and can be used once the first page has its own"
+  (define view (write-in "first.docx" (text->docx "")))
+  (until "its menus" (lambda () (titled "Header of First Page…")))
+  (define both '("Header of First Page…" "Footer of First Page…"))
+  (check-equal? (map on? both) '(#f #f))
+  (run! view 'wordprocessor-first-page)
+  (until "the header" (lambda () (on? "Header of First Page…")))
+  (check-equal? (map on? both) '(#t #t))
+  (run! view 'wordprocessor-first-page)
+  (until "no header" (lambda () (not (on? "Header of First Page…"))))
+  (check-equal? (map on? both) '(#f #f))
+  (close-all!))
+
 (test-case "while changes are tracked: what was there before cannot get another look in an .rtf file, and what is typed now can"
   (define view (write-in "b.rtf" (new-in-format 'rtf)))
   (run! view 'wordprocessor-track-changes)
