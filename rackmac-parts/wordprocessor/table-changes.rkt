@@ -15,7 +15,7 @@
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own
-  '(docling-cell page-break-before page-break word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill cell-top cell-end cell-bottom cell-start table-lines cell-margins heading-row column-widths word-table word-columns word-row word-no-cell cell-inserted cell-deleted word-section))
+  '(docling-cell page-break-before page-break section word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill cell-top cell-end cell-bottom cell-start table-lines cell-margins heading-row column-widths word-table word-columns word-row word-no-cell cell-inserted cell-deleted word-section))
 
 (define (said-at document at) (property-set-at (document-properties document) at))
 (define (table-here? document at) (and (text-table-at document at) #t))

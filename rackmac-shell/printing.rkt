@@ -90,7 +90,8 @@
 
 ;; ---- a word processor's document ------------------------------------------------------------------------
 
-;; Rally lays out a text on one kind of paper (rally #621), so each section is a text by itself here. A note cannot be at the foot of its page yet (rally #520): all are after the text.
+;; Each section is a text by itself here, unlike in the window: one that starts on an odd page can need an empty page before it, which counts in the numbers after it, and Rally has none.
+;; A note cannot be at the foot of its page yet (rally #520): all are after the text.
 ;; on-paper: has the pages of one text made, and gives them on. made: is given all of them.
 (define (word-pages value looks look sections notes paragraph-space edge-looks on-paper made)
   (define end (rope-length (document-text value)))
@@ -104,7 +105,7 @@
     (on-paper
      (lambda (take)
        (paginate-text-soon state
-                           (if look (setup-of (struct-copy paper-look look [first-number number]) word-font #:print? #t #:count count #:looks edge-looks) (page-setup #:scale 4/3 #:margins usual-margin #:footer numbered))
+                           (if look (setup-of (struct-copy paper-look look [first-number number] [sections (hash)]) word-font #:print? #t #:count count #:looks edge-looks) (page-setup #:scale 4/3 #:margins usual-margin #:footer numbered))
                            take
                            #:font (font-with word-font #:size (* (font-size word-font) (paper-text-size word-font)))
                            #:line-spacing (if look (paper-look-line-spacing look) 1) #:paragraph-space paragraph-space #:decorations its-looks #:theme word-theme))

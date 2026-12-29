@@ -2,15 +2,15 @@
 ;; A text on pages of paper: what a kind of document says of them, as a paper-look (entries.rkt), becomes the page-setup that the text view takes, with the person's
 ;; own choice between pages and one long page; and the status line says which page the caret is on.
 ;;
-;;   (register! 'text-pages 'letter (lambda (record) (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f '() #f 'both)) #:scope (in-kind 'letter))
+;;   (register! 'text-pages 'letter (lambda (record) (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f '() 'both (hash))) #:scope (in-kind 'letter))
 ;;
 ;; The procedure is asked again when the document changes, so on every key: it should be quick, and give an equal look while nothing about the pages is another.
 ;;
 ;; Larger and smaller text makes the pages larger and smaller with all that is on them, by the text view's #:zoom, so every page ends where it did.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-after signal signal-peek signal-ref signal-set!)
-         (only-in "../rally/rally/draw.rkt" font-size font-with font? text-size)
-         (only-in "../rally/rally/editor.rkt" page-setup decoration-provider decoration-source/c make-editor-state sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
+         (only-in "../rally/rally/draw.rkt" font-size font-with font?)
+         (only-in "../rally/rally/editor.rkt" page-info-section-page page-setup decoration-provider decoration-source/c make-editor-state sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text document? make-document property-set->list rope->string string->rope)
          "../rackmac-kernel/main.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt" "workspace.rkt")
 (provide show-pages show-continuous
@@ -43,7 +43,10 @@
   (and (setting-ref 'editor.pages chain) (paper-of record w view)))
 (define (paper-of record w view)
   (define its (offered-paper (scope-chain w (current-registry) view) record))
-  (and its (room-on? its) its))
+  (and its (room-on? its)
+       (if (for/and ([own (in-hash-values (paper-look-sections its))]) (room-on? own))
+           its
+           (struct-copy paper-look its [sections (for/hasheqv ([(number own) (in-hash (paper-look-sections its))] #:when (room-on? own)) (values number own))]))))
 ;; Less than this holds no word and no line, and the text view takes no such paper.
 (define (room-on? p)
   (define-values (top right bottom left) (apply values (paper-look-margins p)))
@@ -71,42 +74,38 @@
 ;; and paper does not grow with them.
 (define usual-size 13)
 (define (paper-text-size letters) (/ usual-size (font-size letters)))
-(define room-round 6)      ; above and below a header, at least
 
 (define (setup-of p letters #:print? [print? #f] #:count [count #f] #:looks [looks #f])
   (define per-point (if print? 4/3 1))        ; pixels of the text to a point: it is laid out at 96 to the inch, and a point is a 72nd
   (define (scaled n) (/ n per-point))
-  (define its-letters (font-with letters #:size usual-size))
-  (define-values (top right bottom left) (apply values (paper-look-margins p)))
-  (define row (let-values ([(_w h) (text-size "Xg" its-letters)]) (* h (paper-look-line-spacing p))))
-  ;; One that its margin has no room for pushes the text away. All pages have the same margins (rally #629), so the highest counts for all.
-  (define (room-for side margin)
-    (for/fold ([margin margin]) ([e (in-list (paper-look-edges p))] #:when (and (eq? (page-edge-side e) side) (page-edge-height e)))
-      (define needs (if (page-edge-distance e) (+ (page-edge-distance e) (page-edge-height e)) (+ (page-edge-height e) (* 2 room-round))))
-      (max margin (min (/ (paper-look-height p) 3) needs))))
-  (define-values (above below) (values (room-for 'header top) (room-for 'footer bottom)))
-  (page-setup #:scale per-point
-              #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
-              #:margins (map scaled (list above right below left))
-              #:header (edge-of p 'header count above row looks) #:footer (edge-of p 'footer count below row looks)))
+  (define (setup p sections)
+    (define (distance side) (for/or ([e (in-list (paper-look-edges p))]) (and (eq? (page-edge-side e) side) (page-edge-distance e) (scaled (page-edge-distance e)))))
+    (page-setup #:scale per-point
+                #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
+                #:margins (map scaled (paper-look-margins p))
+                #:header (edge-of p 'header count looks) #:footer (edge-of p 'footer count looks)
+                #:header-distance (distance 'header) #:footer-distance (distance 'footer)
+                #:first-number (paper-look-first-number p)
+                #:sections sections))
+  (setup p (for/hash ([(number its) (in-hash (paper-look-sections p))]) (values number (setup its (hash))))))
 
-;; What stands in a margin of page n of so many. The text view lays each out once for as long as it is given the same one, so they are kept, and pages that say the same have the same one.
+;; What stands in a margin of the page with this number, of so many. The text view lays each out once for as long as it is given the same one, so they are kept, and pages that say the
+;; same have the same one.
 (define most-kept 100)
-(define (edge-of p side whole-count room row looks)
+(define (edge-of p side whole-count looks)
   (define kept (make-hash))
-  (define (on-page n)
-    (define number (+ n (paper-look-first-number p) -1))
-    (define on (cond [(and (= n 1) (paper-look-first-page? p)) 'first] [(and (even? number) (paper-look-even-pages? p)) 'even] [else 'default]))
-    (values number (findf (lambda (e) (and (eq? (page-edge-side e) side) (eq? (page-edge-on e) on))) (paper-look-edges p))))
+  (define (on-page number first?)
+    (define on (cond [(and first? (paper-look-first-page? p)) 'first] [(and (even? number) (paper-look-even-pages? p)) 'even] [else 'default]))
+    (findf (lambda (e) (and (eq? (page-edge-side e) side) (eq? (page-edge-on e) on))) (paper-look-edges p)))
   (and (ormap (lambda (e) (eq? (page-edge-side e) side)) (paper-look-edges p))
-       (lambda (n its-count)
-         (define-values (number its) (on-page n))
+       (lambda (number its-count info)
+         (define its (on-page number (= (page-info-section-page info) 1)))
          (define count (or whole-count its-count))
          (define (said which) (number->string (if (eq? which 'page) number count)))
          (when (>= (hash-count kept) most-kept) (hash-clear! kept))
          (and its
               (hash-ref! kept (list (page-edge-on its) (for/list ([n (in-list (page-edge-numbers its))]) (said (third n))))
-                         (lambda () (edge-state (placed-edge (with-numbers its said) side room row its) looks)))))))
+                         (lambda () (edge-state (with-numbers its said) looks)))))))
 
 ;; An editor state, which Rally shows as its own decorations have it.
 (define (edge-state document looks)
@@ -132,20 +131,6 @@
      (define settings
        (for*/list ([s (in-list (property-set->list (document-properties d)))] [from (in-value (moved (first s)))] [to (in-value (moved (second s)))] #:when (< from to)) (list* from to (cddr s))))
      (make-document (string->rope (apply string-append pieces)) settings)]))
-
-;; Rally sets a header in the middle of its margin. One that says how far it is from the edge of the paper gets a paragraph above it with the space that puts it there, and one
-;; below that fills the margin. row: how high an empty paragraph is.
-(define (placed-edge d side room row its)
-  (define distance (page-edge-distance its))
-  (cond
-    [(not distance) d]
-    [else
-     (define words (rope->string (document-text d)))
-     (define above (max 0 (- (if (eq? side 'header) distance (- room distance (or (page-edge-height its) row))) row)))
-     (define end (+ 1 (string-length words)))
-     (make-document (string->rope (string-append "\n" words "\n"))
-                    (append (list (list 0 1 'space-after above) (list end (add1 end) 'space-before room))
-                            (for/list ([s (in-list (property-set->list (document-properties d)))]) (list* (add1 (first s)) (add1 (second s)) (cddr s)))))]))
 
 ;; ---- for print (printing.rkt) ----------------------------------------------------------------------------
 
@@ -176,15 +161,14 @@
 (define (note-page! view element p)
   ((hash-ref waiting view (lambda () void)))
   (cond
-    [p (hash-set! waiting view (call-after pause (lambda () (hash-remove! waiting view) (say! view (words-for element p)))))]
+    [p (hash-set! waiting view (call-after pause (lambda () (hash-remove! waiting view) (say! view (words-for element)))))]
     [else (hash-remove! waiting view) (say! view #f)]))
 (define (say! view words)
   (define w (signal-peek workspace-signal))
   (define others (for/hasheqv ([(v said) (in-hash (signal-peek places))] #:when (and (view-of w v) (not (eqv? v view)))) (values v said)))
   (void (signal-set! places (if words (hash-set others view words) others))))
-(define (words-for element p)
+(define (words-for element)
   (define count (text-view-page-count element))
   (define page (text-view-page-at element (sel-range-head (selection-main (text-view-state-selection (text-view-state-of element))))))
-  (define note (paper-look-note p))
-  (and page (string-append "Page " (number->string page) (if count (format " of ~a" count) "") (if note (format " (~a)" note) ""))))
+  (and page (string-append "Page " (number->string page) (if count (format " of ~a" count) ""))))
 (define (page-words view) (hash-ref (signal-ref places) view #f))
