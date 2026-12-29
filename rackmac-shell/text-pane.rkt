@@ -152,14 +152,22 @@
     (define before (state))
     (open-where-edited! (signal-peek shown-signal) view edits)
     (send-edits! view 'edit-text edits (lambda () (note-typed! edits (and before (view-state-selection before))))))
+  ;; Whose decorations there are, and how the functions that make them stand: a part that comes, goes or is changed while it runs shows at once.
+  (define makers
+    (computed (lambda ()
+                (signal-ref changes)
+                (cons (functions-now) (for*/list ([kind (in-list '(text-decorations page-decorations selection-decorations))] [e (in-list (registry-entries kind))]) (entry-id e))))
+              #:equal? equal?))
   (define looks
     (computed (lambda ()
+                (signal-ref makers)
                 (signal-ref modes)
                 (signal-ref paper)
                 (decorations-for (signal-ref record) (signal-peek shown-signal) view))))
   (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown-signal))
   (define selection-looks
     (computed (lambda ()
+                (signal-ref makers)
                 (signal-ref modes)
                 (selection-decorations-for (signal-ref record) (signal-peek shown-signal) view (signal-ref selection)))))
   (define folds (signal-map (lambda (w) (let ([v (view-of w view)]) (if v (view-state-folds v) '()))) shown-signal))
