@@ -1,6 +1,8 @@
 Rackmac's start on Rally 0.47 and 0.54, 2026-12-29 (#1079)
-One Linux cloud machine with 4 processors, from source, measured from outside by studies/office-comparison under Xvfb. Nothing open. Six runs of each, in turn.
-Another machine than that of cloud-start-2026-12-29.txt, and from source where that was the packaged application, so compare the columns here and not the two files.
+One Linux cloud machine with 4 processors, measured from outside by studies/office-comparison under Xvfb. Nothing open. 
+Another, faster machine than that of cloud-start-2026-12-29.txt, so compare the columns here and not the two files.
+
+From source, six runs of each, in turn
 
                                       Rally 0.47 (4edd62a)     0.54, without rally/startup     0.54, with rally/startup
 Until the window stands still, ms     3688 (2780-3915)         2842 (1930-2897)                2541 (2185-2896)
@@ -8,4 +10,10 @@ Until the window stands still, ms     3688 (2780-3915)         2842 (1930-2897) 
 Memory then, MB (PSS)                 454                      479                             465
   6 seconds later                     466                      492                             478
 
-Medians. Printing 60 pages of a PDF file to a file at 300 dots to the inch takes 23 s, and holds the window for half a second at most at a time. On 0.47 more than about 47 were refused.
+The packaged application on the same machine, five runs of each, in turn
+Until the window stands still, ms     4296 (4173-4860)         -                               3121 (2968-3582)
+  processor time until then, ms       4720                     -                               3570
+Memory then, MB (PSS)                 479                      -                               482
+
+Medians. The packaged application gains from rally/startup too, although Rally's own issue did not expect it: its files are beside the program and read when it runs.
+Printing 60 pages of a PDF file to a file at 300 dots to the inch takes 23 s, and holds the window for half a second at most at a time. On 0.47 more than about 47 were refused.
