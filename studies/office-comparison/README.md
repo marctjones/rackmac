@@ -1,0 +1,14 @@
+# Rackmac beside other office programs
+
+Marc asked on 2026-12-29 how speed and resources compare with LibreOffice, Pages, Numbers and Keynote. The results are in
+`studies/redesign/results/cloud-libreoffice-2026-12-29.txt`. They are there to be compared, and set no limit.
+
+- `make_files.py FOLDER` makes the files, with python-docx, openpyxl and python-pptx, which belong to neither program. A PDF of `long.docx` and an
+  `.xlsx` with saved values were then made with LibreOffice.
+- `run.sh` and `measure.py` watch a program from outside, on Linux: they press keys and turn the wheel by XTest, and look at the X screen's
+  pixels until they change. It needs gcc, xvfb, openbox, xdotool, dbus and python3 with numpy and Pillow, and opens nothing on the person's screen.
+- LibreOffice's home folder had two answers in its settings, so that no question came in between: no tip of the day, and save in Microsoft's formats without asking.
+- `table.py FILE` puts the lines that `run.sh` prints side by side.
+- `mem.rkt MAIN.RKT [FILE]` runs Rackmac in its window and says where its memory is. `stages.rkt ROOT` says what each layer takes when it is loaded.
+- `mac.sh FOLDER [ROUNDS]` is for a Mac that has Pages, Numbers and Keynote. **It opens windows, so only the person at that Mac starts it.** Its steps were
+  tried on Linux with stand-ins for macOS's own commands, and never on a Mac.
