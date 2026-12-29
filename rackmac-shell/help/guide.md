@@ -68,6 +68,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - Click a footnote to change it where it stands. Double-click a header or footer to change that, and press Escape to go back to the text.
 - For an .odt or .rtf file, **Open a Copy as .docx** in the File menu makes a Word file of it. Save the copy to keep it.
 - **Prepare to Send** in the File menu makes a copy of a Word file without names and comments.
+- A document whose **author restricted it** opens ready to edit all the same. A line above it says what is restricted, and the file keeps that. **Remove Restriction** in the Review menu makes a copy without it. In Settings, **Follow the author's restrictions** has Rackmac keep to them.
 - What Rackmac cannot show or change stays in the file, and Rackmac says so.
 - **Compare Two Documents** in the Tools menu shows what differs between two files.
 

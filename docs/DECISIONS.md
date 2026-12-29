@@ -713,3 +713,4 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-21 | Loading on first use (#618) comes after A7 | FAST-PATH §15 |
 | 2026-12-21 | The extension API's release gates: a Scribble reference for the stable doors (#699), rackcheck as a test-only dependency (#700), and tabs through plain functions over a contracted tab value (#701) | FAST-PATH §15 |
 | 2026-12-21 | Typing in a normal note (up to 512 KB) stays within 16 ms a key; huge notes are best effort (replaced by entry 24) | FAST-PATH §16 |
+| 2026-12-29 | What a document's author restricts is said and not followed, in every format, unless the person turns on the setting for it. The file keeps the restriction. Files that need a password to open, and signed ones, are no matter of this | WORD-PROCESSOR.md, Restrictions |

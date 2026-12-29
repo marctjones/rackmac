@@ -1,7 +1,7 @@
 #lang racket/base
 ;; .pptx files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
-(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "part-code.rkt" "support.rkt" rackunit racket/file racket/list racket/math racket/string
+(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "part-code.rkt" "support.rkt" (only-in "../../rackmac-docx/package.rkt" package->bytes package-ref package-set read-package) rackunit racket/file racket/list racket/math racket/string
          (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! signal-peek window-closed? window-root)
          (only-in "../../rally/rally/documents.rkt" document-save! document-set-close!)
          (only-in "../../rally/rally/transfer.rkt" as-picture clip set-clipboard!)
@@ -996,6 +996,22 @@
   (check-true (pair? asked))
   (check-regexp-match #rx"not a [.]pptx file" (bytes->slide-file #"hello"))
   (check-equal? (faults) '())
+  (close-all!))
+
+(test-case "a presentation that its author marked as final is changed like others, and a bar says so"
+  (define p (read-package talk))
+  (define (in name rx more) (regexp-replace rx (package-ref p name) more))
+  (define final
+    (package->bytes
+     (package-set (package-set (package-set p "docProps/custom.xml" #"<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\"><property name=\"_MarkAsFinal\"><bool>true</bool></property></Properties>")
+                               "[Content_Types].xml" (in "[Content_Types].xml" #rx#"</Types>" #"<Override PartName=\"/docProps/custom.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.custom-properties+xml\"/>&"))
+                  "_rels/.rels" (in "_rels/.rels" #rx#"</Relationships>" #"<Relationship Id=\"rId99\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties\" Target=\"docProps/custom.xml\"/>&"))))
+  (define view (open-file! (put! "final.pptx" final)))
+  (check-false (why-to-read (document-record-ref (view-record (current-workspace) view))))
+  (until "the bar" (lambda () (turns) (pair? (find-all shell #:name #rx"^Its author marked it as final[.] You can change it all the same"))))
+  (check-equal? (run! view 'slide-duplicate (slide-selection (read-shown-slides (bytes->slide-file talk)) 0)) 'done)
+  (check-equal? (run! view 'save) 'done)
+  (check-true (regexp-match? #rx#"_MarkAsFinal" (package-ref (read-package (file->bytes (build-path folder "final.pptx"))) "docProps/custom.xml")))
   (close-all!))
 
 (test-case "a signed file opens to be read, and is saved without its signature once the person changes it all the same"

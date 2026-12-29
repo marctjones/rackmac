@@ -126,3 +126,9 @@
   (check-equal? (for/list ([key (in-list '(row-height vertical-align table-indent table-align cell-top cell-bottom))]) (map third (ranges one key)))
                 '((48) (center) (24) () ((3 #f double)) ((1 "#ff0000" dashed))))
   (check-equal? (map third (ranges (d "table:align=\"center\"") 'table-align)) '(center)))
+
+(test-case "a text whose author recommends to read it only says so"
+  (define (asks bytes) (for/first ([s (in-list (cdr (odt->text bytes)))] #:when (eq? (third s) 'author-restriction)) (fourth s)))
+  (define (with value) (odf 'text "<text:p>One</text:p>" #:settings (format "<office:settings><config:config-item-set config:name=\"ooo:configuration-settings\"><config:config-item config:name=\"LoadReadonly\" config:type=\"boolean\">~a</config:config-item></config:config-item-set></office:settings>" value)))
+  (check-equal? (asks (with "true")) '("Its author recommends opening it read-only." #t))
+  (check-false (asks (with "false"))))

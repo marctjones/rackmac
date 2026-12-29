@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A .pptx file as a value: its bytes as they were read, and beside them the parts that were changed since. So a change makes a new value and
 ;; leaves the old one, taking it back is putting back the parts of before, and a file without changes is written as it was read (docs/SLIDES.md).
-(require racket/contract/base "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-set package-without read-package) (only-in "../rackmac-docx/signature.rkt" office-file-signed? package-without-signature)
+(require racket/contract/base (only-in "../rackmac-docx/author-marks.rkt" has-password marked-final office-file-final?) "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-set package-without read-package) (only-in "../rackmac-docx/signature.rkt" office-file-signed? package-without-signature)
          "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
@@ -9,6 +9,7 @@
   [presentation-count (-> presentation? exact-nonnegative-integer?)]      ; of slides
   [open-presentation (-> bytes? presentation?)]                           ; or exn:fail:user
   [presentation-bytes (-> presentation? bytes?)]                          ; the file; it takes its time when there are changes
+  [presentation-asks (-> presentation? (listof string?))]                 ; what its author asks of others, in sentences
   [presentation-signed? (-> presentation? boolean?)]                      ; a changed one is written without its signature
   [same-origin? (-> presentation? presentation? boolean?)]                ; whether both are one file, with changes or without
   [presentation-office (-> presentation? office-file?)]
@@ -53,6 +54,10 @@
                         [changes (for/fold ([all (presentation-changes p)]) ([(name b) (in-hash parts)]) (hash-set all (part-key name) (and b (cons name (bytes->immutable-bytes b)))))])))
 
 (define (presentation-signed? p) (and (hash-empty? (presentation-changes p)) (office-file-signed? (presentation-office p))))
+(define (presentation-asks p)
+  (define-values (f root _relations _slides) (presentation-parts p))
+  (append (if (office-file-final? f) (list marked-final) '())
+          (if (first-named root "modifyVerifier") (list has-password) '())))
 (define (same-origin? a b) (eq? (presentation-file a) (presentation-file b)))
 (define (presentation-difference from to)
   (define-values (old new) (values (presentation-changes from) (presentation-changes to)))

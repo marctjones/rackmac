@@ -68,15 +68,20 @@
   (check-regexp-match #rx"digitally signed" (car (protection-reasons (docx-protection d))))
   (check-exn #rx"digitally signed" (lambda () (remove-protection-parts d))))
 
-(test-case "what is only to be read, and whether it can be changed all the same"
-  (define (held xml #:extra [extra '()]) (protection-only-to-read (docx-protection (doc-with (settings xml) #:extra extra))))
+(test-case "what cannot be changed, and what the author asks of others"
+  (define (its xml #:extra [extra '()]) (docx-protection (doc-with (settings xml) #:extra extra)))
   (define (only edit) (format "<w:documentProtection w:edit=\"~a\" w:enforcement=\"1\"/>" edit))
-  (check-equal? (held (only "readOnly")) '("Its author restricted it to reading only." #t))
-  (check-equal? (held (only "comments")) '("Its author restricted it to comments only." #t))
-  (check-false (held tracked-only) "it is edited, with its changes tracked")
-  (check-false (held ""))
-  (check-equal? (held "<w:writeProtection w:recommended=\"1\"/>") '("Its author recommends opening it read-only." #t))
-  (check-false (second (held (only "readOnly") #:extra (list (cons "_xmlsignatures/sig1.xml" "<Signature/>"))))))
+  (define signature (list (cons "_xmlsignatures/sig1.xml" "<Signature/>")))
+  (check-equal? (protection-restriction (its (only "readOnly"))) '("Its author restricted it to reading only." #t))
+  (check-equal? (protection-restriction (its (only "comments"))) '("Its author restricted it to comments only." #t))
+  (check-equal? (protection-restriction (its tracked-only)) '("Its author restricted it so that every change is tracked." #f) "it is edited, with its changes tracked")
+  (check-equal? (protection-restriction (its "<w:writeProtection w:recommended=\"1\"/>")) '("Its author recommends opening it read-only." #t))
+  (check-false (protection-restriction (its "")))
+  (for ([xml (list (only "readOnly") tracked-only "")]) (check-false (protection-only-to-read (its xml))))
+  (define signed (its (only "readOnly") #:extra signature))
+  (check-regexp-match #rx"digitally signed" (first (protection-only-to-read signed)))
+  (check-false (second (protection-only-to-read signed)))
+  (check-false (protection-restriction signed)))
 
 (test-case "the password of a restriction or of a recommendation"
   (define its "w:cryptAlgorithmSid=\"4\" w:cryptSpinCount=\"10000\" w:hash=\"QiDOcpia1YzSVJPiKPwWebl9p/0=\" w:salt=\"uq81pJRRGFIY5U+E9gt8tA==\"")

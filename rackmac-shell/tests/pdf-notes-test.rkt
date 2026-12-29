@@ -4,7 +4,7 @@
          (only-in "../../rally/rally/element.rkt" shortcut-mod)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
-         (only-in "../../rackmac-kernel/private/part-kind.rkt" [kind-change a-change] kind-value-data) "../files.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
+         (only-in "../../rackmac-kernel/private/part-kind.rkt" [kind-change a-change] kind-value-data) "../files.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (use-pdf-program!
  (lambda ()
@@ -96,6 +96,23 @@
   (define view (opened "closed.pdf" '(page 200 300 (mark "12-0" "note" (100 100 118 118) "Too long" "" (255 200 0)))))
   (until "the note" (lambda () (run! view 'pdf-next-mark) (says? #rx"^Note: Too long$")))
   (check-false (says? #rx"^Remove$"))
+  (close-all!))
+
+(test-case "notes go on a file whose author asks readers not to put any there"
+  (define view (opened "asks.pdf" both '(restricted "annotate") hello))
+  (until-says #rx"asks readers not to put notes on it[.] Rackmac leaves that to you[.]$")
+  (offered! view 'pdf-add-note)
+  (check-equal? (run! view 'pdf-add-note "Mine") 'done)
+  (until "the note" (lambda () (frame!) (pair? (changes view))))
+  (check-equal? (run! view 'save) 'done)
+  (check-equal? (length (marks-in "asks.pdf")) 1)
+  ;; and none once the person wants the author's word followed
+  (set-setting! 'documents.follow-restrictions #t)
+  (until-says #rx"asks readers not to put notes on it[.] Rackmac follows that, as you chose in Settings[.]$")
+  (check-exn #rx"asks readers not to put notes on it, and Rackmac follows that" (lambda () (run! view 'pdf-add-note "Another")))
+  (check-equal? (length (changes view)) 1)
+  (set-setting! 'documents.follow-restrictions #f)
+  (until-says #rx"Rackmac leaves that to you[.]$")
   (close-all!))
 
 (test-case "a reply says what it answers"

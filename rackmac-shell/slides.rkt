@@ -13,7 +13,7 @@
               without-slide last-thing-place slide-title slide-id slide-attrs slide-frames frame-id frame-kind frame-attrs frame-content movable? movable-place
               movable-resize? movable-ratio? movable-degrees paragraph-look-stretches paragraph-look-align paint-words! slide-picture-names slide-link-at
               shape-words-extent slide-file? slide-file-count slide-file->bytes slide-file-names slide-file-layouts slide-file-difference slide-file-apply
-              slide-file-frame slide-file-movable slide-file-words slide-paint-change? slide-thing-to-add? bytes->slide-file slide-file-held empty-slide-file
+              slide-file-frame slide-file-movable slide-file-words slide-paint-change? slide-thing-to-add? bytes->slide-file slide-file-held slide-file-restriction empty-slide-file
               read-slides or-why frame-box-list movable-box-list with-slide-box with-slide-picture table-cell-frames frame-font-size frame?
               paint-slide!)
 (require-late "markdown-slides.rkt" slide-at-place slide-step-count slide-up-to)
@@ -43,6 +43,7 @@
  display-count full-screen? close-full-screen!
  (contract-out
   [bytes->slide-file (->* (bytes?) ((or/c 'pptx 'odp)) (or/c string? slide-file?))]        ; quick; or why it cannot be opened
+  [slide-file-restriction (-> slide-file? (or/c #f (list/c string? boolean?)))]      ; what its author asks of others, and whether that is to read it only
   [slide-file-held (-> slide-file? (or/c #f (list/c string? boolean?)))]     ; why it opens to be read, and whether it can be changed all the same
   [empty-slide-file (->* () ((or/c 'pptx 'odp)) slide-file?)]
   ;; It takes its time, on another processor: for a derived or start-work. A string says why they cannot be shown.

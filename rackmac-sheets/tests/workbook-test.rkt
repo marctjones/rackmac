@@ -15,7 +15,7 @@
 (define texts "<si><t>Name</t></si><si><t>Price</t></si><si><t>Count</t></si><si><r><t>Te</t></r><r><rPr><b/></rPr><t>a</t></r></si><si><t>Cup</t></si><si><t>Bun</t></si>")
 (define (book sheet #:others [others '()] #:more [more '()] #:about [about ""])
   (open-workbook (workbook-of (cons (list "Goods" "visible" sheet) others) #:styles styles #:texts texts #:more more #:about about)))
-(define (after w . changes) (for/fold ([w w]) ([c (in-list changes)]) (workbook-changed w "Goods" c)))
+(define (after w #:follow-protection? [follow? #f] . changes) (for/fold ([w w]) ([c (in-list changes)]) (workbook-changed w "Goods" c #:follow-protection? follow?)))
 (define (sheet-named w name) (findf (lambda (s) (string=? (sheet-name s) name)) (read-sheets w)))
 (define (table-of w [name "Goods"]) (let ([s (sheet-named w name)]) (for/list ([r (in-range (sheet-rows s))]) (for/list ([c (in-range (sheet-columns s))]) (cell-text s r c)))))
 (define (content w place [name "Goods"]) (cell-content (sheet-named w name) (car place) (cdr place)))
@@ -206,7 +206,7 @@
   (check-exn #rx"merged" (lambda () (after (book (string-append goods "<mergeCells><mergeCell ref=\"A2:B2\"/></mergeCells>")) '(order-rows 1 #(2 1) 0 3)))))
 
 (test-case "what only Excel can change is refused in words"
-  (check-exn #rx"protected" (lambda () (after (book (string-append goods "<sheetProtection sheet=\"1\"/>")) '(cells ((0 0 "x"))))))
+  (check-exn #rx"protected" (lambda () (after #:follow-protection? #t (book (string-append goods "<sheetProtection sheet=\"1\"/>")) '(cells ((0 0 "x"))))))
   (define array (rows (list (c "A1" 1) "<c r=\"B1\"><f t=\"array\" ref=\"B1:B2\">A1:A2*2</f><v>2</v></c>") (list (c "A2" 2) (c "B2" 4))))
   (check-exn #rx"array" (lambda () (after (book array) '(cells ((1 1 "x"))))))
   (check-exn #rx"array" (lambda () (after (book array) '(insert-rows 1 1))))
@@ -754,7 +754,7 @@
   (define now (after (book goods #:others (rest "")) both))
   (check-equal? (table-of now "Rest") '(("20" "40")))
   (check-saved now)
-  (check-exn #rx"The sheet Rest is protected" (lambda () (after (book goods #:others (rest "<sheetProtection sheet=\"1\"/>")) both))))
+  (check-exn #rx"The sheet Rest is protected" (lambda () (after #:follow-protection? #t (book goods #:others (rest "<sheetProtection sheet=\"1\"/>")) both))))
 
 (define (validation . all) (format "<dataValidations count=\"~a\">~a</dataValidations>" (length all) (string-append* all)))
 (define (one-rule attributes at . formulas)
@@ -881,15 +881,34 @@
   (check-exn #rx"formula in A3" (lambda () (after w '(order-rows 0 #(2 0 1) 0 0))))
   (check-equal? (table-of (after w '(order-rows 0 #(1 0) 0 0))) '(("2") ("1") ("3"))))
 
-(test-case "a protected sheet takes what is typed in its open cells"
+(test-case "a protected sheet takes what is typed in its open cells, when its protection is followed"
   (define open-style (regexp-replace #rx"</cellXfs>" styles "<xf numFmtId=\"0\" applyProtection=\"1\"><protection locked=\"0\"/></xf></cellXfs>"))
   (define form (string-append (rows (list (c "A1" 2 #:s 3) (c "B1" 4 #:f "A1*2"))) "<sheetProtection sheet=\"1\"/>"))
   (define w (open-workbook (workbook-of (list (list "Goods" "visible" form)) #:styles open-style #:texts texts)))
-  (define now (after w '(cells ((0 0 "5")))))
+  (define now (after #:follow-protection? #t w '(cells ((0 0 "5")))))
   (check-equal? (table-of now) '(("5" "10")))
   (check-saved now)
-  (check-exn #rx"cell B1 is locked" (lambda () (after w '(cells ((0 0 "5") (0 1 "5"))))))
-  (check-exn #rx"protected" (lambda () (after w '(look ((0 0 0 0)) (bold #t))))))
+  (check-exn #rx"cell B1 is locked" (lambda () (after #:follow-protection? #t w '(cells ((0 0 "5") (0 1 "5"))))))
+  (check-exn #rx"protected" (lambda () (after #:follow-protection? #t w '(look ((0 0 0 0)) (bold #t))))))
+
+(test-case "a protected sheet and a locked list of sheets are changed like others, say so, and stay as they are in the file"
+  (define w (book (string-append goods "<sheetProtection sheet=\"1\" password=\"CC1A\"/>")))
+  (check-equal? (sheet-notes (sheet-named w "Goods")) '("The author of this workbook protected this sheet."))
+  (define now (after w '(cells ((1 2 "20"))) '(look ((0 0 0 0)) (bold #t)) '(insert-rows 1 1)))
+  (check-saved now)
+  (check-regexp-match #rx#"<sheetProtection sheet=\"1\" password=\"CC1A\"/>" (part-of now "xl/worksheets/s0.xml"))
+  ;; what was done stays done, also when it is worked out anew
+  (check-equal? (table-of (after (after w '(cells ((1 2 "20")))) #:follow-protection? #f '(cells ((1 1 "1"))))) (table-of (after w '(cells ((1 1 "1"))) '(cells ((1 2 "20")))))))
+
+(test-case "what the author of a workbook asks for the whole file"
+  (define (with-marks more) (let* ([p (read-package (workbook-bytes (book goods)))] [b (package-ref p "xl/workbook.xml")]) (open-workbook (package->bytes (package-set p "xl/workbook.xml" (regexp-replace #rx#"<sheets>" b (string-append more "<sheets>")))))))
+  (check-equal? (workbook-asks (book goods)) '())
+  (check-false (workbook-sheets-locked? (book goods)))
+  (check-equal? (workbook-asks (with-marks "<fileSharing readOnlyRecommended=\"1\" reservationPassword=\"CC1A\"/>")) '("Its author recommends opening it read-only." "Its author set a password for changing it."))
+  (define locked (with-marks "<workbookProtection lockStructure=\"1\"/>"))
+  (check-true (workbook-sheets-locked? locked))
+  (check-equal? (workbook-names (after locked '(add-sheet "More"))) '("Goods" "More"))
+  (check-exn #rx"sheets of this file are protected" (lambda () (after #:follow-protection? #t locked '(add-sheet "More")))))
 
 (test-case "pictures: their files, places and words, the same ones after a change, and why one is not shown"
   (define png #"\211PNG\r\n\32\nsome picture")

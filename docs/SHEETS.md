@@ -63,7 +63,7 @@ comments, links, drawings, the ranges of charts, and the rules of other sheets (
 
 **4. Formulas are worked out again for the cells that hang on a change** (`calculate.rkt`, about 150 functions, and array formulas with one result; one that fills several cells is left to Excel). One that cannot be shows **?**, never its old value, and is saved without a value. The file asks Excel to work everything out when it opens it.
 
-**5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet but for the cells that it leaves open for typing, a part of an array formula, sorting over merged cells or so that a formula would lose the cells it uses, another heading for a table's column that formulas or names use, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
+**5. What Rackmac cannot do rightly it refuses, in a sentence:** a part of an array formula, sorting over merged cells or so that a formula would lose the cells it uses, another heading for a table's column that formulas or names use, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
 
 **6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written. In a .xlsx file a column gets wider for a date or a number that does not fit, unless its width was set in the file.
 
@@ -112,8 +112,10 @@ buttons is refused.
 Undo. The other filter, by conditions, is only of the view and changes no file. A filter of Excel's by a condition, a colour or the ten largest is kept, and can be cleared but not changed. SUBTOTAL leaves out the rows that a filter hides. A
 filter is not applied again by itself when cells change, as in Excel.
 
-**18. Find with All sheets** goes on in the next sheet at the end of one. Replace All in all sheets is one change (`on` in `changes.rkt`), so one Undo takes it back, and it is refused as a whole when one of the sheets that it would change is
-protected.
+**17a. A sheet or a list of sheets that its author protected** is changed like any other (owner, 2026-12-29). The protection stays in the file, no password is asked for, and a line above the table, or the bar above the document, says it. For a person who turned on Follow the author's restrictions, a protected sheet takes typing in the cells that it leaves open and nothing else.
+
+**18. Find with All sheets** goes on in the next sheet at the end of one. Replace All in all sheets is one change (`on` in `changes.rkt`), so one Undo takes it back, and it is refused as a whole when one of the sheets that it would change cannot be
+changed.
 
 **19. What a file allows in a cell** (data validation; `allowed.rkt`): the file's own words show above the table, Choose from List (Alt+Down, as in Excel) puts a value of the list in the cell, and what is typed, pasted or replaced there and not allowed is refused with the
 file's answer. Where the file only warns, the value stays and the answer shows. As in Excel, emptying a cell and filling cells from others are always allowed, and a value that was there before is left alone. What a rule's formula comes to and

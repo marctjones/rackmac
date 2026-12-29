@@ -18,7 +18,7 @@
          (only-in "../rally/rally/text.rkt" property-set-map)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text rope-length [document? text?])
-         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "late.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "registry-changes.rkt" chain-at) (only-in "slides-read.rkt" slides-read? slides-read-slides) (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "late.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf-refuses? shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "registry-changes.rkt" chain-at) (only-in "slides-read.rkt" slides-read? slides-read-slides) (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
 (require-late "slides-paper.rkt" slides-on-paper)
 (provide print-document export-as-pdf
          (contract-out
@@ -269,9 +269,10 @@
   (define pages (pdf-pages-named s words))
   (define most (and (pair? pages) (most-pdf-pages s pages)))
   (cond
-    [(null? pages) (tell-export! (format "This file has no pages \u201C~a\u201D. Write them as 3, or 12-40, or 1, 4-6." words))]
+    [(shown-pdf-refuses? s 'print) (raise-user-error "The author of this file asks readers not to print it, and Rackmac follows that, as you chose in Settings.")]
+    [(null? pages) (raise-user-error (format "This file has no pages \u201C~a\u201D. Write them as 3, or 12-40, or 1, 4-6." words))]
     [(< most (length pages))
-     (tell-export! (format "These are ~a pages, and Rackmac can print about ~a of this file at once. Choose Print Pages in the File menu, and say which." (length pages) most))]
+     (raise-user-error (format "These are ~a pages, and Rackmac can print about ~a of this file at once. Choose Print Pages in the File menu, and say which." (length pages) most))]
     [else (start-making! (title-of record) (> (length pages) 3)
                          (lambda (done failed) (pdf-on-paper s pages done failed))
                          (lambda (made) (to-printer! record made "Open the file in another program, and print it there.")))]))

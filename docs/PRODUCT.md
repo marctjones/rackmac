@@ -201,6 +201,7 @@ An editor has what people really use, not all that Office has (owner, 2026-12-29
 Styles are for people who publish books and newsletters, so there is no picker, editor or list of them, and what people read never says the word. A file's own styles show and are kept.
 Normal Text, Title and Heading 1 to 6 are plain choices, and other formatting goes on the selected words or paragraphs, never on the file's style.
 
+What a document's author restricted is said in a line and not followed, unless a setting is on (owner, 2026-12-29; [WORD-PROCESSOR.md](WORD-PROCESSOR.md), Restrictions).
 What a file's format cannot store is grey from the start, and says why (`make-command-limit`, [KERNEL.md](KERNEL.md) §7.5); nobody first learns it from saving.
 
 ### In force: commands, menus, toolbar

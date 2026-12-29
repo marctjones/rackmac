@@ -10,9 +10,9 @@
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-comments sheet-frozen-rows sheet-hidden-rows sheet-merges sheet-name sheet-rows sheet-widths merges-in)
+         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-comments sheet-frozen-rows sheet-hidden-rows sheet-merges sheet-name sheet-notes sheet-rows sheet-widths merges-in)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../commands.rkt" why-to-read) "../files.rkt" (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../commands.rkt" why-to-read) "../files.rkt" (only-in "../settings.rkt" reset-settings! set-setting!) (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 (define seen #f)
@@ -236,24 +236,39 @@
   (until "both again" (lambda () (frame!) (pair? (find-all shell #:role 'tab #:name "Sums"))))
   (close-all!))
 
-(test-case "a protected sheet says so"
-  (define-values (view grid) (opened-book "protected.xlsx" (workbook-of (list (list "Goods" "visible" (string-append goods "<sheetProtection sheet=\"1\"/>"))))))
+(test-case "a protected sheet is changed like others, and the file keeps the protection"
+  (define-values (view grid) (opened-book "asks.xlsx" (workbook-of (list (list "Goods" "visible" (string-append goods "<sheetProtection sheet=\"1\" password=\"CC1A\"/>"))))))
+  (until "what the sheet says" (lambda () (says? #rx"^The author of this workbook protected this sheet[.]")))
+  (check-false (why-to-read (document-record-ref (view-record (current-workspace) view))))
   (go! grid 1 1)
-  (type-text! shell "5")
-  (press! shell 'enter)
-  (frame!)
-  (check-equal? (last (messages)) "The sheet Goods is protected, and cell B2 is locked. Only the cells that it leaves open can be changed.")
-  (check-true (says? #rx"^The sheet Goods is protected,"))
-  (check-false (unsaved? view))
-  (for ([_ 10]) (go! grid 1 1) (type-text! shell "5") (press! shell 'enter) (frame!))
-  (close-all!)
-  (define-values (other its) (opened-book "after.xlsx" book))      ; the part is still there
-  (go! its 1 1)
   (type-text! shell "11")
   (press! shell 'enter)
-  (check-equal? (second (first (saved other))) '("Tea" "11" "22"))
+  (check-equal? (second (first (saved view))) '("Tea" "11" "22"))
+  (define now (open-workbook (file->bytes (document-path view))))
+  (check-equal? (sheet-notes (first (read-sheets now))) '("The author of this workbook protected this sheet."))
   (close-all!))
 
+(test-case "a protected sheet refuses changes, for one who follows restrictions"
+  (dynamic-wind
+   (lambda () (set-setting! 'documents.follow-restrictions #t))
+   (lambda ()
+     (define-values (view grid) (opened-book "protected.xlsx" (workbook-of (list (list "Goods" "visible" (string-append goods "<sheetProtection sheet=\"1\"/>"))))))
+     (go! grid 1 1)
+     (type-text! shell "5")
+     (press! shell 'enter)
+     (frame!)
+     (check-equal? (last (messages)) "The sheet Goods is protected, and cell B2 is locked. Only the cells that it leaves open can be changed.")
+     (check-true (says? #rx"^The sheet Goods is protected,"))
+     (check-false (unsaved? view))
+     (for ([_ 10]) (go! grid 1 1) (type-text! shell "5") (press! shell 'enter) (frame!))
+     (close-all!)
+     (define-values (other its) (opened-book "after.xlsx" book))      ; the part is still there
+     (go! its 1 1)
+     (type-text! shell "11")
+     (press! shell 'enter)
+     (check-equal? (second (first (saved other))) '("Tea" "11" "22"))
+     (close-all!))
+   (lambda () (reset-settings! '(documents.follow-restrictions)))))
 
 (test-case "a comment shows above the table, also at a cell that was emptied, and can be deleted"
   (define its (list (cons "xl/worksheets/_rels/s0.xml.rels" "<Relationships><Relationship Id=\"c\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"../comments1.xml\"/></Relationships>")

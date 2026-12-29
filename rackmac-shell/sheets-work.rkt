@@ -2,11 +2,11 @@
 ;; What sheets.rkt offers to parts, done: there are the contracts, and what is said of each. It is loaded when the first table needs it.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
          (except-in "../rackmac-sheets/main.rkt" sheet->csv workbook-moved) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv] [workbook-moved moved-over]) (only-in "../rackmac-sheets/formula.rkt" column->letters) (only-in "../rackmac-docx/signature.rkt" signature-lost)
-         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "sheet-words.rkt")
+         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "restrictions.rkt" "sheet-words.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height
          placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-crop placed-picture-words workbook? workbook-names
-         chart? chart-words sheets-in-words cells-by-name read-csv-sheet read-workbook-sheets workbook-sheets-now bytes->workbook workbook-held workbook->bytes
+         chart? chart-words sheets-in-words cells-by-name read-csv-sheet read-workbook-sheets workbook-sheets-now bytes->workbook workbook-held workbook-restriction workbook->bytes
          change-workbook workbook-moved empty-workbook sheets-look-through sheet-empty? sheet-merged? sheet-drawings drawing-missing drawing-place sheet-place-name
          sheet-cell-wraps? sheet-cell-decimals sheet-cell-comments comment-said sheet-cell-list? sheet-cell-prompt sheet-change-answer sheet-cell-choices
          sheet-comment-after sheet-comment-count sheet-cell-bold? sheet-cell-content area-name area-text area-html sheet->csv-bytes csv->xlsx sheets->xlsx
@@ -41,11 +41,12 @@
 (define change-workbook
   (kernels-own
    (lambda (w name change)
+     (define follow? (follows-restrictions?))
      (elsewhere 'change-workbook
                 (lambda ()
                   (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:user? e))))
                                    (lambda (e) (log-warning "rackmac: a workbook was not changed: ~a" (exn-message e)) "Rackmac cannot make this change. The file is as it was.")])
-                    (define now (workbook-changed w name change))
+                    (define now (workbook-changed w name change #:follow-protection? follow?))
                     (void (read-sheets now))
                     now))))))
 
@@ -61,6 +62,10 @@
                                "This file cannot be read. It is damaged, or it is not a .xlsx file.")])
     (open-workbook bytes)))
 (define (workbook-held w) (and (workbook-signed? w) (list signature-lost #t)))
+(define (workbook-restriction w)
+  (define asks (workbook-asks w))
+  (define all (if (workbook-sheets-locked? w) (append asks '("Its author wants no sheet added, renamed, moved or deleted.")) asks))
+  (and (pair? all) (list (string->immutable-string (string-join all)) (pair? asks))))
 (define workbook->bytes
   (kernels-own (lambda (w)
                  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this .xlsx file. The one on the disk is as it was.")])

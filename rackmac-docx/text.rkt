@@ -262,7 +262,8 @@
   (define its (docx-protection d))
   (define said
     (list (cons 'word-tracking (cond [(tracked-only? its) 'always] [else (protection-track-revisions? its)]))
-          (cons 'only-to-read (protection-only-to-read its))))
+          (cons 'only-to-read (protection-only-to-read its))
+          (cons 'author-restriction (protection-restriction its))))
   (define end (string-length (word-text-string t)))
   (struct-copy word-text t [settings (append (for/list ([s (in-list said)] #:when (cdr s)) (list 0 end (car s) (cdr s))) (word-text-settings t))]))
 ;; Some programs write a body with nothing in it. It is read, and written to (write.rkt), as one with an empty paragraph, or there would be
@@ -684,7 +685,7 @@
 ;; These stretches of a text, (from . to) each and in order, as texts of their own, without what is said of all of a document.
 (define (stretches-of-text t stretches)
   (define-values (texts _left)
-    (for/fold ([texts '()] [left (filter (lambda (s) (not (memq (third s) '(word-tracking only-to-read)))) (word-text-settings t))]) ([s (in-list stretches)])
+    (for/fold ([texts '()] [left (filter (lambda (s) (not (memq (third s) '(word-tracking only-to-read author-restriction)))) (word-text-settings t))]) ([s (in-list stretches)])
       (match-define (cons from to) s)
       (define-values (its others) (splitf-at (dropf left (lambda (s) (<= (second s) from))) (lambda (s) (< (first s) to))))
       (values (cons (word-text (string->immutable-string (substring (word-text-string t) from to))

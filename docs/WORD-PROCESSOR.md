@@ -118,7 +118,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   files, and tracked in .docx files.
 - What a format has no place for, and what cannot be tracked, is said in `limits.rkt` of the part, one line for a command: it is grey there, with the reason.
 - What office work seldom needs is in no menu, only in Find a Command (`#:menu #f`; PRODUCT.md, "what gets a place"): Language, the section breaks, Logo Width and Description, Start Page
-  Numbers At, the headers and footers of first and even pages, Separate Header and Footer from Here, Remove Table of Contents and Remove Restriction.
+  Numbers At, the header and footer of even pages, Separate Header and Footer from Here and Remove Table of Contents.
 - Not there yet: with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
   by typing or by Replace, look like the first of them. New .docx Document in the File menu (`kind-words` in the part's `main.rkt`) makes one with
@@ -135,8 +135,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 6, tracked changes (#497): Track Changes in the Review menu (Mod+Shift+E) is the file's own setting, and the status line says when it is on. What is typed is then
   shown as inserted and what is deleted is struck through, with the name and the time (`tracked.rkt` in the part); what one put in oneself goes when it is deleted. Accept and
   Reject work on the change at the caret, on the selection, on a change in the panel Comments, which lists them, and on all (`change-commands.rkt`). Changes that others made in a
-  file are answered the same way, rows of tables and moved words among them. A document that asks for tracking opens with it on and can be edited; one that is restricted to
-  that cannot turn it off, nor accept or reject.
+  file are answered the same way, rows of tables and moved words among them. A document that asks for tracking opens with it on and can be edited; so can one that is restricted to
+  that.
   `rackmac-docx/revision-changes.rkt` writes them.
 - Tracked formatting (#993): letters say in `word-was`, and a paragraph's break in `word-paragraph-was`, who changed their look, when, and what each changed property was before. The
   first state of one person's changes is kept, and what is put back by hand is no change. In the file that is `w:rPrChange` and `w:pPrChange`. A rejected one says `word-restored` or
@@ -147,12 +147,15 @@ the app without a window and compares each saved file with the screen. Nobody ha
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
 - Prepare to Send (#440) in the File menu asks what the copy has and opens a .docx copy without what only concerns the writers (`prepare-to-send!` in `file.rkt` of the part,
   `rackmac-docx/scrub.rkt`). A message, which the Activity Log keeps, says what went and what is still in it. The copy is saved like any new document.
-- Restrictions (#438): a document that its author restricted to reading, to comments or to forms, marked as final or recommended to be read, or that is signed, opens to be read, and a bar
-  above it says why. So does any file that opens as text, a note too, and that
-  Word or LibreOffice has open, by the file that they keep beside it (`rackmac-shell/held.rkt`). Edit Anyway, in the bar and in the Edit menu, is for as
-  long as the document is open and writes nothing; a signed one does not have it. What is in the file the reader says on all of the text, in `only-to-read`, as any kind of text may. Remove
-  Restriction in the Review menu opens a copy without it, after its password if it has one (`rackmac-docx/password.rkt`), and says what that can mean where every change was to be tracked.
-  Restricted to comments, a document takes none before Edit Anyway, where Word would take them.
+- Restrictions (#438; owner, 2026-12-29: never followed unless the person wants it): a document that its author restricted to reading, to comments, to forms or to tracked changes, marked as final or
+  recommended to be read opens ready to edit. A bar above it says in a line what is restricted, until it is closed, and a password of the restriction is not asked for. A save keeps the restriction in the
+  file. Where every change is to be tracked, tracking starts on and can be turned off, and changes can be accepted and rejected. Remove Restriction in the Review menu opens a copy without it, after its
+  password if it has one (`rackmac-docx/password.rkt`), and says what that can mean where every change was to be tracked.
+  The setting Follow the author's restrictions (`documents.follow-restrictions`, off; `rackmac-shell/restrictions.rkt`) is for every format. With it on, such a document opens to be read until Edit
+  Anyway, in the bar and in the Edit menu, and one that is to be tracked cannot stop that, nor accept or reject.
+- What opens to be read whatever that setting is: a document that is signed, which has no Edit Anyway here, and any file that opens as text, a note too, and that Word or LibreOffice has open, by the file
+  that they keep beside it (`rackmac-shell/held.rkt`). Edit Anyway is for as long as the document is open and writes nothing.
+  What is in the file the reader says on all of the text, in `only-to-read` and `author-restriction`, as any kind of text may.
 - **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
   from it anew (`remake!` in `file.rkt` of the part). It is one step of undo, which brings the old file back too, since the text says which file it is from. So `write.rkt` needs to know
   nothing of it.

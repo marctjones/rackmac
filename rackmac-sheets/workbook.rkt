@@ -4,6 +4,7 @@
 ;;
 ;; A change is written into the parts of the file that it is about, and all else stays as it is, whether Rackmac knows it or not. The same parts are what shows.
 (require racket/contract/base racket/list racket/string
+         (only-in "../rackmac-docx/author-marks.rkt" asks-for-reading has-password marked-final office-file-final?)
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
          (only-in "../rackmac-docx/signature.rkt" office-file-signed? package-without-signature)
@@ -17,7 +18,10 @@
   [read-sheets (->* (workbook?) (#:most-cells exact-positive-integer?) (listof sheet?))]
   [workbook-ready? (-> workbook? boolean?)]              ; whether read-sheets is quick, as its state is there
   ;; The workbook after a change of the sheet with this name; exn:fail:user says in words for the person why it cannot be made.
-  [workbook-changed (-> workbook? string? change/c workbook?)]
+  ;; follow-protection?: whether a sheet that its author protected refuses what is not left open.
+  [workbook-changed (->* (workbook? string? change/c) (#:follow-protection? boolean?) workbook?)]
+  [workbook-asks (-> workbook? (listof string?))]        ; what its author asks of others for the whole file, in sentences
+  [workbook-sheets-locked? (-> workbook? boolean?)]      ; whether its author asks that no sheet is added, named, moved or taken away
   ;; What was typed in cells between the first two of them, or taken back, done to the third, which was made of the first by what was typed in other cells. #f when it
   ;; was something else that was done, or in the same cells.
   [workbook-moved (-> workbook? workbook? workbook? (or/c #f workbook?))]
@@ -78,14 +82,18 @@
                                       [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
                                       [notes (if copies (append (sheet-notes s) (list copies)) (sheet-notes s))]))]) (set-state-shown! st shown) shown))]))
 
-(define (workbook-changed w name change)
+(define (workbook-changed w name change #:follow-protection? [follow? #f])
   (define before (state-of w))
   (define step (cons name change))
-  (define after (stepped w before step))
+  (define after (parameterize ([follows-protection? follow?]) (stepped w before step)))
   (define tabs (if (memq (car change) '(add-sheet rename-sheet delete-sheet move-sheet copy-sheet)) (map tab-name (filter tab-shown? (book-file-tabs (book-of w after)))) (workbook-tabs w)))
   (define now (struct-copy workbook w [steps (cons step (workbook-steps w))] [tabs tabs]))
   (keep-state! now after)
   now)
+
+
+;; Only while a change is made: what was once done is done again whatever the person wants by then.
+(define follows-protection? (make-parameter #f))
 
 ;; ---- two changes of one workbook --------------------------------------------------------------------
 
@@ -140,7 +148,7 @@
   (unless (contents-whole? (state-contents st)) (refuse "This file has more cells than Rackmac can change."))
   (unless (eq? (tab-kind (list-ref (book-file-tabs b) i)) 'sheet) (refuse "This sheet is a chart and has no cells."))
   (define with (with-xml w st i))
-  (when (regexp-match? #px#"<(?:[^:<> /]+:)?sheetProtection\\s[^>]*\\bsheet=[\"'](?:1|true)[\"']" (sheet-xml-tail (hash-ref (state-xml with) i)))
+  (when (and (follows-protection?) (regexp-match? #px#"<(?:[^:<> /]+:)?sheetProtection\\s[^>]*\\bsheet=[\"'](?:1|true)[\"']" (sheet-xml-tail (hash-ref (state-xml with) i))))
     (check-open w with i (cdr step)))
   (changed w with i (cdr step)))
 
@@ -1030,8 +1038,9 @@
 (define (check-sheets w st)
   (define b (book-of w st))
   (unless (contents-whole? (state-contents st)) (refuse "This file has more cells than Rackmac can change."))
-  (when (regexp-match? #px#"<(?:[^:<> /]+:)?workbookProtection\\s[^>]*\\blockStructure=[\"'](?:1|true)[\"']" (or (office-part (book-file-file b) (book-file-path b) max-large) #""))
+  (when (and (follows-protection?) (locked-sheets? (book-file-file b) (book-file-path b)))
     (refuse "The sheets of this file are protected. Turn the protection off in Excel to change them.")))
+(define (locked-sheets? f path) (let ([e (first-named (office-tree f path) "workbookProtection")]) (and e (member (x-attr e 'lockStructure "0") '("1" "true")) #t)))
 
 ;; A sheet's name stands in many parts, and with a sheet others go. So these change the parts' bytes, and the file is read again.
 (define (read-again w parts)
@@ -1189,6 +1198,13 @@
      (define changed (for/fold ([p p]) ([(name bytes) (in-hash cleaned)]) (if bytes (package-set p name bytes) (package-without p name))))
      (define calculated (if (kept-values-count? b (state-contents st)) changed (package-set changed book-path (calculated-on-opening (package-ref changed book-path)))))
      (package->bytes (package-without-signature (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path)))]))
+(define (workbook-sheets-locked? w) (let ([b (open-book (workbook-file w))]) (locked-sheets? (book-file-file b) (book-file-path b))))
+(define (workbook-asks w)
+  (define b (open-book (workbook-file w)))
+  (define sharing (first-named (office-tree (book-file-file b) (book-file-path b)) "fileSharing"))
+  (append (if (office-file-final? (book-file-file b)) (list marked-final) '())
+          (if (and sharing (member (x-attr sharing 'readOnlyRecommended "0") '("1" "true"))) (list asks-for-reading) '())
+          (if (and sharing (or (x-attr sharing 'hashValue) (x-attr sharing 'reservationPassword))) (list has-password) '())))
 (define (workbook-signed? w) (and (null? (workbook-steps w)) (office-file-signed? (book-file-file (open-book (workbook-file w))))))
 
 ;; The parts that are changed, those of the sheets too.

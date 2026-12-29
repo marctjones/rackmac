@@ -36,6 +36,7 @@
                                  #:decode bytes->workbook
                                  #:encode (lambda (w _file) (workbook->bytes w))))
   (register! 'reason-to-read 'xlsx (lambda (value) (workbook-held (kind-value-data value))))
+  (register! 'author-restriction 'xlsx (lambda (value) (workbook-restriction (kind-value-data value))))
   (register! 'derived 'xlsx-sheets (derived (lambda (value) (read-workbook-sheets (kind-value-data value))) 0)
              #:scope (in-kind 'xlsx) #:doc "The sheets of a .xlsx file.")
   (register! 'document-view 'xlsx (lambda (p) (table-view p (lambda (value) (workbook-sheets-now (kind-value-data value))) 'xlsx-sheets)) #:scope (in-kind 'xlsx) #:doc "Shows a .xlsx file as tables.")

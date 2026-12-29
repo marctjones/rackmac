@@ -393,6 +393,7 @@
                  (set! width (or (number-of from to #"defaultColWidth") width))
                  (set! height (or (number-of from to #"defaultRowHeight") height))
                  (set! hide-rest? (flag? from to #"zeroHeight"))]
+                [(#"sheetProtection") (when (flag? from to #"sheet") (note! "The author of this workbook protected this sheet."))]
                 [(#"conditionalFormatting") (note! "Colours that depend on values (conditional formatting) are not shown.")]
                 [else ((piece-reader-open! pieces) name)]))
             (lambda (name _after)

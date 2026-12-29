@@ -22,6 +22,7 @@
                                  #:decode (lambda (bytes) (bytes->slide-file bytes format))
                                  #:encode (lambda (p _file) (slide-file->bytes p))))
   (register! 'reason-to-read kind (lambda (value) (slide-file-held (kind-value-data value))))
+  (register! 'author-restriction kind (lambda (value) (slide-file-restriction (kind-value-data value))))
   (register! 'derived computed (derived (lambda (value) (read->shown (read-slides (kind-value-data value)))) 0) #:scope here #:doc "The slides of the file.")
   (register! 'document-view kind (lambda (p) (slides-in-pane p computed #:without without)) #:scope here #:doc "Shows the file as slides.")
   (add-show-commands! here)

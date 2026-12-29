@@ -2,11 +2,12 @@
 ;; `(require rackmac/sheets)` in a part, which takes no grant: CSV and .xlsx files as sheets, what changes one, and the words of its cells. It is given data
 ;; and gives data. It has no window, and reads and writes no file. How sheets look and what a person does with them is in the sheets part
 ;; (rackmac-parts/sheets), and what draws their charts and pictures in drawings.rkt.
-(require racket/contract/base (only-in racket/string non-empty-string?) (only-in "../rackmac-sheets/changes.rkt" change/c) (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) (only-in "../rackmac-kernel/part/text.rkt" rope?) "late.rkt")
+(require racket/contract/base (only-in racket/string non-empty-string?) (only-in "../rackmac-sheets/changes.rkt" change/c) (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) (only-in "../rackmac-kernel/part/text.rkt" rope?) "late.rkt"
+         (only-in "restrictions.rkt"))      ; whose setting is there from the start
 ;; What does the work is loaded when the first table needs it (late.rkt).
 (require-late "sheets-work.rkt" sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height
               placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-crop placed-picture-words workbook? workbook-names
-              chart? chart-words sheets-in-words cells-by-name read-csv-sheet read-workbook-sheets workbook-sheets-now bytes->workbook workbook-held workbook->bytes
+              chart? chart-words sheets-in-words cells-by-name read-csv-sheet read-workbook-sheets workbook-sheets-now bytes->workbook workbook-held workbook-restriction workbook->bytes
               change-workbook workbook-moved empty-workbook sheets-look-through sheet-empty? sheet-merged? sheet-drawings drawing-missing drawing-place sheet-place-name
               sheet-cell-wraps? sheet-cell-decimals sheet-cell-comments comment-said sheet-cell-list? sheet-cell-prompt sheet-change-answer sheet-cell-choices
               sheet-comment-after sheet-comment-count sheet-cell-bold? sheet-cell-content area-name area-text area-html sheet->csv-bytes csv->xlsx sheets->xlsx
@@ -30,6 +31,7 @@
   [read-workbook-sheets (-> workbook? (or/c string? (listof sheet?)))]
   [workbook-sheets-now (-> workbook? (or/c #f (listof sheet?)))]      ; when they were read
   [bytes->workbook (-> bytes? (or/c string? workbook?))]      ; quick; or why it cannot be opened
+  [workbook-restriction (-> workbook? (or/c #f (list/c string? boolean?)))]      ; what its author asks of others, and whether that is to read it only
   [workbook-held (-> workbook? (or/c #f (list/c string? boolean?)))]      ; why it opens to be read, and whether it can be changed all the same
   [workbook->bytes (-> workbook? (or/c string? bytes?))]      ; or why it cannot be saved
   ;; The workbook after a change of the sheet with this name, or a string that says why it cannot be made. Its sheets are read then.

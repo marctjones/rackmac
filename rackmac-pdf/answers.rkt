@@ -18,7 +18,7 @@
   ;; sizes: of the pages. asks-not: what the file's author asks readers not to do. It protects nothing: whoever shows the file decides what to make of it.
   ;; labels: the names that the file gives its pages, such as iv, "" for one without; #f when it gives none. turns?: whether pages can be asked for turned. changes: what can be
   ;; done to this file, of what Rackmac knows how to ask.
-  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))] [labels (or/c #f (vectorof string? #:immutable #t))] [turns? boolean?] [changes (listof change-kind/c)])]
+  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print 'annotate 'fill 'arrange))] [labels (or/c #f (vectorof string? #:immutable #t))] [turns? boolean?] [changes (listof change-kind/c)])]
   [answer->opened (-> hash? (or/c #f pdf-opened?))]
   ;; A highlight, a note or something else that somebody put on a page. name: the program's, or the one that a change gave it. color: #rrggbb.
   [struct pdf-mark ([name string?] [kind (or/c 'highlight 'note 'underline 'strike 'other)] [boxes (listof (list/c real? real? real? real?))] [text string?] [author string?] [color (or/c #f string?)] [when (or/c #f string?)] [reply-to (or/c #f string?)])]
@@ -79,7 +79,7 @@
   (define names (if (eq? said (json-null)) '() (all-of said 100 (lambda (v) (and (string? v) v)))))
   (define labels (if (none? (hash-ref a 'labels #f)) '() (labels-in (hash-ref a 'labels) (if sizes (vector-length sizes) 0))))
   (and sizes names labels
-       (pdf-opened sizes (for/list ([known (in-list '(copy print))] #:when (member (symbol->string known) names)) known)
+       (pdf-opened sizes (for/list ([known (in-list '(copy print annotate fill arrange))] #:when (member (symbol->string known) names)) known)
                    (and (pair? labels) (vector->immutable-vector (list->vector labels)))
                    (eq? (hash-ref a 'turns #f) #t)
                    (let ([can (hash-ref a 'changes '())]) (if (list? can) (for/list ([known (in-list '(highlight note))] #:when (member (symbol->string known) can)) known) '())))))

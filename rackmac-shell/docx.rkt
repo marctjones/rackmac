@@ -12,7 +12,7 @@
               old-references-in references-updated footnote-added note-changed contents-added contents-removed changes-answered all-changes-answered
               say-changes-left! pages-changed section-break-added section-break-removed page-break-added story-changed first-page-changed stories-separated
               picture-added picture-width-changed picture-description-changed story-picture-added story-picture story-picture-width-changed
-              story-picture-description-changed page-start-changed page-numbers-added signatures-added docx-for-sending restriction-of without-restriction
+              story-picture-description-changed page-start-changed page-numbers-added signatures-added docx-for-sending restriction-of asks-for-tracking? without-restriction
               time-stamp)
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
@@ -103,5 +103,6 @@
   ;; What its author restricted, for the commands that take it away: #f for nothing, or whether a password is needed. / A copy without that, or in words why not.
   ;; password: #f when none is needed. Where every change was to be tracked, tracking stays on in the copy, and the second is what is to be said of it, or #f.
   [restriction-of (-> bytes? (or/c #f 'free 'password))]
+  [asks-for-tracking? (-> bytes? boolean?)]      ; whether its author restricted it to tracked changes
   [without-restriction (-> bytes? (or/c #f string?) (or/c string? (list/c bytes? (or/c #f string?))))]
   [time-stamp (-> string?)]))

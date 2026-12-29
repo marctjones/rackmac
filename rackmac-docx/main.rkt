@@ -65,6 +65,8 @@
           [docx-protection (-> docx? protection?)]
           [protection-reasons (-> protection? (listof string?))]
           [protection-only-to-read (-> protection? (or/c #f (list/c string? boolean?)))]
+          [tracked-only? (-> protection? boolean?)]
+          [protection-restriction (-> protection? (or/c #f (list/c string? boolean?)))]
           [protection-opened-by? (-> docx? string? (or/c #t #f 'unknown))]
           [remove-protection-parts (->* (docx?) (#:track-revisions (or/c 'keep 'on 'off)) list?)]
           [track-revisions-parts (-> docx? boolean? list?)]

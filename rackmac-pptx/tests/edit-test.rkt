@@ -317,6 +317,15 @@
   (check-true (regexp-match? #rx#"purl.oclc.org/ooxml/presentationml/main" (office-part (file-of q) "ppt/presentation.xml" 10000000)))
   (check-equal? (format "~s" (deck-of q)) (format "~s" (deck-of p))))
 
+(test-case "what the author of a presentation asks of others is said, and stays when the file is changed"
+  (check-equal? (presentation-asks p) '())
+  (define asking
+    (open-presentation (presentation-bytes (presentation-with p (hash "ppt/presentation.xml" (regexp-replace #rx#"</[a-z]*:?presentation>" (bytes-of p "ppt/presentation.xml") #"<p:modifyVerifier cryptAlgorithmSid=\"4\" hashData=\"QQ==\" saltData=\"QQ==\" spinCount=\"1\"/>&"))))))
+  (check-equal? (presentation-asks asking) '("Its author set a password for changing it."))
+  (define changed (open-presentation (presentation-bytes (with-slide-words asking (slide-name 1) '(2) "First" "Other"))))
+  (check-equal? (titles changed) '("Other" "Secret plan" "Third"))
+  (check-equal? (presentation-asks changed) (presentation-asks asking)))
+
 (test-case "a changed file has no signature any longer, and one without changes has the one it had"
   (define signed (open-presentation (signed-file deck-bytes)))
   (check-true (presentation-signed? signed))

@@ -11,7 +11,7 @@
 (define (margin-document document place)
   (define its (case (car place) [(edge) (edge-named document (cdr place))] [(foot) (let ([at (mark-of document (cdr place))]) (and at (note-at document at "")))] [else #f]))
   (define n (if its (rope-length (document-text its)) 0))
-  (define of-all (filter (lambda (p) (memq (car p) '(word-tracking word-other-format only-to-read))) (hash->list (last-said document))))
+  (define of-all (filter (lambda (p) (memq (car p) '(word-tracking word-other-format only-to-read author-restriction))) (hash->list (last-said document))))
   (cond [(or (not its) (zero? n)) #f]
         [(null? of-all) its]
         [else (changed its (text-change its '() #:set (for/list ([p (in-list of-all)]) (list 0 n (car p) (cdr p)))))]))
@@ -58,7 +58,7 @@
   (define new (changed (margin-document document place) change))
   (define text
     (cons (string->immutable-string (rope->string (document-text new)))
-          (for/list ([p (in-list (property-set->list (document-properties new)))] #:unless (memq (third p) '(word-file word-tracking word-other-format only-to-read)))
+          (for/list ([p (in-list (property-set->list (document-properties new)))] #:unless (memq (third p) '(word-file word-tracking word-other-format only-to-read author-restriction)))
             (if (its-mark? p) (list (first p) (second p) 'word-object (list 'note-mark (second (fourth p)) #f)) p))))
   (case (car place)
     [(edge)

@@ -10,7 +10,7 @@
          old-references-in references-updated footnote-added note-changed contents-added contents-removed changes-answered all-changes-answered
          say-changes-left! pages-changed section-break-added section-break-removed page-break-added story-changed first-page-changed stories-separated
          picture-added picture-width-changed picture-description-changed story-picture-added story-picture story-picture-width-changed
-         story-picture-description-changed page-start-changed page-numbers-added signatures-added docx-for-sending restriction-of without-restriction
+         story-picture-description-changed page-start-changed page-numbers-added signatures-added docx-for-sending restriction-of asks-for-tracking? without-restriction
          time-stamp)
 
 (define (new-docx) (plain-docx-bytes ""))
@@ -64,6 +64,7 @@
   (cond [(or (protection-signed? its) (not (or (protection-enforced? its) (protection-marked-final? its) (protection-recommend-read-only? its)))) #f]
         [(protection-password? its) 'password]
         [else 'free]))
+(define (asks-for-tracking? bytes) (tracked-only? (docx-protection (open-docx bytes))))
 (define (without-restriction bytes password)
   (define d (open-docx bytes))
   (define its (docx-protection d))
