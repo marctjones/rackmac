@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/editor.rkt" sel-range-head selection-main)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
-         "../files.rkt" "../settings.rkt" "../start.rkt" (only-in "../terminal.rkt" run-in-terminal-with!) "../workspace.rkt"
+         "../files.rkt" (only-in "../program.rkt" packaged-racket) "../settings.rkt" "../start.rkt" (only-in "../terminal.rkt" run-in-terminal-with!) "../workspace.rkt"
          ;; what main.rkt requires, so that every part finds what it adds to
          (only-in "../host.rkt") (only-in "../assistant.rkt") (only-in "../claude-code.rkt") (only-in "../copied.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt") (only-in "../shortcuts.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
@@ -98,14 +98,15 @@
 ;; ---- another run of Rackmac ---------------------------------------------------------------------------
 
 ;; Starts child/run.rkt for the person whose folder this is, waits until it says it is ready, kills it, and gives what it said.
-;; The two minutes are for a machine that hangs, not a limit on speed.
+;; The two minutes are for a machine that hangs, not a limit on speed. A packaged application's own program takes files and no arguments, so these go in a variable.
 (define-runtime-path run.rkt "child/run.rkt")
 (define (run-until-ready whose . arguments)
   (define variables (environment-variables-copy (current-environment-variables)))
   (environment-variables-set! variables #"RACKMAC_TEST_PERSON" (path->bytes whose))
+  (environment-variables-set! variables #"RACKMAC_TEST_RUN" (string->bytes/utf-8 (format "~s" arguments)))
   (define-values (child out in _errors)
     (parameterize ([current-environment-variables variables] [current-subprocess-custodian-mode 'kill])
-      (apply subprocess #f #f (current-error-port) (find-exe) run.rkt arguments)))
+      (apply subprocess #f #f (current-error-port) (append (or (packaged-racket) (list (find-exe))) (list run.rkt)))))
   (define said (sync/timeout 120 (read-line-evt out)))
   (subprocess-kill child #t)
   (sync child)

@@ -1,6 +1,6 @@
 #lang racket/base
-;; A run of Rackmac for a test to kill, with the folders of the person that RACKMAC_TEST_PERSON names. It does what its first argument
-;; says to the files that follow, writes a line of data to its output when it has come so far, and then waits to be killed; it ends by
+;; A run of Rackmac for a test to kill, with the folders of the person that RACKMAC_TEST_PERSON names. It does what the first word of
+;; RACKMAC_TEST_RUN says to the files that follow there, writes a line of data to its output when it has come so far, and then waits to be killed; it ends by
 ;; itself when its input is closed.
 (module+ main
   (require "../support.rkt" (only-in rackunit current-check-handler) racket/file racket/list racket/port
@@ -11,7 +11,7 @@
            "../../approvals.rkt" (only-in "../../assistant.rkt" assistant-now send!) "../../files.rkt" "../../launch.rkt" (only-in "../../own-command.rkt" copy-of-shipped!) (only-in "../../entries.rkt" panel-item-cells panel-item-children)
            "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../typing.rkt" "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
   (current-check-handler raise)   ; waiting in vain ends the run, which the test then sees
-  (define arguments (vector->list (current-command-line-arguments)))
+  (define arguments (read (open-input-string (getenv "RACKMAC_TEST_RUN"))))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
   (define (ready! [what 'ready])
     (writeln what out)
