@@ -22,7 +22,8 @@
 ;;   HTML comments are speaker notes, except directives (`<!-- _class: lead -->`, `<!-- paginate:
 ;;   true -->`: an underscore applies to this slide only, without one to this slide and the ones
 ;;   after it); `theme`, `paginate`, `size`, `class`, `header`, `footer`, `backgroundColor`, `color`
-;;   in the front matter; `![bg](x.png)` is the slide's background. What is not supported is kept in
+;;   in the front matter; `headingDivider: 2` starts a slide at each heading of that level or above;
+;;   `![bg](x.png)` is the slide's background. What is not supported is kept in
 ;;   the text and named in the losses.
 (require racket/list racket/string racket/match racket/contract/base
          (prefix-in md: (only-in "../rackmac-markdown/main.rkt" parse-document all-extensions gfm-extensions
@@ -86,9 +87,11 @@
   (if (null? levels) 1 (apply min levels)))
 
 (define (slide-level-of mode fields blocks)
-  (and (eq? mode 'pandoc)
-       (let ([v (field fields "slide-level")])
-         (or (and (string? v) (string->number v)) (default-slide-level blocks)))))
+  (define (said key) (let ([v (field fields key)]) (and (string? v) (string->number v))))
+  (case mode
+    [(pandoc) (or (said "slide-level") (default-slide-level blocks))]
+    [(marp) (said "headingDivider")]
+    [else #f]))
 
 (define (read-md-deck text)
   (define-values (doc fm fields) (front-matter-of text))
@@ -250,9 +253,9 @@
 
 (define (text-doc s) (make-flow-doc (if (string=? s "") '() (list (para 0 (hasheq) 'body (list (run s no-marks)))))))
 
-;; A paragraph that is only a Marp background image: its URL, else #f.
+;; A paragraph that is only a Marp background image, else #f.
 (define (background-of b)
-  (and (image? b) (regexp-match? #px"^bg(\\s|$)" (image-alt b)) (image-ref b)))
+  (and (image? b) (regexp-match? #px"(^|\\s)bg(\\s|$)" (image-alt b)) b))
 
 ;; One slide from a chunk. inherited: Marp's directives carried from slide to slide. Returns (values
 ;; slide losses inherited*).
@@ -281,14 +284,15 @@
         ['main (values (append main bs) notes cols last (region-step r))]
         ['notes (values main (append notes (map (lambda (b) (with-step b 0)) bs)) cols step pauses)]
         [(list 'column n) (values main notes (hash-update cols n (lambda (old) (append old bs)) '()) last (region-step r))])))
-  ;; the title: a first heading
-  (define-values (title rest)
-    (match main
-      [(cons (? para? h) rest) #:when (heading-level (para-role h)) (values h rest)]
-      [_ (values #f main)]))
   ;; Marp backgrounds
-  (define bg (for/or ([b (in-list rest)]) (background-of b)))
-  (define rest* (filter (lambda (b) (not (background-of b))) rest))
+  (define backgrounds (filter background-of main))
+  (define bg (and (pair? backgrounds) (car backgrounds)))
+  (when (> (length backgrounds) 1) (lose! (flow-loss id 'background "Only the first of several backgrounds is shown.")))
+  ;; the title: a first heading
+  (define-values (title rest*)
+    (match (filter (lambda (b) (not (background-of b))) main)
+      [(cons (? para? h) rest) #:when (heading-level (para-role h)) (values h rest)]
+      [others (values #f others)]))
   (define title-level (and title (heading-level (para-role title))))
   (define column-bodies (for/list ([n (in-list (sort (hash-keys columns) <))]) (hash-ref columns n)))
   (define section? (and title (null? rest*) (null? column-bodies)
@@ -314,7 +318,7 @@
     (for/fold ([a (hasheq)]) ([(k v) (in-hash local)] #:when (member (symbol->string k) supported-directives))
       (hash-set a k v)))
   (values (slide id layout frames (frame-doc all-notes)
-                 (if bg (hash-set attrs 'background-image bg) attrs))
+                 (if bg (hash-set* attrs 'background-image (image-ref bg) 'background-words (image-alt bg)) attrs))
           (reverse losses)
           inherited*))
 
@@ -333,6 +337,7 @@
                                          (hasheq)))))
                 empty-flow-doc (hasheq 'generated #t)))))
 
+(define (level-said? v) (and (string? v) (string->number v) #t))
 (define (md-get t)
   (define fields (md-deck-fields t))
   (define mode (md-deck-mode t))
@@ -347,7 +352,8 @@
   (define generated (and (eq? mode 'pandoc) (title-slide fields)))
   (define size (let ([s (field fields "size")]) (or (and (string? s) (deck-size s)) (deck-size "16:9"))))
   (define deck-losses
-    (for/list ([k (in-list '("headingDivider" "style" "math"))] #:when (field fields k))
+    (for/list ([k (in-list '("headingDivider" "style" "math"))]
+               #:when (field fields k) #:unless (and (string=? k "headingDivider") (level-said? (field fields k))))
       (flow-loss #f 'directive (format "The Marp setting ~a is not supported yet." k))))
   (slides-view
    (make-deck (if generated (cons generated slides) slides)
