@@ -80,6 +80,13 @@
     (for/list ([i (in-range count)])
       (signal-map (lambda (all) (when (< i (length all)) (hash-set! last-ones i (list-ref all i))) (hash-ref last-ones i)) sheets)))
   (define showing (for/list ([s (in-list whole)] [i (in-naturals)]) (signal-map (lambda (s all kinds) (without-filtered (with-given-kinds s (hash-ref kinds i #f)) (hash-ref all i #f))) s filters kinds)))
+  ;; the cells that the assistant's last request changed: a list of (list sheet's-name row column), as they are in the file
+  (define marked
+    (signal-map (lambda (all)
+                  (define its (and all (hash-ref all 'assistant-changes #f)))
+                  (for/fold ([by-sheet (hash)]) ([m (in-list (if (list? its) its '()))])
+                    (hash-update by-sheet (first m) (lambda (cells) (hash-set cells (cons (second m) (third m)) #t)) (hash))))
+                (document-pane-derived p)))
   (define (number) (signal-peek shown))
   (define (whole-now) (signal-peek (list-ref whole (number))))
   (define (sheet-now) (signal-peek (list-ref showing (number))))
@@ -105,7 +112,7 @@
     (or (hash-ref grids i #f)
         (let* ([now (list-ref showing i)] [s (signal-peek now)])
           (define-values (grid finish!)
-            (sheet-grid now #:name (if (string=? (sheet-name s) "") "Table" (sheet-name s)) #:on-select tell! #:changes? changes?
+            (sheet-grid now #:name (if (string=? (sheet-name s) "") "Table" (sheet-name s)) #:on-select tell! #:changes? changes? #:marked (signal-map (lambda (s all) (hash-ref all (sheet-name s) (hash))) now marked)
                         #:on-type (lambda (where text) (change! (typed (sheet-now) where text) "Typing"))
                         #:on-clear (lambda (where) (change! (cleared (sheet-now) where) "Clear"))
                         #:on-add (and adds? (lambda (c text) (let ([r (sheet-rows (whole-now))]) (change! (typed (whole-now) (area r c r c) text) "New Row"))))

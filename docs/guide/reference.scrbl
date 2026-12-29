@@ -168,6 +168,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
        (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
+       (list @tt{words-to-read} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record that gives all that it says as one string, or @tt{#f} while it cannot be read. The assistant reads the document so. Without one it reads what @tt{searched-places} gives.} @tt{(documents read)})
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
@@ -251,6 +252,7 @@ it on in the view that it is run in, or off again. A part calls that one with th
            [#:decode decode (-> bytes? any/c)]
            [#:doc doc string?]
            [#:rebase rebase (-> any/c any/c any/c) (lambda (_change _over) #f)]
+           [#:compose compose (-> any/c any/c any/c) (lambda (_change _later) #f)]
            [#:examples examples list? '()]
            [#:files files (listof string?) '()]
            [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
@@ -261,6 +263,7 @@ A kind of document whose value is the part's own plain data. It has other argume
  @item{@tt{apply} is given a change and the value, and gives the new value and the change that takes it back.}
  @item{@tt{present} gives the value as text, and @tt{encode} and @tt{decode} write and read a file.}
  @item{@tt{rebase} is given two changes made to the same value, and gives the first as it is after the second, or @tt{#f} when they cannot both be made.}
+ @item{@tt{compose} is given a change and the one made after it, and gives one that does both, or @tt{#f}. With it the changes of one command, or of one group, are one step of undo.}
  @item{The empty value and every example are shown, written and read again when the kind is made. What comes back has to be the same, unless
        @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}
  @item{With @tt{keeps-file?} the bytes of the file are kept: @tt{encode} is given the data and those bytes, or @tt{#f} for a document in no file yet, and

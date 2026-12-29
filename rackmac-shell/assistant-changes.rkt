@@ -14,7 +14,8 @@
          (only-in "../rally/rally/text.rkt" change-compose sel-range-to selection-main selection-single)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt" "../rackmac-kernel/part/undo.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?] change-places change-rebase document-change? document-change-edits document-text rope-ref-string)
-         "commands.rkt" "entries.rkt" "menus.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/private/part-kind.rkt" kind-change? kind-change-data) (only-in "../rackmac-sheets/main.rkt" workbook? workbook-cells-between)
+         "commands.rkt" (only-in "document-pane.rkt" show-place!) "entries.rkt" "menus.rkt" (except-in "workspace.rkt" kind-change))
 (provide assistant-change assistant-undo-changes assistant-redo-changes assistant-undo-from assistant-redo-to assistant-keep-changes assistant-next-change
  asked-number asked-words asked-documents asked-state
  (contract-out
@@ -141,10 +142,17 @@
   (define line (regexp-replace* #px"\\s*\n\\s*" s " \u21b5 "))
   (if (> (string-length line) most-shown) (string-append (substring line 0 most-shown) "\u2026") line))
 
+;; A workbook's change has the one of before and the one of after: (list sheet row column) for each cell that is another, which the sheets part marks. None
+;; when rows or columns moved, since its cells have other places then.
+(define (cells-between change)
+  (match (kind-change-data change)
+    [(cons (? workbook? before) (? workbook? after)) (or (workbook-cells-between before after) '())]
+    [_ '()]))
 ;; value: the document's as t knows it, or #f. What back puts in and takes out: (list from to was). What changes no text, such as a word that Track Changes strikes out, has no words of its own to show.
 (define (places t value)
   (define back (tracked-back t))
   (cond
+    [(kind-change? back) (cells-between back)]
     [(not (document-change? back)) '()]
     [else
      (define text (and value (document-text value)))
@@ -163,6 +171,7 @@
     [(not t) #f]
     ;; it is on its way: until then those that are there have moved with the text
     [(not (= (tracked-version t) (document-record-version record))) (hash-ref (document-record-derived record) 'assistant-changes #f)]
+    [(kind-change? (tracked-back t)) (cells-between (tracked-back t))]
     [else
      (decoration-set
       (append*
@@ -246,14 +255,18 @@
 (define (its-places ctx)
   (define t (and (context-document ctx) (hash-ref (state-all (unbox now)) (context-document ctx) #f)))
   (or (and t (places-now (context-document ctx) t)) '()))
+(define last-cell (box #f))        ; the cell of a sheet that was shown last: a sheet's view has no selection that is known here
 (define-command (assistant-next-change)
   #:title "Show Ne&xt Change of the Assistant\u2019s" #:help "Selects the next place in this document that the assistant\u2019s last request changed." #:repeatable? #f
   #:applies (lambda (ctx) (and (context-view ctx) (pair? (its-places ctx))))
   (let* ([all (its-places ctx)]
          [selection (view-state-selection (view-of (context-workspace ctx) (context-view ctx)))]
          [after (if selection (sel-range-to (selection-main selection)) -1)]
-         [next (or (findf (lambda (r) (> (first r) after)) all) (first all))])
-    (arrange! (view-change (context-view ctx) (with-view (view-of (context-workspace ctx) (context-view ctx)) #:selection (selection-single (first next) (second next)))))))
+         [next (if (string? (first (first all)))
+                   (cond [(member (unbox last-cell) all) => (lambda (rest) (if (null? (cdr rest)) (first all) (cadr rest)))] [else (first all)])
+                   (or (findf (lambda (r) (> (first r) after)) all) (first all)))])
+    (cond [(string? (first next)) (set-box! last-cell next) (let ([view (context-view ctx)]) (call-soon (lambda () (show-place! view next))))]
+          [else (arrange! (view-change (context-view ctx) (with-view (view-of (context-workspace ctx) (context-view ctx)) #:selection (selection-single (first next) (second next)))))])))
 
 ;; In the Edit menu too, since the change is in the document; the part `assistant` has the menu of its own.
 (void (register! 'menu-item 'edit-assistant-undo-changes (menu-item '(when-it-applies assistant-undo-changes) 'edit 10 30)))

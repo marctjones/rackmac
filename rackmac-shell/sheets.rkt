@@ -3,13 +3,13 @@
 ;; and gives data. It has no window, and reads and writes no file. How sheets look and what a person does with them is in the sheets part
 ;; (rackmac-parts/sheets), and what draws their charts and pictures in drawings.rkt.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
-         (except-in "../rackmac-sheets/main.rkt" sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters) (only-in "../rackmac-docx/signature.rkt" signature-lost)
-         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt")
+         (except-in "../rackmac-sheets/main.rkt" sheet->csv workbook-moved) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv] [workbook-moved moved-over]) (only-in "../rackmac-sheets/formula.rkt" column->letters) (only-in "../rackmac-docx/signature.rkt" signature-lost)
+         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "sheet-words.rkt")
 (define index/c exact-nonnegative-integer?)
 (define converted/c (or/c string? (list/c bytes? string?)))
 (provide
  bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-chart-chart placed-chart-height placed-picture? placed-picture-picture placed-picture-width placed-picture-height placed-picture-crop placed-picture-words workbook? workbook-names
- chart? chart-words
+ chart? chart-words sheets-in-words cells-by-name
  (contract-out
   ;; Both take their time, on another processor: for a derived or start-work. A string says why it cannot be shown.
   [read-csv-sheet (-> rope? (or/c string? sheet?))]
@@ -20,6 +20,7 @@
   [workbook->bytes (-> workbook? (or/c string? bytes?))]      ; or why it cannot be saved
   ;; The workbook after a change of the sheet with this name, or a string that says why it cannot be made. Its sheets are read then.
   [change-workbook (-> workbook? string? change/c (or/c string? workbook?))]
+  [workbook-moved (-> workbook? workbook? workbook? (or/c #f workbook?))]      ; see rackmac-sheets/workbook.rkt
   [empty-workbook (-> workbook?)]
   ;; Calls (look! place name text) for each cell with something in it. place: the sheet's name and the cell's row and column, as the file counts them.
   [sheets-look-through (-> (listof sheet?) procedure? void?)]
@@ -89,6 +90,11 @@
                     (define now (workbook-changed w name change))
                     (void (read-sheets now))
                     now))))))
+
+(define workbook-moved
+  (kernels-own (lambda (before after over)
+                 (define moved (elsewhere 'change-workbook (lambda () (let ([w (moved-over before after over)]) (when w (void (read-sheets w))) w))))
+                 (and (workbook? moved) moved))))      ; a string says why it could not be done
 
 (define (bytes->workbook bytes)
   (with-handlers ([exn:fail:user? exn-message]

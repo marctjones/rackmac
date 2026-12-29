@@ -6,9 +6,9 @@
 ;; now: a signal of the sheet, so that the grid stays, with its place and the keyboard, when something in it changes. changes?: a signal, whether
 ;; something can be changed. typed!, cleared! and moved! are given places that show, sized! a column and its width once it stays, and says whether
 ;; that became a change; menu gives a column's actions. copied! and cut!: Copy and Cut, which know formulas and looks. Paste stays the window's, which
-;; gives the clipboard's text to the table. Gives the grid, and what puts into the file now what is typed there and a column that was just made wider.
+;; gives the clipboard's text to the table. marked: a signal of the cells to mark, as they are in the file: (cons row column) -> #t. Gives the grid, and what puts into the file now what is typed there and a column that was just made wider.
 (define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:on-width [sized! #f] #:column-menu menu
-                    #:on-copy copied! #:on-cut cut!)
+                    #:marked marked #:on-copy copied! #:on-cut cut!)
   (define first-one (signal-peek now))
   (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file: a box with each
   (define (sized c w)
@@ -40,7 +40,7 @@
                 (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
                   (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its))))))
   (define grid
-    (grid-view #:source (source-of now changes? shown-widths (sheet-width first-one) (lambda () (look-ref (element-look grid) 'font))) #:name name #:grow 1 #:empty "Nothing in it"
+    (grid-view #:source (source-of now marked changes? shown-widths (sheet-width first-one) (lambda () (look-ref (element-look grid) 'font))) #:name name #:grow 1 #:empty "Nothing in it"
                #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (signal-map columns-held now)
                #:style-class (signal-map (lambda (s) (if (sheet-grid-lines? s) #f 'no-grid-lines)) now)     ; look.rkt has the class
                #:copy #f                 ; the table's, which knows formulas and looks
@@ -81,7 +81,7 @@
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
 ;; widths, usual-width: of the columns, in pixels. font: gives the grid's own.
-(define (source-of now changes? widths usual-width font)
+(define (source-of now marked changes? widths usual-width font)
   (define styles (make-hash))         ; (list look colour borders words?) -> its cell-style or #f
   (define asked #f)                   ; the looks that were asked about last, and whether they are plain: the first bold cell can come at any time
   (define (plain-now? s)
@@ -109,7 +109,9 @@
        (define room (- (for/sum ([column (in-inclusive-range c (last-column s r c))]) (hash-ref widths column usual-width)) (* 2 cell-inset)))
        (or (cell-fitted s found (lambda (text) (<= (text-wide text its-font) (+ room 1/2)))) (hashes (text-wide (cell-text s r c) its-font) its-font))]
       [else (cell-text s r c)]))
-  (grid-source #:revision now
+  ;; the marks come after the change that they are of, and go without one
+  (define sheet-and-marks (signal-map cons now marked #:equal? (lambda (a b) (and (eq? (car a) (car b)) (eq? (cdr a) (cdr b))))))
+  (grid-source #:revision sheet-and-marks
                #:rows (kept-while now (lambda (s) (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
                #:columns (kept-while now (lambda (s) (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
@@ -119,7 +121,11 @@
                #:row-label (kept-while now (lambda (s r) (number->string (add1 (row-number s r)))))
                #:align (cell-by-block now (lambda (s r c) (cell-align s (cell-at s r c))))
                #:editable? (cell-by-block changes? (lambda (yes? _r _c) yes?))
-               #:cell-style (cell-by-block now style-at)
+               #:cell-style (cell-by-block sheet-and-marks
+                                           (lambda (sheet-and-marked r c)
+                                             (define-values (s its) (values (car sheet-and-marked) (cdr sheet-and-marked)))
+                                             (define style (style-at s r c))
+                                             (if (and (positive? (hash-count its)) (hash-ref its (cons (row-number s r) (column-number s c)) #f)) (with-mark style) style)))
                ;; for a cell and for all that show, which are asked for at every move and frame
                #:merges (kept-while now (lambda (s range)
                                           (if (eq? (sheet-merges s) no-merges)
@@ -127,6 +133,15 @@
                                               (for/list ([m (in-list (merges-in (sheet-merges s) (grid-range-top range) (grid-range-left range) (grid-range-bottom range)
                                                                                 (grid-range-right range)))])
                                                 (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m))))))))
+
+;; A frame, which an emptied cell shows too. The green is that of the marks in a text, on a light and on a dark ground.
+(define mark-line (cell-line #:color "#2a9d4a" #:width 2))
+(define mark (cell-border #:top mark-line #:right mark-line #:bottom mark-line #:left mark-line))
+(define (with-mark style)
+  (if style
+      (cell-style #:text (cell-style-text style) #:fill (cell-style-fill style) #:wrap? (cell-style-wrap? style) #:vertical-align (cell-style-vertical-align style)
+                  #:overflow? (cell-style-overflow? style) #:border mark)
+      (cell-style #:border mark)))
 
 ;; The last column of a cell, which may be merged with others.
 (define (last-column s r c)

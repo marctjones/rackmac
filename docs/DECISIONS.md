@@ -649,6 +649,17 @@ same record as the Undo key, which has a request as one step. How it works is in
 
 **Where.** Marc, 2026-12-29: "Unlike word or other ai exurirs, rackmac shoulder be directly exiting the text of open documents not merely offering suggestions or showing the corrected version in the chat conversations." And: "Have there be an undo queue that makes it easy to roll back rackmac ai model changes for the atmi chat sessions you are in", typed on a phone and read as: for the chat session one is in.
 
+## 44. The assistant edits Word documents and spreadsheets themselves (2026-12-29)
+
+**Decision.** In an open Word document and in a `.xlsx` file, too, the assistant changes the document itself. It does not offer suggestions or a corrected version in the conversation.
+
+**Reason.** The owner wants this to be what sets Rackmac apart from Word and other editors with AI.
+
+**Replaces or amends.** Issue #500 and [RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md), where the assistant's edits in a `.docx` were always tracked changes. The rest is the builder's choice: its changes are tracked, by the author "Assistant", only while
+the person has Track Changes on. What it can and cannot change is in [ASSISTANT.md](ASSISTANT.md).
+
+**Where.** Marc, 2026-12-29: "Unlike word or other ai exurirs, rackmac shoulder be directly exiting the text of open documents not merely offering suggestions or  showing the corrected version in the chat conversations.", typed on a phone and read as: other AI editors; should be directly editing.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

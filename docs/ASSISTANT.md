@@ -7,7 +7,7 @@ A language model that works in Rackmac: on the documents you give it, and, when 
 | Level | What it can do | How a conversation gets it |
 |---|---|---|
 | Reads Only | read the documents you gave it | New Conversation, Read Only, or as the usual level in Settings |
-| Content | also change the text of those documents: notes, code and other plain text | the usual level |
+| Content | also change those documents: the text of notes, Word documents, code and other plain text, and the cells of `.xlsx` files | the usual level |
 | Programming | also look at how Rackmac works, and offer parts, changed copies of Rackmac's own parts, settings, and commands to run | New Conversation with Programming, and your yes |
 
 - **The level belongs to the conversation.** Another level is a new conversation that knows nothing of the one before. Settings cannot make Programming the usual level. Safe mode has no Programming.
@@ -24,7 +24,7 @@ A language model that works in Rackmac: on the documents you give it, and, when 
 Say what you want in the panel beside the document. The changes go in one after another while the model still writes, and nobody is asked first.
 
 - **The document is edited itself.** Every model is told to make what you ask for in the text, and not to answer with a corrected version or a suggestion. In the panel it says in a sentence what it did. It writes there when you ask a question.
-- **Which documents.** Markdown notes, code, `.csv` and other plain text. Word, `.odt`, `.rtf`, `.xlsx` and `.pptx` files it can only read so far, `.pptx` and `.ods` not even their text, and it says so.
+- **Which documents.** Markdown notes, code, `.csv` and other plain text; the text of `.docx`, `.odt` and `.rtf` files; and the cells of `.xlsx` files. Slides, PDF and the spreadsheets of other programs it can only read, and it says so.
 - **What changed is marked.** New words are green and underlined. Words that were taken out stand struck through in red where they were. Only the words that differ are marked. The marks are not in the text: they are not saved, printed, copied or found.
 - **Undo Changes**, in the panel and in the Edit menu, takes back all that your last request changed, in every document it changed, and leaves what you typed. Again takes back the request before it. **Redo Changes** goes forward again.
 - **Each conversation has a queue of its requests.** With two or more, the panel lists them with your words and the documents they changed. **Undo Back to Here** takes back that request and all after it. **Redo to Here** does them again, up to
@@ -35,6 +35,21 @@ Say what you want in the panel beside the document. The changes go in one after 
 - **While it writes you can type.** A change names the words it replaces. Those are looked for in the text as it is then, and the change is refused when they are gone or are there more than once.
 - **Stop** ends the answer. What was changed until then stays, marked, and Undo Changes takes it back.
 - The assistant does not save the file.
+
+### In a Word document
+
+This holds for `.docx`, `.odt` and `.rtf` files.
+
+- **What stays keeps its look.** Only the letters that differ are changed. New words look like those beside them, and what takes the place of words looks like the first of these. A new paragraph is like the one before it; one after a heading is like the text below that heading.
+- **No tracked changes, unless you track.** The words are changed as if you had typed them, with the marks above. While Track Changes is on, the assistant's changes are tracked too, by the author "Assistant", so that you can tell them from yours.
+- **What the model reads.** Each paragraph is a line. A picture, a footnote's mark, a page break and the end of a cell stand there as a mark such as `⟦cell⟧`. It can take out a picture, and can write or move no such mark. Words that a tracked change has deleted are not shown to it, and stay where they are. Comments, headers and footers it does not read; what footnotes say it reads and cannot change.
+- **What it cannot do:** fonts, styles and new headings, the rows and columns of tables, and the words of a field, such as a table of contents or a cross-reference. When a part of a change could not be made, the model is told so.
+
+### In a spreadsheet
+
+- It reads a line for each cell with something in it: the formula or the value, what it shows, and whether it is hidden. It gives cells new content by their names, as if you had typed it, so formulas follow and a cell keeps its look.
+- It cannot change how cells look, or insert and delete rows, columns and sheets.
+- Changed cells have a green frame, and Next goes to them. A request can be taken back after you typed in other cells. It cannot once you changed the same cell, or put in or took out rows or columns.
 
 ## What leaves the computer
 
@@ -78,7 +93,7 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 ## How it is built
 
 - `rackmac-llm` asks a model: Claude's Messages API or OpenAI's chat completions, in Racket alone, or runs Claude Code (`private/claude-code.rkt`). Claude Code is told of the tools in words, and writes a call as a marked piece of its answer. It knows nothing of the editor.
-- `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tool-list.rkt` the tools as the model is told of them, and `assistant-tools.rkt` what they do; `assistant-review.rkt` the window that asks; `assistant-changes.rkt` what the assistant changed, its marks and taking it back, over `word-edits.rkt`, which finds the words that differ; `assistant-sent.rkt` the window with what was sent; `assistant-model.rkt` the choice of model and the key. This is
+- `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tool-list.rkt` the tools as the model is told of them, and `assistant-tools.rkt` what they do; `assistant-review.rkt` the window that asks; `document-words.rkt` how a Word document reads to the model and what becomes of its changes there, and `sheet-words.rkt` the same for a workbook; `assistant-changes.rkt` what the assistant changed, its marks and taking it back, over `word-edits.rkt`, which finds the words that differ; `assistant-sent.rkt` the window with what was sent; `assistant-model.rkt` the choice of model and the key. This is
   the shell's, because it decides what may be reached: a part that drew its own questions could answer them.
 - `rackmac-parts/assistant` draws the panel and has the menu, over the service `assistant`. It can be copied and changed like any part. **A part with `(call (service assistant))` can read the conversation and ask the model with what is in
   your documents**, so give that grant with care. It cannot raise the level or answer a question that is put to you.
@@ -86,4 +101,4 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 
 ## Not built
 
-The marks inside a Markdown table that is shown as a table; keeping one place of a request and undoing the others; undoing a request and keeping a later one. Changes to Word files (they wait for tracked changes, #500), to spreadsheets and slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).
+The marks inside a Markdown table that is shown as a table; keeping one place of a request and undoing the others; undoing a request and keeping a later one. In Word documents: styles, new headings, tables, comments, headers and footers. In spreadsheets: looks, rows and columns. Changes to slides; suggestions beside the text; saved prompts; several conversations at once; pictures. #969 has the list. Claude Code has a connection of its own: [CLAUDE-CODE.md](CLAUDE-CODE.md).
