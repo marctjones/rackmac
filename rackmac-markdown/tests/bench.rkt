@@ -19,7 +19,7 @@
 ;; not edit docs/); the session report also carries them.
 ;;
 ;; Budgets asserted (design's "150 KB full parse <= 40 ms, block pass <= 5 ms at 300 KB", x3
-;; margin, and CI's extra slack -- the same pattern tests/pathological-test.rkt uses: shared CI
+;; margin, and CI's extra slack: shared CI
 ;; runners measure about 4-5x slower than a developer Mac, so budgets get another 5x there):
 ;;   150 KB full parse   <= 40 ms x3  = 120 ms locally, 600 ms under CI=true
 ;;   300 KB block pass   <=  5 ms x3  =  15 ms locally,  75 ms under CI=true
@@ -120,7 +120,7 @@
 (define keystroke-ms (keystroke-mean-ms notes-300k (quotient (string-length notes-300k) 2) 100))
 (printf "keystroke on notes-300k.md (mean of 100 at the midpoint): ~a ms\n" (/ (round (* 10 keystroke-ms)) 10.0))
 
-;; --- Budgets (3x design margin, plus CI=true's extra slack, tests/pathological-test.rkt's pattern) ---
+;; --- Budgets (3x design margin, plus CI=true's extra slack) ---
 
 (define ci-factor (if (getenv "CI") 5 1))
 (define (budget-ms design-ms) (* design-ms 3 ci-factor))

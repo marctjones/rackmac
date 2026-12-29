@@ -1,0 +1,73 @@
+Pathological Markdown, in a cloud container (Linux x86_64, Racket 9.3, 2026-12-29), alone on the machine: raco test rackmac-markdown/tests/pathological-test.rkt
+The parser and the renderer are those of 0.4.0 (5d53f56), so these are the times to compare later ones with. Nested strong emph took 1016 to 1400 ms in the runs
+before this one, at 0.4.0 and since. growth: the time of the text against that of its length again in texts of a quarter of its size; 1 is linear, 4 is quadratic.
+== pathological inputs (cmark's pathological_tests.py) ==
+inline:
+  nested strong emph: 1120 ms (910001 chars), growth 1.52
+  many emph closers with no openers: 79 ms (195000 chars), growth 1.05
+  many emph openers with no closers: 86 ms (195000 chars), growth 1.28
+  many link closers with no openers: 40 ms (130000 chars), growth 0.98
+  many link openers with no closers: 50 ms (130000 chars), growth 1.25
+  mismatched openers and closers: 143 ms (200000 chars), growth 1.36
+  openers and closers multiple of 3: 65 ms (150004 chars), growth 1.25
+  link openers and emph closers: 88 ms (200000 chars), growth 1.09
+  pattern [ (]( repeated: 175 ms (400000 chars), growth 1.22
+  pattern ![[]() repeated: 846 ms (960000 chars), growth 1.26
+  hard link/emph case: 0 ms (16 chars)
+  nested brackets: 32 ms (100001 chars), growth 1.6
+  backticks: 848 ms (12502499 chars), growth 1.12
+  unclosed links A: 227 ms (180000 chars), growth 1.03
+  unclosed links B: 74 ms (150000 chars), growth 1.28
+  unclosed <!--: 130 ms (120002 chars), growth 1.1
+  unclosed <?: 103 ms (60002 chars), growth 1.01
+  unclosed <![CDATA[: 149 ms (270002 chars), growth 1.11
+  unclosed <!A: 122 ms (120002 chars), growth 1.02
+  many entities and escapes: 112 ms (540000 chars), growth 1.27
+  U+0000 in input: 0 ms (107 chars)
+block:
+  nested block quotes: 60 ms (50001 chars), growth 1.28
+  deeply nested lists: 162 ms (1003000 chars), growth 0.7
+  many references: 323 ms (542890 chars), growth 1.64
+all extensions on, the cases above and the extensions' own:
+  nested strong emph (extensions): 839 ms (910001 chars), growth 1.29
+  many emph closers with no openers (extensions): 78 ms (195000 chars), growth 1.05
+  many emph openers with no closers (extensions): 151 ms (195000 chars), growth 1.35
+  many link closers with no openers (extensions): 58 ms (130000 chars), growth 0.87
+  many link openers with no closers (extensions): 68 ms (130000 chars), growth 1.24
+  mismatched openers and closers (extensions): 209 ms (200000 chars), growth 1.19
+  openers and closers multiple of 3 (extensions): 106 ms (150004 chars), growth 1.23
+  link openers and emph closers (extensions): 143 ms (200000 chars), growth 1.08
+  pattern [ (]( repeated (extensions): 301 ms (400000 chars), growth 1.24
+  pattern ![[]() repeated (extensions): 1188 ms (960000 chars), growth 1.85
+  hard link/emph case (extensions): 0 ms (16 chars)
+  nested brackets (extensions): 30 ms (100001 chars), growth 1.2
+  backticks (extensions): 933 ms (12502499 chars), growth 1.23
+  unclosed links A (extensions): 226 ms (180000 chars), growth 1.06
+  unclosed links B (extensions): 70 ms (150000 chars), growth 1.19
+  unclosed <!-- (extensions): 136 ms (120002 chars), growth 1.09
+  unclosed <? (extensions): 101 ms (60002 chars), growth 1.04
+  unclosed <![CDATA[ (extensions): 146 ms (270002 chars), growth 1.01
+  unclosed <!A (extensions): 128 ms (120002 chars), growth 1.07
+  many entities and escapes (extensions): 124 ms (540000 chars), growth 1.25
+  U+0000 in input (extensions): 0 ms (107 chars)
+  nested block quotes (extensions): 59 ms (50001 chars), growth 1.34
+  deeply nested lists (extensions): 151 ms (1003000 chars), growth 0.95
+  many references (extensions): 219 ms (542890 chars), growth 1.21
+  tildes with no closers: 78 ms (195000 chars), growth 1.03
+  mismatched tilde runs: 118 ms (200000 chars), growth 1.37
+  wiki openers: 60 ms (160000 chars), growth 1.09
+  unclosed wiki links: 74 ms (300000 chars), growth 1.35
+  many wiki links: 240 ms (500000 chars), growth 1.04
+  many www links: 227 ms (320000 chars), growth 1.2
+  scheme without a domain: 35 ms (360000 chars), growth 1.06
+  trailing parentheses: 12 ms (100008 chars), growth 1.0
+  trailing entity-like runs: 54 ms (150008 chars), growth 1.15
+  failing emails: 15 ms (200000 chars), growth 1.0
+  one long local part: 9 ms (200001 chars), growth 0.82
+  many tags: 132 ms (180000 chars), growth 1.26
+  many dates: 106 ms (450000 chars), growth 1.19
+  digit runs: 27 ms (500000 chars), growth 1.04
+  many table rows: 160 ms (200020 chars), growth 1.12
+  a wide table row: 75 ms (160004 chars), growth 1.25
+  many task items: 177 ms (160000 chars), growth 1.16
+  long front matter: 132 ms (250013 chars), growth 1.05
