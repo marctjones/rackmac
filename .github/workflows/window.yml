@@ -6,7 +6,8 @@
 # or by hand, from the same request, where a tag cannot be pushed: gh api -X POST repos/marctjones/rackmac/actions/workflows/window.yml/dispatches
 # -f ref=develop -f 'inputs[what]=all'. There mac-app is one more: it makes the application for macOS with its disk image, opens it as a person
 # would (package-test.rkt), and keeps the image with the run's files. mcp-macos, mcp-linux and mcp-windows make the application for that system and
-# start it as Claude Code does (packaged-mcp-test.rkt), which opens no window.
+# start it as Claude Code does (packaged-mcp-test.rkt), which opens no window. readers-macos, readers-linux and readers-windows have VoiceOver, Orca
+# or NVDA read Rackmac with a document of each kind, and keep what it said (rackmac-shell/tests/screen-readers, #967).
 #
 # Only the standard machines, which cost a public repository nothing. The pictures and what was said are in the run's files, for a day.
 name: window
@@ -18,7 +19,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows]
+        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, readers-macos, readers-linux, readers-windows]
         required: true
 
 permissions:
@@ -30,7 +31,7 @@ defaults:
 
 jobs:
   window:
-    if: inputs.what != 'mac-app' && !startsWith(inputs.what, 'mcp-')
+    if: inputs.what != 'mac-app' && !startsWith(inputs.what, 'mcp-') && !startsWith(inputs.what, 'readers-')
     strategy:
       fail-fast: false
       matrix:
@@ -185,3 +186,53 @@ jobs:
           RACKMAC_PACKAGE: ${{ github.workspace }}/dist
           RALLY_HOST: headless
         run: raco test rackmac-shell/tests/real-window/packaged-mcp-test.rkt
+
+  # somebody reads what is said, so this passes whenever the reader could be started
+  readers:
+    if: startsWith(inputs.what, 'readers-')
+    name: a screen reader, ${{ inputs.what }}
+    runs-on: ${{ inputs.what == 'readers-macos' && 'macos-latest' || inputs.what == 'readers-linux' && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 40
+    # with the window's runs on that system, so that there is one at a time
+    concurrency:
+      group: window-${{ inputs.what == 'readers-macos' && 'macos' || inputs.what == 'readers-linux' && 'linux' || 'windows' }}
+      cancel-in-progress: false
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ inputs.what == 'readers-macos' && 'arm64' || 'x64' }}
+          variant: CS
+          distribution: full
+      - name: The system's packages
+        if: inputs.what == 'readers-linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool xclip x11-utils x11-xserver-utils dbus-x11 at-spi2-core libenchant-2-2 hunspell-en-us orca
+      - name: Rally, with its libraries as people install them
+        run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+      - name: Compile
+        run: |
+          mkdir heard
+          racket tools/package/pdf-program.rkt
+          raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/screen-readers/rackmac.rkt
+      - name: Orca
+        if: inputs.what == 'readers-linux'
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" rackmac-shell/tests/screen-readers/orca.sh heard/orca.txt
+      - name: VoiceOver
+        if: inputs.what == 'readers-macos'
+        run: rackmac-shell/tests/screen-readers/voiceover.sh heard/voiceover.txt
+      - name: NVDA
+        if: inputs.what == 'readers-windows'
+        shell: pwsh
+        run: rackmac-shell/tests/screen-readers/nvda.ps1 heard/nvda.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: heard
+          path: heard
+          retention-days: 1
