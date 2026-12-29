@@ -128,11 +128,11 @@
                                              (if (and (positive? (hash-count its)) (hash-ref its (cons (row-number s r) (column-number s c)) #f)) (with-mark style) style)))
                ;; for a cell and for all that show, which are asked for at every move and frame
                #:merges (kept-while now (lambda (s range)
-                                          (if (eq? (sheet-merges s) no-merges)
-                                              '()
+                                          (if (sheet-merged? s)
                                               (for/list ([m (in-list (merges-in (sheet-merges s) (grid-range-top range) (grid-range-left range) (grid-range-bottom range)
                                                                                 (grid-range-right range)))])
-                                                (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m))))))))
+                                                (grid-range (merge-top m) (merge-left m) (merge-bottom m) (merge-right m)))
+                                              '())))))
 
 ;; A frame, which an emptied cell shows too. The green is that of the marks in a text, on a light and on a dark ground.
 (define mark-line (cell-line #:color "#2a9d4a" #:width 2))
@@ -145,9 +145,9 @@
 
 ;; The last column of a cell, which may be merged with others.
 (define (last-column s r c)
-  (if (eq? (sheet-merges s) no-merges)
-      c
-      (for/fold ([to c]) ([m (in-list (merges-in (sheet-merges s) r c r c))]) (max to (merge-right m)))))
+  (if (sheet-merged? s)
+      (for/fold ([to c]) ([m (in-list (merges-in (sheet-merges s) r c r c))]) (max to (merge-right m)))
+      c))
 (define cell-inset 6)           ; pixels, that Rally's grid leaves beside a cell's text
 (define (text-wide text font) (text-layout-width (lay-out-text (list (styled-run text font "#000000")))))
 ;; In place of a number that has no room, as Excel does. They are as wide as the number, so that a double click on the column's edge makes it wide enough.

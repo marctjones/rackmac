@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a person does to a sheet, as data: the same for a CSV text and a sheet of a workbook. Rows and columns are the file's, from 0, and count the
 ;; hidden ones; those of a change that follows another in an all are those after it.
-(require racket/contract/base racket/list racket/match (only-in racket/string non-empty-string?) (only-in "file-filter.rkt" key/c))
+(require racket/contract/base racket/list racket/match (only-in racket/string non-empty-string?) "filter-key.rkt")
 (define index/c exact-nonnegative-integer?)
 (define range/c (cons/c index/c index/c))      ; the first and the last
 ;; A bold one or not; a fill, "#rrggbb" or none; the code of a number format; the side that it stands at; whether long words go on in more lines;

@@ -1,8 +1,9 @@
 #lang racket/base
 ;; What the person chooses from in a .docx document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-adds-spaces? docx-even-pages? docx-page-starts docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels docx?)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/page-setup.rkt" page?) "late.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope-length rope->string [document? text?]))
+(require-late "../rackmac-docx/main.rkt" docx-adds-spaces? docx-even-pages? docx-page-starts docx-pages docx-stories defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels docx?)
 (provide
  (contract-out
   [paragraph-numbers (-> any/c list?)]           ; (list at label suffix) for each paragraph that has a number or a bullet, by the place of its break, as they are now

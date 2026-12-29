@@ -2,14 +2,11 @@
 ;; What a reader of presentations gives (rackmac-pptx, rackmac-odf, rackmac-iwork, rackmac-old-office), with the words of each slide taken out of it: made where the file is read, on
 ;; another processor, and only looked at after that (docs/SLIDES.md).
 (require racket/contract/base racket/string
-         (only-in "../rackmac-flow/main.rkt" flow-loss-node flow-loss-detail flow-text) "../rackmac-slides/main.rkt")
+         (only-in "../rackmac-flow/main.rkt" flow-loss-node flow-loss-detail flow-text) "../rackmac-slides/main.rkt" "slides-read.rkt")
 (provide
  (contract-out
-  ;; slides: a vector of them; texts, notes: their words. missing: a slide's id -> sentences for what does not show. pictures: name -> the bytes of a picture's file.
-  [struct slides-read ([width real?] [height real?] [slides vector?] [texts vector?] [notes vector?] [missing hash?] [pictures hash?]) #:omit-constructor]
   [slides-view->read (-> slides-view? slides-read?)]))
 
-(struct slides-read (width height slides texts notes missing pictures))
 (define (slides-view->read v)
   (define d (slides-view-deck v))
   (define slides (vector->immutable-vector (list->vector (deck-slides d))))

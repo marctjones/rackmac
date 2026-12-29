@@ -82,13 +82,14 @@ views on them and the messages shown to the person.
                              [#:decode decode (->* (bytes?) (#:source (or/c #f path?)) any/c)]
                              [#:encode encode procedure?]
                              [#:empty empty (-> any/c)]
-                             [#:examples samples (non-empty-listof any/c)]
+                             [#:examples samples list?]
                              [#:doc doc string?]
                              [#:parent parent (or/c #f symbol?) #f]
                              [#:files files (listof string?) '()]
                              [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
                              [#:keeps-file? keeps-file? boolean? #f]
-                             [#:read-only? read-only? boolean? #f])
+                             [#:read-only? read-only? boolean? #f]
+                             [#:late? late? boolean? #f])
          document-kind?]{
 A kind of document. The empty value and every example are shown, encoded and decoded again here, so a kind that cannot
 show or keep its own examples is refused at once: what is decoded must show the same text and, unless
@@ -99,6 +100,8 @@ is registered for the parent applies to the child.
 @racket[encode] takes a value and gives bytes. With @racket[keeps-file?], for a kind whose values do not say all that is in their
 files, it also takes the bytes that the document was read from, or @racket[#f]. @racket[decode] may give a string instead of a
 value: why the file cannot be shown. A kind that is @racket[read-only?] can be shown and not changed.
+
+With @racket[late?] the empty value is not made and checked here, but each time one is asked for.
 
 @examples[#:eval ev
 (struct tally (count)

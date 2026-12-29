@@ -2,7 +2,9 @@
 ;; Draws the charts and the diagrams of a note (note-blocks.rkt), in its window and in what it is exported to.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font gfx? path stroke-line! stroke-rounded-rect! text-size)
-         "../rackmac-markdown/flowchart.rkt" "../rackmac-sheets/chart.rkt" "chart-paint.rkt")
+         "../rackmac-markdown/flowchart.rkt" "late.rkt")
+(require-late "../rackmac-sheets/chart.rkt" chart?)
+(require-late "chart-paint.rkt" paint-chart!)
 (provide (contract-out
           [chart-extent (-> (values real? real?))]                       ; how large one is where there is room
           [draw-chart! (-> gfx? chart? (>/c 0) (>/c 0) any)]

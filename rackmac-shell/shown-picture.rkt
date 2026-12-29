@@ -2,8 +2,9 @@
 ;; A picture file's bytes as what is drawn, pixels or an SVG drawing: for the pictures a person opens (pictures.rkt), those in notes (text-picture.rkt), in .docx files
 ;; (docx.rkt) and on slides (slide-pictures.rkt).
 (require racket/contract/base racket/math
-         (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! gfx-backing-scale gfx? picture-size picture? read-picture render-picture)
-         (only-in "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-drawing?) "svg-paint.rkt")
+         (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! gfx-backing-scale gfx? picture-size picture? read-picture render-picture) "late.rkt")
+(require-late "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-drawing?)
+(require-late "svg-paint.rkt" paint-svg! read-svg-picture svg-picture-drawing svg-picture-heavy? svg-picture-whole? svg-picture?)
 (provide
  (contract-out
   ;; levels: the picture, then each half as large as the one before. Drawing one much smaller than it is leaves pixels out, so the level nearest
@@ -14,6 +15,7 @@
   [with-levels (-> shown-picture? shown-picture?)]                                   ; as pixels, for what can draw nothing else
   ;; It takes its time, and Rally does one at a time. exn:fail:user says why it cannot be shown.
   [read-shown (-> bytes? shown-picture?)]
+  [drawing-file? (-> bytes? boolean?)]                                               ; whether it is no pixels but a drawing, by how it begins
   ;; The same picture with other levels.
   [shown-picture-with-levels (-> shown-picture? vector? shown-picture?)]
   ;; Its two halves: the pixels in a file, and what is drawn of them.
@@ -41,7 +43,9 @@
         (let ([w (max 1 (quotient (add1 wide) 2))] [h (max 1 (quotient (add1 high) 2))])
           (halve (render-picture w h (lambda (g) (draw-image-scaled! g p 0 0 w h))) w h (cons p all))))))
 (define (shown-picture-with-levels p levels) (shown-picture (shown-picture-width p) (shown-picture-height p) levels (shown-picture-drawing p) (shown-picture-missing p)))
-(define (read-shown bytes) (if (looks-like-drawing? bytes) (read-drawing bytes) (shown-of (read-whole bytes))))
+;; What is plainly a photo is not asked about, since the answer needs what reads drawings.
+(define (drawing-file? bytes) (and (not (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM)" bytes)) (looks-like-drawing? bytes)))
+(define (read-shown bytes) (if (drawing-file? bytes) (read-drawing bytes) (shown-of (read-whole bytes))))
 
 (define (read-drawing bytes)
   (define left most-pixels)      ; for all pictures in it together

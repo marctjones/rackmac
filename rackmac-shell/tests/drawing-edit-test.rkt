@@ -9,7 +9,7 @@
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/test.rkt" click! current-file-choice find find-all press! root-pointer! [type! type-text!])
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presented.rkt" presented-value subject-selection) (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../../rackmac-svg/edit.rkt" thing-box thing-ends) "../files.rkt" "../pictures.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presented.rkt" presented-value subject-selection) (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) (only-in "../../rackmac-svg/edit.rkt" thing-box thing-ends) "../files.rkt" (except-in "../pictures.rkt" thing-box thing-ends) "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 ;; Asked before anything else, and nothing is opened to find out.

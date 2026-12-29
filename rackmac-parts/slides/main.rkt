@@ -9,7 +9,7 @@
   (register! 'document-kind 'pptx
              (make-document-kind 'pptx #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A .pptx presentation: slides."
                                  #:keeps-file? #t #:round-trip 'lossy
-                                 #:empty (empty-slide-file)
+                                 #:empty empty-slide-file
                                  #:present (lambda (p) (let ([n (slide-file-count p)]) (format "~a slide~a" n (if (= n 1) "" "s"))))
                                  #:apply slide-file-apply
                                  #:decode bytes->slide-file

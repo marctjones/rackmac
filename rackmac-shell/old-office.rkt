@@ -1,7 +1,8 @@
 #lang racket/base
 ;; `(require rackmac/old-office)` in a part, which takes no grant: an Office file from before 2007, as one of today's (docs/OLD-OFFICE.md). Nothing here
 ;; reads or writes a file.
-(require racket/contract/base "../rackmac-kernel/main.rkt" "../rackmac-old-office/doc.rkt")
+(require racket/contract/base "../rackmac-kernel/main.rkt" "late.rkt")
+(require-late "../rackmac-old-office/doc.rkt" doc->docx)
 (provide (contract-out
           ;; The bytes of a .docx; or, in words for the person, why it cannot be read.
           [old-doc->docx (-> bytes? (or/c string? bytes?))]

@@ -1,0 +1,28 @@
+#lang racket/base
+;; What reads a file format is loaded when a file of it first needs that, and not when Rackmac starts (#1077, late.rkt).
+(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "support.rkt")
+(define-runtime-path root "../..")
+
+(define libraries '("rackmac-docx/main.rkt" "rackmac-odf/main.rkt" "rackmac-rtf/main.rkt" "rackmac-iwork/main.rkt" "rackmac-old-office/doc.rkt" "rackmac-docling/main.rkt"
+                    "rackmac-pptx/main.rkt" "rackmac-slides/main.rkt" "rackmac-flow/main.rkt" "rackmac-sheets/main.rkt" "rackmac-svg/main.rkt"))
+(define (loaded) (for/list ([l (in-list libraries)] #:when (module-declared? (simple-form-path (build-path root l)) #f)) l))
+
+(test-case "Rackmac starts, with all of its parts, without any of them"
+  (for ([l (in-list libraries)]) (check-pred file-exists? (build-path root l)))
+  (start-shell!)
+  (check-equal? (loaded) '()))
+
+(test-case "what was not there at the start works in a part, and has only what is asked for loaded"
+  (open-file! (put! "table.csv" "Name,Price\nTea,3.50\n"))
+  (until "the table" (lambda () (member "rackmac-sheets/main.rkt" (loaded))))
+  (check-false (member "rackmac-docx/main.rkt" (loaded))))
+
+(test-case "whoever is ended while it waits for one leaves it whole for the next, and two can ask at once"
+  (define first-one (thread (lambda () (new-docx))))
+  (sleep 0)
+  (kill-thread first-one)
+  (define answers (make-vector 2 #f))
+  (for-each thread-wait (for/list ([i (in-range 2)]) (thread (lambda () (vector-set! answers i (new-docx))))))
+  (check-pred bytes? (vector-ref answers 0))
+  (check-equal? (vector-ref answers 0) (vector-ref answers 1))
+  (check-not-false (member "rackmac-docx/main.rkt" (loaded))))

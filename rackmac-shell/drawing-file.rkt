@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The drawing in an SVG file as a part that changes it needs it (docs/SVG.md, "Changing one"): the things in it, what another file of it would be, and some of them as a picture.
-(require racket/contract/base (only-in "../rally/rally/draw.rkt" picture? render-picture) "../rackmac-svg/edit.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
+(require racket/contract/base (only-in "../rally/rally/draw.rkt" picture? render-picture) (rename-in "../rackmac-svg/edit.rkt" [empty-drawing its-empty-drawing]) (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "shown-picture.rkt")
 (provide
  things? same-things? things-places thing-kind thing-words things-with-color things-with-words things-without-all things-with-added thing-holds-words? thing-size things-with-size things-with-alignment things-with-order things-grouped things-ungrouped thing-group?
@@ -10,6 +10,7 @@
   [drawing-things (-> bytes? (or/c #f things?))]
   [drawing-picture (-> things? (listof place/c) (or/c #f picture?))]))          ; of these alone; #f for very much of it
 
+(define (empty-drawing) its-empty-drawing)
 (define kept (make-ephemeron-hasheq))      ; the things have the bytes themselves
 (define drawing-things
   (kernels-own

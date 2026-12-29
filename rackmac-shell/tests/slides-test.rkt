@@ -15,7 +15,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          (only-in "../../rackmac-docx/tests/signed.rkt" signed-file signed-file?) (only-in "../commands.rkt" why-to-read)
-         "../files.rkt" "../photo.rkt" (except-in "../slides.rkt" paint-slide!) "../slide-paint.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-align paragraph-look-stretches read-presentation)
+         "../files.rkt" "../photo.rkt" (except-in "../slides.rkt" paint-slide! paint-words! slide-picture-names slide-link-at shape-words-extent frame-attrs frame-content frame-kind slide-attrs slide-frames slide-title movable-place paragraph-look-align paragraph-look-stretches) "../slide-paint.rkt" (only-in "../full-screen.rkt" full-screen-windows full-screens) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-align paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-box frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
          (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
 
