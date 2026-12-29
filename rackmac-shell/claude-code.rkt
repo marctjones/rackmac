@@ -3,12 +3,12 @@
 ;; when Rackmac ends. A program that comes is asked about by the name that it gives. It can read, and when the person lets it, offer parts; each of these the
 ;; person sees and allows in Rackmac's own windows, as those of the assistant (assistant-tools.rkt).
 ;;
-;; What comes in can use no window and change no setting: there is no request for that (rally-door.rkt), so it cannot answer what the person is asked. The
+;; What comes in can use no window and change no setting: the door is without Rally's request for that, `act`, so it cannot answer what the person is asked. The
 ;; other end is mcp.rkt, which Claude Code starts.
 (require racket/contract/base racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon set-clipboard-text!)
+         (only-in "../rally/rally/door.rkt" door-caller-gone door-caller-name door-operation open-door) (only-in "../rally/rally/main.rkt" ask-choice call-soon set-clipboard-text!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-llm/main.rkt" tool-call tool-result-error? tool-result-text)
-         "application.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "assistant-tools.rkt" "claude-code-bar.rkt" "menus.rkt" "program.rkt" (submod "rally-door.rkt" application)
+         "application.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "assistant-tools.rkt" "claude-code-bar.rkt" "claude-code-tools.rkt" "menus.rkt" "program.rkt"
          "stop.rkt" "workspace.rkt")
 (provide claude-code-connection (contract-out [connect-command (-> string?)]))      ; what the person enters once in a terminal
 
@@ -21,20 +21,22 @@
 (struct offers (free [refused #:mutable]))
 (define now (offers (make-semaphore 1) 0))
 
-;; Who asks, for the person to read.
-(define (who-asks request)
-  (define name (hash-ref request 'client #f))
-  (if (member name (clients-now)) name "A program that you let in"))
-
-(define (answer-of t request)
+(define (answer-of t input caller)
   ;; all that is open may be read: the person was told so when they opened the connection
   (define documents (sort (hash-keys (workspace-documents (current-workspace))) <))
-  (define input (let ([v (hash-ref request 'input (hasheq))]) (and (hash? v) v)))
-  (parameterize ([asked-by (who-asks request)])
-    (run-tool (tool-call "outside" (listed-name t) input) 'programming documents #:from claude-code-list)))
+  ;; on a thread that is ended when the program that asked is gone, or the connection is closed: a question about an offer goes with it (in-turn)
+  (define its (box #f))
+  (define (work)
+    (parameterize ([asked-by (door-caller-name caller)])
+      (run-tool (tool-call "outside" (listed-name t) input) 'programming documents #:from claude-code-list)))
+  (define worker (thread (lambda () (set-box! its (with-handlers ([exn:fail? values]) (work))))))
+  (sync worker (door-caller-gone caller))
+  (kill-thread worker)
+  (define answer (or (unbox its) (error "Nobody waits for this any more.")))
+  (if (exn? answer) (raise answer) answer))
 
 ;; One offer at a time, and none after several that were not allowed, so that nobody is asked until they give in.
-(define (answer-to-offer t request)
+(define (answer-to-offer t input caller)
   (define its now)
   (unless (semaphore-try-wait? (offers-free its)) (raise-user-error "The person is still being asked about another offer. Wait for their answer."))
   (dynamic-wind
@@ -42,20 +44,16 @@
    (lambda ()
      (when (>= (offers-refused its) most-refusals)
        (raise-user-error "The person did not allow the last offers, so Rackmac shows them no more until they turn the connection off and on again. Ask them what they want."))
-     (define answer (answer-of t request))
+     (define answer (answer-of t input caller))
      (set-offers-refused! its (if (equal? (tool-result-text answer) not-allowed) (add1 (offers-refused its)) 0))
      answer)
    (lambda () (semaphore-post (offers-free its)))))
 
-(define (run t request)
-  (define its ((if (listed-asks? t) answer-to-offer answer-of) t request))
+(define ((run t) input caller)
+  (define its ((if (listed-asks? t) answer-to-offer answer-of) t input caller))
   (log-info "rackmac: a program from outside used ~a~a" (listed-name t) (if (tool-result-error? its) ", which did not work" ""))
-  (hasheq 'text (tool-result-text its) 'error (tool-result-error? its)))
-
-;; Only a client that was let in to offer parts may ask for more than to read.
-(define requests
-  (for/hash ([t (in-list claude-code-list)])
-    (values (listed-name t) (cons (if (eq? (listed-needs t) 'read) 'read 'act) (lambda (request) (run t request))))))
+  (if (tool-result-error? its) (raise-user-error (tool-result-text its)) (tool-result-text its)))
+(define operations (for/list ([t (in-list claude-code-list)] [tool (in-list claude-code-tools)]) (door-operation tool (run t) #:thread 'session)))
 
 ;; ---- opening and closing it ------------------------------------------------------------------------------
 
@@ -65,7 +63,7 @@
 
 (define (ask-about-client name answer)
   (ask-choice (its-window) (format "Let \u201c~a\u201d into Rackmac?" name) '("Read Only" "Read and Offer Parts" "Refuse")
-              (lambda (n) (answer (case n [(0) 'read] [(1) 'act] [else 'refuse]))) #:default 2
+              (lambda (n) (answer (case n [(0) 'read] [(1) 'ask] [else 'refuse]))) #:default 2
               #:detail (string-append what-is-read "\n\nIf it may offer parts, it can also read the code of parts, your own included, and what went wrong in them. You are shown each part that it offers, "
                                       "and nothing of it is put in unless you allow it.\n\nThe name is what the program calls itself. Refuse if you did not just start it.")))
 
@@ -74,8 +72,7 @@
     (set! now (offers (make-semaphore 1) 0))
     (connection-opened!
      (parameterize ([current-custodian home])
-       (open-reading-door (lambda () (filter values (list (its-window)))) #:name application-name #:directory (doors-folder) #:ask ask-about-client #:requests requests)))))
-;; When it closes, a question about an offer goes with the thread that asks it (in-turn).
+       (open-door (lambda () (filter values (list (its-window)))) #:name application-name #:directory (doors-folder) #:ask ask-about-client #:operations operations #:without '("act"))))))
 
 ;; Stop, and Escape, take back what an offer asks.
 (also-stops! (lambda () (unless (sync/timeout 0 (semaphore-peek-evt (offers-free now))) (close-review!))))

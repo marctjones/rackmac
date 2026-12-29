@@ -6,8 +6,7 @@
 ;; Every Copy and Cut writes to Rally's clipboard, whatever it is in, so it is heard there. What other programs copy is not looked at, and
 ;; so a password that a password manager copies is never told.
 (require racket/contract/base (only-in "../rally/rally/main.rkt" call-soon)
-                              (only-in "../rally/rally/transfer.rkt" clip-forms clip-ref current-clipboard)
-         (only-in "../rally/rally/private/tree/clipboard.rkt" clipboard clipboard-forms clipboard-read clipboard-write)     ; rally #517
+         (only-in "../rally/rally/transfer.rkt" clip-forms clip-ref clipboard clipboard-forms clipboard-read clipboard-write current-clipboard)
          "../rackmac-kernel/main.rkt")
 
 (define-registry-kind copy-listener

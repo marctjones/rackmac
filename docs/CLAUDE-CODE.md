@@ -44,9 +44,9 @@ The log has the names of the tools that were used, and no text.
 
 - `rackmac-shell/claude-code.rkt` has the command, the questions and what a program can ask for; `claude-code-bar.rkt` the bar; `mcp.rkt` the program that Claude Code starts, which loads no window.
 - `assistant-tool-list.rkt` has the tools of the assistant and of this connection as data. `assistant-tools.rkt` does what they say, so there is one way for a model to offer a part.
-- It is Rally's door (`rally/door`) with Rally's requests that read and those of Rackmac's own, and without the one that acts. Rally has no public names for that yet, so `rally-door.rkt` takes private ones (#1067, marctjones/rally#649).
+- It is Rally's door (`rally/door`) with Rally's requests that read and those of Rackmac's own, and without the one that acts. `claude-code-tools.rkt` says what those are, for both sides.
 - `rackmac-shell/tests/claude-code-test.rkt` comes in as a program would, and tries what must not work.
 
 ## Not built
 
-Offering changes to documents. Taking a question away when the program that asked has gone (#1067).
+Offering changes to documents. The question whether to let a program in stays when that program has gone, since it is the system's own alert; an answer to it does nothing then. The question about an offer goes with the program.
