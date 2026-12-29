@@ -40,6 +40,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - `extensions/` has parts that Rackmac does not load by itself, such as `extensions/org/`. A person puts one into their folder of own parts. Each uses only what any part can; its tests are in `extensions/tests/`.
 - The application people install: `racket tools/package/main.rkt` makes it in `dist/`, for the system it runs on, and opens nothing. Rackmac's modules and Racket's own libraries go in as compiled files, so a
   part finds the kernel, and any library of Racket's core, as it does from the source. `raco exe` alone does not do: modules in an executable have no files, and no part would load (#939).
+- On Linux and Windows making the application also needs Rust's `cargo` and a connection, from which Rally reads the licences of its library for screen readers (rally #343).
 - `rackmac-shell/bench/key.rkt` times a key through the whole app without a window. Times are compared with the results before (`studies/redesign/results/`), never with a limit.
 - Never start the app, send keystrokes or take pictures of the screen from an automated session, unless Marc asks for it.
 
