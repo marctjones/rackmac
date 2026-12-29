@@ -2,10 +2,10 @@
 ;; A table of a note, shown as a table and edited in place (rackmac-parts/markdown/table.rkt), with the keys as a person presses them.
 (require "isolated.rkt" "support.rkt" "note-looks.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-text clip focus! set-clipboard! window-content window-root)
-         "../../rally/rally/editor.rkt"
+         "../../rally/rally/editor.rkt" (only-in "../../rally/rally/main.rkt" default-text-keymap)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants property)
          (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
-         (only-in "../../rally/rally/test.rkt" press! root-focused root-pointer! root-text-input! window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" press! root-focused root-key! root-pointer! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-change-edits text-change)
          "../files.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -193,6 +193,28 @@
   (keys! "Age")
   (check-equal? (list (cell-words 0 0) (cell-words 0 1)) '("Name" "Age"))
   (check-true (string-contains? (text-in view) "| Name | Age |\n| --- | --- |\n|  |  |\n"))
+  (close-all!))
+
+;; End on a Mac, Control and End elsewhere. The first key after it can come before the window's loop has turned.
+(test-case "what is typed right after the key for the end of the text is all in the line below the table"
+  (define end-of-text (for/first ([(key command) (in-hash (default-text-keymap))] #:when (eq? command 'text-end)) key))
+  (define (go-and-type! s)
+    (define keys (if (pair? end-of-text) (reverse end-of-text) (list end-of-text)))
+    (root-key! (window-root shell) 'key-down (first keys) #:mods (reverse (rest keys)))      ; press! lets the loop turn
+    (for ([c (in-string s)]) (root-text-input! (window-root shell) 'commit (string c)))
+    (frame!))
+  (define view (open-note! drinks))
+  (into! 1 0)
+  (go-and-type! ".50")
+  (becomes view (string-replace drinks "After" ".50After"))
+  (check-false (in-cells?))
+  (close-all!)
+  (define last-of-all "|a|b|\n|-|-|\n|1|2|\n")
+  (define other (open-note! last-of-all))
+  (into! 1 0)
+  (go-and-type! ".5")
+  (check-equal? (list (cell-words 1 0) (cell-words 1 1)) '("1" "2.5") "with no line below it, in the last cell")
+  (check-true (in-cells?))
   (close-all!))
 
 (test-case "a table in Source is its characters"
