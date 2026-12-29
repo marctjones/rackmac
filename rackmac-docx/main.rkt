@@ -31,7 +31,7 @@
          docx-definitions docx-style-looks docx-list-look docx-list-kind docx-bullets docx-labels
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
          (contract-out
-          [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
+          [open-docx (->* ((or/c path-string? bytes? pkg?)) (#:read-before? any/c) docx?)]   ; read-before?: as read-package has it
           [docx-with-body (-> docx? list? docx?)]
           [docx->bytes (->* (docx?) (#:force? boolean?) bytes?)]
           [save-docx! (->* (docx? path-string?) (#:force? boolean?) void?)]

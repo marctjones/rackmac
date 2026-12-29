@@ -46,7 +46,7 @@
   (define pictures (make-hash))
   (define (bytes-of id)
     (define r (hash-ref relations (or id "") #f))
-    (and r (not (rel-outside? r)) (hash-ref! pictures (rel-target r) (lambda () (let ([b (package-ref (docx-pkg d) (rel-target r))]) (and b (bytes->immutable-bytes b)))))))
+    (and r (not (rel-outside? r)) (hash-ref! pictures (rel-target r) (lambda () (package-picture (docx-pkg d) (rel-target r))))))
   (define (words-of content)
     (and (< (depth) deepest)
          (parameterize ([depth (add1 (depth))])

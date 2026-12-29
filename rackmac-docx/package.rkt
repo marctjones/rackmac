@@ -6,7 +6,7 @@
          (only-in "office-file.rkt" office-packed office-part office-part-names open-office-file refuse-file) "xml.rkt" "zipped.rkt")
 (provide part part? part-name part-data (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
-         package-ref package-xdoc package-set package-without package-names
+         package-ref package-picture package-xdoc package-set package-without package-names
          package-with-part package-with-new-part part-rels related-name related-root part-targets rel-outside? main-document-name rels-name resolve-target content-type)
 
 (struct part (name held) #:transparent)          ; name: "word/document.xml"; held: bytes, or a waiting
@@ -43,6 +43,20 @@
 (define (package-ref p name)
   (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name))
     (part-data pt)))
+
+;; The bytes of a part that is shown, such as a photograph, immutable. While somebody has them, reading the same bytes of the same file again gives
+;; them again, so that a document that is read for each save has its photographs unpacked and in memory once.
+(define shown (make-weak-hasheq))        ; bytes of a file -> where in it -> a weak box of what is there
+(define (package-picture p name)
+  (define its (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name)) pt))
+  (define held (and its (part-held its)))
+  (define from (cond [(waiting? held) (waiting-packed held)] [held (packed-origin held)] [else #f]))
+  (define known (and from (hash-ref! shown (packed-file from) make-hasheqv)))
+  (or (and known (let ([box (hash-ref known (packed-from from) #f)]) (and box (weak-box-value box))))
+      (and its
+           (let ([made (bytes->immutable-bytes (part-data its))])
+             (when known (hash-set! known (packed-from from) (make-weak-box made)))
+             made))))
 
 ;; The bytes of a part -> its tree, for as long as somebody has them. Styles are asked for many times, and a document can have megabytes of them.
 (define trees (make-weak-hasheq))

@@ -97,3 +97,11 @@
   (check-equal? (changed p) (changed (read-package with-photo)))
   (check-equal? (package-ref p "word/media/a.png") photo)
   (check-equal? (map part-data (pkg-parts p)) (map part-data (pkg-parts (read-package with-photo)))))
+
+(test-case "a picture is in memory once, however often its file is read"
+  (define first-time (package-picture (read-package with-photo) "word/media/a.png"))
+  (check-equal? first-time photo)
+  (check-eq? (package-picture (read-package with-photo #:read-before? #t) "word/media/a.png") first-time)
+  (check-eq? (package-picture (read-package with-photo) "word/media/a.png") first-time)
+  (check-equal? (package-picture (package-set (read-package with-photo) "word/media/a.png" #"new") "word/media/a.png") #"new")
+  (check-false (package-picture (read-package with-photo) "word/media/none.png")))
