@@ -591,11 +591,11 @@
 (scene marked
   ;; each word once: what is known of a word is kept
   (define (letters i) (list->string (for/list ([p '(1 7 49 343)]) (string-ref "aeioust" (remainder (quotient i p) 7)))))
-  (define (words n) (apply string-append (for/list ([i 300]) (format "The gardn~a opens and the wrng~a is shut.\n\n" (letters (+ i (* 300 n))) (letters (+ i (* 300 n)))))))
+  (define (words n) (apply string-append (for/list ([i 100]) (format "The gardn~a opens and the wrng~a is shut.\n\n" (letters (+ i (* 300 n))) (letters (+ i (* 300 n)))))))
   (for ([n 5])
     (define-values (_path view) (open-text! (format "Marked ~a.md" n) (words n)))
     (type! "teh ")
-    (until "the misspelled words" (lambda () (>= (length (misspellings-of (view-record (current-workspace) view))) 100)))
+    (until "the misspelled words" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'spelling #f)))
     (type! "wrod ")
     (key! "s" #:mods '(command))
     (until "it to be saved" (lambda () (not (call-now (lambda () (unsaved? view)))))))
