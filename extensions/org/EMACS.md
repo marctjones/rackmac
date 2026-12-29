@@ -91,4 +91,10 @@ Where ours differ on purpose:
 - A list that goes on at another number does so in every format. The heads of a table that has several rows of them are one row, since Markdown has only one.
 - Tags show as `:a:b:`.
 
+**Results of code** were compared with the same Emacs (`org-babel-execute-src-block`) on 70 Python blocks, each without a result, in a list, with an old result and with one elsewhere by name. What Emacs does, and ours too: a list is a table, with a line for `None` between rows; ten
+lines or more are an example block and fewer have `: ` before them; a table for `:var` comes without the rows above its first line. Where ours differ on purpose:
+
+- Empty lines at the end of what is printed are left out, and a dictionary stays as Python writes it, where Emacs makes a table of its pieces.
+- `:results output list` makes a list. What comes from the header and is not known stops the block instead of being passed over.
+
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.
