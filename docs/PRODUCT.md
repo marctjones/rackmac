@@ -53,7 +53,7 @@ The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the ste
 1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
    built-in parts that can be replaced. No .docx files, tables or Library yet.
 2. **A simple word processor**, early after it.
-3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF. PDF waited for Rally's sandbox (entry 26); the sandbox has been out since Rally 0.19 (entry 33).
+3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF. PDF, which waited for Rally's sandbox (entry 26), opens since 2026-12-29.
 4. **The fuller word processor**, with pages.
 
 The rest of this page describes the whole product, not the MVP.
@@ -131,7 +131,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   documents never loads it or sees it, and it costs no start-up time when off. The schedule places that extension with the architecture work (#1051). Plan:
   [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
-  and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (A PDF viewer is planned: FORMATS.md.)
+  and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (PDF files open to be read: PDF.md.)
 - **Not a cloud service.** No account, no telemetry, no server. Files live where the person put them.
 - **Not an Emacs.** Not in names, keys or habits.
 
@@ -336,7 +336,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
-- **Print and Export as PDF**: notes, texts, programs and .docx, .odt and .rtf documents have both, always in the light look; the last on their own paper, with their headers and footers, and their footnotes after the text. Notes have Export as Word and Export as Web Page: one .html file with its pictures, charts and diagrams in it, light or dark as the reader's system is, which runs nothing and asks nothing of the network.
+- **Print and Export as PDF**: notes, texts, programs and .docx, .odt and .rtf documents have both, always in the light look; the last on their own paper, with their headers and footers, and their footnotes after the text. PDF files print, all pages or some, as pictures. Notes have Export as Word and Export as Web Page: one .html file with its pictures, charts and diagrams in it, light or dark as the reader's system is, which runs nothing and asks nothing of the network.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
 - **The "+" at the end of the tabs** (owner, 2026-09-25).
 - **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).

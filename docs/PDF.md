@@ -3,7 +3,8 @@
 Rackmac shows PDF files, to read (#224). The pages are drawn by a separate program made from **Excise** ([DECISIONS.md](DECISIONS.md), entry 34). Rackmac starts it in the system's
 sandbox, sends it a file and asks for what it needs. Section 2 is for whoever writes that program, in any language.
 
-**Where this stands on 2026-12-25:** Rackmac's side of the messages is written and tested with a stand-in. The view is written and tested the same way, and is not in the app yet, since the program is not there.
+**Where this stands on 2026-12-29:** the app opens PDF files. It is shipped with `excise-pages` from Excise 3.36.0, which `tools/package/pdf-program.rktd` names with its sum for each system. In a checkout,
+`racket tools/package/pdf-program.rkt` fetches the same program, and `rackmac-shell/tests/pdf-real-test.rkt` then reads a real file with it.
 
 ## 1. How it is run
 
@@ -12,10 +13,11 @@ sandbox, sends it a file and asks for what it needs. Section 2 is for whoever wr
   as a path. Tables and libraries that it needs have to be in its own folder.
 - **The system's fonts can be read**, and Rackmac keeps it so: a file that does not bring its fonts needs them, for Chinese, Japanese and Korean above all. On macOS that is `/System/Library` and `/Library/Fonts`, and the
   system's own way of finding a font works; tried on macOS 27 on 2026-12-25, where all three gave letters. On Linux it is `/usr` and `/etc/fonts`, by the rules of Rally's sandbox. On Windows an AppContainer may
-  read what every packaged application may, the Windows folder with its fonts among it. Neither of these two has been tried. Excise's program also needs the system's ICU library on Linux. Fonts that the person installed in their own folder cannot be read.
+  read what every packaged application may, the Windows folder with its fonts among it. On Linux it was tried on 2026-12-29, with Japanese letters that the file does not bring; Windows has not been tried. Excise's program also needs the system's ICU library on Linux. Fonts that the person installed in their own folder cannot be read.
 - **No window**, and nothing that needs a display. It runs on macOS, Windows and Linux.
 - **Nothing in the file is run or fetched:** no JavaScript, no launch actions, no addresses, no embedded files.
 - **Limits:** files of up to 500 MB, 1500 MB of memory, and 30 seconds for each answer. Rackmac ends the program when it goes over either.
+  A Linux without systemd limits addresses instead of memory in use, and .NET takes many at its start, so there Rackmac gives the program a smaller heap in two environment variables (`pdf-program.rkt`).
   The memory is that of the whole process, so a picture of 12608 by 16806 dots has to be decoded in parts or at a smaller size.
 - **A crash is allowed for.** Rackmac starts it again and asks once more. A page that ends it twice is given up, and the other pages still show.
 
@@ -161,8 +163,7 @@ after half a second says that it is loading.
 
 ### 2.7 Optional: page labels, and turning pages
 
-A program can leave out either or both, and `version` stays 1. Without them Rackmac counts pages from 1 and offers no turning. **Rackmac does not use them yet** (#1022); it passes over them, so a program
-can send them already.
+A program can leave out either or both, and `version` stays 1. Without them Rackmac counts pages from 1 and offers no turning. Excise's program sends both.
 
 **Page labels** are the names that a file gives its pages, such as iv or A-3. They come in the answer to `open`:
 
@@ -202,11 +203,17 @@ question  {"ask":"links","page":0,"turn":90}
 - **By keyboard** Tab goes through the links of the pages that show, Enter follows one, and after the last Tab leaves the pages. Where the link goes is said above them, for a screen reader too.
 - **The place is kept.** A file opens again at the page and the zoom it had, with the session and when a closed tab is brought back, and the outline marks the heading that shows.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
-- **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy works all the same, and so will printing once it is there: the person is told and Rackmac refuses nothing.
+- **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy and Print work all the same: the person is told and Rackmac refuses nothing.
   Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
 - **The document is the file's bytes and is never changed.** Save As writes the same bytes.
 
-**Not there yet:** printing, and more in #1022.
+- **Pages have the names that the file gives**, such as iv, in what is said about the page and in Go to Page, which takes a name or a number.
+- **Turn Page Right and Turn Page Left** in the View menu turn the page that shows, for a scan that stands sideways. The file does not change, and it opens again as it was.
+- **Print** prints every page, and **Print Pages…** those that are named, such as `2, 5-8`. Each goes to the printer as a picture, on paper of its own size and as it is turned: at 300 dots to the inch, and at less, down to 150,
+  when there are many, because the system's print dialog needs all of them at once. Beyond 400 MB of pictures, about 47 letter pages at 150 dots, Rackmac says how many it can print at a time.
+- **A screen reader** hears the text of the pages that have been in view, moves through it by letters and lines, and can select.
+
+**Not there yet:** what #1022 still lists.
 
 ## 4. Where the code is
 
@@ -218,6 +225,9 @@ question  {"ask":"links","page":0,"turn":90}
 | `rackmac-pdf/words.rkt` | What is under the pointer, what a selection covers, and finding words |
 | `rackmac-pdf/tests/stand-in.rkt` | A program of about 90 lines that speaks these messages, for tests. It reads a made-up file and no PDF |
 | `rackmac-shell/pdf-program.rkt` | Which program is started, and how |
+| `tools/package/pdf-program.rkt`, `.rktd` | Puts the released program into a package or a checkout |
+| `rackmac-pdf/tests/sample.rkt` | A real PDF file whose content is known, for tests with the released program |
+| `rackmac-shell/pdf-paper.rkt` | Its pages as pictures for the printer |
 | `rackmac-shell/pdf-place.rkt` | Where the pages stand at each zoom, and which tiles show |
 | `rackmac-shell/pdf.rkt` | The library `rackmac/pdf`: asking the program, and three things of an element that a part cannot name |
-| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find, the password, what a link may open, and the pages (`view.rkt`). `start.rkt` does not load it until the program is there |
+| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find, the password, what a link may open, and the pages (`view.rkt`). |

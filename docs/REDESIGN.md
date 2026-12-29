@@ -779,7 +779,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Nothing. A formula is edited in its cell since Rally 0.12 (rally #481) |
 | 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF are there (2026-12-28). Footnotes at the foot of the page (rally #520), sections in the window (rally #621) |
 | 11 Rarer formats | All of it | Nothing |
-| PDF | Nothing | Nothing. The sandbox (rally #414) is there |
+| PDF | Reading, finding, copying and printing (2026-12-29, [PDF.md](PDF.md)) | Marking up and filling in (#961) |
 | Other people's parts | Asking at first use, a record of where a part came from | Nothing of Rally's: owners (rally #411, #412) and the sandbox (rally #414) are there. The work is #1063 and #911 |
 | A public release | Most of it | Accessibility (rally #399, #437) |
 

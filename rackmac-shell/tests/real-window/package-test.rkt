@@ -112,7 +112,8 @@ SWIFT
                                      "skia/skia/LICENSE.libjpeg-turbo" "D. R. Commander" "skia/skia/NOTICE.libjpeg-turbo-ijg" "Thomas G. Lane"
                                      "skia/skia/LICENSE.wuffs" "Apache License" "skia/skia/LICENSE.zlib" "Mark Adler" "skia/skia/LICENSE.rust-skia" "rust-skia"
                                      "app/fonts/carlito/OFL.txt" "Carlito Project Authors"
-                                     "app/fonts/caladea/OFL.txt" "Caladea Project Authors" "app/fonts/liberation/LICENSE" "Red Hat"))])
+                                     "app/fonts/caladea/OFL.txt" "Caladea Project Authors" "app/fonts/liberation/LICENSE" "Red Hat"
+                                     "app/excise-pages/CoreJ2K-Third-party-notices.txt" "JJ2000"))])
     (define at (if (string-prefix? file "app/") (build-path beside (substring file 4)) (build-path its file)))
     (check-true (and (file-exists? at) (string-contains? (file->string at) words)) file))
   ;; the library is the published one, and so are its texts: the same files with the same words
@@ -174,7 +175,7 @@ SWIFT
 (test-case "a copy of it can have the tests"
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
-(for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export"))])
+(for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)
@@ -183,7 +184,8 @@ SWIFT
         (putenv "PATH" "/usr/bin:/bin:/usr/sbin:/sbin")      ; no Racket
         (run (path->string (build-path copied "Contents" "MacOS" "Rackmac")) "--racket" (path->string test) #:minutes 6)))
     (say "~a: ~a" name (if ok? (last (string-split said "\n")) said))
-    (check-true ok? name)))
+    (check-true ok? name)
+    (check-false (regexp-match? #rx"^not tested" said) name)))
 
 ;; What macOS says to a person who opens a copy from the web. Nothing is required of it, since it is the system's: the picture and the words are for the
 ;; release notes.
