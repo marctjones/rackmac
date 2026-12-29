@@ -4,13 +4,13 @@
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
          (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
-         (only-in "../../../rally/rally/editor.rkt" selection-cursor state-rich-text text-table-at text-table-cell-from text-table-cell-ref text-table-cell-to
+         (only-in "../../../rally/rally/editor.rkt" decoration-set->list decoration-set? selection-cursor state-rich-text text-table-at text-table-cell-from text-table-cell-ref text-table-cell-to
                   text-view-completions text-view-document text-view-range-rects text-view?)
          (only-in "../../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants element-type element-type-name) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
-         "../../../rackmac-kernel/main.rkt" "../../files.rkt" (only-in "../../full-screen.rkt" full-screen-windows full-screens) "../../parts.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
+         "../../../rackmac-kernel/main.rkt" "../../../rackmac-llm/main.rkt" "../../assistant.rkt" "../../files.rkt" (only-in "../../full-screen.rkt" full-screen-windows full-screens) "../../parts.rkt" "../../settings.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
          (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
 (provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
 
@@ -387,6 +387,58 @@
   (until "it to leave the panel" (lambda () (not (shown 'tree-item #rx"^Call Bob"))))
   (click-on! 'tree-item #rx"^Sign the lease")
   (until "its note to be open" (lambda () (let ([v (active-view (current-workspace))]) (and v (regexp-match? #rx"Sign the lease" (text-in v)))))))
+
+;; The assistant beside a note (rackmac #969), with a stand-in for the model: it makes its second change only when it is let, so what the window shows
+;; after the first is there while the answer is still being written.
+(scene assistant
+  (define-values (_path view) (open-text! "Terms.md" "Pay within thirty days.\n\nEither side may end this.\n"))
+  (define before (call-now (lambda () (text-in view))))
+  (define half "Pay within 45 days.\n\nEither side may end this.\n")
+  (define whole "Pay within 45 days.\n\nThe customer may end this.\n")
+  (define number (call-now (lambda () (document-record-ref (view-record (current-workspace) view)))))
+  (define asked #f)
+  (define (change id from to) (tool-call id "change_document" (hasheq 'document number 'changes (list (hasheq 'old_text from 'new_text to)))))
+  (define go-on (make-semaphore))
+  (define answers (list (reply "" (list (change "1" "thirty" "45") (change "2" "Either side" "The customer")) 'tools (hasheq))
+                        (reply "Both are changed." '() 'end (hasheq))))
+  (ask-with! (lambda (_model turns #:system _system #:tools _tools #:on-text on-text #:on-call on-call)
+               (unless asked (set! asked (said-text (last turns))))
+               (define r (first answers))
+               (set! answers (rest answers))
+               (on-text (reply-text r))
+               (for ([c (in-list (reply-calls r))] [n (in-naturals)])
+                 (unless (zero? n) (semaphore-wait go-on))
+                 (on-call c))
+               r))
+  (call-now (lambda ()
+              (set-setting! 'assistant.service 'openai)
+              (set-setting! 'assistant.model "a-stand-in")))
+  (if mac?                                     ; its menu is the system's
+      (call-now (lambda () (void (run-from-window! view 'show-assistant))))
+      (begin (click-on! 'menu-item #rx"^Assistant$") (click-on! 'menu-item #rx"^Show the Assistant")))
+  (until "the panel" (lambda () (shown 'button #rx"^Send$")))
+  (sleep 1)
+  (check "the note is still beside it" (call-now (lambda () (shown 'tab #rx"^Terms"))))
+  (type! "Make this better for the customer")
+  (sleep 0.5)
+  (click-on! 'button #rx"^Send$")
+  (text-is! view half)
+  (check "the answer is still being written" (call-now (lambda () (hash-ref (assistant-now) 'busy?))))
+  (define (marked) (hash-ref (document-record-derived (view-record (signal-peek workspace-signal) view)) 'assistant-changes #f))
+  (until "the window to have the marks" (lambda () (let ([its (marked)]) (and (decoration-set? its) (pair? (decoration-set->list its))))))
+  (check "the question went to the model" (regexp-match? #rx"Make this better for the customer" asked))
+  (sleep 0.5)
+  (look! "assistant-while-writing")
+  (semaphore-post go-on)
+  (text-is! view whole)
+  (until "the answer to be over" (lambda () (not (hash-ref (assistant-now) 'busy?))))
+  (sleep 0.5)
+  (look! "assistant-done")
+  (click-on! 'button #rx"^Undo Changes$")
+  (text-is! view before)
+  (until "the marks to be gone" (lambda () (not (shown 'button #rx"^Undo Changes$"))))
+  (sleep 0.5)
+  (look! "assistant-taken-back"))
 
 ;; The Window menu has the open documents, and Control with Tab goes round them.
 (scene tabs

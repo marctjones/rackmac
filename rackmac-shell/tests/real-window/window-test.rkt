@@ -66,6 +66,9 @@
 (test-case "Today shows the tasks of a folder of notes, and a click on a box does one"
   (check-equal? (play (new-person) 'today) 0))
 
+(test-case "the assistant changes the note while it answers, with marks, and Undo Changes takes the whole request back"
+  (check-equal? (play (new-person) 'assistant) 0))
+
 (test-case "Control with Tab goes round the tabs, and the Window menu has them"
   (check-equal? (play (new-person) 'tabs) 0))
 
