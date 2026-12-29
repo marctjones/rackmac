@@ -32,7 +32,7 @@ The log has the names of the tools that were used, and no text.
 
 - **Programs on this computer only.** The connection listens on `127.0.0.1`. The first line has to have a token of 256 random bits, made anew each time, from a file that only you can read, in Rackmac's own folder. No part can be given that folder, but one that you allowed everything, `(full)`, reads it as you can.
 - **The name that a program gives proves nothing.** Any program that runs as you can read the file and call itself `claude-code`. The question is there so that nothing comes in unnoticed: refuse it when you did not just start something.
-- **Your answer is for one start of one program.** Each start of `mcp.rkt` has a key of its own, which a client needs and which is not shown. The next start is asked about again.
+- **Your answer is for one start of one program.** Rally gives the program that you let in a pass, which `mcp.rkt` keeps while it runs. The next start is asked about again, and so is another program that gives the same name.
 - **It is no wall against a program that runs as you.** Claude Code has its own tools for files and commands, which Claude Code asks you about. What it may do with those, Rackmac does not decide.
 - **A document can hold text written to steer a model.** Each answer says that what follows is data, which helps and is no guarantee. So the protection is that nothing is changed without your yes. What remains: the model can be led to a wrong answer, to a bad offer, or to use what it read with Claude Code's own tools. Read the code of an offer with this in mind.
 
@@ -42,7 +42,7 @@ The log has the names of the tools that were used, and no text.
 
 ## How it is built
 
-- `rackmac-shell/claude-code.rkt` has the command, the questions and what a program can ask for; `claude-code-bar.rkt` the bar; `claude-code-name.rkt` the key of each start; `mcp.rkt` the program that Claude Code starts, which loads no window.
+- `rackmac-shell/claude-code.rkt` has the command, the questions and what a program can ask for; `claude-code-bar.rkt` the bar; `mcp.rkt` the program that Claude Code starts, which loads no window.
 - `assistant-tool-list.rkt` has the tools of the assistant and of this connection as data. `assistant-tools.rkt` does what they say, so there is one way for a model to offer a part.
 - It is Rally's door (`rally/door`) with Rally's requests that read and those of Rackmac's own, and without the one that acts. Rally has no public names for that yet, so `rally-door.rkt` takes private ones (#1067, marctjones/rally#649).
 - `rackmac-shell/tests/claude-code-test.rkt` comes in as a program would, and tries what must not work.

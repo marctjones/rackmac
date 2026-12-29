@@ -5,7 +5,7 @@
 ;;   racket rackmac-shell/mcp.rkt        in an installed application: Rackmac --mcp
 (require racket/contract/base racket/string
          (only-in "../rally/rally/door-client.rkt" door-connect door-disconnect! door-request exn:fail:door-code exn:fail:door?)
-         "application.rkt" "assistant-tool-list.rkt" "claude-code-name.rkt" (submod "rally-door.rkt" server) (only-in "version.rkt" app-version))
+         "application.rkt" "assistant-tool-list.rkt" (submod "rally-door.rkt" server) (only-in "version.rkt" app-version))
 (provide
  (contract-out
   [serve! (->* () (#:directory path-string? #:in input-port? #:out output-port?) void?)]))
@@ -20,7 +20,8 @@
    "offer a part only when they asked for one, and when they say no, ask what they want.\n\n"
    about-parts))
 
-;; The connection for the tools of Rackmac's own, which one call uses at a time. Those that read windows have another, by the same name.
+;; The connection for the tools of Rackmac's own, which one call uses at a time. Those that read windows have another. Both give exactly the same name, for which
+;; Rally keeps what the person answered for as long as this program runs: so it is asked about once (rally/door-client).
 (define (make-asker directory)
   (define connection #f)
   (define lock (make-semaphore 1))
@@ -42,10 +43,8 @@
     [("not-allowed") "The person let you read, and not offer parts. If they want that, they turn the connection off and on again in Rackmac and choose Read and Offer Parts."]
     [("refused") "The person did not let you in, or Rackmac asks about no more programs after it refused several. Do not try again unless they ask you to. Turning the connection off and on in Rackmac begins anew."]
     [else (exn-message e)]))
-;; run is given the name with this start's key in place of what the host says it is called.
-(define key (fresh-key))
 (define ((telling run) arguments client)
-  (with-handlers ([exn:fail? (lambda (e) (error (in-words e)))]) (run arguments (keyed-name (or client "") key))))
+  (with-handlers ([exn:fail? (lambda (e) (error (in-words e)))]) (run arguments (or client "a program that gives no name"))))
 
 (define (own-tool t ask)
   (define asks? (listed-asks? t))

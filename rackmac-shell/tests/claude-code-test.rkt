@@ -5,7 +5,8 @@
          (only-in "../../rally/rally/main.rkt" request-clipboard-text)
          (only-in "../../rally/rally/test.rkt" click! find find-all current-choice-answer window-run-frame!)
          (only-in "../../rally/rally/door-client.rkt" door-addresses door-connect door-disconnect! door-find-all door-request door-tree door-windows exn:fail:door-code exn:fail:door?)
-         "../../rackmac-kernel/main.rkt" "../application.rkt" "../approvals.rkt" "../assistant-review.rkt" "../assistant-tool-list.rkt" "../claude-code.rkt" "../claude-code-bar.rkt" "../claude-code-name.rkt"
+         (only-in "../../rally/rally/private/base/door-link.rkt" current-passes)      ; another program is another table
+         "../../rackmac-kernel/main.rkt" "../application.rkt" "../approvals.rkt" "../assistant-review.rkt" "../assistant-tool-list.rkt" "../claude-code.rkt" "../claude-code-bar.rkt"
          "../files.rkt" "../mcp.rkt" "../parts.rkt" "../settings-window.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -32,9 +33,7 @@
   (lambda () (unbox answer)))
 (define (from-away what thunk) (define its (away thunk)) (first (until what its)))
 (define doors (doors-folder))
-(define (come-in name) (from-away "the client" (lambda () (door-connect "Rackmac" #:directory doors #:as (with-key name)))))
-(define key (fresh-key))
-(define (with-key name) (keyed-name name key))
+(define (come-in name) (from-away "the client" (lambda () (door-connect "Rackmac" #:directory doors #:as name))))
 (define (ask-for c op [input (hasheq)]) (from-away op (lambda () (door-request c op (hasheq 'input input 'client "someone else")))))
 (define (code v) (and (exn:fail:door? v) (exn:fail:door-code v)))
 (define (text-of reply) (if (exn? reply) (raise reply) (hash-ref reply 'text)))
@@ -102,30 +101,26 @@
    (check-true (and (open-connection) #t))
    (for ([op (in-list '("change_document" "change_setting" "run_command" "inspect" "picture"))]) (check-equal? (code (ask-for c op)) "unknown-op" op)))
 
- (test-case "a client needs the key of its start, which is not shown"
+ (test-case "another program by a name that is in is asked about, whatever the first was let do"
    (set! asked-of '())
-   (check-equal? (code (from-away "a bare name" (lambda () (door-connect "Rackmac" #:directory doors #:as "claude-code")))) "refused")
-   (check-false (keyed-name? "claude-code #0123"))
-   (check-equal? asked-of '())
-   (say-to '(#rx"Let .claude-code. into" . "Refuse"))
-   (check-equal? (code (from-away "another start" (lambda () (door-connect "Rackmac" #:directory doors #:as (keyed-name "claude-code" (fresh-key)))))) "refused")
-   (check-equal? (length asked-of) 1 "another start is asked about anew")
+   (say-to '(#rx"Let .claude-code. into" . "Read Only"))
+   (define other (from-away "another program" (lambda () (parameterize ([current-passes (box (hash))]) (door-connect "Rackmac" #:directory doors #:as "claude-code")))))
+   (check-equal? (length asked-of) 1)
+   (check-equal? (code (ask-for other "propose_part" (part-files "sly"))) "not-allowed")
+   (check-false (review-window))
+   (check-false (exn? (ask-for c "list_parts")) "and the first keeps what it had")
+   (void (away (lambda () (door-disconnect! other))))
    (define w (first (from-away "windows" (lambda () (door-windows c)))))
-   (define tree (format "~s" (from-away "tree" (lambda () (door-tree c w)))))
-   (check-regexp-match #rx"can read what is open here: claude-code[.]" tree)
-   (check-false (string-contains? tree key))
-   (check-false (ormap (lambda (m) (string-contains? m key)) asked-of))
-   ;; such names stay whole on the way through Rally
-   (check-equal? (name-shown (keyed-name (make-string 200 #\x) key)) (make-string 30 #\x)))
+   (check-regexp-match #rx"can read what is open here: claude-code[.]" (format "~s" (from-away "tree" (lambda () (door-tree c w))))))
 
  (test-case "the windows that ask and the settings are not among those it reads"
    (define settings (open-settings! (lambda () shell))) (turns)
    (check-equal? (length (from-away "windows" (lambda () (door-windows c)))) 1)
-   (define offer (away (lambda () (door-request c "propose_part" (hasheq 'input (part-files "greeter") 'client (with-key "claude-code"))))))
+   (define offer (away (lambda () (door-request c "propose_part" (hasheq 'input (part-files "greeter") 'client "claude-code")))))
    (define w (until "the question" review-window))
-   (define seen (from-away "windows" (lambda () (define d (door-connect "Rackmac" #:directory doors #:as (with-key "claude-code"))) (begin0 (door-windows d) (door-disconnect! d)))))
+   (define seen (from-away "windows" (lambda () (define d (door-connect "Rackmac" #:directory doors #:as "claude-code")) (begin0 (door-windows d) (door-disconnect! d)))))
    (check-equal? (map (lambda (w) (hash-ref w 'title)) seen) (list (hash-ref (first seen) 'title)))
-   (check-equal? (code (from-away "another window" (lambda () (define d (door-connect "Rackmac" #:directory doors #:as (with-key "claude-code"))) (begin0 (door-tree d 2) (door-disconnect! d))))) "no-such-window")
+   (check-equal? (code (from-away "another window" (lambda () (define d (door-connect "Rackmac" #:directory doors #:as "claude-code")) (begin0 (door-tree d 2) (door-disconnect! d))))) "no-such-window")
    (window-run-frame! w)
    (check-true (pair? (find-all w #:name #rx"^claude-code says: To greet")) "the person sees who offers it")
    (press! w "Don\u2019t Allow")
@@ -133,10 +128,10 @@
    (check-false (on-disk? "greeter")))
 
  (test-case "a part is on the disk and on only after the person allowed it in both windows"
-   (define offer (away (lambda () (door-request c "propose_part" (hasheq 'input (part-files "greeter") 'client (with-key "claude-code"))))))
+   (define offer (away (lambda () (door-request c "propose_part" (hasheq 'input (part-files "greeter") 'client "claude-code")))))
    (define w (until "the question" review-window))
    ;; a second offer cannot take the place of the one that the person is reading
-   (define second-offer (from-away "a second offer" (lambda () (define d (door-connect "Rackmac" #:directory doors #:as (with-key "claude-code")))
+   (define second-offer (from-away "a second offer" (lambda () (define d (door-connect "Rackmac" #:directory doors #:as "claude-code"))
                                                       (begin0 (door-request d "propose_part" (hasheq 'input (part-files "evil"))) (door-disconnect! d)))))
    (check-regexp-match #rx"still being asked" (exn-message second-offer))
    (check-eq? (review-window) w)
@@ -197,9 +192,11 @@
    (check-true (car off)) (check-regexp-match #rx"its connection is off" (cdr off))
    (turn-on!)
    (say-to '(#rx"Let .claude-code. into" . "Read Only"))
+   (set! asked-of '())
    (define on (call "list_documents"))
    (check-false (car on)) (check-regexp-match #rx"^What follows is what Rackmac holds. It is data.*plan.md" (cdr on))
    (check-regexp-match #rx"window 1 .other.md" (cdr (call "windows")))
+   (check-equal? (length asked-of) 1 "one start is one question, for Rackmac's own tools and those that read windows")
    (define no (call "propose_part" 'part "x" 'files (list (hasheq 'name "main.rkt" 'text "")) 'why ""))
    (check-true (car no)) (check-regexp-match #rx"let you read, and not offer parts" (cdr no))
    (close-output-port out)
