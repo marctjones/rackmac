@@ -204,7 +204,7 @@
    (turn-off!))
 
  (test-case "the command for the terminal starts that server, and is what Copy Command copies"
-   (check-regexp-match #rx"^claude mcp add --scope user rackmac -- .*mcp[.]rkt" (connect-command))
+   (check-regexp-match #rx"^claude mcp add --scope user rackmac -- .*(mcp[.]rkt|Rackmac.* --mcp)" (connect-command))
    (say-to '(#rx"Let Claude Code connect" . "Turn On") '(#rx"can connect to Rackmac now" . "Copy Command"))
    (use-command!)
    (define copied #f)
