@@ -4,7 +4,7 @@
 (require racket/contract/base
          "../rackmac-odf/slides-edit.rkt" "../rackmac-pptx/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt"
          "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" (only-in "../rackmac-docx/signature.rkt" signature-lost))
-(provide slide-file? slide-file-count slide-file->bytes slide-file-names slide-file-layouts slide-file-difference slide-file-apply slide-file-frame slide-file-movable slide-file-words slide-file-held
+(provide slide-file-asks slide-file? slide-file-count slide-file->bytes slide-file-names slide-file-layouts slide-file-difference slide-file-apply slide-file-frame slide-file-movable slide-file-words slide-file-held
          slide-file-view new-layout-after with-words with-notes with-look with-paint with-link with-thing without-thing with-thing-order with-table with-copy copy-possible?
          with-added with-moved with-copied without last-place with-box with-picture)
 
@@ -25,6 +25,7 @@
   ;; LibreOffice makes a box as high as its words when it opens the file, so nothing here goes by these.
   (slide-file-frame presentation-frame (lambda _ #f))
   (slide-file-movable presentation-movable (lambda _ #f))
+  (slide-file-asks presentation-asks odf-slides-asks)
   (slide-file-held (lambda (p) (and (presentation-signed? p) (list signature-lost #t))) (lambda (p) (and (odf-slides-signed? p) (list signature-lost #t))))
   ;; an OpenDocument file has no list of layouts: a new slide is made like those that there are
   (new-layout-after layout-after (lambda (_p _slide) (file-layout "" "Like the Others" "")))

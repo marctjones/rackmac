@@ -6,13 +6,21 @@
 ;; As in Word, what is deleted stays and is struck through, but for what the same person had put in, which goes. What is typed in the place of other
 ;; words comes after them.
 (require racket/list rackmac/text)
-(provide tracking? tracking-forced? other-format need-record! tracked-edits moved-place outside letters letters-marked paragraph-properties of-first-line paragraph-says next-record)
+(provide tracking? tracking-forced? tracked-as other-format need-record! tracked-edits moved-place outside letters letters-marked paragraph-properties of-first-line paragraph-says next-record)
 
 (define (size document) (rope-length (document-text document)))
 ;; The last break is always there.
 (define (tracking? document) (and (said-of-all document 'word-tracking) #t))
-;; The document's author restricted it to tracked changes: then it cannot be turned off, nor a change be answered, as in Word.
-(define (tracking-forced? document) (eq? (said-of-all document 'word-tracking) 'always))
+;; The document's author restricted it to tracked changes. For a person who follows that, tracking cannot be turned off, nor a change be answered, as in Word.
+(define (tracking-forced? ctx) (and (context-setting ctx 'documents.follow-restrictions) (eq? (said-of-all (context-value ctx) 'word-tracking) 'always)))
+;; `new`, with tracking on or off as it is in `document`: a file that is restricted to tracked changes always says that they are tracked.
+(define (tracked-as document new)
+  (define-values (before after) (values (said-of-all document 'word-tracking) (said-of-all new 'word-tracking)))
+  (define range (list 0 (size new) 'word-tracking))
+  (cond [(or (equal? before after) (zero? (size new))) new]
+        [else (define-values (same _inverse)
+                (change-apply (if before (text-change new '() #:set (list (append range (list before)))) (text-change new '() #:remove (list range))) new))
+              same]))
 (define (said-of-all document key)
   (define n (size document))
   (and (> n 0) (hash-ref (property-set-at (document-properties document) (sub1 n)) key #f)))

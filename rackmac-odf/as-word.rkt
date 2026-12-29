@@ -14,7 +14,7 @@
 ;; when its w14:paraId says the same number. What has no place in a .docx document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
 ;; The file itself is in the .docx document too.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/made-of.rkt" "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" drawing-ending)
-         "lists.rkt" "package.rkt" "styles.rkt")
+         "file-settings.rkt" "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
   [odt->word (-> bytes? bytes?)]                                   ; or exn:fail:user
@@ -297,13 +297,7 @@
 
 (define (odt->word bytes) (package->bytes (odt->package bytes)))
 ;; Whether the space after a paragraph and the one before the next are both left between them.
-(define (adds-spaces? f)
-  (define root (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree f "settings.xml")))
-  (define sets (and root (element root 'office:settings)))
-  (define said
-    (for*/first ([set (in-list (if sets (filter x? (x-kids sets)) '()))] [item (in-list (filter x? (x-kids set)))] #:when (equal? (x-attr item 'config:name) "AddParaTableSpacing"))
-      (string-trim (x-text item))))
-  (not (equal? said "false")))
+(define (adds-spaces? f) (not (equal? (file-setting f "AddParaTableSpacing") "false")))
 
 (define (odt->package bytes)
   (define f (open-odf bytes 'text))
@@ -343,6 +337,7 @@
                    (and (hash-ref notes 'footnote #f) (list "footnotes" (x 'w:footnotes spaces (reverse (hash-ref notes 'footnote)))))
                    (and (hash-ref notes 'endnote #f) (list "endnotes" (x 'w:endnotes spaces (reverse (hash-ref notes 'endnote)))))
                    (list "settings" (x 'w:settings spaces (append (if tracking? (list (x 'w:trackRevisions '() '())) '())
+                                                                  (if (recommends-reading? f) (list (x 'w:writeProtection '((w:recommended . "1")) '())) '())
                                                                   (if signed? (list (x 'w:documentProtection '((w:edit . "signed") (w:enforcement . "1")) '())) '())
                                                                   (if even? (list (x 'w:evenAndOddHeaders '() '())) '())
                                                                   (list (x 'w:compat '() (append (if (adds-spaces? f) (list (x 'w:doNotUseHTMLParagraphAutoSpacing '() '())) '())

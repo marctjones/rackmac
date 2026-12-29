@@ -4,7 +4,7 @@
 ;; (rackmac-parts/sheets), and what draws their charts and pictures in drawings.rkt.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
          (except-in "../rackmac-sheets/main.rkt" sheet->csv workbook-moved) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv] [workbook-moved moved-over]) (only-in "../rackmac-sheets/formula.rkt" column->letters) (only-in "../rackmac-docx/signature.rkt" signature-lost)
-         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "sheet-words.rkt")
+         (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?) (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "restrictions.rkt" "sheet-words.rkt")
 (define index/c exact-nonnegative-integer?)
 (define converted/c (or/c string? (list/c bytes? string?)))
 (provide
@@ -16,6 +16,7 @@
   [read-workbook-sheets (-> workbook? (or/c string? (listof sheet?)))]
   [workbook-sheets-now (-> workbook? (or/c #f (listof sheet?)))]      ; when they were read
   [bytes->workbook (-> bytes? (or/c string? workbook?))]      ; quick; or why it cannot be opened
+  [workbook-restriction (-> workbook? (or/c #f (list/c string? boolean?)))]      ; what its author asks of others, and whether that is to read it only
   [workbook-held (-> workbook? (or/c #f (list/c string? boolean?)))]      ; why it opens to be read, and whether it can be changed all the same
   [workbook->bytes (-> workbook? (or/c string? bytes?))]      ; or why it cannot be saved
   ;; The workbook after a change of the sheet with this name, or a string that says why it cannot be made. Its sheets are read then.
@@ -83,11 +84,12 @@
 (define change-workbook
   (kernels-own
    (lambda (w name change)
+     (define follow? (follows-restrictions?))
      (elsewhere 'change-workbook
                 (lambda ()
                   (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:user? e))))
                                    (lambda (e) (log-warning "rackmac: a workbook was not changed: ~a" (exn-message e)) "Rackmac cannot make this change. The file is as it was.")])
-                    (define now (workbook-changed w name change))
+                    (define now (workbook-changed w name change #:follow-protection? follow?))
                     (void (read-sheets now))
                     now))))))
 
@@ -103,6 +105,10 @@
                                "This file cannot be read. It is damaged, or it is not a .xlsx file.")])
     (open-workbook bytes)))
 (define (workbook-held w) (and (workbook-signed? w) (list signature-lost #t)))
+(define (workbook-restriction w)
+  (define asks (workbook-asks w))
+  (define all (if (workbook-sheets-locked? w) (append asks '("Its author wants no sheet added, renamed, moved or deleted.")) asks))
+  (and (pair? all) (list (string->immutable-string (string-join all)) (pair? asks))))
 (define workbook->bytes
   (kernels-own (lambda (w)
                  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this .xlsx file. The one on the disk is as it was.")])

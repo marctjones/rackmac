@@ -130,7 +130,7 @@
     (and (= (file-size path) (bytes-length content)) (equal? (file->bytes path) content))))
 
 ;; What reading a file gives, before it is a document in the workspace. origin: see document-record.
-(struct content (kind value origin held) #:transparent)      ; held: why it is only to be read (held.rkt), or #f
+(struct content (kind value origin held restriction) #:transparent)      ; held: why it is only to be read, or #f; restriction: what its author restricted, when it can be changed all the same, or #f (held.rkt)
 ;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
 (define (kind-for path) (or (kind-that-names path) text-kind))
 (define (named-kind? path) (and (kind-that-names path) #t))
@@ -245,7 +245,8 @@
   (define-values (value its-origin) (read-document kind (or recoded bytes) path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value its-origin) (or recoded bytes)))
     (raise-user-error "Saving it from here would damage it. It is not text, or it has something in it that would be lost."))
-  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) (why-held (document-kind-name kind) value (and (absolute-path? path) path))))
+  (define-values (held restriction) (why-held (document-kind-name kind) value (and (absolute-path? path) path)))
+  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) held restriction))
 
 ;; ---- text that is not in UTF-8 (#434)
 
@@ -377,6 +378,7 @@
   (define old (view-record w view))
   (define number (call-service 'documents 'open (content-kind c) (content-value c)))
   (when (or (new-to-read?) (content-held c)) (only-to-read! number (and (not (new-to-read?)) (content-held c))))
+  (tell-restriction! number (and (not (new-to-read?)) (content-restriction c)))
   (apply change-workspace!
          (open-change number (and old (document-record-source old)) #:origin (content-origin c))
          (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
@@ -414,6 +416,7 @@
   (hash-remove! copy-names view)
   (change-workspace! (layout-change layout) (close-change number) (focus-change next))
   (no-longer-only-to-read! number)
+  (tell-restriction! number #f)
   (call-service 'documents 'close number))
 
 ;; path: the file. state: the view's, with its caret and scroll. tab: (cons path index) in the layout, or #f.
@@ -459,7 +462,7 @@
             #:read (lambda (path) (read-content view path))
             #:write write-record! #:same? same-content?
             #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
-            #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
+            #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f #f)]))
             #:show! (lambda (c) (show-content! view c))
             #:add-ending? (lambda (typed) (not (and (eq? (document-record-kind (view-record (current-workspace) view)) 'text) (whole-name? typed))))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))

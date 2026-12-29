@@ -49,7 +49,7 @@
     (string-append (if (null? gone) "There was nothing to take out." (format "This copy is without ~a." (listed gone)))
                    (let ([lost (left-out-alone file)]) (if lost (format " It is also without ~a." lost) ""))
                    (if (null? left) "" (format " Still in it: ~a." (string-join left "; ")))
-                   (if (and (eq? (cdr (assoc which for-sending)) 'neither) (tracking-forced? (context-value ctx)))
+                   (if (and (eq? (cdr (assoc which for-sending)) 'neither) (asks-for-tracking? file))
                        " The author wanted every change to be tracked, and this copy does not show them."
                        "")
                    " Save it, and send that file."))
@@ -79,21 +79,21 @@
 (define (remake! ctx label change) (put-in-place! ctx label (remade (context-value ctx) change)))
 (define (remade document change)
   (define (or-told v) (if (string? v) (error v) v))
-  (or-told (decode (or-told (change (or-told (encode document)))))))
+  (tracked-as document (or-told (decode (or-told (change (or-told (encode document))))))))
 ;; All tracked changes answered in every part of the file. -> the document, and whether some are left
 (define (all-answered document accept?)
   (define made (with-its-file document (lambda (file text settings) (all-changes-answered file text settings accept?))))
   (when (string? made) (error made))
-  (values (document-of (first made) (second made)) (third made)))
+  (values (tracked-as document (document-of (first made) (second made))) (third made)))
 (define (put-in-place! ctx label new) (commit-read! ctx label (document-difference (context-value ctx) new)))
 
 ;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.
 (define (untracked! ctx)
   (define document (context-value ctx))
-  (when (tracking-forced? document) (error "This cannot be tracked, and the author of this document wants every change to be tracked."))
+  (when (tracking-forced? ctx) (error "This cannot be tracked, and the author of this document wants every change to be tracked."))
   (when (tracking? document) (error "This cannot be tracked. Turn off Track Changes to do it.")))
-(define (unforced! document)
-  (when (tracking-forced? document) (error "The author of this document wants every change to be tracked. Remove Restriction, in Find a Command, makes a copy without that.")))
+(define (unforced! ctx)
+  (when (tracking-forced? ctx) (error "The author of this document wants every change to be tracked. Remove Restriction, in the Review menu, makes a copy without that.")))
 
 (define (tracked ctx) (and (tracking? (context-value ctx)) (stamp ctx)))
 

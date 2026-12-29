@@ -5,9 +5,9 @@
 ;;
 ;; A change raises exn:fail:user, in words for the person, when it cannot be done. Whoever asks says what was there, since the slide may have changed since it was read.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows) "../rackmac-slides/main.rkt"
+         (only-in "../rackmac-docx/author-marks.rkt" asks-for-reading) "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows) "../rackmac-slides/main.rkt"
          (only-in "../rackmac-pptx/main.rkt" movable? movable-box movable-place paragraph-look-stretches)
-         (only-in "../rackmac-pptx/look.rkt" next-size size-before) "package.rkt" "slide-places.rkt" "slide-text.rkt" "slides.rkt" (only-in "styles.rkt" points) "write.rkt")
+         (only-in "../rackmac-pptx/look.rkt" next-size size-before) "file-settings.rkt" "package.rkt" "slide-places.rkt" "slide-text.rkt" "slides.rkt" (only-in "styles.rkt" points) "write.rkt")
 (define place/c (listof exact-nonnegative-integer?))
 (define thing/c (cons/c exact-nonnegative-integer? (or/c #f string?)))
 (define range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -17,6 +17,7 @@
   [open-odf-slides (-> bytes? odf-slides?)]                               ; or exn:fail:user
   [odf-slides-bytes (-> odf-slides? bytes?)]                              ; the file; it takes its time when there are changes
   [odf-slides-names (-> odf-slides? (listof string?))]                    ; what the slides go by, in order
+  [odf-slides-asks (-> odf-slides? (listof string?))]                     ; what its author asks of others, in sentences
   [odf-slides-signed? (-> odf-slides? boolean?)]                          ; a changed one is written without its signature
   [read-slides-of (->* (odf-slides?) (#:only (or/c #f string?)) slides-view?)]
   [odf-slides-same? (-> odf-slides? odf-slides? boolean?)]
@@ -62,6 +63,7 @@
 (define (untouched? p) (eq? (odf-slides-root p) (odf-slides-first p)))
 (define (signature? name) (string=? name "META-INF/documentsignatures.xml"))
 (define (odf-slides-signed? p) (and (untouched? p) (ormap signature? (office-part-names (open-odf (odf-slides-file p) 'slides)))))
+(define (odf-slides-asks p) (if (recommends-reading? (open-odf (odf-slides-file p) 'slides)) (list asks-for-reading) '()))
 (define (odf-slides-names p) (page-keys (pages-in (odf-slides-root p))))
 
 ;; Pictures that were just put in are not in the file yet.

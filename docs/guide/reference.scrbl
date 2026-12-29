@@ -146,6 +146,8 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{part-check} "words that say what is checked" @elem{a @racket[part-check] or a @racket[command-check], which @tt{Check This Part} runs} "nothing")
        (list @tt{reason-to-read} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives why the file opens only to be read, as a list of a sentence and whether it can be
              edited all the same, or @tt{#f}} "nothing")
+       (list @tt{author-restriction} "the kind of document" @elem{for a kind whose value is no text: a procedure of the value that gives what the file's author restricted, as a list of that in words and
+             whether it is to be read only, or @tt{#f}. It is said in a bar, and followed only with the setting @tt{documents.follow-restrictions}} "nothing")
        (list @tt{styled-paste} "a symbol" @elem{the name of the command that puts words into this kind of document with the formatting they had: it is given the document they come from, and from where to where} "nothing")
        (list @tt{text-copies} "a symbol" @elem{a procedure of the document's record and the places from and to, which gives the further forms of what is copied there, such as @tt{copied-as-html} of @tt{rackmac/markdown}, for other programs} @tt{(documents read)})
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of what came (@tt{'text} for words that were pasted, @tt{'files} for a list of @racket[arrived-file]), its value, and the words that are chosen there, that gives the text that goes in their place, or @tt{#f} for what it does not take. Rackmac keeps the files} @tt{(documents change)})
@@ -230,7 +232,8 @@ With @tt{decode} and @tt{encode}, which go together, the file is something else 
 file cannot be shown. @tt{encode} is given the document and the bytes that were read, or @tt{#f} when it is in no file yet. A document that was not changed is written as it was.
 With @tt{read-only?} the document can be looked at and not changed.
 A document that @tt{decode} gives with the property @tt{only-to-read} on all of its text opens to be read, and a bar above it says why. The value is a list of a
-sentence and whether the person may change the document all the same.}
+sentence and whether the person may change the document all the same. The property @tt{author-restriction} says what the file's author asks of others: a list of that in
+words and whether it is to be read only. A bar says it, and the document can be changed, unless the setting @tt{documents.follow-restrictions} is on.}
 
 
 @example|{

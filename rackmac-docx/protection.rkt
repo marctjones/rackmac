@@ -4,8 +4,8 @@
 ;; What Word calls Restrict Editing (w:documentProtection in settings.xml: read only, comments
 ;; only, tracked changes only, forms only), Mark as Final (the _MarkAsFinal custom property) and
 ;; "recommend read-only" (w:writeProtection) are flags in the file, not encryption: Word itself
-;; lets anyone who knows the password, or none, stop them. Rackmac shows them and honours them by
-;; default, and lets the person override them on purpose, in one of two ways:
+;; lets anyone who knows the password, or none, stop them. Rackmac says them, and follows them
+;; only when the person wants that (rackmac-shell/restrictions.rkt). Otherwise there are two ways:
 ;;   - edit anyway and keep the restriction in the saved file: a session decision, nothing here
 ;;     writes it (for tracked changes only, Rackmac simply edits in track mode, as Word does);
 ;;   - remove the restriction: `remove-protection-parts` rewrites settings.xml (and the Mark as
@@ -16,7 +16,7 @@
 ;; broken by any save, so the core refuses to remove its protection; an encrypted document
 ;; (password to open) is not a zip at all, and package.rkt refuses it with a plain message.
 (require racket/list racket/string "xml.rkt" "package.rkt" "password.rkt" "model.rkt" "content.rkt")
-(provide (struct-out protection) docx-protection protection-reasons protection-only-to-read protection-opened-by? protection-content-items
+(provide (struct-out protection) docx-protection protection-reasons protection-only-to-read protection-restriction protection-opened-by? protection-content-items
          remove-protection-parts track-revisions-parts with-track-revisions override-warning tracked-only?)
 
 ;; edit: #f or "readOnly" "comments" "trackedChanges" "forms"; enforced?: whether Word enforces it.
@@ -73,12 +73,13 @@
                 (and (protection-marked-final? p) "Its author marked it as final.")
                 (and (protection-recommend-read-only? p) "Its author recommends opening it read-only."))))
 
-;; Whether the document is to be read and not changed until the person says so: #f, or (list why anyway?), where anyway? is #f when it cannot be changed at all.
-;; One whose changes are to be tracked can be edited, as in Word, with tracking that stays on.
-(define (protection-only-to-read p)
-  (define why
-    (protection-reasons (struct-copy protection p [password? #f] [enforced? (and (protection-enforced? p) (not (tracked-only? p)))])))
-  (and (pair? why) (list (string->immutable-string (string-join why)) (not (protection-signed? p)))))
+;; Whether the document cannot be changed, whatever the person wants: #f, or (list why #f). A signed one cannot.
+(define (protection-only-to-read p) (and (protection-signed? p) (list (said p) #f)))
+;; What the author asks of others: #f, or (list what only-reading?). That can be changed all the same. One whose changes are to be tracked is not only for reading.
+(define (protection-restriction p)
+  (define for-reading (struct-copy protection p [enforced? (and (protection-enforced? p) (not (tracked-only? p)))]))
+  (and (not (protection-signed? p)) (pair? (protection-reasons p)) (list (said p) (pair? (protection-reasons for-reading)))))
+(define (said p) (string->immutable-string (string-join (protection-reasons (struct-copy protection p [password? #f])))))
 (define (tracked-only? p) (and (protection-enforced? p) (equal? (protection-edit p) "trackedChanges")))
 
 ;; Whether this is a password of the document's restriction, or of its read-only recommendation: #t, #f, or 'unknown when it cannot be checked.

@@ -539,8 +539,8 @@ changes is out of scope.
 
 **Restrictions a document carries, and overriding them** (`rackmac-docx/protection.rkt`, built). Word's Restrict
 Editing (read only, comments only, tracked changes only, forms only), Mark as Final and "recommend read-only" are flags
-in the file, not encryption, and Word itself lets them be stopped. Rackmac shows them in the banner and honours them by
-default. The person can override them in one of two deliberate ways:
+in the file, not encryption, and Word itself lets them be stopped. Rackmac shows them in the banner. Since
+2026-12-29 it follows them only when the person wants that (WORD-PROCESSOR.md, Restrictions). The person can go past them in one of two ways:
 - **Edit anyway, keeping the restriction in the saved file.** This is a session decision and writes nothing. For
   "tracked changes only", Rackmac simply edits in track mode, as Word does.
 - **Remove protection…** This is a separate command that rewrites `settings.xml` and the Mark as Final property. For

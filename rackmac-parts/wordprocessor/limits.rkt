@@ -20,7 +20,7 @@
     (limit! (in-kind kind) letter-commands why #:when letters-need-record?)
     (limit! (in-kind kind) paragraph-commands why #:when paragraphs-need-record?)
     (limit! (in-kind kind) table-commands why #:when tracks?))
-  (limit! (in-kind 'docx) whole-commands "This cannot be tracked, and the author of this document wants every change to be tracked. Remove Restriction, in Find a Command, makes a copy without that." #:when forced?)
+  (limit! (in-kind 'docx) whole-commands "This cannot be tracked, and the author of this document wants every change to be tracked. Remove Restriction, in the Review menu, makes a copy without that." #:when forced?)
   (limit! (in-kind 'docx) whole-commands "This cannot be tracked. Turn off Track Changes to do it." #:when tracks?))
 
 (define letter-commands
@@ -41,7 +41,7 @@
     wordprocessor-first-header wordprocessor-first-footer wordprocessor-even-header wordprocessor-even-footer wordprocessor-own-header))
 
 (define (tracks? ctx) (tracking? (context-value ctx)))
-(define (forced? ctx) (tracking-forced? (context-value ctx)))
+(define (forced? ctx) (tracking-forced? ctx))
 ;; What the person typed since tracking began is new as a whole, and can have any look.
 (define ((need-record? places) ctx)
   (define document (document-at ctx))

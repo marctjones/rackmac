@@ -94,6 +94,7 @@
   ;; What its author restricted, for the commands that take it away: #f for nothing, or whether a password is needed. / A copy without that, or in words why not.
   ;; password: #f when none is needed. Where every change was to be tracked, tracking stays on in the copy, and the second is what is to be said of it, or #f.
   [restriction-of (-> bytes? (or/c #f 'free 'password))]
+  [asks-for-tracking? (-> bytes? boolean?)]      ; whether its author restricted it to tracked changes
   [without-restriction (-> bytes? (or/c #f string?) (or/c string? (list/c bytes? (or/c #f string?))))]
   [time-stamp (-> string?)]))
 
@@ -148,6 +149,7 @@
   (cond [(or (protection-signed? its) (not (or (protection-enforced? its) (protection-marked-final? its) (protection-recommend-read-only? its)))) #f]
         [(protection-password? its) 'password]
         [else 'free]))
+(define (asks-for-tracking? bytes) (tracked-only? (docx-protection (open-docx bytes))))
 (define (without-restriction bytes password)
   (define d (open-docx bytes))
   (define its (docx-protection d))

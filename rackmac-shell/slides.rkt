@@ -2,7 +2,7 @@
 ;; `(require rackmac/slides)` in a part with (view elements): what reads, changes and draws the slides of a presentation's file (docs/SLIDES.md). All of it takes bytes and
 ;; values and gives others; a drawing goes to the surface that the part was given. How slides show, what is chosen on them, and what a command does to them is
 ;; the slides part's (rackmac-parts/slides), whose code runs as that part.
-(require racket/contract/base racket/list
+(require racket/contract/base racket/list (only-in racket/string string-join)
          "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt" (only-in "../rackmac-odf/main.rkt" empty-odf-bytes) (only-in "../rackmac-odf/slides-edit.rkt" open-odf-slides)
          "../rackmac-pptx/main.rkt" (only-in "../rackmac-pptx/file.rkt" open-presentation) (only-in "../rackmac-pptx/edit.rkt" file-layout-name file-layout-part) "../rackmac-pptx/paint.rkt" (only-in "../rackmac-pptx/things.rkt" most-cells new-thing/c)
          (only-in "../rally/rally/main.rkt" menu?) (only-in "../rally/rally/element.rkt" element-descendants element-root-of element? has-state? root-focused)
@@ -36,6 +36,7 @@
  display-count full-screen? close-full-screen!
  (contract-out
   [bytes->slide-file (->* (bytes?) ((or/c 'pptx 'odp)) (or/c string? its:slide-file?))]        ; quick; or why it cannot be opened
+  [slide-file-restriction (-> its:slide-file? (or/c #f (list/c string? boolean?)))]      ; what its author asks of others, and whether that is to read it only
   [slide-file-held (-> its:slide-file? (or/c #f (list/c string? boolean?)))]     ; why it opens to be read, and whether it can be changed all the same
   [empty-slide-file (->* () ((or/c 'pptx 'odp)) its:slide-file?)]
   ;; It takes its time, on another processor: for a derived or start-work. A string says why they cannot be shown.
@@ -60,6 +61,7 @@
                                (if (eq? format 'odp) "This file cannot be read. It is damaged." "This file cannot be read. It is damaged, or it is not a .pptx file."))])
     ((if (eq? format 'odp) open-odf-slides open-presentation) bytes)))
 (define (slide-file-held p) (its:slide-file-held p))
+(define (slide-file-restriction p) (let ([asks (its:slide-file-asks p)]) (and (pair? asks) (list (string->immutable-string (string-join asks)) #t))))
 (define (empty-slide-file [format 'pptx]) (if (eq? format 'odp) (open-odf-slides (empty-odf-bytes 'slides)) (open-presentation (empty-presentation-bytes))))
 (define read-slides (kernels-own (lambda (p) (elsewhere 'read-presentation (lambda () (slides-view->read (its:slide-file-view p)))))))
 (define (or-why change) (with-handlers ([exn:fail:user? exn-message]) (change)))

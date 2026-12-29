@@ -33,7 +33,7 @@
 (provide
  paragraph-look? paragraph-look-from paragraph-look-to paragraph-look-align paragraph-look-bullet paragraph-look-level paragraph-look-margin paragraph-look-indent
  paragraph-look-stretches paragraph-look-end                               ; text.rkt
- presentation? presentation-bytes presentation-signed? presentation-count open-presentation    ; file.rkt
+ presentation? presentation-asks presentation-bytes presentation-signed? presentation-count open-presentation    ; file.rkt
  (contract-out
   ;; Something on a slide that can be moved. box: in points, before it is turned. resize?: whether it can be made another size; ratio?: whether it then keeps
   ;; its form. degrees, flip-h? and flip-v?: as the file or its layout has them.
