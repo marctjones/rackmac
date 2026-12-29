@@ -198,7 +198,7 @@ jobs:
           - {rally: '0.41.1 with the correction', fix: e08e525b}
     name: quitting often, on Rally ${{ matrix.rally }}
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 90
     env:
       RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
     steps:
@@ -228,12 +228,14 @@ jobs:
           mkdir logs pictures
           raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt rackmac-shell/tests/real-window/quit-often.rkt
       - name: Notes whose spelling is marked
-        run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 14 marked 2>&1 | tee logs/marked.txt
+        run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 20 marked 2>&1 | tee logs/marked.txt
       - name: Two short notes
+        if: always()
         run: set -o pipefail; racket rackmac-shell/tests/real-window/quit-often.rkt 8 leave 2>&1 | tee logs/leave.txt
       # the system then stops a program at the first pool that is left out of order
       - name: With pools checked
-        run: set -o pipefail; OBJC_DEBUG_POOL_ALLOCATION=YES racket rackmac-shell/tests/real-window/quit-often.rkt 4 marked 2>&1 | tee logs/checked.txt
+        if: always()
+        run: set -o pipefail; OBJC_DEBUG_POOL_ALLOCATION=YES racket rackmac-shell/tests/real-window/quit-often.rkt 6 marked 2>&1 | tee logs/checked.txt
       - if: always()
         run: |
           sleep 20
