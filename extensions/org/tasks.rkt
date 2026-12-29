@@ -19,7 +19,7 @@
             [else (values (cons (third t) shown) #f)])))
   (reverse shown))
 (define (hides? s h)          ; what was archived under a heading of the same file too
-  (define-values (_level _word _priority tags comment?) (apply values (node-facts h))) (or comment? (and (member "ARCHIVE" tags) #t) (and (property s h "ARCHIVE_TIME") #t)))
+  (define-values (_level _word _priority tags comment?) (apply values (node-facts h))) (or comment? (commented? s h) (and (member "ARCHIVE" tags) #t) (and (property s h "ARCHIVE_TIME") #t)))
 (define (read-task h s place open-words)
   (define-values (level word priority _tags _comment?) (apply values (node-facts h)))
   (define task

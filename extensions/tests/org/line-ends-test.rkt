@@ -8,6 +8,7 @@
 (define (plain x) (cond [(string? x) (string-trim (string-replace x "\r\n" "\n") #:left? #f)] [(pair? x) (cons (plain (car x)) (plain (cdr x)))] [(number? x) 'number] [else x]))
 
 (define (states d p) (define its (settings-states (org-text-settings d))) (car (cadr (car its))))
+(define (unnoted answer) (if (noted? answer) (noted-answer answer) answer))
 (define commands
   (list (list 'next-state 'headline (lambda (d p) (change-state d p (next-state d p) "2026-12-25" "10:30")))
         (list 'done 'headline (lambda (d p) (change-state d p (states d p) "2026-12-25" "10:30")))
@@ -21,6 +22,9 @@
         (list 'tick 'item toggle-checkbox) (list 'new-item 'item new-item) (list 'indent 'item indent-item) (list 'outdent 'item outdent-item)
         (list 'cell 'table-cell (lambda (d p) (set-cell d p "longer than it was"))) (list 'align 'table-cell align-table) (list 'row 'table-cell (insert-row #f)) (list 'row-above 'table-cell (insert-row #t))
         (list 'rule 'table-cell insert-rule) (list 'no-row 'table-cell delete-row) (list 'column 'table-cell (insert-column #f)) (list 'no-column 'table-cell delete-column)
+        (list 'row-up 'table-cell (move-row #t)) (list 'row-down 'table-cell (move-row #f)) (list 'to-left 'table-cell (move-column #t)) (list 'to-right 'table-cell (move-column #f))
+        (list 'formula 'table-cell (lambda (d p) (unnoted ((set-table-formula #f) d p "1+1" "2026-12-25 10:30")))) (list 'cell-formula 'table-cell (lambda (d p) (unnoted ((set-table-formula #t) d p "2*3" "2026-12-25 10:30"))))
+        (list 'calculate 'table-cell (lambda (d p) (unnoted (calculate-table d p "2026-12-25 10:30")))) (list 'calculate-all 'headline (lambda (d p) (unnoted (calculate-tables d p "2026-12-25 10:30"))))
         (list 'table 'headline (lambda (d p) (new-table d p 2)))))
 (define (result s d answer)
   (cond [(moved? answer) (apply-changes s (moved-changes answer))] [(list? answer) (apply-changes s answer)] [else answer]))

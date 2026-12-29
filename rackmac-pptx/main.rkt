@@ -27,7 +27,7 @@
 ;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited
 ;;
 ;; For changing it a slide has 'things, what stands on it, each (cons place id): its place among the elements there and its id in the file, or #f; 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
-(require racket/contract/base racket/list racket/math racket/promise racket/string file/zip
+(require racket/contract/base racket/list racket/math racket/promise racket/string (only-in "../rackmac-docx/zipped.rkt" zip-bytes)
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
          "../rackmac-docx/drawing-colors.rkt"  (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "../rackmac-svg/picture-size.rkt" "../rackmac-slides/placing.rkt" "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
@@ -539,9 +539,8 @@
 ;; ---- an empty presentation --------------------------------------------------------------------------
 
 (define (empty-presentation-bytes)
-  (define out (open-output-bytes))
   (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
-  (zip->output
+  (zip-bytes
    (for/list ([part (in-list
                      (list
                       (cons "[Content_Types].xml"
@@ -552,7 +551,4 @@
                             (format "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"~a/officeDocument\" Target=\"ppt/presentation.xml\"/></Relationships>" office))
                       (cons "ppt/presentation.xml"
                             "<p:presentation xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>")))])
-     (define content (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (cdr part))))
-     (make-zip-entry 'file (car part) content (bytes-length content) (hash) 6))
-   out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (get-output-bytes out))
+     (cons (car part) (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (cdr part)))))))

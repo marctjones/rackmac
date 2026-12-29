@@ -1193,7 +1193,7 @@
      (define b (book-of w st))
      (define with-sheets (parts-with-sheets w st))
      (define cleaned (without-leftovers (workbook-file w) with-sheets (values-in (vector->list (contents-sheets (state-contents st))))))
-     (define p (read-package (workbook-file w)))
+     (define p (read-package (workbook-file w) #:read-before? #t))
      (define book-path (book-file-path b))
      (define changed (for/fold ([p p]) ([(name bytes) (in-hash cleaned)]) (if bytes (package-set p name bytes) (package-without p name))))
      (define calculated (if (kept-values-count? b (state-contents st)) changed (package-set changed book-path (calculated-on-opening (package-ref changed book-path)))))

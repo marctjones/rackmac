@@ -51,7 +51,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/characters}, which needs nothing and gives the character that a name of the HTML standard means, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)}, @tt{rackmac/sheets}, which needs nothing and reads and changes the data of sheets,
-and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}, and @tt{rackmac/note-questions}, for what a view finds in all notes, which needs @tt{(notes tasks)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
+and @tt{rackmac/drawings}, which draws charts and pictures of office files, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}, @tt{rackmac/markdown}, which needs @tt{(documents read)}, @tt{rackmac/in-text}, for elements that stand in a text, which needs @tt{(view elements)}, @tt{rackmac/notes}, for the names that a link in a note can lead to, which needs @tt{(notes names)}, and @tt{rackmac/note-questions}, for what a view finds in all notes, and for the texts of all files of the part's own kinds, which needs @tt{(notes tasks)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
@@ -91,7 +91,7 @@ is called with a hash from each request to its grant. A command that needs less 
        (list @tt{(clipboard-read)} "Reading the clipboard")
        (list @tt{(open-with-system)} "Opening links and files in other programs")
        (list @tt{(observe-input)} "Being told of the keys that are pressed")
-       (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes")
+       (list @tt{(notes tasks)} "Saying which tasks, times and sections are in the files of the part's own kinds, in the folders of notes, and reading and changing those files")
        (list @tt{(notes names)} "The names of the notes that a link can lead to, and of the headings in them, and whether a file is beside an open document")
        (list @tt{(documents titles)} "The names of the open documents")
        (list @tt{(documents read)} "The above, and what is in every open document")
@@ -138,6 +138,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-pages} "a symbol" @elem{a procedure of a document's record that gives a @racket[paper-look], to have it shown on pages, or @tt{#f}. It is asked on every key} @tt{(documents read)})
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-tasks} "the kind of document, the part's own" @elem{a @racket[task-format], which finds the open tasks in a file of the kind, for Today, and says how one is changed} @tt{(notes tasks)})
+       (list @tt{text-readers} "the kind of document, the part's own" @elem{a procedure of a file's name and its text, which gives what a panel or a search of the part's own needs of it (@tt{texts-read} in @tt{rackmac/note-questions})} @tt{(notes tasks)})
        (list @tt{text-sections} "the kind of document, the part's own" @elem{a @racket[section-format], which says what a heading has under it and how it reads elsewhere, for Move Heading To} @tt{(notes tasks)})
        (list @tt{text-archives} "the kind of document, the part's own" @elem{an @racket[archive-format], which says what is finished and where it goes, for Archive Heading and Archive All Finished} @tt{(notes tasks)})
        (list @tt{line-break} "a symbol" @elem{a procedure of the document's record and the place where a single line break is typed, that gives a @racket[line-break] to make in its place, or @tt{#f}} @tt{(documents read)})
@@ -1009,7 +1010,7 @@ A type of note that New from Template offers, an entry of the kind @tt{note-type
 @defstruct*[status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
 Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
 @defstruct*[settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
-A line in Settings for the setting of the same name. It is offered for one kind of document too, unless the setting's scopes are only @racket['everywhere]. @tt{control} is @racket['switch], @racket['text], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name, or of @racket['choice-of] and a procedure that gives those pairs.}
+A line in Settings for the setting of the same name. It is offered for one kind of document too, unless the setting's scopes are only @racket['everywhere]. @tt{control} is @racket['switch], @racket['text], @racket['themes], which shows a picture of each theme and gives its name as a symbol, a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name, or of @racket['choice-of] and a procedure that gives those pairs.}
 @defstruct*[document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]{
 A link in a text: where it stands, where it leads as it is written there, and the words that show for it. Rackmac decides whether it may open.}
 @defstruct*[(command-link document-link) ([command symbol?] [arguments list?])]{
