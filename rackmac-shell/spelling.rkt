@@ -22,7 +22,8 @@
           ;; language: that of the dictionary that has not got it, or #f for the system's own
           [struct misspelled ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [word string?]
                               [letters (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
-                              [language (or/c #f string?)] [suggestions (listof string?)])]
+                              [language (or/c #f string?)])]
+          [misspelled-suggestions (-> misspelled? (listof string?))]
           [misspelled-at (-> context? (or/c #f misspelled?))]
           [ignore-word! (-> string? void?)]
           [prose-kind? (-> context? boolean?)]                    ; quick, and does not look into the document
@@ -68,17 +69,24 @@
 
 ;; ---- the checker ------------------------------------------------------------------------------------
 
-(struct misspelled (from to word letters language suggestions) #:transparent)
+(struct misspelled (from to word letters language) #:transparent)
+;; What to write in its place, as the checker has it. That takes it about ten milliseconds, so it is asked only for the word that somebody asks about.
+(define (misspelled-suggestions m)
+  (define word (misspelled-word m))
+  (with-handlers ([exn:fail:unsupported? (lambda (_) '())])
+    (or (for/first ([its (in-list (check-spelling word #:language (misspelled-language m)))] #:when (eq? (misspelling-kind its) 'misspelled))
+          (map string->immutable-string (misspelling-suggestions its)))
+        '())))
 
 ;; Why nothing is checked until Rackmac starts again, such as Linux without a dictionary, or #f.
 (define problem (box #f))
 (define (spelling-problem) (unbox problem))
 
-;; A word that is wrong takes the checker about ten milliseconds, for its suggestions, and nothing else runs meanwhile. So a text is checked in
+;; Nothing else runs while the checker does. So a text is checked in
 ;; pieces, with a turn for the others after each, and what a piece gave is kept: after an edit only the line it was in is checked.
 (define most-kept 20000)
 (define longest-piece 100)
-;; (cons language piece) -> list of (list start end suggestions), by their places in it. Two threads may lose each other's, which are then checked again
+;; (cons language piece) -> list of (list start end), by their places in it. Two threads may lose each other's, which are then checked again
 (define kept (box (hash)))
 
 (define (misspellings text) (all-in (prose 0 text '())))
@@ -106,7 +114,7 @@
                  [word (in-value (substring words (first m) (second m)))]
                  #:unless (right? word))
        (define letters (stretches (for/list ([i (in-range (first m) (second m))]) (+ (prose-start its) (place i)))))
-       (misspelled (car (first letters)) (cdr (last letters)) (string->immutable-string word) letters language (third m))))))
+       (misspelled (car (first letters)) (cdr (last letters)) (string->immutable-string word) letters language)))))
 
 ;; What is left of from..to without what is gone, and where each character of that is in the text.
 (define (without-gone text from to)
@@ -141,8 +149,8 @@
      (load-checker!)
      (define found
        (with-handlers ([exn:fail:unsupported? (lambda (e) (cond [language '()] [else (set-box! problem (string->immutable-string (exn-message e))) #f]))])
-         (for/list ([m (in-list (check-spelling piece #:language language))] #:when (eq? (misspelling-kind m) 'misspelled))
-           (list (misspelling-start m) (misspelling-end m) (map string->immutable-string (misspelling-suggestions m))))))
+         (for/list ([m (in-list (check-spelling piece #:language language #:suggestions? #f))] #:when (eq? (misspelling-kind m) 'misspelled))
+           (list (misspelling-start m) (misspelling-end m)))))
      (when found
        (define now (unbox kept))
        (set-box! kept (hash-set (if (< (hash-count now) most-kept) now (hash)) key found)))

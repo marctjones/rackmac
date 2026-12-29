@@ -133,8 +133,8 @@ whose part has ended, keeps the part's code from walking out of its view, and sa
   A procedure that looks at the window round an element, such as at what has the keyboard, has to be one of the `handed`: Rally answers a part's code only about its own view.
 - **Rackmac's work on a part's element is Rackmac's too.** Rally calls what is attached to an element as its owner's code. So the shell takes `while-attached!` and `element-after-layout!` from `owners.rkt`, and
   wraps the rest with `as-rackmacs`.
-- **Grants, clocks and reports stay the kernel's.** An owner has none, and Rally's own limit for a call is not set. Each procedure of a part's is still handed over, as Rally gives an element that is made from `inputs`
-  the owner of whoever shows it, or none in Rackmac's own text view (rally #645). For the same reason `pastes.rkt` remembers who made which `inputs`; that can go when Rally keeps it.
+- **Grants, clocks and reports stay the kernel's.** An owner has none, and Rally's own limit for a call is not set. Each procedure of a part's is still handed over, so that the kernel knows whose it is.
+  An element that is made from `inputs` belongs to the part that made those, whoever shows it (rally #645), and `pastes.rkt` goes by that.
 
 ## 6. For the shell
 

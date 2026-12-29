@@ -119,15 +119,8 @@
          tab? tab-label tab-icon tab-page tabs? tabs-current-page tabs-selected tabs-strip tab-list-style-names)
 (provide-owned column row grid stack wrap-row property clear-property! set-children! append-child! insert-child!
                 remove-child! invalidate! element-animate! element-wake! element-after-layout!
-                signal-view keyed-view scroll-area scroll-area-scroll-to! split-pane reveal popup tab tabs)
+                inputs signal-view keyed-view scroll-area scroll-area-scroll-to! split-pane reveal popup tab tabs)
 
-;; Rally gives an element made from inputs to whoever shows it, and not to whoever made the inputs (rally #645).
-(provide-through noted inputs)
-(define (noted inputs)
-  (define its (owned inputs))
-  (procedure-rename (make-keyword-procedure (lambda (keywords values . arguments) (note-maker! (keyword-apply its keywords values arguments)))
-                                            (lambda arguments (note-maker! (apply its arguments))))
-                    'inputs))
 ;; As Rackmac's: what a part shows may stand in another's view, or in a text, where Rally would keep the part from it.
 (provide-handed focus!)
 

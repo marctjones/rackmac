@@ -11,7 +11,7 @@
          (only-in "../rally/rally/main.rkt" ask-choice call-soon computed signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal?)
          (only-in "../rally/rally/dock.rkt" dock-apply dock-close-edit dock-find dock-first-group dock-insert dock-node-at dock-panes dock-tabs-panes dock-tabs? dock-select-edit dock-selected?)
-         (only-in "../rally/rally/documents.rkt" document document? document-new! document-path document-open! document-recover! document-save! document-set document-set-ids document-set-new! document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved recovery-path recovery?)
+         (only-in "../rally/rally/documents.rkt" document document? document-moved! document-new! document-path document-open! document-recover! document-save! document-set document-set-ids document-set-new! document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-stamp document-unsaved recovery-path recovery?)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
@@ -461,15 +461,15 @@
                         (define s (signal-ref stand-in))
                         (if (and s (eqv? (car s) view)) (cdr s) record))
                       #:equal? eq?)
-            #:read (lambda (path) (and (not (stood-in?)) (read-content view path)))
+            #:read (lambda (path) (read-content view path))
             #:write write-record! #:same? same-content?
             #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:add-ending? (lambda (typed) (not (and (eq? (document-record-kind (view-record (current-workspace) view)) 'text) (whole-name? typed))))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
-;; Rally's document takes another file only by opening it, and then what it shows is what was saved (rally #482, rackmac #983). So it is told to open
-;; the file while nothing is read or shown, and the content it sees is the state that was saved: (cons view (list number version)).
+;; Rally's set closes a document with unsaved work only after a question, and a document whose file was deleted gets none. So it is told to begin a new one while nothing is shown,
+;; and the content it sees is the state that was saved: (cons view (list number version)).
 (define stand-in (signal #f #:equal? eq?))
 (define (with-stand-in view thunk)
   (define record (view-record (current-workspace) view))
@@ -566,9 +566,8 @@
                        (and its (or (equal? its path) (and identity (file-exists? its) (= identity (file-or-directory-identity its)))))))
     view))
 
-;; The copy of unsaved work is made again a few seconds later, and names the new file.
 (define (file-renamed! view path)
-  (with-stand-in view (lambda () (document-open! (document-set-ref files view) path)))
+  (document-moved! (document-set-ref files view) path)
   (tell-workspace! (signal-peek standings)))
 (define (give-up-file! view)
   (with-stand-in view
@@ -586,12 +585,12 @@
 
 (define (copy-aside! view)
   (define record (view-record (current-workspace) view))
-  (define path (signal-peek (document-path (document-set-ref files view))))
+  (define d (document-set-ref files view))
+  (define path (signal-peek (document-path d)))
   (define extension (or (and path (path-get-extension path)) (string->bytes/utf-8 (extension-of (kind-named (document-record-kind record))))))
   (define aside (take-slot application-name))
   (with-handlers ([exn:fail? (lambda (e) (slot-delete! aside) (raise e))])
-    ;; Rally does not say what the file was when it was opened, so saving this copy, once recovered, asks before it writes over the file.
-    (slot-write! aside #:extension extension #:path path #:stamp #f (lambda (at) (write-record! record at))))
+    (slot-write! aside #:extension extension #:path path #:stamp (signal-peek (document-stamp d)) (lambda (at) (write-record! record at))))
   aside)
 
 ;; ---- what the workspace knows of them ------------------------------------------------------------------
