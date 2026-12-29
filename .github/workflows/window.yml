@@ -7,7 +7,8 @@
 # -f ref=develop -f 'inputs[what]=all'. There mac-app is one more: it makes the application for macOS with its disk image, opens it as a person
 # would (package-test.rkt), and keeps the image with the run's files. mcp-macos, mcp-linux and mcp-windows make the application for that system and
 # start it as Claude Code does (packaged-mcp-test.rkt), which opens no window. readers-macos, readers-linux and readers-windows have VoiceOver, Orca
-# or NVDA read Rackmac with a document of each kind, and keep what it said (rackmac-shell/tests/screen-readers, #967). compare measures two versions of Rackmac, LibreOffice and Emacs in turn
+# or NVDA read Rackmac with a document of each kind, and keep what it said (rackmac-shell/tests/screen-readers, #967). org-macos and
+# org-windows run the tests of the Org extension there, which open no window (#1023). compare measures two versions of Rackmac, LibreOffice and Emacs in turn
 # on several Linux machines (studies/office-comparison), only when Marc asks for a measurement; its figures are kept for two weeks.
 #
 # Only the standard machines, which cost a public repository nothing. The pictures and what was said are in the run's files, for a day.
@@ -20,7 +21,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, readers-macos, readers-linux, readers-windows, compare]
+        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, readers-macos, readers-linux, readers-windows, org-macos, org-windows, compare]
         required: true
       before:
         description: for compare, the earlier Rackmac
@@ -38,7 +39,7 @@ defaults:
 
 jobs:
   window:
-    if: inputs.what != 'mac-app' && inputs.what != 'compare' && !startsWith(inputs.what, 'mcp-') && !startsWith(inputs.what, 'readers-')
+    if: inputs.what != 'mac-app' && inputs.what != 'compare' && !startsWith(inputs.what, 'mcp-') && !startsWith(inputs.what, 'readers-') && !startsWith(inputs.what, 'org-')
     strategy:
       fail-fast: false
       matrix:
@@ -193,6 +194,34 @@ jobs:
           RACKMAC_PACKAGE: ${{ github.workspace }}/dist
           RALLY_HOST: headless
         run: raco test rackmac-shell/tests/real-window/packaged-mcp-test.rkt
+
+  # files, folders and the sandbox differ between the systems
+  org:
+    if: startsWith(inputs.what, 'org-')
+    name: the Org extension, ${{ inputs.what }}
+    runs-on: ${{ inputs.what == 'org-macos' && 'macos-latest' || 'windows-latest' }}
+    timeout-minutes: 40
+    # with the window's runs on that system, so that there is one at a time
+    concurrency:
+      group: window-${{ inputs.what == 'org-macos' && 'macos' || 'windows' }}
+      cancel-in-progress: false
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ inputs.what == 'org-macos' && 'arm64' || 'x64' }}
+          variant: CS
+          distribution: full
+      - name: Rally, with its libraries as people install them
+        run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+      - name: Compile
+        run: raco make -j 3 rackmac-shell/start.rkt extensions/tests/org/*-test.rkt rackmac-shell/tests/named-files-test.rkt
+      - name: Test
+        run: raco test -j 3 extensions/tests/org/*-test.rkt rackmac-shell/tests/named-files-test.rkt
 
   compare-rackmac:
     if: inputs.what == 'compare'
