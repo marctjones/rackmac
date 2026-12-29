@@ -212,8 +212,7 @@ SWIFT
   (sleep 1)
   (choose! "Assistant" "Show the Assistant")
   (sleep 3)
-  ;; from where one types, past Stop, which can do nothing now, to Send
-  (system-events (format "keystroke ~s" question) "delay 1" "keystroke tab" "delay 0.5" "keystroke space"))
+  (system-events (format "keystroke ~s" question) "delay 1" "keystroke return"))
 (define (change-and-back! name question words before after picture)
   (check-regexp-match before (words) name)
   (ask! name question)
@@ -224,9 +223,8 @@ SWIFT
   (saved-as (format "~a as it was" name) (lambda () (regexp-match? before (words))))
   (choose! "Assistant" "Redo the Assistant\u2019s Changes")
   (saved-as (format "the change in ~a again" name) (lambda () (regexp-match? after (words))))
-  ;; the next document has a conversation of its own; and the panel goes, since Show the Assistant hides one that shows
+  ;; the next document has a conversation of its own
   (choose! "Assistant" "New Conversation")
-  (choose! "Assistant" "Show the Assistant")
   (sleep 1))
 
 ;; What Claude Code starts, and what it says to it.
