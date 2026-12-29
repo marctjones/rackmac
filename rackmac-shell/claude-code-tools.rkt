@@ -4,7 +4,7 @@
 (require racket/contract/base (only-in "../rally/rally/door-tools.rkt" door-tool door-tool?) "assistant-tool-list.rkt")
 (provide (contract-out [as-door-tool (-> listed? door-tool?)] [claude-code-tools (listof door-tool?)]))
 
-;; What more than reading the documents needs, such as the code of parts, is only for a program that may offer parts too: so it is of the kind that asks, although only an offer has a question.
+;; What more than reading the documents needs, such as the code of parts, is only for a program that may offer parts too. Only an offer asks the person something.
 (define (as-door-tool t)
-  (door-tool (listed-name t) (if (eq? (listed-needs t) 'read) 'read 'ask) #:description (listed-help t) #:inputs (listed-schema t)))
+  (door-tool (listed-name t) (if (listed-asks? t) 'ask 'read) #:needs (if (eq? (listed-needs t) 'read) 'read 'ask) #:description (listed-help t) #:inputs (listed-schema t)))
 (define claude-code-tools (map as-door-tool claude-code-list))

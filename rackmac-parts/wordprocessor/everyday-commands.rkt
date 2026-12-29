@@ -5,20 +5,20 @@
 (provide add-everyday-commands!)
 
 (define (add-everyday-commands! here)
-  (define (add! name title help run group order argument #:toolbar [toolbar-order #f])
+  (define (add! name title help run group order argument #:toolbar [toolbar #f])
     (add-command! here name title help run #f group order #:arguments (list argument) #:margins? #t)
-    (when toolbar-order (register! 'toolbar-item name (toolbar-item name #f 30 toolbar-order) #:scope here)))
-  (add! 'wordprocessor-font "F&ont\u2026" "Gives the selected words another font." (lambda (ctx font) (give! ctx "Font" 'word-font font)) 15 10 #:toolbar 2
+    (when toolbar (register! 'toolbar-item name (toolbar-item name (first toolbar) 30 (second toolbar)) #:scope here)))
+  (add! 'wordprocessor-font "F&ont\u2026" "Gives the selected words another font." (lambda (ctx font) (give! ctx "Font" 'word-font font)) 15 10 #:toolbar '(text-font 2)
         (make-argument 'font (one-of-type "font" fonts-for) #:prompt "Font" #:default (lambda (ctx) (said-here ctx 'word-font))))
-  (add! 'wordprocessor-text-size "Text Si&ze\u2026" "Gives the selected words the size you type, in points." (lambda (ctx n) (give! ctx "Text Size" 'word-size (points n))) 15 20 #:toolbar 4
+  (add! 'wordprocessor-text-size "Text Si&ze\u2026" "Gives the selected words the size you type, in points." (lambda (ctx n) (give! ctx "Text Size" 'word-size (points n))) 15 20 #:toolbar '(text-font-size 4)
         (make-argument 'size number-type #:prompt "Size in points" #:default (lambda (ctx) (let ([n (said-here ctx 'word-size)]) (and n (if (integer? n) n (exact->inexact n)))))))
-  (add! 'wordprocessor-text-color "Te&xt Color\u2026" "Gives the selected words the color you pick." (lambda (ctx name) (give! ctx "Text Color" 'word-color (named name colors))) 15 30 #:toolbar 22
+  (add! 'wordprocessor-text-color "Te&xt Color\u2026" "Gives the selected words the color you pick." (lambda (ctx name) (give! ctx "Text Color" 'word-color (named name colors))) 15 30 #:toolbar '(text-color 22)
         (make-argument 'color (one-of-type "color" (map car colors)) #:prompt "Color"))
   (add! 'wordprocessor-highlight "&Highlight\u2026" "Marks the selected words with a color, as with a highlighter, or takes the mark away."
-        (lambda (ctx name) (give! ctx "Highlight" 'word-highlight (named name highlights))) 15 40 #:toolbar 24
+        (lambda (ctx name) (give! ctx "Highlight" 'word-highlight (named name highlights))) 15 40 #:toolbar '(highlight 24)
         (make-argument 'color (one-of-type "color" (map car highlights)) #:prompt "Highlight with"))
   (add! 'wordprocessor-line-spacing "Line S&pacing\u2026" "Sets how far apart the lines of the selected paragraphs are."
-        (lambda (ctx name) (line-spacing! ctx (named name spacings))) 50 5
+        (lambda (ctx name) (line-spacing! ctx (named name spacings))) 50 5 #:toolbar '(text-line-spacing 40)
         (make-argument 'spacing (one-of-type "line spacing" (map car spacings)) #:prompt "Line spacing")))
 
 (define (named name all) (cdr (assoc name all)))

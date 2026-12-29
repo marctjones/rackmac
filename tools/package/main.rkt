@@ -61,7 +61,8 @@
     (unless (system* (find-executable-path "git") "ls-files" "-z") (error 'package "git ls-files failed in ~a" repository)))
   (filter non-empty-string? (string-split (get-output-string out) "\0")))
 
-(define not-shipped '("tests" "bench" "scribblings" "tools"))
+;; Rally's modules for programs written in Rhombus need Rhombus, and Rally as an installed collection.
+(define not-shipped '("tests" "bench" "scribblings" "tools" "rhombus"))
 ;; Every file of the packages, and not of the modules alone: a module may read a file beside it, and a part of the person's may require what
 ;; no module of Rackmac's does.
 (define (copy-packages! repository modules to)

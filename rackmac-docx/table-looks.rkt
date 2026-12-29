@@ -239,10 +239,10 @@
   ;; what the table says of itself, or else the style
   (define (its-own name) (or (kid properties name) (for/or ([e (in-list (reverse styled))]) (kid (kid e 'w:tblPr) name))))
   (define align (let ([e (its-own 'w:jc)]) (case (and e (x-attr e 'w:val)) [("center") 'center] [("right" "end") 'end] [else 'start])))
-  ;; Rally cuts off what is before the text (rally #663), so a table does not start further out than that (#1071)
+  ;; below 0 where the table starts before the text
   (define indent
-    (max 0 (- (let* ([e (its-own 'w:tblInd)] [n (and e (member (x-attr e 'w:type) '(#f "dxa")) (int (x-attr e 'w:w)))]) (if n (/ n 15) 0))
-              (if out-by-margin? (last margins) 0))))
+    (- (let* ([e (its-own 'w:tblInd)] [n (and e (member (x-attr e 'w:type) '(#f "dxa")) (int (x-attr e 'w:w)))]) (if n (/ n 15) 0))
+       (if out-by-margin? (last margins) 0)))
 
   (values (append (list (cons 'table-lines (list outside inside)) (cons 'cell-margins margins))
                   (cond [(not (eq? align 'start)) (list (cons 'table-align align))] [(zero? indent) '()] [else (list (cons 'table-indent indent))]))

@@ -142,7 +142,7 @@
   (check-= usual 72 3)
   (check-true (> high 150) (format "~a" high)))
 
-;; Before Word 2013 a table's edge is out by the margin of its cells, and Rally draws nothing that far out (#1071).
+;; Before Word 2013 a table's edge is out by the margin of its cells, 115 twips where the file does not say (#1071).
 (test-case "a table has its line at the side where it starts"
   (define red (string-append* (for/list ([side (in-list '("top" "left" "bottom" "right" "insideH" "insideV"))]) (format "<w:~a w:val=\"single\" w:sz=\"12\" w:color=\"FF0000\"/>" side))))
   (define cell "<w:tc><w:tcPr/><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>")
@@ -159,6 +159,7 @@
                    (define at (* 4 (+ (* y across) i)))
                    (red? (bytes-ref pixels at) (bytes-ref pixels (+ at 1)) (bytes-ref pixels (+ at 2))))) y))
     (/ (length ys) (* 2 (- (fourth place) (second place)))))
+  (check-= (first place) (- 72 23/4) 1 "before the text")
   (check-true (> (red-at (first place)) 9/10) "at the start")
   (check-true (> (red-at (- (third place) 1)) 9/10) "at the end"))
 

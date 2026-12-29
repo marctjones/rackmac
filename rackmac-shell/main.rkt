@@ -4,6 +4,9 @@
 ;;   racket rackmac-shell/main.rkt [--safe] [file ...]
 ;;
 ;; With --safe only Rackmac's own parts are loaded, and none that the person approved or chose (launch.rkt).
+;; Racket runs this before it reads the rest, which then loads sooner (rally/startup, #1079)
+(module configure-runtime racket/base
+  (require (only-in "../rally/rally/startup.rkt")))
 (module+ main
   (require (only-in racket/list partition)
            (only-in "../rally/rally/main.rkt" run-application)

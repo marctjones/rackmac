@@ -121,6 +121,6 @@
   (check-equal? (place "" #:mode 15) '(#f #f))
   (check-equal? (place in #:mode 15) '(20 #f))
   (check-equal? (place in #:mode 14) '(37/3 #f))
-  (check-equal? (place "") '(#f #f) "not further out than the text (#1071)")
+  (check-equal? (place "") '(-23/3 #f) "out by the margin of its cells (#1071)")
   (check-equal? (place "<w:jc w:val=\"center\"/>") '(#f center))
   (check-equal? (place "<w:jc w:val=\"right\"/>") '(#f end)))
