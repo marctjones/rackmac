@@ -3,7 +3,8 @@
 ;; the part rackmac-parts/code (#1056).
 (require racket/contract/base racket/path
          (only-in "../rally/rally/editor.rkt" decoration? style-range text-style)
-         "../rackmac-code/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length rope-ref-string))
+         (only-in "../rackmac-code/languages.rkt" language-of-name) "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length rope-ref-string) "late.rkt")
+(require-late "../rackmac-code/main.rkt" code-spans)
 (provide (contract-out
           [language-of (-> document-record? (or/c #f symbol?))]
           [colours-in (-> (or/c #f symbol?) string? (listof decoration?))]))

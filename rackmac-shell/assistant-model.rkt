@@ -1,10 +1,11 @@
 #lang racket/base
 ;; Which model the assistant asks, as the person chose it in Settings, and the key for it, which is in the system's own store of secrets and nowhere else: not in
 ;; the settings, not in a file, not in the log, and no part is given it (docs/ASSISTANT.md).
-(require racket/contract/base racket/string net/url
+(require racket/contract/base racket/string net/url-string net/url-structs
          (only-in "../rally/rally/main.rkt" button column open-window row text text-field signal signal-peek signal-set! signal-view window-close!)
          (only-in "../rally/rally/platform/credentials.rkt" credential-ref credential-remove! credential-set!)
-         "../rackmac-kernel/main.rkt" "../rackmac-llm/main.rkt" "application.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt")
+         "../rackmac-kernel/main.rkt" "../rackmac-llm/turns.rkt" "application.rkt" "entries.rkt" "late.rkt" "look.rkt" "menus.rkt" "settings.rkt")
+(require-late "../rackmac-llm/main.rkt" address-problem stays-here?)
 (provide
  (contract-out
   [chosen-model (-> model?)]                      ; without its key; raises, in words for the person, when there is none that can be asked

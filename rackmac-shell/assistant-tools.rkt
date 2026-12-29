@@ -4,7 +4,7 @@
 ;; and the model is told that.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts) (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-kernel/part/undo.rkt" assistant-source?)
-         "../rackmac-kernel/part/documents.rkt" "../rackmac-llm/main.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "document-pane.rkt" "document-words.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
+         "../rackmac-kernel/part/documents.rkt" "../rackmac-llm/turns.rkt" "approvals.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "commands.rkt" "document-pane.rkt" "document-words.rkt" "entries.rkt" "own-command.rkt" "parts.rkt" "settings.rkt" "start.rkt"
          "versions.rkt" "what-does-this.rkt" "window.rkt" "workspace.rkt")
 (provide
  (contract-out

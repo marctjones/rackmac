@@ -9,8 +9,9 @@
          (only-in "../rally/rally/main.rkt" ask-choice call-soon)
          (only-in "../rally/rally/text.rkt" sel-range-empty? sel-range-from sel-range-to selection-main)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "../rackmac-llm/main.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "document-words.rkt" "entries.rkt" "menus.rkt" "settings.rkt"
+         "../rackmac-llm/turns.rkt" "assistant-access.rkt" "assistant-changes.rkt" "assistant-model.rkt" "assistant-review.rkt" "assistant-sent.rkt" (only-in "assistant-tool-list.rkt" about-parts) "assistant-tools.rkt" "document-words.rkt" "entries.rkt" "late.rkt" "menus.rkt" "settings.rkt"
          "stop.rkt" "workspace.rkt")
+(require-late "../rackmac-llm/main.rkt" ask system-for-model)
 (provide assistant-show-sent assistant-new assistant-read-only assistant-programming assistant-add-document assistant-remove-documents
  (contract-out
   [send! (-> string? void?)]

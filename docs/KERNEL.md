@@ -868,6 +868,10 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
    namespace, and what its threads were given. Racket charges what two custodians reach to the one above, except through such a box. Without it, all that a part keeps in
    its variables was charged to the kernel, and to no limit: one that only collected grew to 2 GB (#947). A thread of the kernel's waits for each part's
    custodian, so that a part that reaches its limit while nobody calls it is reported and turned off as well.
+   **Rackmac's own parts are an exception:** one that is compiled already runs in the program's namespace, under names that only its own space knows (`shared-space`,
+   `private/part.rkt`), since filling a namespace for each took a third of the start and 50 MB (OPTIMIZATION.md). What its modules' variables hold is the kernel's then, and the
+   limit counts only what its calls and threads make. Its guard, grants, deadlines and Stop are as for any part. A part of the person's, a copy, and a shipped part that is
+   loaded again have a namespace of their own.
 
 ### 9.3 Ending
 

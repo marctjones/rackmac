@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/print.rkt" print-page-draw print-page-height print-page-width) (only-in "../../rally/rally/draw.rkt" picture-pixels render-picture)
          (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics rect-w rect-x rect-y semantics-actions shortcut-mod semantics-name semantics-text semantics-text-bounds semantics-text-runs text-content-anchor text-content-caret text-content-runs text-run-text)
          (only-in "../../rally/rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-picture headless-root headless-up! make-headless press! root-element root-focus! root-focused)
-         "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" "part-code.rkt")
+         (only-in "../../rackmac-pdf/main.rkt" program) "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" "part-code.rkt")
 (start-shell!)
 (part-names 'pdf "view.rkt" pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected? pdf-view-turn!)
 

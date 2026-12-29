@@ -8,7 +8,14 @@
          (only-in "../rally/rally/draw.rkt" picture? pixels->picture) (only-in "../rally/rally/main.rkt" signal? call-soon)
          (only-in "../rally/rally/element.rkt" claim-press! element-root-of rect root-add-frame-hook! root-remove-frame-hook! semantics text-content text-run)
          (only-in "../rackmac-elements/handed.rkt" handed provide-handed) (only-in "../rackmac-kernel/window.rkt" handed-over-ended? kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" (only-in "commands.rkt" said-author) "derive-again.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "restrictions.rkt" follows-restrictions?) (only-in "settings.rkt" setting-signal))
+         (only-in "commands.rkt" said-author) "derive-again.rkt" "late.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "restrictions.rkt" follows-restrictions?) (only-in "settings.rkt" setting-signal))
+(require-late "../rackmac-pdf/main.rkt"
+              make-pdf-file pdf-area pdf-area-h pdf-area-w pdf-area? pdf-changed? pdf-changed-pages pdf-changed-signatures pdf-file-change pdf-file-draw! pdf-file-links pdf-file-marks pdf-file-open pdf-file-outline
+              pdf-file-picture pdf-file-save pdf-file-words pdf-heading-level pdf-heading-page pdf-heading-title pdf-heading-top pdf-heading? pdf-link-boxes pdf-link-target pdf-link?
+              pdf-mark-author pdf-mark-boxes pdf-mark-kind pdf-mark-name pdf-mark-reply-to pdf-mark-text pdf-opened? pdf-opened-asks-not pdf-opened-changes pdf-opened-labels pdf-opened-sizes pdf-opened-turns?
+              pdf-saved-bytes pdf-saved-old-content? pdf-saved? pdf-words
+              pdf-words-places pdf-words-text pdf-words?)
+(require-late "../rackmac-pdf/words.rkt" words-at? words-boxes words-find words-line-at words-place-at words-word-at)
 (define count/c exact-nonnegative-integer?)
 (provide
  said-author
@@ -74,11 +81,12 @@
 (define home (current-custodian))         ; the program outlives the task that reads the file
 (define (opened! s answer)
   (match answer
-    [(pdf-opened sizes asks-not labels turns? changes)
-     (set-shown-pdf-changes! s changes)
-     (set-shown-pdf-asks-not! s asks-not)
-     (set-shown-pdf-labels! s labels)
-     (set-shown-pdf-turns?! s turns?)
+    [(? pdf-opened?)
+     (define sizes (pdf-opened-sizes answer))
+     (set-shown-pdf-changes! s (pdf-opened-changes answer))
+     (set-shown-pdf-asks-not! s (pdf-opened-asks-not answer))
+     (set-shown-pdf-labels! s (pdf-opened-labels answer))
+     (set-shown-pdf-turns?! s (pdf-opened-turns? answer))
      (set-shown-pdf-texts! s (make-vector (vector-length sizes) #f))
      (set-shown-pdf-own-sizes! s sizes)
      s]
@@ -182,12 +190,14 @@
     [(shown-pdf-locked? s) #f]
     [(equal? changes (shown-pdf-now s)) (now!)]
     [else
-     (match (pdf-file-change (shown-pdf-file s) changes)
-       [(pdf-changed _ _ pages signatures)
+     (define made (pdf-file-change (shown-pdf-file s) changes))
+     (cond
+       [(pdf-changed? made)
+        (define pages (pdf-changed-pages made))
         (set-shown-pdf-now! s changes)
         (set-shown-pdf-revisions! s (for/fold ([all (shown-pdf-revisions s)]) ([i (or pages (in-range (shown-pdf-count s)))]) (hash-update all i add1 0)))
-        (now! #:signatures (if (null? changes) 'none signatures) #:more 1)]
-       [_ (now! #:trouble "The last change to this file could not be made. Undo takes it back.")])]))
+        (now! #:signatures (if (null? changes) 'none (pdf-changed-signatures made)) #:more 1)]
+       [else (now! #:trouble "The last change to this file could not be made. Undo takes it back.")])]))
 (define (shown-pdf-revision s i) (hash-ref (shown-pdf-revisions s) i 0))
 (define (shown-pdf-as-filed s i box)
   (match-define (cons w h) (vector-ref (shown-pdf-own-sizes s) i))

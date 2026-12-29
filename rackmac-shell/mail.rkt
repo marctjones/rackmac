@@ -4,7 +4,12 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/text.rkt" html->styled-text styled-text-properties styled-text-string)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties make-document property-set->list string->rope [document? text?])
-         (prefix-in m: "../rackmac-mail/main.rkt") "file-names.rkt" "page-words.rkt" "time-words.rkt")
+         "file-names.rkt" "late.rkt" "page-words.rkt" "time-words.rkt")
+(require-late "../rackmac-mail/main.rkt"
+              [attachment m:attachment] [attachment-bytes m:attachment-bytes] [attachment-from m:attachment-from] [attachment-how m:attachment-how]
+              [attachment-name m:attachment-name] [attachment-size m:attachment-size] [attachment-to m:attachment-to]
+              [attachment-type m:attachment-type] [mail-attachments m:mail-attachments] [mail-bodies m:mail-bodies] [mail-header m:mail-header]
+              [mail-headers-named m:mail-headers-named] [mail-missing m:mail-missing] [parse-mail-date m:parse-mail-date] [read-mail m:read-mail])
 (provide
  (contract-out
   ;; The message as a document, or in words for the person why it cannot be shown. All of its text has the property 'mail-file, the bytes, and the name of each

@@ -5,7 +5,7 @@
          "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines) (only-in "line-marks.rkt" mark-lines) "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
-         part-libraries names-for-parts every-name-for-parts file-that-defines part-space compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
+         part-libraries names-for-parts every-name-for-parts file-that-defines part-space shared-space compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
          ordinary-part? ordinary-space start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
@@ -183,6 +183,20 @@
   (define given (attach-libraries! libraries fresh))
   (for ([file (in-hash-values own)]) (namespace-attach-module ours (own-module file) fresh))
   (make-space fresh (for/fold ([names given]) ([(name file) (in-hash own)]) (hash-set names name (own-module file)))))
+;; For a part of Rackmac's own that is compiled already: the running program's own namespace. A namespace for each part takes long to fill and much memory,
+;; most of it for the macros of all that is attached, which only compiling needs (docs/OPTIMIZATION.md). The part names what it could name in one of its own, since the space
+;; says what a name stands for. What its modules' variables hold is charged to the kernel then, and not to the part's limit. A module stays declared for as long as
+;; the program runs, so this is for the first load of each part only: gives #f for a later one, and when a library is another program's.
+(define (shared-space source libraries)
+  (define manifest (part-source-manifest source))
+  (define files (library-files libraries))
+  (define (its-name file) (string->symbol (format "~a/~a" (part-manifest-id manifest) file)))
+  (define (declared? name) (parameterize ([current-namespace ours]) (module-declared? name #f)))
+  (and (andmap declared? (hash-values files))
+       (not (declared? `(quote ,(its-name (part-manifest-main manifest)))))
+       (make-space ours (for/fold ([names (for/fold ([names files]) ([(name file) (in-hash kernels-modules)]) (hash-set names name (own-module file)))])
+                                  ([file (in-hash-keys (part-source-modules source))])
+                          (hash-set names (string->symbol file) `(quote ,(its-name file)))))))
 ;; What this part may require of what the window's program offers, given these requests.
 (define (part-libraries source requests)
   (offered-for (append (hash-values (part-source-modules source)) (for*/list ([its (in-hash-values (part-source-new source))] [new (in-hash-values its)]) (cdr new)))
@@ -269,7 +283,9 @@
 ;; Declaring runs nothing of the part. It is done under the kernel's inspector: ordinary macros, such as `for`, expand to
 ;; unsafe operations, and what the source itself may name was checked when it was compiled.
 (define (declare-part! forms space)
-  (in-space space (lambda () (for-each eval forms))))
+  (in-space space (lambda ()
+                    (for ([form (in-list forms)])
+                      (parameterize ([current-module-declare-name (name-in space (module-compiled-name form))]) (eval form))))))
 
 ;; Runs the part's modules: only for a thunk that runs as the part.
 (define (start-of source)

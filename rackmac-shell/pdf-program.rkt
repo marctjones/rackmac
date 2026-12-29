@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Which program reads PDF files (docs/PDF.md): the one place that names it. The library rackmac-pdf talks to whatever is started here, and a test puts a
 ;; stand-in there.
-(require racket/contract/base racket/path racket/runtime-path (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-stderr worker-stdin worker-stdout worker-subprocess)
-         (only-in "../rackmac-pdf/main.rkt" program program?))
+(require racket/contract/base racket/path racket/runtime-path (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-stderr worker-stdin worker-stdout worker-subprocess) "late.rkt")
+(require-late "../rackmac-pdf/main.rkt" program program?)
 (provide
  (contract-out
   ;; What starts one; or, in words for the person, why no PDF file can be read here.

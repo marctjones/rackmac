@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match
          (only-in "../../rally/rally/element.rkt" shortcut-mod)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-pdf/main.rkt" program) "../../rackmac-pdf/tests/stand-in.rkt"
          (only-in "../../rackmac-kernel/private/part-kind.rkt" [kind-change a-change] kind-value-data) "../files.rkt" "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (use-pdf-program!

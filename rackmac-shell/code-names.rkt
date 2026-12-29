@@ -8,9 +8,12 @@
          (only-in "../rally/rally/main.rkt" button call-soon column open-window row scroll-area signal signal-peek signal-set! signal-view text window-close! window-closed? window-to-front! window?)
          (only-in "../rally/rally/editor.rkt" rope->string rope-length sel-range-head selection-main selection-single text-document text-style text-view)
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
-         "../rackmac-code/racket-text.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" file-that-defines) (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" file-that-defines) (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          (only-in "../rackmac-sheets/encoding.rkt" utf-8->text)
-         "code-language.rkt" (only-in "completing.rkt") "entries.rkt" "files.rkt" "jumps.rkt" "look.rkt" (only-in "menus.rkt") "names/known.rkt" "parts.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
+         "code-language.rkt" (only-in "completing.rkt") "entries.rkt" "files.rkt" "jumps.rkt" "late.rkt" "look.rkt" (only-in "menus.rkt") "names/known.rkt" "parts.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
+(require-late "../rackmac-code/racket-text.rkt"
+              defined-names definition-from definition-header definition-name definition-to definition-words definitions import-module import-names imports name-at name-use-from
+              name-use-name name-use-to names-around provided-names)
 (provide show-documentation show-definition
          (contract-out
           ;; What the name at a place of a view's text is, or #f.

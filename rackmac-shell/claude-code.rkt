@@ -7,7 +7,7 @@
 ;; other end is mcp.rkt, which Claude Code starts.
 (require racket/contract/base racket/string
          (only-in "../rally/rally/door.rkt" door-caller-gone door-caller-name door-operation open-door) (only-in "../rally/rally/main.rkt" ask-choice call-soon set-clipboard-text!)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-llm/main.rkt" tool-call tool-result-error? tool-result-text)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-llm/turns.rkt" tool-call tool-result-error? tool-result-text)
          "application.rkt" "assistant-review.rkt" "assistant-tool-list.rkt" "assistant-tools.rkt" "claude-code-bar.rkt" "claude-code-tools.rkt" "menus.rkt" "program.rkt"
          "stop.rkt" "workspace.rkt")
 (provide claude-code-connection (contract-out [connect-command (-> string?)]))      ; what the person enters once in a terminal

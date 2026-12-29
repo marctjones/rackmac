@@ -2,7 +2,7 @@
 ;; Libraries that the program with the window offers to parts (docs/ELEMENTS.md): the kernel requires nothing of Rally's window,
 ;; so what a part draws with comes from outside it. A part gets the program's own copy, and only when its source names it.
 (require racket/list "ambient.rkt" "errors.rkt" "register.rkt" "registry.rkt")
-(provide offer-library! offered-for library-identities attach-libraries! offered-names offered? offered-file exported defined-in)
+(provide offer-library! offered-for library-identities library-files attach-libraries! offered-names offered? offered-file exported defined-in)
 
 ;; path: the module's file, declared and running in the namespace. needs: the request that a part has to have been given, or #f.
 ;; identity: which build it is, for the forms of parts that are kept compiled.
@@ -61,8 +61,8 @@
   (define l (entry-value (offer-of library)))
   (parameterize ([current-namespace (library-namespace l)]) (defined-in (library-path l) name)))
 
-;; Gives name -> file, for space.rkt.
+;; Name -> file, for space.rkt.
+(define (library-files libraries) (for/hasheq ([(name l) (in-hash libraries)]) (values name (library-path l))))
 (define (attach-libraries! libraries fresh)
-  (for/hasheq ([(name l) (in-hash libraries)])
-    (namespace-attach-module (library-namespace l) (library-path l) fresh)
-    (values name (library-path l))))
+  (for ([l (in-hash-values libraries)]) (namespace-attach-module (library-namespace l) (library-path l) fresh))
+  (library-files libraries))

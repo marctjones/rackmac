@@ -3,7 +3,7 @@
 (require racket/contract/base racket/string json
          (only-in "../rally/rally/main.rkt" call-soon column open-window text window-close! window-closed?)
          (only-in "../rally/rally/editor.rkt" text-document text-view)
-         "../rackmac-llm/main.rkt" "assistant-review.rkt" "look.rkt" "stop.rkt" "window.rkt")
+         "../rackmac-llm/turns.rkt" "assistant-review.rkt" "look.rkt" "stop.rkt" "window.rkt")
 (provide
  (contract-out
   ;; turns: oldest first.

@@ -3,7 +3,7 @@
 ;;
 ;;   (require-late "../rackmac-odf/main.rkt" odt->word word->odt)
 ;;
-;; Each name is a procedure here, which loads the module when it is first called. A name that is no
+;; Each name is a procedure here, which loads the module when it is first called; [name another] calls it another, as in only-in. A name that is no
 ;; procedure cannot be had this way, and what requires this may not call one while it is itself being loaded.
 ;;
 ;; A module whose loading is cut off, or is done by two threads at once, can stay half made (#923). So it is loaded by a thread that nobody ends, with the lock of
@@ -14,16 +14,17 @@
 
 (define-syntax (require-late stx)
   (syntax-case stx ()
-    [(_ file name ...)
-     (and (string? (syntax-e #'file)) (andmap identifier? (syntax->list #'(name ...))))
+    [(_ file wanted ...)
+     (string? (syntax-e #'file))
      ;; The names are in a vector, which is a plain variable. To look up a name with a contract, Racket loads the compile-time part of every module there is.
      (with-syntax ([within (datum->syntax #'file (string->symbol (string-append "late " (syntax-e #'file))))]
-                   [(at ...) (for/list ([i (in-range (length (syntax->list #'(name ...))))]) i)])
+                   [((its-name name) ...) (for/list ([w (in-list (syntax->list #'(wanted ...)))]) (syntax-case w () [(its-name name) w] [name #'(name name)]))]
+                   [(at ...) (for/list ([i (in-range (length (syntax->list #'(wanted ...))))]) i)])
        #'(begin
            (module within racket/base
-             (require (only-in file name ...))
+             (require (only-in file its-name ...))
              (provide procedures)
-             (define procedures (vector name ...)))
+             (define procedures (vector its-name ...)))
            (define its (late-procedures (module-path-index-join '(submod "." within) (variable-reference->module-path-index (#%variable-reference)))))
            (define name (late-procedure its at 'name)) ...))]))
 

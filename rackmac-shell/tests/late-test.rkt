@@ -1,16 +1,19 @@
 #lang racket/base
-;; What reads a file format is loaded when a file of it first needs that, and not when Rackmac starts (#1077, late.rkt).
+;; What reads a file format or asks a language model is loaded when that is first needed, and not when Rackmac starts (#1077, late.rkt).
 (require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "support.rkt" (only-in "../printing.rkt"))
 (define-runtime-path root "../..")
 
 (define libraries '("rackmac-docx/main.rkt" "rackmac-odf/main.rkt" "rackmac-rtf/main.rkt" "rackmac-iwork/main.rkt" "rackmac-old-office/doc.rkt" "rackmac-docling/main.rkt"
-                    "rackmac-mdslides/main.rkt" "rackmac-pptx/main.rkt" "rackmac-slides/main.rkt" "rackmac-flow/main.rkt" "rackmac-sheets/main.rkt" "rackmac-svg/main.rkt"))
+                    "rackmac-mdslides/main.rkt" "rackmac-pptx/main.rkt" "rackmac-slides/main.rkt" "rackmac-flow/main.rkt" "rackmac-sheets/main.rkt" "rackmac-svg/main.rkt"
+                    "rackmac-code/main.rkt" "rackmac-llm/main.rkt" "rackmac-mail/main.rkt" "rackmac-mail/decode.rkt" "rackmac-pdf/main.rkt" "rackmac-pdf/words.rkt"))
 (define (loaded) (for/list ([l (in-list libraries)] #:when (module-declared? (simple-form-path (build-path root l)) #f)) l))
 
 (test-case "Rackmac starts, with all of its parts, without any of them"
   (for ([l (in-list libraries)]) (check-pred file-exists? (build-path root l)))
   (start-shell!)
-  (check-equal? (loaded) '()))
+  (check-equal? (loaded) '())
+  ;; nor what reaches a network, or DrRacket's reader of code
+  (for ([l (in-list '(openssl net/http-client syntax-color/racket-lexer))]) (check-false (module-declared? l #f) (format "~a" l))))
 
 (test-case "what was not there at the start works in a part, and has only what is asked for loaded"
   (open-file! (put! "table.csv" "Name,Price\nTea,3.50\n"))

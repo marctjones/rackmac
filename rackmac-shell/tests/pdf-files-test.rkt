@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! window-root)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! [type! type-text!] window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-pdf/main.rkt" program) "../../rackmac-pdf/tests/stand-in.rkt"
          "../approvals.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../own-command.rkt" "../parts.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../printing.rkt") (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (define seen #f)

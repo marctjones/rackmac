@@ -6,12 +6,13 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/text.rkt" html->styled-text styled-text-properties styled-text-string)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties make-document property-set->list string->rope [document? text?])
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-mail/decode.rkt" bytes->text) "elsewhere.rkt" "page-words.rkt")
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "late.rkt" "page-words.rkt")
+(require-late "../rackmac-mail/decode.rkt" bytes->text)
 (provide
  (contract-out
   ;; The file as a document, or in words for the person why it cannot be shown. All of its text has the property 'page-file, the bytes.
   [read-web-page (-> bytes? (or/c string? text?))]
-  [empty-page text?]
+  [empty-page (-> text?)]
   [page-file (-> text? bytes?)]))      ; the bytes it was made from
 
 ;; Rally loads its reader of HTML when it is first used. That is here, and not in the background, where a module can be left half made (#923).
@@ -97,4 +98,4 @@
 ;; Pictures can be written out in the page itself, and are most of it then. Something short after the word is left, since it can be the page's own words.
 (define (without-data bytes) (regexp-replace* #px#"(?i:data):[a-zA-Z0-9+.;=/,%-]{1000}[a-zA-Z0-9+.;=/,%-]*" bytes #""))
 
-(define empty-page (compose (found "" '() '()) #""))
+(define (empty-page) (compose (found "" '() '()) #""))

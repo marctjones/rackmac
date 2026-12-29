@@ -57,15 +57,18 @@
   (define libraries (part-libraries written given))
   ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
   (define ordinary? (and (member '(full) given) (ordinary-part? written)))
-  (define c (make-compartment id path ((if ordinary? ordinary-space part-space) libraries) limits #:from from #:asked asked #:approved approved))
-  (define o (compartment-owner c))
   (define load-ms (limits-load-ms limits))
   (define lines? (not (eq? from 'shipped)))   ; an error of a part that somebody writes here names its line
+  (define ours? (and (current-home) (eq? from 'shipped)))
+  (define kept (and (not ordinary?)
+                    (or (and ours? (kept-part (compiled-folder (home-shipped (current-home))) written libraries))
+                        (and folder (kept-part folder written libraries #:lines? lines?)))))
+  (define space (or (and kept ours? (shared-space written libraries))
+                    ((if ordinary? ordinary-space part-space) libraries)))
+  (define c (make-compartment id path space limits #:from from #:asked asked #:approved approved))
+  (define o (compartment-owner c))
   (add-owner! o)
   (with-handlers ([(lambda (_) #t) (lambda (e) (unload! o) (raise e))])   ; stopped or failed half-way: nothing of it stays
-    (define kept (and (not ordinary?)
-                      (or (and (current-home) (eq? from 'shipped) (kept-part (compiled-folder (home-shipped (current-home))) written libraries))
-                          (and folder (kept-part folder written libraries #:lines? lines?)))))
     (cond
       [ordinary? (void)]
       [kept (declare-part! kept (compartment-space c))]
