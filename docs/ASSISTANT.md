@@ -23,6 +23,8 @@ A language model that works in Rackmac: on the documents you give it, and, when 
 
 Say what you want in the panel beside the document. The changes go in one after another while the model still writes, and nobody is asked first.
 
+- **The document is edited itself.** Every model is told to make what you ask for in the text, and not to answer with a corrected version or a suggestion. In the panel it says in a sentence what it did. It writes there when you ask a question.
+- **Which documents.** Markdown notes, code, `.csv` and other plain text. Word, `.odt`, `.rtf`, `.xlsx` and `.pptx` files it can only read so far, `.pptx` and `.ods` not even their text, and it says so.
 - **What changed is marked.** New words are green and underlined. Words that were taken out stand struck through in red where they were. Only the words that differ are marked. The marks are not in the text: they are not saved, printed, copied or found.
 - **Undo Changes**, in the panel and in the Edit menu, takes out everything the assistant changed that you have not kept, in every document it changed, and leaves what you typed meanwhile. It is a step of Undo itself, so Undo brings the changes back.
 - **Undo** in the document takes back all that one request changed as one step, "Assistant's Change". Where you typed between two of its changes, each side of that is a step of its own.
@@ -38,7 +40,8 @@ names and descriptions of what is in Rackmac, the code of parts, your own includ
 
 | Model | Where that goes |
 |---|---|
-| Claude, by Anthropic | to `api.anthropic.com` over TLS, with a key of yours. Claude Opus 5.6, the default, needs 30 days of retention at Anthropic. An organization with zero data retention can enter `claude-opus-5-5`. A claude.ai subscription does not work here: it takes an API key |
+| Claude, with an API key | to `api.anthropic.com` over TLS, with a key of yours. Claude Opus 5.6, the default, needs 30 days of retention at Anthropic. An organization with zero data retention can enter `claude-opus-5-5` |
+| Claude, through Claude Code | to the Claude Code that you installed on this computer and signed in to. It sends it to Anthropic, or wherever you set it up to, and it counts there as your use of Claude Code |
 | A model at an address | to that address. `localhost` stays on this computer. Ollama, llama.cpp, LM Studio and vLLM all speak what is needed. An address on another computer must be `https` |
 | An Ollama model whose name ends in `cloud` | to the program on this computer, which sends it on to Ollama's servers. The panel says that it leaves |
 
@@ -47,7 +50,12 @@ Rackmac can say only where it sends something. What the program at the address d
 **The key** is in the system's store of secrets, one for each host, and is sent to that host only. It is not in the settings, a file, or the log, and no part gets it. The conversation is only in memory and is gone when Rackmac
 quits. The log has the names of the tools that were used and no text.
 
-**When Claude declines.** Requests to Claude ask Anthropic to try another Claude model when the chosen one declines (`fallbacks`). It stays with Anthropic.
+**Claude Code as the way to Claude.** Rackmac uses it once you choose it in Settings, and from then on at every start, as you set Claude Code up: with its account and its usual model. It never goes over to it, or from it to another way, by itself. It does not sign you in, and does not ask for, read or keep that sign-in: where Claude Code is not installed or not signed in, the panel says so.
+Rackmac starts the program as it is, once for each answer, and gives it the conversation. It is started without tools, without your plugins, hooks and servers, and in an empty folder, and it is told not to keep the session. If it says that it has a tool all the same,
+Rackmac stops it. So it can do no more here than the other models: write, and ask Rackmac for one of the tools of the conversation. It may add words of its own to what is sent, which What Was Sent cannot show.
+This is another thing than [connecting Claude Code to Rackmac](CLAUDE-CODE.md), where you work in Claude Code.
+
+**When Claude declines.** Requests to Claude with a key ask Anthropic to try another Claude model when the chosen one declines (`fallbacks`). It stays with Anthropic.
 
 ## When a document gives orders
 
@@ -66,7 +74,7 @@ With Ollama: `ollama pull` a model that can use tools, choose "At the address be
 
 ## How it is built
 
-- `rackmac-llm` asks a model over HTTP, Claude's Messages API or OpenAI's chat completions, in Racket alone. It knows nothing of the editor.
+- `rackmac-llm` asks a model: Claude's Messages API or OpenAI's chat completions, in Racket alone, or runs Claude Code (`private/claude-code.rkt`). Claude Code is told of the tools in words, and writes a call as a marked piece of its answer. It knows nothing of the editor.
 - `rackmac-shell/assistant.rkt` has the conversation; `assistant-access.rkt` the levels; `assistant-tool-list.rkt` the tools as the model is told of them, and `assistant-tools.rkt` what they do; `assistant-review.rkt` the window that asks; `assistant-changes.rkt` what the assistant changed, its marks and taking it back, over `word-edits.rkt`, which finds the words that differ; `assistant-sent.rkt` the window with what was sent; `assistant-model.rkt` the choice of model and the key. This is
   the shell's, because it decides what may be reached: a part that drew its own questions could answer them.
 - `rackmac-parts/assistant` draws the panel and has the menu, over the service `assistant`. It can be copied and changed like any part. **A part with `(call (service assistant))` can read the conversation and ask the model with what is in

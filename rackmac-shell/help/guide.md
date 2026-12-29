@@ -83,7 +83,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 ## Have the assistant change a document
 
-Choose a model in Settings, under Assistant. Then choose Show the Assistant in the Assistant menu, type what you want, such as "make the second paragraph shorter", and press Send.
+Choose a model in Settings, under Assistant: Claude with an API key, Claude through a Claude Code that you are signed in to on this computer, or a model of your own. Then choose Show the Assistant in the Assistant menu, type what you want, such as "make the second paragraph shorter", and press Send.
 
 The document changes as the answer comes. New words are green and underlined, and words that were taken out are struck through in red. **Undo Changes** takes all of it back and leaves what you typed yourself. **Keep** takes the marks away. **What Was Sent** shows what went to the model.
 

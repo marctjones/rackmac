@@ -24,9 +24,9 @@
   (current-namespace fresh)
   (define arguments (vector->list (current-command-line-arguments)))
   (cond [(and (pair? arguments) (equal? (car arguments) "--racket")) (run-files! (map path->complete-path (cdr arguments)))]
-        [else (define for-claude-code? (equal? arguments (list (dynamic-require (file "program.rkt") 'mcp-argument))))
-              ((dynamic-require (file "program.rkt") 'run-by!) program '("--racket"))
-              ;; mcp.rkt is what Claude Code starts to reach the Rackmac that runs (docs/CLAUDE-CODE.md): a program without a window, and no second Rackmac
+        [else ((dynamic-require (file "program.rkt") 'run-by!) program '("--racket"))
+              ;; what Claude Code starts to reach the Rackmac that runs (docs/CLAUDE-CODE.md): a program without a window, and no second Rackmac
+              (define for-claude-code? (equal? arguments (list (dynamic-require (file "program.rkt") 'mcp-argument))))
               (dynamic-require `(submod ,(file (if for-claude-code? "mcp.rkt" "main.rkt")) main) #f)]))
 ;; On a thread of its own, where an error is written and not told in a box as one of Rackmac's own start is (rally-bundle/start.rkt). It ends the program
 ;; from there: what the system refused may leave Racket between two threads, and then it takes a thread's end for a fault of its own.

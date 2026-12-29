@@ -10,8 +10,8 @@
 (define between void)         ; what happens after each call has come
 (define heard '())            ; what the model was asked: (list turns tools), the newest first
 (define script '())           ; what it says, in order: a reply, or a procedure that makes one
-(ask-with! (lambda (_m turns #:system _system #:tools tools #:on-text on-text #:on-call on-call)
-             (set! heard (cons (list turns (map tool-description-name tools)) heard))
+(ask-with! (lambda (_m turns #:system system #:tools tools #:on-text on-text #:on-call on-call)
+             (set! heard (cons (list turns (map tool-description-name tools) (hasheq 'system system)) heard))
              (define next (if (null? script) (says "Done.") (first script)))
              (unless (null? script) (set! script (rest script)))
              (define r (if (procedure? next) (next) next))
@@ -287,6 +287,19 @@
   (check-false (string-contains? (text-in source) "Shouts"))
   (change-workspace! (focus-change note)) (turns))
 
+;; Each way to a model gets the same instructions and the same tool: what differs is only how they are put.
+(test-case "every model is told to work in the document, and not to answer with a corrected version"
+  (start-over! "x\n")
+  (ask! "Correct this")
+  (define system (hash-ref (third (first heard)) 'system))
+  (check-regexp-match #rx"do in the document with change_document" system)
+  (check-regexp-match #rx"Do not put the corrected version or a list of suggestions here" system)
+  (check-not-false (member "change_document" (second (first heard))))
+  (define in-words (system-for-model (model 'claude-code "/claude" "" #f) system (list (tool-description "change_document" "Changes." (hasheq)))))
+  (check-true (string-prefix? in-words system))
+  (check-regexp-match #rx"## change_document" in-words)
+  (for ([service '(anthropic openai)]) (check-equal? (system-for-model (model service "https://example.com" "m" #f) system '()) system)))
+
 (test-case "all that was sent can be read, without the key"
   (start-over! "secret plan\n")
   (ask! "Look" (calls "read_document" 'document number) (says "Seen."))
@@ -323,6 +336,71 @@
   (for ([f (in-directory person)] #:when (file-exists? f)) (check-false (regexp-match? #rx#"sk-very-secret" (file->bytes f)) (path->string f)))
   (set-key! anthropic-address #f)
   (set-setting! 'assistant.service 'none))
+
+;; A stand-in for the program, which is only looked for here and never started: claude-code-test.rkt of rackmac-llm starts one.
+(unless (eq? (system-type 'os) 'windows)
+  (test-case "Claude Code is used only when it was chosen and is there, and without a key of Rackmac's"
+    (define folder (make-temporary-directory))
+    (define path (getenv "PATH"))
+    (define program (build-path folder "claude"))
+    (new!)
+    (set-setting! 'assistant.service 'claude-code)
+    (putenv "PATH" (path->string folder))
+    (define installed? (with-handlers ([exn:fail:user? (lambda (_) #f)]) (chosen-model) #t))      ; one of this computer's, in a folder of its own
+    (unless installed?
+      (check-exn #rx"was not found on this computer" (lambda () (send! "Hello")))
+      (check-regexp-match #rx"not found.*nothing is sent" (hash-ref (assistant-now) 'where)))
+    (display-to-file "#!/bin/sh\nexit 1\n" program)
+    (file-or-directory-permissions program #o755)
+    (define m (with-key (chosen-model)))
+    (check-equal? (list (model-service m) (model-address m) (model-name m) (model-key m)) (list 'claude-code (path->string program) "" #f))
+    (check-regexp-match #rx"leaves this computer.*account that you signed in to" (hash-ref (assistant-now) 'where))
+    (set-setting! 'assistant.claude-code-model " opus ")
+    (check-equal? (model-name (chosen-model)) "opus")
+    (set-setting! 'assistant.claude-code-model "")
+    (putenv "PATH" path)
+    (set-setting! 'assistant.service 'none)
+    (delete-directory/files folder)))
+
+;; The runs are processes of their own, with a stand-in for the program first in their PATH. It has the nonce and the document's number from what it is given.
+(define claude-stand-in #<<END
+#!/bin/sh
+here=$(dirname "$0")
+while [ "$1" != --system-prompt-file ]; do shift; done
+nonce=$(sed -n 's/.*<call-\([0-9a-f]*\) .*/\1/p' "$2" | head -n 1)
+said=$(cat)
+echo '{"type":"system","subtype":"init","tools":[]}'
+if [ -e "$here/signed-out" ]; then
+  echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in \u00b7 Please run /login"}'
+  exit 1
+fi
+case "$said" in
+  *'"results"'*) echo '{"type":"result","subtype":"success","is_error":false,"result":"It is shorter.","stop_reason":"end_turn"}' ;;
+  *) number=$(printf %s "$said" | sed 's/.*these documents: \([0-9]*\) .*/\1/')
+     printf '%s\n' "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"<call-$nonce name=\\\"change_document\\\">{\\\"document\\\":$number,\\\"changes\\\":[{\\\"old_text\\\":\\\"very long\\\",\\\"new_text\\\":\\\"short\\\"}]}</call-$nonce>\"}}}"
+     echo '{"type":"result","subtype":"success","is_error":false,"result":"","stop_reason":"end_turn"}' ;;
+esac
+END
+  )
+(unless (eq? (system-type 'os) 'windows)
+  (test-case "once Claude Code is chosen, the next start uses it without another step, and stays with it when it is signed out"
+    (define somebody (make-temporary-directory "person-~a"))
+    (define bin (make-temporary-directory "bin-~a"))
+    (define path (getenv "PATH"))
+    (display-to-file claude-stand-in (build-path bin "claude"))
+    (file-or-directory-permissions (build-path bin "claude") #o755)
+    (define its (path->string (put! "Long.md" "A very long text.\n")))
+    (dynamic-wind
+     (lambda () (putenv "PATH" (string-append (path->string bin) ":" path)))
+     (lambda ()
+       (run-until-ready somebody "choose-claude-code")
+       (check-equal? (run-until-ready somebody "ask-assistant" its)
+                     '(((person . "Shorter, please") (assistant . "It is shorter.")) "A short text.\n" claude-code))
+       (display-to-file "" (build-path bin "signed-out"))
+       (define after (run-until-ready somebody "ask-assistant" its))
+       (check-regexp-match #rx"^Claude Code is not signed in" (cdr (last (first after))))
+       (check-equal? (rest after) '("A very long text.\n" claude-code)))
+     (lambda () (putenv "PATH" path) (delete-directory/files bin) (delete-directory/files somebody #:must-exist? #f)))))
 
 (test-case "hidden characters are written out"
   (check-equal? (with-hidden-shown "a\u202Eb\u200B\tc\n") "a\\u{202e}b\\u{200b}\tc\n")

@@ -1038,7 +1038,8 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 - **An error names its line.** A part that is not one of Rackmac's own is compiled so that it remembers which of its lines it is at (`private/line-marks.rkt`):
   a call has a continuation mark where its line is another than that of what is around it. `error-line` reads the newest one, or the place that Racket's reader and
   compiler give. It makes such a part slower, by a third to a half in programs that do nothing but call; Rackmac's own parts are compiled without it.
-  The source is compiled plainly first, under the weaker code inspector, so what that refuses is refused as before.
+  The lines are marked while the module is expanded, under the weaker code inspector (`private/line-begin.rkt`), so what that refuses is refused, and each module is
+  expanded once: that runs the macros' code of every library under it, which takes longer than most modules' own text.
 - **`try-in-part`** runs expressions and definitions in the part's main module: with that module's names, the part language with its list of libraries, and the part's guard, inspector, grants and
   memory limit. Typing it is the approval ([TRUST.md](TRUST.md) §8). It has no deadline: ending the thread that called it ends it. A mistake is given back and is no failure of the part's,
   so the part is not turned off for it. No part may call it.

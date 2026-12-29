@@ -24,10 +24,10 @@
 (declare! 'assistant.ask-first boolean? #f "Whether the assistant shows you each change to a document before it is made.")
 (void
  (register! 'settings-item 'assistant.level
-            (settings-item "New conversations" "What the assistant may do when you begin. More than content, the programming of Rackmac, you allow for one conversation at a time, in the panel." "Assistant" 85
+            (settings-item "New conversations" "What the assistant may do when you begin. More than content, the programming of Rackmac, you allow for one conversation at a time, in the panel." "Assistant" 86
                            '(choice (content . "Change documents") (read . "Read only"))))
  (register! 'settings-item 'assistant.ask-first
-            (settings-item "Show each change first" "Without this, changes to the text of your documents are made at once, marked in the text, and taken back with one button. Programs, settings and commands are always shown first." "Assistant" 86 'switch)))
+            (settings-item "Show each change first" "Without this, changes to the text of your documents are made at once, marked in the text, and taken back with one button. Programs, settings and commands are always shown first." "Assistant" 87 'switch)))
 
 ;; ---- what is kept ---------------------------------------------------------------------------------------
 
@@ -100,7 +100,10 @@
 
 (define (how-to-change)
   (string-append
-   "Read a document before you change it. When the person asks for a change, make it with change_document instead of writing the new text here, and change nothing that they did not ask for. "
+   "You work in the document itself, as somebody who sits at it, and not beside it as an adviser. Whatever the person wants done to its text, such as a correction, a rewrite, an addition, a deletion, a translation or a draft, do in the document with change_document. "
+   "Do not put the corrected version or a list of suggestions here instead, and do not ask whether to go ahead: they see each change and can take it back. If what they want can be read in more than one way, make the most likely change. "
+   "Write text here only when they ask a question about the document or ask to see something here. If a document can only be read, say so in one sentence. "
+   "Read a document before you change it, and change nothing that they did not ask for. "
    (if (changes-at-once?)
        "Your changes go into the document at once, where the person sees them marked and can take all of them back with one button. So call change_document once for each place, all in one answer, from the top of the document down, and afterwards say in one short sentence what you did."
        "The person is shown each change and allows it or not. So put all that belongs together into one call.")))
@@ -260,7 +263,9 @@
   (let* ([t (talk-now)] [level (talk-level t)] [turns (reverse (talk-turns t))])
     (if (null? turns)
         (show-sent! "Nothing was sent in this conversation yet." "")
-        (show-sent! (where-it-goes (talk-model t)) (sent-in-words (system-for level) (tools-for level) turns)))))
+        (let* ([m (talk-model t)] [in-words? (eq? (model-service m) 'claude-code)])      ; then the tools are in the instructions
+          (show-sent! (if in-words? (string-append (where-it-goes m) " It may add words of its own, which Rackmac does not see.") (where-it-goes m))
+                      (sent-in-words (system-for-model m (system-for level) (tools-for level)) (if in-words? '() (tools-for level)) turns))))))
 
 ;; ---- the service --------------------------------------------------------------------------------------------
 
