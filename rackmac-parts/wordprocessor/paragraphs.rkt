@@ -219,9 +219,4 @@
    (for/list ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
      (line-decoration (paragraph-start document (breaks-of document (first n)))
                       #:prefix-style (label-style (said document (first n)))
-                      #:prefix (let ([label (as-text-signs (second n))]) (if (eq? (third n) 'nothing) label (string-append label " ")))))))
-;; Of the signs that a computer shows as little pictures in colour when the text's font lacks them, the nearest one that it does not. Rally cannot be asked for the
-;; text form (rally #534). Those without such a neighbour stay.
-(define text-signs
-  (for/hash ([from (in-string "♦♥♣♠❤❣▶☎✂✏✒✝✡✳✴❄❇➡☝↔↕↖↗↘↙")] [to (in-string "◆♡♧♤♡♡►☏✁✎✑✞✶✱✷❅❈➔☞⟷⇕⇖⇗⇘⇙")]) (values from to)))
-(define (as-text-signs label) (string->immutable-string (list->string (for/list ([c (in-string label)]) (hash-ref text-signs c c)))))
+                      #:prefix (let ([label (second n)]) (if (eq? (third n) 'nothing) label (string-append label " ")))))))

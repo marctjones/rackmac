@@ -2,9 +2,9 @@
 ;; Print and Export as PDF (rackmac #777, #902). Nothing reaches a printer: the window is not on the screen, and its print dialog answers what the test says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
          (only-in "../../rally/rally/main.rkt" call-soon print-page-draw print-page-height print-page-width)
-         (only-in "../../rally/rally/test.rkt" current-print-answer press!) (only-in "../../rally/rally/editor.rkt" selection-cursor)
+         (only-in "../../rally/rally/test.rkt" current-print-answer press!) (only-in "../../rally/rally/editor.rkt" selection-cursor selection-single)
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         "../../rackmac-kernel/main.rkt" "../../rackmac-docx/tests/build.rkt" "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../../rackmac-docx/tests/build.rkt" "../../rackmac-odf/main.rkt" "../../rackmac-rtf/main.rkt" "../files.rkt" "../folders.rkt" (only-in "../on-paper.rkt" current-paper) (only-in "../outline.rkt" headings-in) "../printing.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 (define printed-so-far '())      ; (cons title pages) of each time the dialog was asked for
 ;; By a command, since what a command leaves for later runs with the parameters of the kernel's own thread.
 (define-command (stand-in) #:title "Stand In" #:help "Answers the print dialog."
@@ -193,6 +193,47 @@
   (stop)
   (void (pages view))        ; asked for after it, and there before
   (check-false given))
+
+;; Many turns, since Rally makes a text's pages a few milliseconds at a time.
+(define (turns-of name text)
+  (define view (opened name text))
+  (define-values (turns made) (values 0 #f))
+  (define (turn) (unless made (set! turns (add1 turns)) (void (call-soon turn))))
+  (void (pages-of (record view) (current-workspace) view (lambda (its) (set! made its)) raise))
+  (void (call-soon turn))
+  (until "the pages" (lambda () made))
+  (values turns made view))
+(test-case "the window has turns while the pages of one long text are made, and what stops the work ends it in the middle"
+  (define-values (turns made view) (turns-of "one long.md" (string-append* (for/list ([n 400]) (format "## Part ~a\n\nIts words go on for a while, and then they end.\n\n" n)))))
+  (check-true (> (length made) 20))
+  (check-true (> turns 20) (format "~a turns" turns))
+  (for ([page (in-list made)]) (check-true (> (inked page) 300)))
+  (define-values (given n) (values #f 0))
+  (define stop (pages-of (record view) (current-workspace) view (lambda (its) (set! given its)) raise))
+  (define (turn) (set! n (add1 n)) (if (= n 8) (stop) (void (call-soon turn))))
+  (void (call-soon turn))
+  (until "the middle" (lambda () (= n 8)))
+  (check-equal? (length (pages view)) (length made))
+  (check-false given))
+
+(test-case "a table far down in a long note is made for the paper too, and nothing in it is selected there"
+  (define text (string-append (string-append* (for/list ([n 300]) (format "Paragraph ~a has a few words.\n\n" n))) "| Name | Sum |\n|---|---|\n| Ann | 12 |\n\nThe end\n"))
+  (define view (opened "table below.md" text))
+  (define last-page (inked (last (pages view))))
+  (check-true (> last-page 1000))
+  (define at (caar (regexp-match-positions #rx"Ann" text)))
+  (update-view! view #:selection (selection-single at (+ at 3)))
+  (check-equal? (inked (last (pages view))) last-page))
+
+(test-case "what goes wrong while the pages are made is told, and the next document is made all the same"
+  (define wrong (register! 'text-decorations 'wrong (lambda (_record) (list (lambda _ (if (current-paper) (error "no such look") (quote ())))))))
+  (define view (opened "wrong.txt" "words\n"))
+  (define said #f)
+  (void (pages-of (record view) (current-workspace) view void (lambda (e) (set! said (exn-message e)))))
+  (until "the failure" (lambda () said))
+  (check-regexp-match #rx"no such look" said)
+  (unregister! wrong)
+  (check-equal? (length (pages view)) 1))
 
 (test-case "Stop ends the making of a long document's pages, and says so"
   (define words (string-append* (for/list ([n 60]) (p (format "Line ~a of a text that goes on for quite some time" n)))))

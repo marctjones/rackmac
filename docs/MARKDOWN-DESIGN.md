@@ -335,8 +335,9 @@ for generated documents (the Today view, imports). It is not used to save the us
   saved as regression fixtures. Skips cleanly when the package is absent.
 - **Pathological inputs**: cmark's `pathological_tests.py` cases (nested brackets, unclosed emphasis runs, deep
   block quotes) at 10⁴–10⁵ repetitions must take a time that grows with the length: a text against its length in quarters of it, never against a fixed time.
-- **Benchmarks** (`bench.rkt`): the three fixtures from §0, printing block-pass, inline-pass and total; a test
-  asserts the §3.1 budgets with a 3× margin so CI does not flake.
+- **Benchmarks** (`bench.rkt`): the three fixtures from §0, printing block-pass, inline-pass and total, to
+  compare with earlier runs on the same machine. `keystroke-test.rkt` checks that a keystroke costs at most a third of
+  parsing the whole note; nothing is held to a fixed time (#1065).
 - **Editor integration** stays in `tests/` as the old re-plan plans: parse → style → `get-text` byte-identical, goldens.
 
 ## 6. Module layout, public API, phased plan
@@ -415,7 +416,7 @@ Sizes as in the old re-plan (`S` under half a day, `M` one to two days, `L` thre
 about three weeks of the seven in the old re-plan §2, two more than the scanner estimate; the owner is asked to accept that
 cost for a parser the whole product stands on, or to move `mdlib-edits` and `mdlib-bench` below the cut line. The
 performance acceptance replaces `md-parser`'s "5,000-line note under 50 ms": the 5,500-line, 300 KB fixture in
-§0 is the larger document, and its budget is 60 ms for a full parse, 10 ms for a keystroke.
+§0 is the larger document. Its times are compared with earlier ones, not with a limit.
 
 **v0.3 First notes**: correct, positioned, memoized; may fail rare spec examples as long as it degrades to plain text.
 
@@ -429,13 +430,13 @@ performance acceptance replaces `md-parser`'s "5,000-line note under 50 ms": the
 | `mdlib-parser` | `parser` object, inline memo keyed by content and refmap fingerprint, `parser-reparse!`, `change-report` | M | incremental-test: 10,000 random edits over the fixtures, `reparse == parse`; a keystroke in the 300 KB fixture under 10 ms including report | `mdlib-blocks`, `mdlib-inlines` |
 | `mdlib-runs` | `style-runs`, `markup-tokens`, `block-layouts`, `block-at` | S | runs non-overlapping and role-stacked; tokens disjoint; every fixture char covered | `mdlib-parser` |
 | `mdlib-edits` | Token-based edit operations of §4.4 for `md-format-commands`, `md-lists-enter`, task toggle | M | each operation's diff touches only the tokens it names; toggling twice is the identity; tests across nested markup | `mdlib-runs` |
-| `mdlib-bench` | Fixtures (150 KB notes, 300 KB / 5,500 lines, `spec.txt`), block/inline split, budgets with 3× margin | S | 150 KB full parse ≤ 40 ms, block pass ≤ 5 ms at 300 KB, numbers recorded in this document | `mdlib-parser` |
+| `mdlib-bench` | Fixtures (150 KB notes, 300 KB / 5,500 lines, `spec.txt`), block/inline split | S | numbers recorded in this document | `mdlib-parser` |
 
 _Measured (#324, 2026-09-26; Racket 9.3 CS, Apple Silicon, `rackmac-markdown/tests/bench.rkt`, stable over three
 runs):_ `notes-150k.md` (150,298 chars) block 3 ms / inline 19 ms / full 20 ms; `notes-300k.md` (300,010 chars,
 5,262 lines) block 8 ms / inline 41 ms / full 46 ms; spec-derived text (14,818 chars) 1 / 2 / 3 ms; a keystroke on
-the 300 KB fixture averages 10.4 ms (reparse and style runs). Both budgets hold with more than 3× headroom; the
-tests assert them with a 3× margin, and 5× more on CI runners.
+the 300 KB fixture averages 10.4 ms (reparse and style runs). In a cloud
+container on 2026-12-29 a keystroke took 0.4 to 1.1 ms there, and the whole note 77 to 95 ms.
 
 **v0.4 Tasks and links**: conformance is the release gate.
 
@@ -460,7 +461,7 @@ tests assert them with a 3× margin, and 5× more on CI runners.
    makes typing independent of it, but the first render of a large note and every reference-definition edit pay it,
    and a keystroke inside one huge paragraph (pasted text without blank lines) re-parses that whole paragraph.
    Mitigation: hand-written scanners, no per-node contracts, a "20 KB single paragraph under 10 ms" line in
-   `mdlib-bench`, and the budgets as a gate, not a hope.
+   `mdlib-bench`.
 3. **Extensions versus conformance.** Wiki links, tags and dates change what `[[x]]`, `#x` and digits mean. The
    flags keep the spec suite honest, but the editor always runs with them on, so their corner cases (a `#` inside a
    URL, a date inside a citation) need their own corpus, owned by `mdlib-ext`.

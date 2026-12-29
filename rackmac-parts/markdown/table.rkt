@@ -139,7 +139,7 @@
           [(signal-peek lines) (show-lines! el (cdr (signal-peek lines)))]
           [else (call-soon (lambda () (unless (signal-peek lines) (give-back! el))))]))
   (again! #f)
-  (call-soon (lambda () (take-selection! el)))
+  (unless (text-round-paper? round) (call-soon (lambda () (take-selection! el))))
   (define (sizes-again! _) (measure-columns! el) (invalidate! el '(measure)))
   (define stops
     (list (hear-round! round (lambda () (call-soon (lambda () (when (signal-peek lines) (put! el 'mirrored #f) (take-selection! el))))))
