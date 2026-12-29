@@ -42,7 +42,9 @@
   [without-odf-slide (-> odf-slides? string? odf-slides?)]))
 
 ;; first: the tree as it was read. new: name -> the bytes of a picture that was put in.
-(struct odf-slides (file first root new))
+(struct odf-slides (file first root new)
+  #:property prop:equal+hash
+  (list (lambda (a b _equal) (odf-slides-same? a b)) (lambda (p _hash) (eq-hash-code (odf-slides-root p))) (lambda (p _hash) (eq-hash-code (odf-slides-file p)))))
 (struct odf-difference (root new))
 (define moved-on "The slides have changed since. Try it again.")
 (define (gone) (raise-user-error moved-on))
