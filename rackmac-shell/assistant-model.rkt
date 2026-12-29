@@ -9,7 +9,8 @@
  (contract-out
   [chosen-model (-> model?)]                      ; without its key; raises, in words for the person, when there is none that can be asked
   [with-key (-> model? model?)]                   ; to ask it with
-  [where-it-goes (-> (or/c #f model?) string?)]   ; what is said to it goes there: a sentence that always shows
+  [where-it-goes (-> (or/c #f model?) string?)]   ; what is said to it goes there: said before the first question, and with What Was Sent
+  [where-in-short (-> (or/c #f model?) string?)]  ; the same in a few words, which always show
   [same-model? (-> model? model? boolean?)]
   [set-key! (-> string? (or/c #f string?) void?)]))  ; for an address; #f takes it away
 
@@ -65,6 +66,12 @@
         [(stays-here? m) (format "What you ask and what it reads goes to ~a, by the program at ~a on this computer." (model-name m) (model-address m))]
         [(address-on-this-computer? m) (format "~a is a cloud model: what you ask and what it reads leaves this computer, through the program at ~a." (model-name m) (model-address m))]
         [else (format "What you ask and what it reads leaves this computer and goes to ~a, for ~a." (host-of (model-address m)) (model-name m))]))
+(define (where-in-short m)
+  (cond [(not m) (where-it-goes m)]
+        [(eq? (model-service m) 'claude-code) "Leaves this computer, through Claude Code."]
+        [(stays-here? m) (format "Stays on this computer: ~a." (model-name m))]
+        [(address-on-this-computer? m) (format "Leaves this computer: ~a is a cloud model." (model-name m))]
+        [else (format "Leaves this computer, to ~a." (host-of (model-address m)))]))
 (define (address-on-this-computer? m) (stays-here? (struct-copy model m [name "x"])))
 
 ;; ---- the key --------------------------------------------------------------------------------------------

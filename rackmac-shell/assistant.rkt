@@ -72,7 +72,7 @@
   (define t (talk-now))
   (define m (or (talk-model t) (with-handlers ([exn:fail? (lambda (_) #f)]) (chosen-model))))
   (hasheq 'level (talk-level t) 'level-title (level-title (talk-level t)) 'level-words (level-words (talk-level t))
-          'where (string->immutable-string (where-it-goes m))
+          'where (string->immutable-string (where-it-goes m)) 'where-in-short (string->immutable-string (where-in-short m))
           'documents (for/list ([d (in-list (documents-of t))]) (string->immutable-string (document-title d)))
           'lines (reverse (let ([w (talk-writing t)]) (if (and w (not (string=? w ""))) (cons (cons 'assistant w) (talk-lines t)) (talk-lines t))))
           'busy? (busy? t) 'doing (talk-doing t) 'asks-first? (not (changes-at-once?))

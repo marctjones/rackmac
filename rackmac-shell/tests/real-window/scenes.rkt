@@ -439,7 +439,7 @@
   (until "the marks to be gone" (lambda () (not (shown 'button #rx"^Keep$"))))
   (sleep 0.5)
   (look! "assistant-taken-back")
-  (click-on! 'button #rx"^Redo$")
+  (click-on! 'button #rx"^Redo Changes$")
   (text-is! view whole)
   (sleep 0.5)
   (look! "assistant-done-again")

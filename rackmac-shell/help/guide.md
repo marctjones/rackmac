@@ -92,7 +92,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 
 Choose a model in Settings, under Assistant: Claude with an API key, Claude through a Claude Code that you are signed in to on this computer, or a model of your own. Then choose Show the Assistant in the Assistant menu, type what you want, such as "make the second paragraph shorter", and press Send.
 
-The document changes as the answer comes: notes, Word documents, code and other text, and the cells of .xlsx sheets. New words are green and underlined, and words that were taken out are struck through in red. A changed cell has a green frame. **Undo Changes** takes back your last request and leaves what you typed yourself; again takes back the one before. **Redo** goes forward again. With two or more requests, **Requests** lists them, and **Undo Back to Here** goes back to before any of them. **Keep** takes the marks away. **What Was Sent** shows what went to the model.
+The document changes as the answer comes: notes, Word documents, code and other text, and the cells of .xlsx sheets. New words are green and underlined, and words that were taken out are struck through in red. A changed cell has a green frame. **Undo Changes** takes back your last request and leaves what you typed yourself; again takes back the one before. **Redo Changes** goes forward again. With two or more requests, **Requests** lists them, and **Undo Back to Here** goes back to before any of them. **Keep** takes the marks away. **What Was Sent** shows what went to the model.
 
 ## Get something back
 
