@@ -1080,7 +1080,7 @@ text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racke
 (register! 'command 'say-where (make-command 'say-where say-where #:title "Say Where" #:help "Says which text is edited."))
 }|
 
-@example[#:libraries '(racket/list rackmac/shell rackmac/text) #:needs '((documents read))]|{
+@example[#:libraries '(racket/list rackmac/elements rackmac/shell rackmac/text) #:needs '((documents read) (view elements))]|{
 (register! 'command 'tidy-lines
            (make-command 'tidy-lines (lambda (context) (void)) #:title "Tidy Lines" #:help "Puts the chosen lines in order."))
 (register! 'setting 'example.sort (make-setting-spec 'example.sort symbol? 'up #:doc "Which way lines are sorted."))
@@ -1101,8 +1101,9 @@ text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racke
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
-(register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
-(list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
+(define log-words (kind-words "Log" "Logs" "New &Log" 50))
+(register! 'kind-words 'log log-words)
+(list (kind-words-name log-words) (kind-words-order log-words))
 (define counted (beside-view 'line-count 'without-count #f (lambda (p caret go! alone?) (element-view "Line count" (lambda () (text "3 lines"))))))
 (register! 'text-beside 'log counted #:scope (in-kind 'log))
 (list (beside-view? counted) (beside-view-when counted) (beside-view-off counted) (beside-view-alone counted) (procedure? (beside-view-make counted)))
@@ -1393,7 +1394,7 @@ the other's: Rackmac writes no other. Archive Heading needs a @tt{text-sections}
 What an entry of the kind @tt{line-break} gives for a line break that is typed: the @tt{edits} that are made in its place, each from, to and the words there, as one step of Undo that is called @tt{label}, and where the caret is then, in the text
 after them. The first entry that gives one is taken. With @racket[#f] from all of them, and where one fails, Enter is a line break.}
 
-@example[#:libraries '(rackmac/shell) #:needs '((documents read))]|{
+@example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
 ;; Enter in a line that begins with > begins the next one so too
 (register! 'document-kind 'quotes (make-text-kind 'quotes #:doc "Quotes." #:files '("*.quotes")))
 (define (next-quote record at)
