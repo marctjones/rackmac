@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the kernel is made of (#878, docs/KERNEL.md §1 and §2): it requires no GUI and nothing of Rackmac or Rally but the
-;; text package; its modules are in one order; and its state is in five boxes, the kept cells and the clock of each call, with no other mutation.
+;; text package; its modules are in one order; and its state is in five boxes, the kept cells, the functions of parts that can be changed and the clock of each call, with no other mutation.
 (require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
 
 (define-runtime-path package-dir "..")
@@ -9,10 +9,10 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("awake" "text" "line-marks" "line-begin" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
+  '("awake" "text" "line-marks" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
     "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "space" "context" "run-log" "narrow" "trace"
-    "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
-    "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "running" "doors" "libraries" "part-forms" "part" "question" "trying" "loader" "start"))
+    "invoker" "live" "line-begin" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
+    "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "running" "doors" "libraries" "part-forms" "part" "unasked" "question" "trying" "loader" "start"))
 (define libraries
   (list->set
    '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
@@ -79,6 +79,7 @@
     ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
     ("compartment" box 1) ("compartment" unbox 2) ("compartment" box-cas! 2)
     ("invoker" box 1) ("invoker" unbox 1) ("invoker" set-box! 1)
+    ("live" box 2) ("live" unbox 6) ("live" box-cas! 2) ("live" #:mutable 3)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("run-log" box 1) ("run-log" unbox 4) ("run-log" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)
@@ -92,7 +93,7 @@
   (let walk ([f forms])
     (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
 
-(test-case "state is in five boxes, the kept cells, the clocks and what follows a command, and nothing else is mutated"
+(test-case "state is in five boxes, the kept cells, the functions that can be changed, the clocks and what follows a command, and nothing else is mutated"
   (define found
     (for*/list ([p (in-list (append privates doors))]
                 [words (in-value (words-of p))]

@@ -3,7 +3,7 @@
 ;; address of the web, a file or a place in this file. Links that would run something, such as shell: and elisp:, stay what they are,
 ;; and Rackmac says that it does not open them.
 (require racket/list racket/string "parser.rkt" "edits.rkt")
-(provide link-at-place title-of commented?)
+(provide link-at-place title-of commented? unescaped whole-address place-of)
 
 (define (inside-text s n) (substring s (node-inside n) (node-inside-end n)))
 (define (stop n) (- (node-end n) (node-blank n)))

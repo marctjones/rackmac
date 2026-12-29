@@ -138,8 +138,8 @@
 ;; ---- opening and saving --------------------------------------------------------------------
 
 (define not-a-document "it is damaged, or it is not a .docx file.")
-(define (open-docx src)
-  (define pk (if (pkg? src) src (read-package src)))
+(define (open-docx src #:read-before? [read-before? #f])
+  (define pk (if (pkg? src) src (read-package src #:read-before? read-before?)))
   (define main (main-document-name pk))
   (define d (or (package-xdoc pk main)
                 (refuse-file not-a-document)))

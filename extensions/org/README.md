@@ -39,7 +39,12 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 
 **Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
 
-**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; run code; export; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
+**Export**, in the menu File, makes a Word file, a web page or a Markdown file; the Org file stays as it is. Export as PDF and Print are Rackmac's own and print the text as it shows. What goes along is as in Emacs: nothing under `:noexport:` or `COMMENT`, only
+what has the tag `export` if anything has, no properties, planned days or `LOGBOOK`, and of a block of code what `:exports` says. Of `#+OPTIONS:` it follows `title`, `author`, `date`, `email`, `todo`, `tags`, `pri`, `tasks`, `stat`, `arch`, `d`, `p`, `c`, `prop`, `^`, `-`,
+`*`, `<`, `f`, `|`, `:`, `e` and `\n`. Macros of the file are filled in. No code is run, so a result that is not in the file yet is missing, and you are told. Otherwise than in Emacs there is no table of contents, headings have no numbers, and a formula of LaTeX is only its text.
+What is written for HTML alone goes only into the Markdown file. `#+INCLUDE:`, bibliographies and `\to` and other names that only Org has are not filled in.
+
+**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; run code; export to LaTeX, OpenDocument or slides; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|
@@ -50,6 +55,8 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 | `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
 | `agenda.rkt`, `match.rkt` | What each day has, and what a search finds |
 | `agenda-panel.rkt` | The panel Org Agenda and its commands |
+| `export.rkt`, `exports.rkt` | An Org file as Markdown, and the commands that make a Word file, a web page or a Markdown file of it |
+| `code.rkt` | What is in a block of code, what its header says, and where its result stands |
 | `sections.rkt` | What a heading has under it, how it reads under another one, and what an archive has |
 | `clocks.rkt` | What is being timed, how long headings took, and tables of that |
 | `main.rkt` | Registers all of it |

@@ -76,4 +76,19 @@ Where ours differ on purpose:
 - When the title has a date with a time, Emacs gives that time to the heading's other dates as well; ours does not.
 - The agenda begins today and not on Monday, and has only days on which there is something. Its lines are in ours' own order: by time, then what is overdue or due, planned, only happens, and is due later.
 
+**Export** was compared with the same Emacs (`org-export-as` to HTML, with nothing run) on the files here, some 600 random ones and one file under 24 lines of `#+OPTIONS:`: which headings, blocks, words and marks come out, not how the HTML is written. What Emacs does, and ours too:
+
+- When a heading has the tag `export`, only such ones go along with all under them, and the headings above them with their own text. The heading "Footnotes" stays out with all in it.
+- The highest heading that goes along is of the first level. A task that is archived shows as its heading alone.
+- A result stands in the export only when `:exports` is `both` or `results`. A property `header-args` takes the place of the one above it, and `header-args+` adds to it.
+- A row of a table that begins with `/`, a first column of nothing but `#`, `!`, `$`, `*`, `_`, `^` and `/`, and a row of widths such as `<r10>` are not in it. Numbers in half the cells or more put a column to the right.
+- `--` and `---` are dashes only with something after them.
+
+Where ours differ on purpose:
+
+- A link that leads nowhere, a macro that nobody knows and a footnote without a text stop the export of Emacs; ours writes their words.
+- The words before `::` are kept also in a list whose first item has none, where Emacs leaves them out.
+- A list that goes on at another number does so in every format. The heads of a table that has several rows of them are one row, since Markdown has only one.
+- Tags show as `:a:b:`.
+
 **Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.
