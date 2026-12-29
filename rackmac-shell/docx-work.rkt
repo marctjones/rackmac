@@ -81,7 +81,7 @@
 (define (list-kind bytes id level) (docx-list-kind (definitions-of bytes) id level))
 (define (bullets-of bytes) (docx-bullets (definitions-of bytes)))
 (define (write-docx bytes text settings)
-  (told cannot-write exn-message (lambda () (docx->bytes (as-it-is (open-docx (or bytes (new-docx))) text settings)))))
+  (told cannot-write exn-message (lambda () (docx->bytes (as-it-is (open-docx (or bytes (new-docx)) #:read-before? #t) text settings)))))
 ;; The document with this text, and with the headers, footers and notes that the settings have, each only where it is another.
 (define (as-it-is d text settings)
   (define edges (or (for/first ([s (in-list settings)] #:when (and (eq? (third s) 'word-edges) (= (second s) (string-length text)))) (fourth s)) (hash)))

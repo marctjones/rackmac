@@ -9,11 +9,13 @@
   [struct packed ([file bytes?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]     ; where it stands packed in the bytes of a file
                   [method (or/c 0 8)] [crc exact-nonnegative-integer?] [size exact-nonnegative-integer?])]
   [packed-parts (-> bytes? (hash/c bytes? packed?))]   ; of a zip that ends with its directory: by the names in it. What cannot be taken over is left out
+  [packed-origin (-> bytes? (or/c #f packed?))]        ; what was remembered of these
   [remember-packed! (-> bytes? packed? void?)]))       ; that the first are what the second unpacks to, for as long as somebody has them
 
 (struct packed (file from to method crc size))
 (define origins (make-weak-hasheq))
 (define (remember-packed! content its) (hash-set! origins content its))
+(define (packed-origin content) (hash-ref origins content #f))
 
 ;; ---- reading the directory ----
 
