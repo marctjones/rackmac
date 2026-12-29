@@ -4,7 +4,7 @@
 ;; asks for nothing: after each frame look! sees what is in view and lacking, and says so to the file, which forgets what it was told before.
 (require racket/list racket/match racket/math racket/string rackmac/elements rackmac/pdf)
 (provide pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected? pdf-view-turn!
-         pdf-view-changed! pdf-view-answered pdf-view-choose-mark! pdf-view-next-mark! pdf-view-chosen-lines pdf-view-note-place)
+         pdf-view-changed! pdf-view-answered pdf-view-replies pdf-view-choose-mark! pdf-view-next-mark! pdf-view-chosen-lines pdf-view-note-place)
 
 ;; ---- what a view knows ------------------------------------------------------------------------------
 
@@ -250,6 +250,12 @@
 (define (pdf-view-answered el page mark)
   (define to (pdf-mark-reply-to mark))
   (and to (findf (lambda (m) (string=? (pdf-mark-name m) to)) (hash-ref (look-marks (look-of el)) page '()))))
+;; How many marks answer this one, or an answer to it: they are removed with it. In a damaged file two can answer each other.
+(define (pdf-view-replies el page mark)
+  (define all (hash-ref (look-marks (look-of el)) page '()))
+  (let loop ([names (list (pdf-mark-name mark))])
+    (define more (for/list ([m (in-list all)] #:when (and (member (pdf-mark-reply-to m) names) (not (member (pdf-mark-name m) names)))) (pdf-mark-name m)))
+    (if (null? more) (sub1 (length names)) (loop (append more names)))))
 ;; By its name, once the page has it.
 (define (pdf-view-choose-mark! el page name)
   (define l (look-of el))
@@ -336,7 +342,8 @@
        (need-words! l i (lambda ()
                           (when (equal? (look-at-mark l) (cons i m))
                             (define now (findf (lambda (n) (string=? (pdf-mark-name n) (pdf-mark-name m))) (hash-ref (look-marks l) i '())))
-                            (choose-mark! l (and now (cons i now))))))]
+                            (choose-mark! l (and now (cons i now)))
+                            (when now (run-callback! (frame-of l) 'on-mark (cons i now))))))]      ; also when only the replies to it are others
       [_ (void)])
     (for ([i (in-list others)]) (repaint! l i))))
 
