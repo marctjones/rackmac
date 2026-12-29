@@ -1,13 +1,13 @@
 #lang racket/base
 ;; Markdown slides (rackmac#741): a Markdown note read as a deck of the slide model, in pandoc's and
 ;; Marp's conventions, so the same file presents in Rackmac, in Marp and in pandoc's reveal.js. The
-;; note stays an ordinary note (owner decision D5: decks are edited as text), and becomes a deck only
+;; note stays an ordinary note, and becomes a deck only
 ;; when its front matter says so: `marp: true`, `slides: true` or a pandoc `slide-level`. A `---`
 ;; alone never turns a note into a deck.
 ;;
 ;; The tree is the note's text and where its slides are. get reads it as a deck; put writes a new
 ;; slide order, or slides deleted, back into the text as one change (the sorter), and refuses any
-;; other edit: text is edited as text.
+;; other edit: change.rkt makes the changes of what is on a slide, in the text too.
 ;;
 ;; Both conventions:
 ;;   a horizontal rule (`---` after a blank line, `***`, `___`) ends a slide;
@@ -41,7 +41,15 @@
   [write-md-deck (-> md-deck? string?)]
   [markdown-deck-mode (-> string? (or/c #f 'marp 'pandoc))]
   [md-deck-reorder-refusal (-> md-deck? (or/c #f string?))]
-  [md-slides-lens slides-lens?]))
+  [md-slides-lens slides-lens?]
+  ;; For places.rkt. The pieces of the note that are slides. Of one of them, what words and pictures are on it: each (list id block kind place), where block is of
+  ;; rackmac-markdown's tree of a text of its own, kind is that of its region ('main, 'notes or a column), and place gives where a letter of that text is in the note.
+  ;; id: what the slide's blocks have as 'source.
+  [md-deck-slide-chunks (-> md-deck? (listof md-chunk?))]
+  [md-chunk-blocks (-> md-deck? md-chunk? (listof (list/c exact-nonnegative-integer? any/c any/c (-> exact-nonnegative-integer? exact-nonnegative-integer?))))]
+  [md-deck-slide-level (-> md-deck? (or/c #f exact-nonnegative-integer?))]
+  ;; What a comment says of how a slide looks, as (list key value ...), or #f for one that is a note or nothing.
+  [comment-directives (-> string? (or/c #f (listof (cons/c string? string?))))]))
 
 ;; text: the whole note. mode: 'marp or 'pandoc. fields: the front matter, an alist. head: the length
 ;; of the text before the first chunk (the front matter). chunks: the note cut at slide boundaries.
@@ -81,7 +89,7 @@
 ;; not a heading.
 (define (default-slide-level blocks)
   (define levels
-    (for/list ([b (in-list blocks)] [next (in-list (append (cdr blocks) (list #f)))]
+    (for/list ([b (in-list blocks)] [next (in-sequences (if (pair? blocks) (cdr blocks) '()) (in-value #f))]
                #:when (and (md:heading? b) next (not (md:heading? next)) (not (md:thematic-break? next))))
       (md:heading-level b)))
   (if (null? levels) 1 (apply min levels)))
@@ -126,41 +134,69 @@
 ;; The chunks that are slides: the ones with something in them.
 (define (slide-chunks t) (filter (lambda (c) (not (blank? (chunk-text t c)))) (md-deck-chunks t)))
 
+(define (md-deck-slide-chunks t) (slide-chunks t))
+(define (md-chunk-blocks t c)
+  (define found '())
+  (chunk->slide t c 1 #f '() #:seen (lambda (id its r) (set! found (cons (list id its (region-kind r) (lambda (at) (place-in (region-from r) at))) found))))
+  (reverse found))
+(define (md-deck-slide-level t) (slide-level-of (md-deck-mode t) (md-deck-fields t) (note-blocks t)))
+(define (note-blocks t) (filter (lambda (b) (not (md:front-matter? b))) (md:document-children (md:parse-document (md-deck-text t) #:extensions md:all-extensions))))
+
 ;; ---- one chunk into regions ---------------------------------------------------------------------
 
 ;; A chunk's lines sorted into regions: main text, notes, columns, with pauses and incremental marks,
-;; and Marp's comments taken out as notes or directives.
-(struct region (kind text step incremental?) #:transparent)   ; kind: 'main 'notes or (column n)
+;; and comments taken out as notes or directives. from: where its letters are in the note (stretches).
+(struct region (kind text step incremental? from) #:transparent)   ; kind: 'main 'notes or (column n)
+
+;; Text that was put together from pieces of another says where they came from: a list of (at . place) in
+;; order, the letters from `at` on being those from `place` on, up to the next.
+(define (place-in stretches at)
+  (define s (for/last ([s (in-list stretches)] #:when (<= (car s) at)) s))
+  (if s (+ (cdr s) (- at (car s))) at))
+;; The stretches of the letters from..to of such a text, as those of a text in which they begin at `at`.
+(define (stretches-within stretches from to at)
+  (cons (cons at (place-in stretches from))
+        (for/list ([s (in-list stretches)] #:when (< from (car s) to)) (cons (+ at (- (car s) from)) (cdr s)))))
 
 (define marp-directives
   '("theme" "paginate" "header" "footer" "class" "backgroundColor" "backgroundImage" "color" "size"
     "headingDivider" "style" "math" "lang" "title" "description" "author" "url" "image"))
 (define supported-directives '("paginate" "header" "footer" "class" "backgroundColor" "color" "theme" "size"))
 
-;; Marp comments out of the text: (values text notes directives), directives an alist (key . value),
-;; a key with "_" first for this slide only.
+;; Comments out of the text: (values text stretches notes directives), directives an alist (key . value),
+;; a key with "_" first for this slide only. A comment of directives alone is Marp's; any other is a note.
+(define comment #px"<!--(.*?)-->[ \t]*\n?")
+(define (comment-directives body)
+  (define lines (filter (lambda (l) (not (blank? l))) (string-split body "\n")))
+  (define kvs (for/list ([l (in-list lines)])
+                (define m (regexp-match #px"^\\s*(_?)([A-Za-z]+)\\s*:\\s*(.*?)\\s*$" l))
+                (and m (member (caddr m) marp-directives)
+                     (cons (string-append (cadr m) (caddr m)) (cadddr m)))))
+  (and (pair? kvs) (andmap values kvs) kvs))
 (define (take-comments s)
-  (define notes '())
-  (define dirs '())
-  (define out
-    (regexp-replace* #px"<!--(.*?)-->[ \t]*\n?" s
-                     (lambda (all body)
-                       (define lines (filter (lambda (l) (not (blank? l))) (string-split body "\n")))
-                       (define kvs (for/list ([l (in-list lines)])
-                                     (define m (regexp-match #px"^\\s*(_?)([A-Za-z]+)\\s*:\\s*(.*?)\\s*$" l))
-                                     (and m (member (caddr m) marp-directives)
-                                          (cons (string-append (cadr m) (caddr m)) (cadddr m)))))
-                       (if (and (pair? kvs) (andmap values kvs))
-                           (set! dirs (append dirs kvs))
-                           (set! notes (cons (string-trim body) notes)))
-                       "")))
-  (values out (reverse notes) dirs))
+  (define-values (pieces stretches notes dirs at from)
+    (for/fold ([pieces '()] [stretches '()] [notes '()] [dirs '()] [at 0] [from 0])
+              ([m (in-list (regexp-match-positions* comment s #:match-select values))])
+      (define body (substring s (car (cadr m)) (cdr (cadr m))))
+      (define its (comment-directives body))
+      (values (cons (substring s from (caar m)) pieces) (cons (cons at from) stretches)
+              (if its notes (cons (string-trim body) notes)) (if its (append dirs its) dirs)
+              (+ at (- (caar m) from)) (cdar m))))
+  (values (string-append* (reverse (cons (substring s from) pieces))) (reverse (cons (cons at from) stretches))
+          (reverse notes) dirs))
 
 ;; pandoc's fenced divs, pauses and columns, line by line, outside code fences.
-(define (regions-of s mode deck-incremental?)
-  (define lines (regexp-split #rx"\n" s))
+(define (regions-of s stretches mode deck-incremental?)
+  ;; each line with where it is in s
+  (define lines
+    (let ([at 0]) (for/list ([l (in-list (regexp-split #rx"\n" s))]) (begin0 (cons at l) (set! at (+ at (string-length l) 1))))))
   (define regions '())
-  (define (emit! kind text step inc?) (set! regions (cons (region kind text step inc?) regions)))
+  (define (emit! kind its step inc?)
+    (define-values (from _)
+      (for/fold ([from '()] [at 0]) ([l (in-list its)])
+        (define long (string-length (cdr l)))
+        (values (append from (stretches-within stretches (car l) (+ (car l) long 1) at)) (+ at long 1))))
+    (set! regions (cons (region kind (string-join (map cdr its) "\n") step inc? from) regions)))
   (let loop ([ls lines] [stack '()] [buf '()] [step 0] [fence #f] [column 0])
     (define (kind-of stack)
       (cond [(member 'notes stack) 'notes]
@@ -171,16 +207,16 @@
             [(member 'incremental stack) #t]
             [else deck-incremental?]))
     (define (flush) (unless (null? buf)
-                      (emit! (kind-of stack) (string-join (reverse buf) "\n") step (inc? stack))))
+                      (emit! (kind-of stack) (reverse buf) step (inc? stack))))
     (cond
       [(null? ls) (flush)]
       [else
-       (define l (car ls))
+       (define l (cdar ls))
        (define fence-m (regexp-match #px"^\\s{0,3}(```+|~~~+)" l))
        (cond
-         [fence (loop (cdr ls) stack (cons l buf) step
+         [fence (loop (cdr ls) stack (cons (car ls) buf) step
                       (if (and fence-m (string-prefix? (cadr fence-m) fence)) #f fence) column)]
-         [fence-m (loop (cdr ls) stack (cons l buf) step (cadr fence-m) column)]
+         [fence-m (loop (cdr ls) stack (cons (car ls) buf) step (cadr fence-m) column)]
          [(and (eq? mode 'pandoc) (regexp-match #px"^\\s*:{3,}\\s*\\{?\\.?([A-Za-z-]*)\\}?\\s*$" l))
           => (lambda (m)
                (flush)
@@ -194,15 +230,15 @@
          [(and (eq? mode 'pandoc) (regexp-match? #px"^\\s*\\.\\s\\.\\s\\.\\s*$" l))
           (flush)
           (loop (cdr ls) stack '() (add1 step) #f column)]
-         [else (loop (cdr ls) stack (cons l buf) step #f column)])]))
+         [else (loop (cdr ls) stack (cons (car ls) buf) step #f column)])]))
   (reverse regions))
 
 ;; ---- regions into frames ------------------------------------------------------------------------
 
 ;; Blocks of a region's text as flow blocks, with build steps: from `base`, and one more for each item
 ;; of an incremental list. Returns (values blocks losses last-step). A block quote that holds only a
-;; list is pandoc's incremental list.
-(define (region->blocks r base next!)
+;; list is pandoc's incremental list. seen: is told the id of each block with words, and what it was made of.
+(define (region->blocks r base next! seen)
   (define text (region-text r))
   (define md (md:document-children (md:parse-document text #:extensions md:gfm-extensions)))
   (define step base)
@@ -211,7 +247,7 @@
       (define quoted-list? (and (md:block-quote? b) (= (length (md:block-quote-children b)) 1)
                                 (md:list-block? (car (md:block-quote-children b)))))
       (define incremental? (and (or quoted-list? (region-incremental? r)) (or quoted-list? (md:list-block? b))))
-      (define-values (fbs fls) (markdown-blocks->flow (if quoted-list? (md:block-quote-children b) (list b)) text next!))
+      (define-values (fbs fls) (markdown-blocks->flow (if quoted-list? (md:block-quote-children b) (list b)) text next! #:seen (lambda (id its) (seen id its r))))
       (define stepped
         (for/list ([fb (in-list fbs)])
           (cond [(and incremental? (item? fb) (= (item-level fb) 0)) (set! step (add1 step)) (with-step fb step)]
@@ -219,14 +255,15 @@
       (values (append (reverse stepped) bs) (append ls fls))))
   (values blocks losses step))
 
-(define (with-step b step)
-  (if (zero? step) b
-      (let ([a (hash-set (node-attrs b) 'step step)])
+(define (with-step b step) (if (zero? step) b (with-attr b 'step step)))
+(define (with-attr b key value)
+      (let ([a (hash-set (node-attrs b) key value)])
         (match b
           [(? para?) (struct-copy para b [attrs a])] [(? item?) (struct-copy item b [attrs a])]
           [(? code?) (struct-copy code b [attrs a])] [(? blockquote?) (struct-copy blockquote b [attrs a])]
           [(? table?) (struct-copy table b [attrs a])] [(? image?) (struct-copy image b [attrs a])]
-          [(? island?) (struct-copy island b [attrs a])] [(? page-break?) (struct-copy page-break b [attrs a])]))))
+          [(? island?) (struct-copy island b [attrs a])] [(? page-break?) (struct-copy page-break b [attrs a])]
+          [(? row?) (struct-copy row b [attrs a])] [(? cell?) (struct-copy cell b [attrs a])])))
 
 (define (with-id b id)
   (match b
@@ -238,8 +275,10 @@
 ;; A frame's document from blocks numbered by one counter: renumbered from 0, so a frame stands alone.
 (define (frame-doc blocks)
   (define next! (counter))
-  (define (renumber n)
+  (define (renumber was)
     (define id (next!))
+    ;; its place among all that is on the slide, by which places.rkt finds its words in the note
+    (define n (with-attr was 'source (node-id was)))
     (match n
       [(? para?) (struct-copy para n [id id])] [(? item?) (struct-copy item n [id id])]
       [(? code?) (struct-copy code n [id id])]
@@ -251,7 +290,9 @@
       [(? page-break?) (struct-copy page-break n [id id])]))
   (make-flow-doc (map renumber blocks)))
 
-(define (text-doc s) (make-flow-doc (if (string=? s "") '() (list (para 0 (hasheq) 'body (list (run s no-marks)))))))
+;; What the front matter says, a line for each of these fields.
+(define (frame-doc-of keys lines)
+  (make-flow-doc (for/list ([key (in-list keys)] [l (in-list lines)] [i (in-naturals)]) (para i (hasheq 'source key) 'body (list (run l no-marks))))))
 
 ;; A paragraph that is only a Marp background image, else #f.
 (define (background-of b)
@@ -259,16 +300,20 @@
 
 ;; One slide from a chunk. inherited: Marp's directives carried from slide to slide. Returns (values
 ;; slide losses inherited*).
-(define (chunk->slide t c id level inherited)
+;; seen: as region->blocks has it, and of a note that is a comment, 'comment and its words.
+(define (chunk->slide t c id level inherited #:seen [seen void])
   (define mode (md-deck-mode t))
   (define raw (chunk-text t c))
-  (define-values (body comment-notes dirs)
-    (if (eq? mode 'marp) (take-comments raw) (values (regexp-replace* #px"<!--.*?-->" raw "") '() '())))
+  ;; pandoc shows no comment, so there one can only say in Marp's way how the slide looks
+  (define-values (body stretches comment-notes dirs)
+    (let-values ([(body stretches notes dirs) (take-comments raw)]) (if (eq? mode 'marp)
+                                                                          (values body stretches notes dirs)
+                                                                          (values body stretches '() (filter (lambda (d) (member (string-trim (car d) "_" #:right? #f) supported-directives)) dirs)))))
   (define inherited* (append inherited (filter (lambda (d) (not (string-prefix? (car d) "_"))) dirs)))
   (define local (for/hash ([d (in-list (append inherited* (filter (lambda (d) (string-prefix? (car d) "_")) dirs)))])
                   (values (string->symbol (string-trim (car d) "_" #:right? #f)) (cdr d))))
   (define deck-incremental? (truthy? (field (md-deck-fields t) "incremental")))
-  (define regions (regions-of body mode deck-incremental?))
+  (define regions (regions-of body (for/list ([s (in-list stretches)]) (cons (car s) (+ (md-chunk-start c) (cdr s)))) mode deck-incremental?))
   (define next! (counter))
   (define losses '())
   (define (lose! l) (set! losses (cons l losses)))
@@ -278,7 +323,7 @@
               ([r (in-list regions)])
       ;; a pause shows what follows it one step after everything before it
       (define base (if (> (region-step r) pauses) (add1 step) step))
-      (define-values (bs ls last) (region->blocks r base next!))
+      (define-values (bs ls last) (region->blocks r base next! seen))
       (for ([l (in-list ls)]) (lose! (struct-copy flow-loss l [node id])))
       (match (region-kind r)
         ['main (values (append main bs) notes cols last (region-step r))]
@@ -318,7 +363,7 @@
     (for/fold ([a (hasheq)]) ([(k v) (in-hash local)] #:when (member (symbol->string k) supported-directives))
       (hash-set a k v)))
   (values (slide id layout frames (frame-doc all-notes)
-                 (if bg (hash-set* attrs 'background-image (image-ref bg) 'background-words (image-alt bg)) attrs))
+                 (if bg (hash-set* attrs 'background-image (image-ref bg) 'background-words (image-alt bg) 'background-source (image-id bg)) attrs))
           (reverse losses)
           inherited*))
 
@@ -327,22 +372,18 @@
 (define (title-slide fields)
   (define title (field fields "title"))
   (and (string? title)
-       (let ([sub (string-join (filter string? (list (field fields "subtitle") (field fields "author") (field fields "date"))) "\n")])
+       (let* ([under (filter (lambda (key) (let ([v (field fields key)]) (and (string? v) (not (string=? v ""))))) '("subtitle" "author" "date"))]
+              [lines (map (lambda (key) (field fields key)) under)])
          (slide 0 'title
-                (append (list (frame 0 'title #f (text-doc title) (hasheq 'level 1)))
-                        (if (string=? sub "") '()
-                            (list (frame 1 'subtitle #f
-                                         (make-flow-doc (for/list ([l (in-list (string-split sub "\n"))] [i (in-naturals)])
-                                                          (para i (hasheq) 'body (list (run l no-marks)))))
-                                         (hasheq)))))
+                (append (list (frame 0 'title #f (frame-doc-of '("title") (list title)) (hasheq 'level 1)))
+                        (if (null? lines) '() (list (frame 1 'subtitle #f (frame-doc-of under lines) (hasheq)))))
                 empty-flow-doc (hasheq 'generated #t)))))
 
 (define (level-said? v) (and (string? v) (string->number v) #t))
 (define (md-get t)
   (define fields (md-deck-fields t))
   (define mode (md-deck-mode t))
-  (define blocks (filter (lambda (b) (not (md:front-matter? b)))
-                         (md:document-children (md:parse-document (md-deck-text t) #:extensions md:all-extensions))))
+  (define blocks (note-blocks t))
   (define level (slide-level-of mode fields blocks))
   (define-values (slides losses _)
     (for/fold ([ss '()] [ls '()] [inherited '()] #:result (values (reverse ss) ls inherited))
@@ -370,9 +411,8 @@
 ;; in a slide without an underscore carries to the slides after it, so moving slides would change how
 ;; others look; such a deck is reordered in its text (#803 writes the carried settings out instead).
 (define (md-deck-reorder-refusal t)
-  (and (eq? (md-deck-mode t) 'marp)
-       (for/or ([c (in-list (slide-chunks t))])
-         (define-values (_ __ dirs) (take-comments (chunk-text t c)))
+  (and (for/or ([c (in-list (slide-chunks t))])
+         (define-values (_ __ ___ dirs) (take-comments (chunk-text t c)))
          (for/or ([d (in-list dirs)]) (not (string-prefix? (car d) "_"))))
        "This deck sets Marp directives inside slides that carry to the slides after them, so moving slides would change other slides. Reorder it in the text."))
 
@@ -401,10 +441,11 @@
      ;; a heading), and the last one ends as the text ended
      (define tail (let ([m (regexp-match #px"\\s*$" (chunk-text t (last slide-cs)))]) (if (string=? (car m) "") "" (car m))))
      (define (trim s) (string-trim s #:left? #f))
+     (define gap (if (regexp-match? #rx"\r\n" (md-deck-text t)) "\r\n\r\n" "\n\n"))
      (define body
        (string-append*
         (for/list ([s (in-list texts)] [i (in-naturals)])
-          (if (< i (sub1 n)) (string-append (trim s) "\n\n" (list-ref seps i)) (string-append (trim s) tail)))))
+          (if (< i (sub1 n)) (string-append (trim s) gap (list-ref seps i)) (string-append (trim s) tail)))))
      (define text (string-append (substring (md-deck-text t) 0 (md-deck-head t))
                                  (blank-prefix t)
                                  body))

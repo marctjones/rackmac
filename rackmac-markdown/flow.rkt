@@ -6,6 +6,7 @@
 ;;
 ;;   (markdown->flow-view text)                 the whole note: blocks, and front matter as metadata
 ;;   (markdown-blocks->flow blocks text next!)  some of a parsed note's blocks, ids from next!
+;;                                              seen: is told the id of each block with words, item or picture, and what it was made of
 (require racket/list racket/string racket/contract/base
          (prefix-in md: "ast.rkt") (only-in "main.rkt" parse-document block-inlines)
          "../rackmac-flow/main.rkt")
@@ -13,8 +14,8 @@
 (provide
  (contract-out
   [markdown->flow-view (->* (string?) (#:extensions md:extension-set?) flow-view?)]
-  [markdown-blocks->flow (-> (listof md:block?) string? (-> node-id?)
-                             (values (listof block?) (listof flow-loss?)))]
+  [markdown-blocks->flow (->* ((listof md:block?) string? (-> node-id?)) (#:seen (-> node-id? md:block? any))
+                              (values (listof block?) (listof flow-loss?)))]
   [markdown-inlines->flow (-> (listof md:inline?) string? (values (listof inline?) (listof flow-loss?)))]))
 
 (define (markdown->flow-view text #:extensions [exts md:all-extensions])
@@ -81,22 +82,23 @@
   (define is (filter (lambda (x) (not (md:soft-break? x))) (inlines-of b)))
   (and (= (length is) 1) (md:image? (car is)) (car is)))
 
-(define (markdown-blocks->flow blocks text next!)
+(define (markdown-blocks->flow blocks text next! #:seen [seen void])
   (define losses '())
   (define (lose! loss) (set! losses (cons loss losses)))
   (define (content b)
     (define-values (c ls) (markdown-inlines->flow (inlines-of b) text))
     (for-each lose! ls)
     c)
+  (define (of! b) (let ([id (next!)]) (seen id b) id))
   (define (convert b level)
     (cond
-      [(md:heading? b) (list (para (next!) (hasheq) (string->symbol (format "heading-~a" (md:heading-level b))) (content b)))]
+      [(md:heading? b) (list (para (of! b) (hasheq) (string->symbol (format "heading-~a" (md:heading-level b))) (content b)))]
       [(and (md:paragraph? b) (lone-image b))
-       => (lambda (im) (list (image (next!) (hasheq) (md:image-dest im) (plain (md:image-children im)) (or (md:image-title im) ""))))]
-      [(md:paragraph? b) (list (para (next!) (hasheq) 'body (content b)))]
+       => (lambda (im) (list (image (of! b) (hasheq) (md:image-dest im) (plain (md:image-children im)) (or (md:image-title im) ""))))]
+      [(md:paragraph? b) (list (para (of! b) (hasheq) 'body (content b)))]
       [(md:code-block? b)
        (define t (lines-text text (md:code-block-lines b)))
-       (list (code (next!) (hasheq) (or (md:code-block-info b) "") (if (string=? t "") '() (list (run t no-marks)))))]
+       (list (code (of! b) (hasheq) (or (md:code-block-info b) "") (if (string=? t "") '() (list (run t no-marks)))))]
       [(md:thematic-break? b) (list (island (next!) (hasheq) 'thematic-break "A horizontal rule." #f))]
       [(md:html-block? b)
        (define id (next!))
@@ -110,13 +112,13 @@
           (define kids (md:list-item-children it))
           (define first-leaf (and (pair? kids) (or (md:paragraph? (car kids)) (md:heading? (car kids))) (car kids)))
           (define item-block
-            (item (next!) (hasheq) 'body (if (md:list-block-ordered? b) 'ordered 'bullet) level
+            (item (of! it) (hasheq) 'body (if (md:list-block-ordered? b) 'ordered 'bullet) level
                   (md:list-item-task it) (if first-leaf (content first-leaf) '())))
           (cons item-block
                 (append-map (lambda (c) (convert c (add1 level)))
                             (if first-leaf (cdr kids) kids)))))]
       [(md:table? b)
-       (define (cell* c) (cell (next!) (hasheq) 1 1 (list (para (next!) (hasheq) 'body (content c)))))
+       (define (cell* c) (cell (next!) (hasheq) 1 1 (list (para (of! c) (hasheq) 'body (content c)))))
        (define (row* cs) (row (next!) (hasheq) (map cell* cs)))
        (list (table (next!) (hasheq 'alignments (md:table-alignments b) 'header-rows 1)
                     (cons (row* (md:table-head b)) (map row* (md:table-rows b)))))]
