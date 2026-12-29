@@ -4,7 +4,7 @@
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-single)
          (only-in "../../rally/rally/test.rkt" find-all handle-element window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../parts.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes)
-         (only-in "../../rally/rally/element.rkt" element-bounds rect-h) "../workspace.rkt")
+         (only-in "../../rally/rally/element.rkt" element-bounds element-semantics rect-h semantics-extras) "../workspace.rkt")
 
 (start-shell!)
 (close-all!)
@@ -70,3 +70,11 @@
   (frame!)
   (check-true (unsaved? view))
   (check-equal? (length (find-all shell #:role 'text-input #:name "named.md")) 1))
+
+(test-case "a tab says that its document is not saved"
+  (define view (open-file! (put! "tabbed.md" "words")))
+  (define (described) (for*/first ([h (in-list (find-all shell #:role 'tab #:name #rx"^tabbed.md"))] [its (in-value (assq 'description (semantics-extras (element-semantics (handle-element h)))))]) (and its (cdr its))))
+  (frame!)
+  (check-false (described))
+  (type! view "x" 0)
+  (until "the tab to say it" (lambda () (frame!) (equal? (described) "Unsaved changes"))))
