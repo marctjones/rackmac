@@ -2,6 +2,9 @@
 ;; What the packaged application's program is made of (tools/package/main.rkt): it runs Rackmac from the files in the folder app beside it, which
 ;; has Racket's own libraries in collects. Nothing of Rackmac is in the program itself. A part is compiled against the kernel's modules by
 ;; their files' names, and a part in ordinary Racket may require any of Racket's libraries (rackmac #939).
+;;
+;; Started with --racket and the names of files, it is a Racket that runs them one after the other, as `racket` runs a file, and nothing of Rackmac: for the console
+;; and for programs that a person runs (rackmac-shell/code-runner.rkt), on a computer that has no Racket.
 (require ffi/unsafe racket/runtime-path)
 (define-runtime-path app "app")
 (module+ main
@@ -19,7 +22,21 @@
   (define fresh (make-empty-namespace))
   (namespace-attach-module (current-namespace) ''#%builtin fresh)   ; which has all that are Racket itself
   (current-namespace fresh)
-  ;; what Claude Code starts to reach the Rackmac that runs (docs/CLAUDE-CODE.md): a program without a window, and no second Rackmac
-  (define for-claude-code? (equal? (current-command-line-arguments) (vector (dynamic-require (file "program.rkt") 'mcp-argument))))
-  ((dynamic-require (file "program.rkt") 'run-by!) program)
-  (dynamic-require `(submod ,(file (if for-claude-code? "mcp.rkt" "main.rkt")) main) #f))
+  (define arguments (vector->list (current-command-line-arguments)))
+  (cond [(and (pair? arguments) (equal? (car arguments) "--racket")) (run-files! (map path->complete-path (cdr arguments)))]
+        [else ((dynamic-require (file "program.rkt") 'run-by!) program '("--racket"))
+              ;; what Claude Code starts to reach the Rackmac that runs (docs/CLAUDE-CODE.md): a program without a window, and no second Rackmac
+              (define for-claude-code? (equal? arguments (list (dynamic-require (file "program.rkt") 'mcp-argument))))
+              (dynamic-require `(submod ,(file (if for-claude-code? "mcp.rkt" "main.rkt")) main) #f)]))
+;; On a thread of its own, where an error is written and not told in a box as one of Rackmac's own start is (rally-bundle/start.rkt). It ends the program
+;; from there: what the system refused may leave Racket between two threads, and then it takes a thread's end for a fault of its own.
+(define (run-files! files)
+  (define (run-submodule! file name) (when (module-declared? `(submod ,file ,name) #t) (dynamic-require `(submod ,file ,name) #f)))
+  (define (run-all!)
+    (when (pair? files) (run-submodule! (car files) 'configure-runtime))
+    (for ([file (in-list files)])
+      (dynamic-require file #f)
+      (run-submodule! file 'main))
+    0)
+  (current-command-line-arguments (vector))
+  (thread-wait (thread (lambda () (exit (call-with-continuation-prompt run-all! (default-continuation-prompt-tag) (lambda _ 1)))))))

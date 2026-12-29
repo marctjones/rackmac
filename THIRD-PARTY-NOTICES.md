@@ -26,7 +26,7 @@ Its native libraries hold code of others too, and the folder of each has the tex
 ### Racket
 
 The runtime and its libraries, version 9.3. MIT or Apache-2.0, with Chez Scheme under Apache-2.0 and smaller parts under other licences, which `licenses/racket/LICENSE.txt` lists.
-Of Racket's packages, the modules of parser-tools, syntax-color and option-contract that Rackmac requires are among those libraries, as source. The licence file of parser-tools names
+Of Racket's packages, the modules of parser-tools, syntax-color, option-contract and at-exp-lib that Rackmac requires are among those libraries, as source. The licence file of parser-tools names
 the LGPL, and the package's own description MIT or Apache-2.0: `licenses/racket` has the texts of all three, and `app/licenses/parser-tools-lib` that file.
 <https://racket-lang.org>
 
