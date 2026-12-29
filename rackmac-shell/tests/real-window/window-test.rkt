@@ -54,6 +54,9 @@
 (test-case "a slide show goes on by the keyboard and a click, and Escape ends it"
   (check-equal? (play (new-person) 'slides) 0))
 
+(test-case "the slides of a note are typed on, added and changed where they show, and the note is saved with it"
+  (check-equal? (play (new-person) 'note-slides) 0))
+
 (test-case "Find a Command runs one, and closing asks about unsaved text"
   (check-equal? (play (new-person) 'finding) 0))
 
