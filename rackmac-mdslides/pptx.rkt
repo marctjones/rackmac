@@ -5,7 +5,7 @@
 ;; A deck says what is on a slide and not where. The title and the words go into the layout's own places; code, tables and pictures stand below one another between
 ;; them, or a picture beside the words where it would come out small below them. What does not fit is made smaller. How high words are is only guessed here, from the
 ;; number of letters: whoever draws them makes them fit.
-(require racket/contract/base racket/list racket/match racket/math racket/string file/zip
+(require racket/contract/base racket/list racket/match racket/math racket/string (only-in "../rackmac-docx/zipped.rkt" zip-bytes)
          "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt")
 (provide
  (contract-out
@@ -645,9 +645,7 @@
                 (list (cons (format "ppt/notesSlides/notesSlide~a.xml" (first m)) (notes-xml (fourth m)))
                       (cons (format "ppt/notesSlides/_rels/notesSlide~a.xml.rels" (first m))
                             (relations (list (list "rId1" "notesMaster" "../notesMasters/notesMaster1.xml") (list "rId2" "slide" (format "../slides/slide~a.xml" (first m)))))))))))
-  (define out (open-output-bytes))
   (define files
     (append (for/list ([p (in-list parts)]) (cons (car p) (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (cdr p)))))
             (sort (for/list ([(bytes name) (in-hash media)]) (cons (string-append "ppt/media/" name) bytes)) string<? #:key car)))
-  (zip->output (for/list ([f (in-list files)]) (make-zip-entry 'file (car f) (cdr f) (bytes-length (cdr f)) (hash) 6)) out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (made-pptx (get-output-bytes out) (map fifth made) (map sixth made) (map seventh made)))
+  (made-pptx (zip-bytes files) (map fifth made) (map sixth made) (map seventh made)))

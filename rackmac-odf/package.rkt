@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The zip package of an OpenDocument file (OASIS OpenDocument 1.3, part 2): what kind of file it is, whether it can be opened, and its parts as trees.
 ;; Names are taken with the prefixes that the standard gives them, which a part gets as it is read when its program wrote others.
-(require racket/contract/base racket/list racket/string file/zip "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/zipped.rkt" zip-bytes) "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
   [kind/c flat-contract?]
@@ -66,13 +66,9 @@
 ;; ---- making one -------------------------------------------------------------------------------------
 
 (define (odf-bytes kind parts #:type [type #f])
-  (define out (open-output-bytes))
-  (zip->output
-   (for/list ([p (in-list (cons (cons "mimetype" (or type (type-of-kind kind))) parts))] [i (in-naturals)])
-     (define b (if (string? (cdr p)) (string->bytes/utf-8 (cdr p)) (cdr p)))
-     (make-zip-entry 'file (car p) b (bytes-length b) (hash) (if (zero? i) 0 6)))
-   out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (get-output-bytes out))
+  (zip-bytes (for/list ([p (in-list (cons (cons "mimetype" (or type (type-of-kind kind))) parts))])
+               (cons (car p) (if (string? (cdr p)) (string->bytes/utf-8 (cdr p)) (cdr p))))
+             #:stored? (lambda (name) (string=? name "mimetype"))))
 
 (define (empty-odf-bytes kind)
   (define ns "urn:oasis:names:tc:opendocument:xmlns:")

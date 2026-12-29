@@ -1,15 +1,9 @@
 #lang racket/base
 ;; The zip package (OPC) of a .docx: its parts in their original order, as bytes
-;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading goes through office-file.rkt; writing uses `file/zip`'s
-;; `zip-entry` (Racket 9.2.0.5 and later), which writes entries in the order given and takes a
-;; per-entry compression level. A part the caller did not replace is written back with its
-;; bytes unchanged (deflated again, so only the compressed stream may differ).
-;;
-;; Writing always goes to a file path or a byte string built in memory, never a non-seekable
-;; port: to one of those `zip->output` sets bit 3 and moves the sizes into a data descriptor
-;; after the data (file/zip.rkt), which ODF's mimetype rule and some readers do not accept.
-(require racket/date racket/list racket/string racket/file file/zip
-         (only-in "office-file.rkt" office-part office-part-names open-office-file refuse-file) "xml.rkt")
+;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading goes through office-file.rkt and writing through zipped.rkt: a part the caller did not
+;; replace is written back as it stood packed in the file.
+(require racket/list racket/string racket/file
+         (only-in "office-file.rkt" office-part office-part-names open-office-file refuse-file) "xml.rkt" "zipped.rkt")
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
          package-ref package-xdoc package-set package-without package-names
@@ -65,18 +59,8 @@
 
 (define (package-without p name) (pkg (filter (lambda (pt) (not (string-ci=? (part-name pt) name))) (pkg-parts p))))
 
-;; A fixed timestamp keeps output deterministic: same parts in, same bytes out.
-(define fixed-timestamp (find-seconds 0 0 12 1 1 2020 #f))
-
 (define (package->bytes p #:stored [stored '()])
-  (define entries
-    (for/list ([pt (in-list (pkg-parts p))])
-      (make-zip-entry 'file (part-name pt) (part-data pt) (bytes-length (part-data pt)) #hash()
-                      (if (member (part-name pt) stored) 0 6))))
-  ;; A byte-string port is seekable, so the sizes go in the local headers.
-  (define out (open-output-bytes))
-  (zip->output entries out #:timestamp fixed-timestamp #:utc-timestamps? #t)
-  (get-output-bytes out))
+  (zip-bytes (for/list ([pt (in-list (pkg-parts p))]) (cons (part-name pt) (part-data pt))) #:stored? (lambda (name) (member name stored))))
 
 (define (write-package! p path #:stored [stored '()])
   (call-with-atomic-output-file path (lambda (out tmp) (write-bytes (package->bytes p #:stored stored) out)))

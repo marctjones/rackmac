@@ -2,7 +2,7 @@
 ;; The zip package of an Office file, for a reader that needs only some of its parts: each is unpacked when it is asked for, up to a limit that
 ;; the reader gives, whatever the file says of its size (#861). package.rkt reads all parts through it, for a file that is written again. Nothing
 ;; outside the file is followed. What cannot be opened raises exn:fail:user, in words for the person.
-(require racket/contract/base racket/list racket/port racket/string file/unzip "xml.rkt")
+(require racket/contract/base racket/list racket/port racket/promise racket/string file/unzip "xml.rkt" "zipped.rkt")
 (define bytes/c exact-nonnegative-integer?)
 (provide
  (contract-out
@@ -49,11 +49,12 @@
   (cond [(not end) #f] [(= (+ end end-size) size) bytes] [else (bytes-append (subbytes bytes 0 (+ end 20)) #"\0\0")]))
 
 ;; order: the keys of the parts, as they stand in the file. entries: key -> the name in the zip; changes: key -> (cons name bytes), or #f for a part that
-;; was taken out.
-(struct office-file (in directory order entries changes))
+;; was taken out. packed: a promise of where each part stands packed, by its name in the zip.
+(struct office-file (in directory order entries changes packed))
 (define (open-office-file bytes #:not-one not-one #:locked locked)
   (when (regexp-match? #rx#"^\320\317\21\340\241\261\32\341" bytes) (raise-user-error locked))
-  (define in (open-input-bytes (or (zip-of bytes) (refuse-file not-one))))
+  (define its (or (zip-of bytes) (refuse-file not-one)))
+  (define in (open-input-bytes its))
   (define directory (with-handlers ([exn:fail? (lambda (_) (refuse-file not-one))]) (read-zip-directory in)))
   (define all (zip-directory-entries directory))
   (when (> (length all) max-parts) (refuse-file "it has too many parts."))
@@ -62,7 +63,7 @@
   (define order (for/list ([e (in-list parts)]) (part-key (entry-name e))))
   (define entries (for/hash ([key (in-list order)] [e (in-list parts)]) (values key e)))
   (unless (= (hash-count entries) (length parts)) (refuse-file "it has two parts of the same name, so programs would not agree on what it says."))
-  (office-file in directory order entries (hash)))
+  (office-file in directory order entries (hash) (delay (packed-parts its))))
 ;; The name of a part as every program would write it: some write a folder with "\\", or a "/" before all.
 (define (entry-name entry) (string-trim (string-replace (bytes->string/utf-8 entry #\?) "\\" "/") "/" #:right? #f #:repeat? #t))
 (define (office-file-with f parts)
@@ -85,7 +86,10 @@
     (with-handlers ([exn:fail? (lambda (_) (refuse-damaged))])
       (unzip-entry (office-file-in f) (office-file-directory f) entry
                    (lambda (_name _directory? in) (set! content (port->bytes (make-limited-input-port in (add1 most) #f))))))
-    (when (> (bytes-length content) most) (refuse-file "it is too large when it is unpacked.")))
+    (when (> (bytes-length content) most) (refuse-file "it is too large when it is unpacked."))
+    ;; A file that is written again takes it over as it is.
+    (define its (hash-ref (force (office-file-packed f)) entry #f))
+    (when its (remember-packed! content its)))
   content)
 (define (office-tree f name [most max-tree]) (let ([b (office-part f name most)]) (and b (with-usual-prefixes (xdoc-root (bytes->xdoc b))))))
 
