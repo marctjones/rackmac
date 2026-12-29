@@ -78,13 +78,18 @@
   (define chain (context-scope ctx))
   (define chords (bound-chords chain))
   (define applies? (commands-apply ctx))
+  (define limit (limits-at ctx))
   (for*/list ([e (in-list (remove-duplicates (resolve-every 'command chain) #:key entry-key))]
               [c (in-value (entry-value e))]
               #:unless (eq? (command-name c) 'find-command)
-              #:when (and (runs-from-here? c ctx) (applies? c)))
+              #:when (runs-from-here? c ctx)
+              [its-limit (in-value (limit (command-name c)))]
+              ;; one that this kind of file has no place for is there all the same, and says so
+              #:when (or its-limit (applies? c)))
     (define keys (hash-ref chords (command-name c) '()))
-    (choice (command-name c) (menu-label-text (command-title c)) (and (pair? keys) (shortcut->string (chord->shortcut (first keys))))
-            (command-help c)
+    (choice (command-name c) (menu-label-text (command-title c))
+            (if its-limit (command-limit-note its-limit) (and (pair? keys) (shortcut->string (chord->shortcut (first keys)))))
+            (if its-limit (command-limit-why its-limit) (command-help c))
             (lambda () (run-in-focus! view (command-name c) #:source 'palette #:subject subject)))))
 
 ;; Whether all that is left can be asked for. A command that needs something else, such as the one that types, is for the program.

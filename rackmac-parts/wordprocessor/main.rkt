@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "language-commands.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "margins.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "everyday-commands.rkt" "file.rkt" "format.rkt" "language-commands.rkt" "limits.rkt" "list-typing.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "margins.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -35,9 +35,11 @@
                            #:arguments (list (make-argument 'keep (one-of-type "content" sending-choices) #:prompt "What the copy has")))
              #:scope here)
   (register! 'menu-item 'wordprocessor-prepare-to-send (menu-item 'wordprocessor-prepare-to-send 'file 20 30) #:scope here)
-  (register! 'change-filter 'wordprocessor-typing typed #:scope here
+  (register! 'change-filter 'wordprocessor-typing typed-in-lists #:scope here
              #:doc "Gives new text the look of what is round it, and leaves what could not be saved as it is.")
+  (for ([key (in-list item-keys)]) (register! 'typing-key (car key) (cdr key) #:scope here))
   (add-commands! here)
+  (add-everyday-commands! here)
   (add-paragraph-commands! here)
   (add-paste! here)
   (add-link-commands! here)
@@ -48,6 +50,7 @@
   (add-layout-commands! here)
   (add-reference-commands! here)
   (add-language-commands! here)
+  (add-limits!)
   (register! 'derived 'wordprocessor-look (derived wordprocessor-look 40) #:scope here #:doc "How a .docx document looks: fonts, sizes, colours, numbers.")
   (register! 'derived 'wordprocessor-breaks (derived break-marks 40) #:scope here #:doc "The page breaks and section breaks of a .docx document, in words.")
   (register! 'derived 'wordprocessor-breaks-on-pages (derived break-marks-on-pages 40) #:scope here #:doc "The same where the document is on pages, which show most of them.")

@@ -127,6 +127,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "Kind" "Name" "Value" "Needs")
        (list @tt{command} "a symbol, the command's own" @racket[make-command] "nothing")
+       (list @tt{command-limit} "the name of a command of the part's own" @racket[make-command-limit] "nothing")
        (list @tt{key-binding} @racket[key-chord] @racket[invocation-template] "for a command of somebody else's, the grant to call it")
        (list @tt{key-sequence} @elem{a list of @racket[key-chord]s} @racket[invocation-template] "the same")
        (list @tt{setting} "a symbol, the setting's own" @racket[make-setting-spec] "nothing")
@@ -310,6 +311,16 @@ A kind of document whose value is the part's own plain data. It has other argume
            [#:repeatable? repeatable? boolean? #t] [#:open? open? boolean? #f]) command?]{
 A command. @tt{procedure} takes the context and then one value for each argument. @tt{title} is what menus and Find a Command show, and
 @tt{help} is a sentence about it. The command can be chosen only where @tt{applies} gives a true value. Another part may run it without asking when it is @tt{open?}.}
+
+@defproc[(make-command-limit [why string?] [#:note note (or/c #f string?) #f] [#:when when (or/c #f (-> context? any/c)) #f]) any/c]{
+Says that a command can do nothing in some documents that it is otherwise there for, such as those whose file has no place for what it makes. It is an entry of the kind
+@tt{command-limit}, under the command's name and with a scope. The command is grey there, and who chooses it from Find a Command or with its key reads @tt{why}, one or two whole
+sentences. @tt{note} says it in a word or two behind the command's title in the menus. With @tt{when} it is so only where that gives a true value.}
+
+@example[#:needs '((replace (command count-more)))]|{
+(register! 'command 'sign-page (make-command 'sign-page (lambda (context) (void)) #:title "Sign Page" #:help "Puts a name below the page."))
+(register! 'command-limit 'sign-page (make-command-limit "A plain text has no pages." #:note "not in plain text") #:scope (in-kind 'text))
+}|
 
 @defproc[(make-argument [name symbol?] [type presentation-type?] [#:prompt prompt (or/c #f string?) #f] [#:default default (or/c #f (-> context? any/c)) #f]
            [#:optional? optional? boolean? #f] [#:from-subject? from-subject? boolean? #f] [#:many? many? boolean? #f]) argument?]{
@@ -933,7 +944,7 @@ another name, or a list of them, of which the first that takes it counts. F2 run
 A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.
 There it is asked at the click, and @tt{what} can also be @racket['(choices correct-word)], an item for each of the first six values that the command's first argument could have there,
 or @racket['(when-it-applies learn-word)], the command only where it applies, in place of a grey item. In a menu of the menu bar it is there and grey.}
-@defstruct*[toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
+@defstruct*[toolbar-item ([what any/c] [icon (or/c #f symbol?)] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures, or with the command's title for @tt{#f}.}
 @defstruct*[command-group ([title string?] [commands (listof symbol?)])]{
 Commands that one key shows together, each with a letter. An argument with a few values to pick from, such as one of @racket[one-of-type] or @racket[boolean-type], is a choice in that menu, changed with a digit;
 the others are asked for. The key runs @tt{show-command-group} with the group's name: @tt{(invocation-template 'show-command-group '(lines))}.}

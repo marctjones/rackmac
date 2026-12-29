@@ -157,6 +157,26 @@
   (unload p)
   (unload o))
 
+(test-case "a limit keeps a command from running where it holds, and says why"
+  (define ref (open! "x"))
+  (define asked (box 0))
+  (define full? (lambda (ctx) (set-box! asked (add1 (unbox asked))) (> (rope-length (document-text (context-value ctx))) 3)))
+  (define-values (o _s)
+    (with-owner 'limits
+      (lambda ()
+        (for ([name '(append-text append-twice)])
+          (register! 'command-limit name #:scope (in-kind 'text) (make-command-limit "The text is full." #:when full?))))))
+  (check-equal? (run-command 'append-text (context-on ref) #:arguments '("yz!")) 'done)
+  (define ctx (context-on ref))
+  (check-exn #rx"Append Text: The text is full\\." (lambda () (run-command 'append-text ctx #:arguments '("a"))))
+  (check-equal? (text-now ref) "xyz!")
+  (set-box! asked 0)
+  (define limit (limits-at ctx))
+  (check-equal? (map (lambda (name) (and (limit name) #t)) '(append-text append-twice rename)) '(#t #t #f))
+  (check-equal? (unbox asked) 1)
+  (unload o)
+  (check-false ((limits-at (context-on ref)) 'append-text)))
+
 (test-case "a menu for a value has all that take it, among 500 commands"
   (define ref (open! ""))
   (define-values (o _)

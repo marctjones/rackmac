@@ -5,7 +5,7 @@
 
 (define (add-language-commands! here)
   (add-command! here 'wordprocessor-language "Lan&guage\u2026" "Says which language the selected words are in, or the whole document when none are selected. Their spelling is checked in that."
-                language! #f 70 10 #:arguments (list (make-argument 'language word-language-type #:prompt "Language of the text"))))
+                language! #f 70 10 #:menu #f #:arguments (list (make-argument 'language word-language-type #:prompt "Language of the text"))))
 
 ;; The ends of paragraphs have it too, so that it is also that of what is typed in an empty one.
 (define (language! ctx language)

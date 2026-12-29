@@ -1,0 +1,91 @@
+Rackmac beside LibreOffice, 2026-12-29, 13:34 to 14:40 UTC, in a cloud container: Linux x86_64 (Xeon, 2.3 GHz), 4 processors, 15 GB, no GPU, Xvfb 1280 x 1024 with openbox.
+Measured from outside, the same way for both, with studies/office-comparison (its README says how). To be compared; no limits.
+
+  Rackmac      the packaged application (0.9.0) of 7ac5d389, on Rally 0.47 and Racket 9.3
+  LibreOffice  24.2.7.2 of Ubuntu 24.04, with GTK 3
+  Files        short.docx 2 pages; long.docx 141 pages, 20 tables, 10 photographs, 6.7 MB; large.xlsx 20,000 rows of 10 columns, 40,000 formulas, with saved
+               values; deck.pptx 30 slides with a photograph each, 20 MB; long.pdf the 141 pages
+
+WHAT IS NOT FAIR, OR NOT KNOWN
+- Both draw with the processor on Linux, also on a machine with a GPU, except that LibreOffice may use one for slides. On a Mac Rally draws with the GPU: none of this says how it is there.
+- Rackmac opens in 900 x 700, LibreOffice fills the screen. For keys, scrolling and saving both filled it.
+- LibreOffice shows a ruler, a sidebar and more toolbars. It opens a PDF for drawing, one page at a time; Rackmac to read. So only the PDF's opening can be compared.
+- 'Start with nothing' is Rackmac's start page and LibreOffice's empty Writer document.
+- Files were in the system's cache. Starts were done 5 times; keys, scrolling, saving and opening in a running program in 2 rounds (3 or 4 for some of Rackmac's), with
+  48 keys and 25 turns of the wheel in each. In rounds 1 and 2 other work ran on a processor beside them at times; the starts of rounds 3 to 5 had the machine alone.
+- LibreOffice is not the newest version.
+- Pages, Numbers and Keynote were not measured: GitHub's Macs do not have them, and the App Store wants an Apple Account.
+
+Median (lowest to highest). ms unless something else is said. Memory is the proportional set size of all the program's processes, in MB.
+
+                                     Rackmac                    LibreOffice
+START, until the page or start page looks as it does in the end
+  with nothing                       6045 (5001-6366)            984 (927-1107)
+  short.docx                         5743 (5370-6582)           1164 (1023-1292)
+  long.docx                          7855 (6686-9237)           1358 (1176-1712)
+  large.xlsx                         8221 (7500-8334)           1412 (1160-1826)
+  deck.pptx                          8686 (6996-9338)           1409 (1389-1485)
+  long.pdf                           7547 (5975-7833)           6468 (5687-6602)
+  the first ever, home folder empty  20478, 21640               not measured
+OPENING IN THE RUNNING PROGRAM, from Return in the system's dialog
+  short.docx                         450, 454                   1114, 1213
+  long.docx                          1323, 1387                 1289, 1492
+  large.xlsx                         1732, 1965                 1549, 1559
+  deck.pptx                          2686, 2862, 3125           1447, 1675
+  long.pdf                           965, 966, 1079             5913, 6535
+A KEY, until the screen changes: the median of each round, and the slowest key of all
+  long.txt (390 KB)                  34.7, 35.1; 51             6.0; 10
+  short.docx                         37.2, 40.9; 91             4.8, 5.1; 14
+  long.docx                          40.8, 41.1; 218            5.3, 5.6; 10
+  large.xlsx, in a cell              29.1, 29.8; 36             15.8, 16.5; 42
+  deck.pptx, in a slide's text       29.5, 29.8; 33             2.6, 3.1; 6
+  processor for a key, long.docx     60, 64                     6.1, 6.2
+SCROLLING, one turn of the wheel until the screen changes: the median of each round
+  long.docx                          26.5, 26.7                 19.4, 19.6
+  large.xlsx                         45.6, 46.4                 21.1, 25.7
+  deck.pptx, to the next slide       32.0, 35.5                 23.8, 25.9
+  30 turns a second for 5 s: pictures a second, longest gap, processor in %
+    long.docx                        30.2, 48 ms, 33            30.2, 41 ms, 39
+    large.xlsx                       40 and 50, 43 ms, 92       30.2, 69 ms, 55
+SAVE after typing, until the file has changed for the last time
+  short.docx                         158, 171                   32, 34
+  long.docx                          1296, 1422                 279, 302
+  large.xlsx                         1486, 1601                 728, 804
+  deck.pptx                          634, 692                   530, 542
+MEMORY just after opening
+  with nothing                       594 (592-597)              259 (259-261)
+  short.docx                         626 (625-641)              299 (297-299)
+  long.docx                          711 (703-738)              337 (335-338)
+  large.xlsx                         640 (633-651)              279 (277-279)
+  deck.pptx                          758 (753-811)              328 (324-331)
+  long.pdf                           706 (706-723)              554 (550-554)
+MEMORY after typing, saving and scrolling
+  long.docx                          788, 859                   411, 413
+  large.xlsx                         697, 713                   379, 381
+  deck.pptx                          1167, 1278                 532, 534
+PROCESSOR AT REST, % of one          0.0 to 0.08                0.0 to 0.25
+SIZE ON DISK, MB                     273, all of it             331 for Writer, Calc, Impress and Draw, with no help, dictionaries or system libraries
+
+WHOSE IT IS
+The same measurement on a Rally program with one line of text, and on Rally's notepad (rally-demo/apps/notepad.rkt) with long.txt:
+  start: one line of text 815, 899; the notepad with its file 1031, 1102; Rackmac 5001 to 6366. So Racket and Rally take about a second, and Rackmac about five.
+  memory: one line of text 204, 207 MB; the notepad with its file 246, 253; Rackmac 594.
+  a key in long.txt: the notepad 31.3 and 31.9 ms with 15 to 16 ms of processor; Rackmac 34.7 and 35.1 with 22 to 23. So most of a key's time is Rally's, half of it waiting.
+  In a Word document Rackmac itself adds some 5 ms to the median, more than twice the processor time, and the slowest keys.
+
+About 1.1 s of the start is `alias-module` compiling (a trial on a copy: 4295, 4358, 5524 ms with it and 3745, 3231, 3156 without, in bench/start.rkt).
+
+WHERE RACKMAC'S MEMORY IS (mem.rkt, another run, from source; MB)
+                                       nothing   large.xlsx   long.docx   deck.pptx   deck, all slides seen
+  the process                            566        616         751         762         1097
+  Racket: in use, once collected         424        447         501         530          674 without Skia's copies, which its own count includes
+  Racket: taken from the system          549        587         715         720          (1040 with them)
+  C memory, from the system                9         17          86          91          232
+    of that in use                         6         11          43          55          214, of which 195 are Skia's copies of pictures
+  libraries, fonts, other files           13         12          17          26           12
+  Collecting everything and malloc_trim gave back 1, 40, 55 and 49 MB of the first four.
+  Setting Chez's heap-reserve-ratio from 0.25 to 0 gave 20 MB or less: the 125 MB or so between "in use" and "taken" is mostly room between what is in use.
+
+Racket's part with nothing open, by loading one layer after another (stages.rkt, after full collections):
+  racket/base 57, its lists, matching and contracts 16, Rally 58 and its other modules 16, the kernel 14, the shell with all formats about 150
+  (formats and the shell's modules for them about 80), compile-time code run at the start about 30, the 29 parts about 40, the window and the rest about 40.

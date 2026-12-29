@@ -646,7 +646,7 @@
                       [else
                        (define level (int (val (kid e 'w:pPr) 'w:outlineLvl)))
                        (define parent (for/first ([p (in-list (list (and level "Heading") "Standard"))] #:when (and p (pair? (style-chain st "paragraph" p)))) p))
-                       (define-values (its-paragraph _break) (paragraph-attributes (kid e 'w:pPr) '()))
+                       (define its-paragraph (let-values ([(all _break) (paragraph-attributes (kid e 'w:pPr) '())]) (filter cdr all)))
                        (define new
                          (x 'style:style (append (list (cons 'style:name name)) (if (string=? name shown) '() (list (cons 'style:display-name shown))) (list '(style:family . "paragraph"))
                                                            (if parent (list (cons 'style:parent-style-name parent)) '())
@@ -677,11 +677,20 @@
     (define (differs name attribute to value)
       (define-values (a b) (values (its before name attribute) (its now name attribute)))
       (if (equal? a b) '() (list (cons to (and b (value b))))))
+    ;; How far apart lines are, (cons number rule): the format has a share of the line or a length for it, and an attribute of its own for the least.
+    (define (line-spacing what) (let ([line (int (its what 'w:spacing 'w:line))]) (and line (cons line (or (its what 'w:spacing 'w:lineRule) "auto")))))
+    (define (line-attributes line)
+      (define least? (and line (equal? (cdr line) "atLeast")))
+      (list (cons 'fo:line-height (cond [(or (not line) least?) #f]
+                                        [(equal? (cdr line) "auto") (string-append (digits (inexact->exact (round (* 100 (/ (car line) 240))))) "%")]
+                                        [else (from-twips (digits (car line)))]))
+            (cons 'style:line-height-at-least (and least? (from-twips (digits (car line)))))))
     (define (hanging what) (or (its what 'w:ind 'w:hanging) (let ([v (int (its what 'w:ind 'w:firstLine))]) (and v (digits (- v))))))
     (values
      (append (differs 'w:jc 'w:val 'fo:text-align (lambda (v) (case v [("center") "center"] [("right" "end") "end"] [("both" "distribute") "justify"] [else "start"])))
              (differs 'w:spacing 'w:before 'fo:margin-top from-twips)
              (differs 'w:spacing 'w:after 'fo:margin-bottom from-twips)
+             (let-values ([(a b) (values (line-spacing before) (line-spacing now))]) (if (equal? a b) '() (line-attributes b)))
              (if indents?
                  (append (differs 'w:ind 'w:left 'fo:margin-left from-twips) (differs 'w:ind 'w:right 'fo:margin-right from-twips)
                          (if (equal? (hanging before) (hanging now)) '() (list (cons 'fo:text-indent (and (hanging now) (as-points (/ (- (or (int (hanging now)) 0)) 20)))))))

@@ -131,7 +131,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   documents never loads it or sees it, and it costs no start-up time when off. The schedule places that extension with the architecture work (#1051). Plan:
   [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
-  and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (PDF files open to be read: PDF.md.)
+  and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (PDF files open to be read, and for highlights and notes: PDF.md.)
 - **Not a cloud service.** No account, no telemetry, no server. Files live where the person put them.
 - **Not an Emacs.** Not in names, keys or habits.
 
@@ -189,13 +189,27 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Show All Files**, in the menu of an added folder, lists every file in it but the hidden ones, and Show Only Notes goes back. A click opens a file in Rackmac when it can show it, and otherwise in the program that it is for; a file that could be a program is only shown in its folder. Files are renamed, moved and deleted as notes are, and keep their ending. Show in Finder (or the system's own name for it) and Copy Path are there for notes too. The search and the links go on looking at notes only. A folder lists 5,000 files at most, and says so when it has more.
 - **Rename Several Files…**, in the menu when several files are chosen, shows each old name with the new one beside it. A name is typed, or made for all: Replace words, Add before, Add after, Number them, Put the date first (the one in the name, or else the day the file was last changed). A name that cannot be used says why, and nothing happens before Rename. Links in notes are asked about once, and Undo Rename takes all of it back.
 
+### In force: what gets a place
+
+An editor has what people really use, not all that Office has (owner, 2026-12-29).
+
+1. **Show and keep a feature before offering to edit it.** What a file has shows, and is there after a save, also where Rackmac cannot change it.
+2. **The toolbar has what most office workers use daily, and the menus what they use monthly.**
+3. **Everything rarer is in Find a Command alone**, or is an extension that is off by default.
+4. **A new command needs a real document or task behind it.**
+
+Styles are for people who publish books and newsletters, so there is no picker, editor or list of them, and what people read never says the word. A file's own styles show and are kept.
+Normal Text, Title and Heading 1 to 6 are plain choices, and other formatting goes on the selected words or paragraphs, never on the file's style.
+
+What a file's format cannot store is grey from the start, and says why (`make-command-limit`, [KERNEL.md](KERNEL.md) §7.5); nobody first learns it from saving.
+
 ### In force: commands, menus, toolbar
 
 - **Everything a person can do is a command**, and Find a Command (⇧⌘P) finds it by its title.
 - **A title** is in Title Case and says what happens ("Add Notes Folder…"). It ends in "…" when something is asked before anything happens, and only then. **The help** is one plain sentence with a period.
 - **Dim what does not apply; hide only what belongs to another kind of document.** The Format menu is there for notes alone. The same condition holds for the menu, the button, the key and the picker.
 - **Menus:** File, Edit, Format, View, Tools, Window, Help, in this order, with the usual names for what is in them. **Window** has a line for each open document, the one in front checked, and Next Tab and Previous Tab (⌃Tab and ⌃⇧Tab).
-- **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; and in a note Bold, Italic, Bulleted List.
+- **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; in a note Bold, Italic, Bulleted List; and in a word processor's document Font, Text Size, Bold, Italic, Text Color, Highlight, Bulleted List, Numbered List.
 - **A person can have it otherwise.** A right click on a button moves it left or right or takes it off, and brings the usual buttons back; so does Settings. Any command gets a button with **Add to Toolbar…**, which is also in the menu of its row in Find a Command. A command without a picture shows its title.
 - **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
 - **A person can have other shortcuts.** The panel **Keyboard Shortcuts** (View menu, and a button in Settings) lists every command with its keys and where it can be used. A double-click on one, or **Change Shortcut…** in Find a Command, waits for the new keys to be pressed. It says which command has them now, and that one goes without. Keys that type or move the caret are refused, and so are those of Save, Copy, Settings and the like. Keys that the system usually has for itself can be given, and the window says whose they are. Usual Keys takes one change back, and Usual Keyboard Shortcuts all of them.
@@ -203,7 +217,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 | Command | Key | | Command | Key |
 |---|---|---|---|---|
-| Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
+| Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 (to 6 in the word processor) | ⌥⌘1 / 2 / 3 (to 6) |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
 | Search All Notes / Quick Open | ⇧⌘F / ⇧⌘O | | Find a Command | ⇧⌘P |
 | Show Library | ⌥⌘S | | | |

@@ -46,7 +46,7 @@
 (define-registry-kind menu #:key symbol? #:value menu-title? #:doc "A menu of the menu bar.")
 (define-registry-kind menu-item #:key symbol? #:value menu-item? #:access (access-by menu-item-what) #:doc "Something a menu shows.")
 (define-registry-kind toolbar-item 
-  #:key symbol? #:value (struct/c toolbar-item any/c icon-name? any/c any/c)   ; Rally draws no toolbar with a picture that it does not have
+  #:key symbol? #:value (struct/c toolbar-item any/c (or/c #f icon-name?) any/c any/c)   ; Rally draws no toolbar with a picture that it does not have
   #:access (access-by toolbar-item-what) #:doc "A button of the toolbar.")
 
 ;; ---- the services -----------------------------------------------------------------------------------
@@ -99,7 +99,12 @@
 
 (define (shown-command name chain chords)
   (define found (resolve 'command name chain))
-  (and found (shown name (command-title (entry-value found)) (hash-ref chords name '()))))
+  (define note (always-limited name chain))
+  (define title (and found (command-title (entry-value found))))
+  (and found (shown name (if note (string-append title " (" note ")") title) (hash-ref chords name '()))))
+;; Why a command can do nothing in documents of this kind, in a word or two, or #f. One that depends on more is not said here: the menus are not made again while somebody types.
+(define (always-limited name chain)
+  (for/or ([e (in-list (resolve-all 'command-limit name chain))]) (and (not (command-limit-when (entry-value e))) (command-limit-note (entry-value e)))))
 (define (shown-panels chain)
   (sort (for/list ([e (in-list (applying 'panel chain))]) (shown-panel (entry-key e) (panel-title (entry-value e))))
         string-ci<? #:key shown-panel-title))
@@ -207,9 +212,11 @@
 ;; Tells of a command whether it applies there. Commands with the same condition are asked once.
 (define (commands-apply ctx)
   (define answers (make-hash))     ; condition -> boolean
+  (define limit (limits-at ctx))
   (lambda (c)
     ;; a condition that fails has been reported by the kernel; its command does not apply
-    (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t))))))
+    (and (not (limit (command-name c)))
+         (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))))))
 ;; A signal of which commands apply, by name, as things are now: for all the items of one menu bar, toolbar or menu, so that a key asks each question once.
 (define (applying-now #:target [target front-view] #:subject [subject subject-signal])
   (signal-map #:equal? eq?

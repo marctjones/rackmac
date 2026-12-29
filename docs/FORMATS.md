@@ -15,7 +15,7 @@ _Every format here opens on `develop`, PDF since 2026-12-29. The last column say
 | 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and .docx files need them anyway | Built, with crop, turn and resize ([PICTURES.md](PICTURES.md)) |
 | 3 | **PowerPoint** (.pptx) | Common, and the largest to draw well | Built, to read and edit ([SLIDES.md](SLIDES.md)) |
 | 4 | **PDF** | Probably what office workers open most, but its reader has to run in the sandbox | Built on 2026-12-29 (#224, [PDF.md](PDF.md)), with Excise as the reader (entry 34) |
-| – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing | Excel and PowerPoint built; PDF after its reader |
+| – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing | Excel and PowerPoint built; PDF's highlights and notes built on 2026-12-29, waiting for the release of Excise that writes them; then forms, then pages (#961) |
 | – | **Word, fuller** | After the other common formats. It does not wait for PDF (the plan) | Showing .docx in pages is being built (#981) |
 | 5 | **Rarer, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each | Built, sooner than the order asks. OpenDocument texts and RTF files can be edited too |
 

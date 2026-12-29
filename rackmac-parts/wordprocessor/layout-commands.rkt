@@ -5,16 +5,16 @@
 (provide add-layout-commands!)
 
 (define (add-layout-commands! here)
-  (define (add! name title help run group order #:keys [keys #f] #:arguments [arguments '()] #:applies [applies? #f])
+  (define (add! name title help run group order #:keys [keys #f] #:arguments [arguments '()] #:applies [applies? #f] #:menu [menu 'wordprocessor-layout])
     (if applies?
-        (add-command! here name title help run keys group order #:menu 'wordprocessor-layout #:arguments arguments #:applies applies?)
-        (add-command! here name title help run keys group order #:menu 'wordprocessor-layout #:arguments arguments)))
+        (add-command! here name title help run keys group order #:menu menu #:arguments arguments #:applies applies?)
+        (add-command! here name title help run keys group order #:menu menu #:arguments arguments)))
   (register! 'menu 'wordprocessor-layout (menu-title "&Layout" 26) #:scope here)
   (add! 'wordprocessor-page-break "&Page Break" "What comes after the caret begins on a new page." page-break! 10 10 #:keys "Mod+Enter")
-  (add! 'wordprocessor-section-break "&Section Break" "What comes after the caret is a section, on a new page, that can have its own paper, margins, header and footer." (section-break 'next-page) 10 20)
-  (add! 'wordprocessor-section-break-here "Section Break on Sa&me Page" "What comes after the caret is a section of its own, and goes on without a new page." (section-break 'continuous) 10 30)
+  (add! 'wordprocessor-section-break "&Section Break" "What comes after the caret is a section, on a new page, that can have its own paper, margins, header and footer." (section-break 'next-page) 10 20 #:menu #f)
+  (add! 'wordprocessor-section-break-here "Section Break on Sa&me Page" "What comes after the caret is a section of its own, and goes on without a new page." (section-break 'continuous) 10 30 #:menu #f)
   (add! 'wordprocessor-remove-section-break "&Remove Section Break" "Takes out the section break that ends the paragraph here, or else the one before it. The pages stay as they were before the break."
-        remove-section-break! 10 40 #:applies several?)
+        remove-section-break! 10 40 #:menu #f #:applies several?)
   (add! 'wordprocessor-insert-picture "Insert Pict&ure…" "Puts a picture from a file at the caret. One that is larger than the page has room for is made smaller." insert-picture! 15 10
         #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
   (add! 'wordprocessor-picture-width "Picture &Width…" "Makes the picture here larger or smaller. It keeps its shape." picture-width! 15 20 #:applies picture-here
@@ -26,8 +26,8 @@
         #:arguments (list (make-argument 'margins string-type #:prompt "Margins: top, bottom, left, right" #:default (lambda (ctx) (margins-said (page-here ctx))))))
   (add! 'wordprocessor-portrait "P&ortrait" "Has the page upright." (turned #f "Portrait") 20 30)
   (add! 'wordprocessor-landscape "&Landscape" "Has the page lie on its side." (turned #t "Landscape") 20 40)
-  (define (add-story! name title help kind type order [applies? #f])
-    (add! name title help (story! kind type) 30 order #:applies applies?
+  (define (add-story! name title help kind type order [applies? #f] #:menu [menu 'wordprocessor-layout])
+    (add! name title help (story! kind type) 30 order #:menu menu #:applies applies?
           #:arguments (list (make-argument 'words string-type #:prompt "Words, with {page}, {pages}, {tab}, {line}, and {bold} and {plain} round what is bold" #:default (lambda (ctx) (story-now ctx kind type))))))
   (define first-pages? (for-documents (lambda (document) (ormap word-section-first-page? (sections-in document)))))
   (define even-pages? (for-documents (lambda (document) (ormap word-section-even-pages? (sections-in document)))))
@@ -36,20 +36,20 @@
   (add! 'wordprocessor-header-picture "Logo &in Header…" "Puts a picture from a file before the words of the header, or in the place of the one there." picture! 30 25
         #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
   (define logo? (for-documents (lambda (document) (ormap (lambda (s) (regexp-match? #px"^((?![{]line[}]).)*[{]picture[}]" (header-words s))) (sections-in document)))))
-  (add! 'wordprocessor-logo-width "Logo &Width…" "Makes the picture in the header larger or smaller. It keeps its shape." logo-width! 30 26 #:applies logo?
+  (add! 'wordprocessor-logo-width "Logo &Width…" "Makes the picture in the header larger or smaller. It keeps its shape." logo-width! 30 26 #:menu #f #:applies logo?
         #:arguments (list (make-argument 'width string-type #:prompt "How wide" #:default (lambda (ctx) (let ([p (logo-here ctx)]) (if (and p (first p)) (width-said ctx (first p)) ""))))))
-  (add! 'wordprocessor-logo-description "Logo Des&cription…" "Says what the picture in the header shows, for people who do not see it." logo-description! 30 27 #:applies logo?
+  (add! 'wordprocessor-logo-description "Logo Des&cription…" "Says what the picture in the header shows, for people who do not see it." logo-description! 30 27 #:menu #f #:applies logo?
         #:arguments (list (make-argument 'words string-type #:prompt "What the picture shows" #:default (lambda (ctx) (let ([p (logo-here ctx)]) (or (and p (third p)) ""))))))
   (add! 'wordprocessor-page-numbers "Page &Numbers" "Puts the number of the page and of all pages in the footer." page-numbers! 30 30)
-  (add! 'wordprocessor-page-start "Start Page Numbers &At…" "Gives the first page of this section a number, or lets the numbers go on from the section before." page-start! 30 35
+  (add! 'wordprocessor-page-start "Start Page Numbers &At…" "Gives the first page of this section a number, or lets the numbers go on from the section before." page-start! 30 35 #:menu #f
         #:arguments (list (make-argument 'number string-type #:prompt "Number of the first page, or nothing to go on from the section before"
                                          #:default (lambda (ctx) (let ([n (word-section-starts-at (section-here ctx))]) (if n (number->string n) ""))))))
   (add! 'wordprocessor-first-page "&Different First Page" "Gives the first page a header and footer of its own, or no longer." first-page! 30 40)
-  (add-story! 'wordprocessor-first-header "Header of First Page…" "Changes what stands above the text on the first page." 'header 'first 50 first-pages?)
-  (add-story! 'wordprocessor-first-footer "Footer of First Page…" "Changes what stands below the text on the first page." 'footer 'first 60 first-pages?)
-  (add-story! 'wordprocessor-even-header "Header of Even Pages…" "Changes what stands above the text on even pages." 'header 'even 70 even-pages?)
-  (add-story! 'wordprocessor-even-footer "Footer of Even Pages…" "Changes what stands below the text on even pages." 'footer 'even 80 even-pages?)
-  (add! 'wordprocessor-own-header "Separate Header and Footer from Here" "Lets this section have another header and footer than the one before." separate! 30 90 #:applies several?)
+  (add-story! 'wordprocessor-first-header "Header of First Page…" "Changes what stands above the text on the first page." 'header 'first 50 first-pages? #:menu #f)
+  (add-story! 'wordprocessor-first-footer "Footer of First Page…" "Changes what stands below the text on the first page." 'footer 'first 60 first-pages? #:menu #f)
+  (add-story! 'wordprocessor-even-header "Header of Even Pages…" "Changes what stands above the text on even pages." 'header 'even 70 even-pages? #:menu #f)
+  (add-story! 'wordprocessor-even-footer "Footer of Even Pages…" "Changes what stands below the text on even pages." 'footer 'even 80 even-pages? #:menu #f)
+  (add! 'wordprocessor-own-header "Separate Header and Footer from Here" "Lets this section have another header and footer than the one before." separate! 30 90 #:menu #f #:applies several?)
   (add! 'wordprocessor-signatures "Signature &Block…" "Puts in places to sign, for one or more parties." signatures! 40 10
         #:arguments (list (make-argument 'parties string-type #:prompt "Who signs, with a semicolon between two parties"))))
 

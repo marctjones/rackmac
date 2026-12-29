@@ -3,25 +3,29 @@
 ;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
 ;; properties; into the file goes only the name of the style or the list.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "look.rkt" "tracked.rkt" "typing.rkt")
-(provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of style-of-name with-style as-item new-list-number list-name)
+(provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of style-of-name with-style as-item new-list-number list-name item-at item-moved paragraph-start)
 
 (define (add-paragraph-commands! here)
   (define (add! name title help run keys group order) (add-command! here name title help run keys group order #:margins? #t))
   (define (style name title order keys)
     (add! (string->symbol (string-append "wordprocessor-" (string-replace (string-downcase name) " " "-"))) title
-          (string-append "Gives the selected paragraphs the style " (string-titlecase name) ".") (restyle name) keys 30 order))
+          (string-append (if (string=? name "normal") "Makes the selected paragraphs ordinary text." (format "Makes the selected paragraphs a ~a." (if (string=? name "title") "title" (string-append "heading of level " (last (string-split name))))))) (restyle name) keys 30 order))
   (style "normal" "&Normal Text" 10 "Mod+Alt+0")
   (style "title" "&Title" 20 #f)
   (style "heading 1" "Heading &1" 30 "Mod+Alt+1")
   (style "heading 2" "Heading &2" 40 "Mod+Alt+2")
   (style "heading 3" "Heading &3" 50 "Mod+Alt+3")
+  (style "heading 4" "Heading &4" 60 "Mod+Alt+4")
+  (style "heading 5" "Heading &5" 70 "Mod+Alt+5")
+  (style "heading 6" "Heading &6" 80 "Mod+Alt+6")
   (add! 'wordprocessor-bullets "Bulleted &List" "Makes the selected paragraphs a list with bullets, or ordinary ones again." (toggle-list 'bullet) "Mod+Shift+8" 40 10)
   (add! 'wordprocessor-numbering "Num&bered List" "Numbers the selected paragraphs, or no longer." (toggle-list 'number) "Mod+Shift+7" 40 20)
   (add! 'wordprocessor-list-in "Inc&rease List Level" "Moves the selected items of a list one level in." (change-level 1) "Mod+]" 40 30)
   (add! 'wordprocessor-list-out "D&ecrease List Level" "Moves the selected items of a list one level out." (change-level -1) "Mod+[" 40 40)
   (add! 'wordprocessor-space-before "Space Be&fore" "Puts a line's space before the selected paragraphs, or takes it away." (toggle-space 'space-before "Space Before") #f 50 10)
   (add! 'wordprocessor-space-after "Space Aft&er" "Puts a line's space after the selected paragraphs, or takes it away." (toggle-space 'space-after "Space After") #f 50 20)
-  (register! 'toolbar-item 'wordprocessor-bullets (toolbar-item 'wordprocessor-bullets 'text-bullet-list 30 30) #:scope here))
+  (register! 'toolbar-item 'wordprocessor-bullets (toolbar-item 'wordprocessor-bullets 'text-bullet-list 30 30) #:scope here)
+  (register! 'toolbar-item 'wordprocessor-numbering (toolbar-item 'wordprocessor-numbering #f 30 35) #:scope here))
 
 (define (said document at) (property-set-at (document-properties document) at))
 (define (file-of document) (hash-ref (said document (sub1 (rope-length (document-text document)))) 'word-file))
@@ -57,7 +61,7 @@
 ;; What the old style gave becomes what the new one gives. What differs from the old style was given by hand, and stays.
 (define ((restyle name) ctx)
   (define new (style-of-name (document-at ctx) name))
-  (unless new (error "This document has no such style."))
+  (unless new (error (if (string=? name "title") "This document has no look for a title." "This document has no look for a heading like that.")))
   (change-paragraphs! ctx (string-titlecase name) (chosen ctx) (lambda (document end) (with-style document end new))))
 (define (style-of-name document name)      ; or #f
   (define looks (style-looks (file-of document)))
@@ -202,13 +206,15 @@
 
 (define ((change-level by) ctx)
   (define document (document-at ctx))
-  (define file (file-of document))
   (define ends (filter (lambda (end) (item-at document end)) (chosen ctx)))
   (when (null? ends) (error "This is not in a list."))
   (change-paragraphs! ctx (if (> by 0) "Increase List Level" "Decrease List Level") ends
     (lambda (document end)
-      (define item (item-at document end))
-      (as-item document end (list-look file (first item) (max 0 (min 8 (+ (second item) by))))))))
+      (item-moved document end by))))
+;; An item so many levels further in: what to set and to take away.
+(define (item-moved document end by)
+  (define item (item-at document end))
+  (as-item document end (list-look (file-of document) (first item) (max 0 (min 8 (+ (second item) by))))))
 
 ;; ---- the numbers ------------------------------------------------------------------------------------
 

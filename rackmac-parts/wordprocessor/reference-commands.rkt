@@ -10,10 +10,11 @@
                 refer! #f 10 10 #:menu 'wordprocessor-references #:arguments (list (make-argument 'place word-place-type #:prompt "Refer to")))
   (add-command! here 'wordprocessor-update-references "&Update References" "Brings every cross-reference and the table of contents up to date."
                 (lambda (ctx) (remake! ctx "Update References" (lambda (bytes) (references-updated bytes (tracked ctx))))) #f 10 20 #:menu 'wordprocessor-references)
-  (add-command! here 'wordprocessor-contents "Table of &Contents" "Puts in a list of the headings, in front of the paragraph here. Word adds the page numbers when it opens the file."
-                contents! #f 20 10 #:menu 'wordprocessor-references)
+  (add-command! here 'wordprocessor-contents "Table of &Contents\u2026" "Puts in a list of the headings, in front of the paragraph here. Word adds the page numbers when it opens the file."
+                contents! #f 20 10 #:menu 'wordprocessor-references
+                #:arguments (list (make-argument 'levels (one-of-type "number of levels" depths) #:prompt "How many levels of headings" #:default (lambda (_ctx) "3"))))
   (add-command! here 'wordprocessor-remove-contents "Re&move Table of Contents" "Takes out the table of contents."
-                (lambda (ctx) (untracked! ctx) (remake! ctx "Remove Table of Contents" contents-removed)) #f 20 20 #:menu 'wordprocessor-references)
+                (lambda (ctx) (untracked! ctx) (remake! ctx "Remove Table of Contents" contents-removed)) #f 20 20 #:menu #f)
   ;; for a click on an entry of the table: a link can only name a command of the part's own
   (register! 'command 'wordprocessor-go-to-entry
              (make-command 'wordprocessor-go-to-entry go-to-entry! #:title "Go to Heading of Entry" #:help "Puts the caret at the heading that the entry of the table of contents here is about."
@@ -34,11 +35,12 @@
   (define at (place-for ctx))
   (remake! ctx "Cross-Reference" (lambda (bytes) (reference-added bytes at (word-place-at place) (tracked ctx)))))
 
-(define (contents! ctx)
+(define depths '("1" "2" "3" "4" "5" "6"))
+(define (contents! ctx levels)
   (untracked! ctx)
   (define at (first (context-selection ctx)))
   (unless (changeable? (context-value ctx) (paragraph-end (context-value ctx) at)) (error "Nothing can be put in here."))
-  (remake! ctx "Table of Contents" (lambda (bytes) (contents-added bytes at))))
+  (remake! ctx "Table of Contents" (lambda (bytes) (contents-added bytes at (string->number levels)))))
 (define (go-to-entry! ctx position)
   (define heading (or (heading-of-entry (context-value ctx) (or position (first (context-selection ctx)))) (error "This is no entry of a table of contents.")))
   (go-to! ctx (second heading) (third heading)))

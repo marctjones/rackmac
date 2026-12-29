@@ -44,6 +44,11 @@
 (test-case "a file that is not changed keeps its bytes"
   (for ([b (in-list (list rich (sample "report.odt") (empty-odf-bytes 'text)))]) (check-equal? (edited b) b)))
 
+(test-case "a heading in a new document, which has no styles yet, looks as headings do"
+  (define b (edited (empty-odf-bytes 'text) (typed 0 0 "Scope\nWords") (set-to 0 6 'word-style "Heading1") (set-to 0 6 'word-size 16) (set-to 0 6 'bold #t)))
+  (check-equal? (map (lambda (s) (take s 2)) (settings-of b 'bold)) '((0 6)))
+  (check-false (string-contains? (content b) "text:span")))
+
 (test-case "a letter typed in any paragraph and taken away again leaves all of the rest as it is written"
   (define b (sample "report.odt"))
   (define before (canonical-content b))
