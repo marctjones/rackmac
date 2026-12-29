@@ -10,8 +10,8 @@
 (define between void)         ; what happens after each call has come
 (define heard '())            ; what the model was asked: (list turns tools), the newest first
 (define script '())           ; what it says, in order: a reply, or a procedure that makes one
-(ask-with! (lambda (_m turns #:system _system #:tools tools #:on-text on-text #:on-call on-call)
-             (set! heard (cons (list turns (map tool-description-name tools)) heard))
+(ask-with! (lambda (_m turns #:system system #:tools tools #:on-text on-text #:on-call on-call)
+             (set! heard (cons (list turns (map tool-description-name tools) (hasheq 'system system)) heard))
              (define next (if (null? script) (says "Done.") (first script)))
              (unless (null? script) (set! script (rest script)))
              (define r (if (procedure? next) (next) next))
@@ -286,6 +286,19 @@
   (check-regexp-match #rx"did not allow" (tool-result-text (given-back)))
   (check-false (string-contains? (text-in source) "Shouts"))
   (change-workspace! (focus-change note)) (turns))
+
+;; Each way to a model gets the same instructions and the same tool: what differs is only how they are put.
+(test-case "every model is told to work in the document, and not to answer with a corrected version"
+  (start-over! "x\n")
+  (ask! "Correct this")
+  (define system (hash-ref (third (first heard)) 'system))
+  (check-regexp-match #rx"do in the document with change_document" system)
+  (check-regexp-match #rx"Do not put the corrected version or a list of suggestions here" system)
+  (check-not-false (member "change_document" (second (first heard))))
+  (define in-words (system-for-model (model 'claude-code "/claude" "" #f) system (list (tool-description "change_document" "Changes." (hasheq)))))
+  (check-true (string-prefix? in-words system))
+  (check-regexp-match #rx"## change_document" in-words)
+  (for ([service '(anthropic openai)]) (check-equal? (system-for-model (model service "https://example.com" "m" #f) system '()) system)))
 
 (test-case "all that was sent can be read, without the key"
   (start-over! "secret plan\n")

@@ -23,6 +23,8 @@ A language model that works in Rackmac: on the documents you give it, and, when 
 
 Say what you want in the panel beside the document. The changes go in one after another while the model still writes, and nobody is asked first.
 
+- **The document is edited itself.** Every model is told to make what you ask for in the text, and not to answer with a corrected version or a suggestion. In the panel it says in a sentence what it did. It writes there when you ask a question.
+- **Which documents.** Markdown notes, code, `.csv` and other plain text. Word, `.odt`, `.rtf`, `.xlsx` and `.pptx` files it can only read so far, `.pptx` and `.ods` not even their text, and it says so.
 - **What changed is marked.** New words are green and underlined. Words that were taken out stand struck through in red where they were. Only the words that differ are marked. The marks are not in the text: they are not saved, printed, copied or found.
 - **Undo Changes**, in the panel and in the Edit menu, takes out everything the assistant changed that you have not kept, in every document it changed, and leaves what you typed meanwhile. It is a step of Undo itself, so Undo brings the changes back.
 - **Undo** in the document takes back all that one request changed as one step, "Assistant's Change". Where you typed between two of its changes, each side of that is a step of its own.

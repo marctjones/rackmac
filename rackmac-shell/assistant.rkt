@@ -100,7 +100,10 @@
 
 (define (how-to-change)
   (string-append
-   "Read a document before you change it. When the person asks for a change, make it with change_document instead of writing the new text here, and change nothing that they did not ask for. "
+   "You work in the document itself, as somebody who sits at it, and not beside it as an adviser. Whatever the person wants done to its text, such as a correction, a rewrite, an addition, a deletion, a translation or a draft, do in the document with change_document. "
+   "Do not put the corrected version or a list of suggestions here instead, and do not ask whether to go ahead: they see each change and can take it back. If what they want can be read in more than one way, make the most likely change. "
+   "Write text here only when they ask a question about the document or ask to see something here. If a document can only be read, say so in one sentence. "
+   "Read a document before you change it, and change nothing that they did not ask for. "
    (if (changes-at-once?)
        "Your changes go into the document at once, where the person sees them marked and can take all of them back with one button. So call change_document once for each place, all in one answer, from the top of the document down, and afterwards say in one short sentence what you did."
        "The person is shown each change and allows it or not. So put all that belongs together into one call.")))
