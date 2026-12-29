@@ -2,6 +2,8 @@
 ;; Puts the program that reads PDF files into a package (docs/PDF.md). Which file that is for each system stands in pdf-program.rktd, with its SHA-256, and a
 ;; file with another sum is not unpacked. The program stands in the folder excise-pages beside Rackmac's packages, where rackmac-shell/pdf-program.rkt looks for it, and its
 ;; licences go to the others.
+;;
+;; `racket tools/package/pdf-program.rkt` puts it into this checkout, in place of the one that is there, so that Rackmac shows PDF files when it is started from here too.
 (require racket/contract/base racket/file racket/match racket/port racket/runtime-path racket/string file/sha1 file/untgz file/unzip net/url)
 (define row/c (list/c symbol? symbol? string? (and/c string? #px"^[0-9a-f]{64}$")))
 (provide
@@ -43,3 +45,13 @@
       (lambda () (delete-directory/files work #:must-exist? #f)))
      #t]))
 (define (row-for rows os arch) (for/first ([r (in-list rows)] #:when (and (eq? (car r) os) (eq? (cadr r) arch))) r))
+
+(define-runtime-path checkout "../..")
+(module+ main
+  (define its (build-path checkout name))
+  (define licenses (make-temporary-directory))
+  (delete-directory/files its #:must-exist? #f)
+  (if (add-pdf-program! checkout #:licenses licenses)
+      (copy-directory/files (build-path licenses name) (build-path its "licenses"))
+      (raise-user-error "No program that reads PDF files is released for this system."))
+  (delete-directory/files licenses))

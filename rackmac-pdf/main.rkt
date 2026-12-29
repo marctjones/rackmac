@@ -17,12 +17,19 @@
   [pdf-file? (-> any/c boolean?)]
   ;; Waits. The size of each page in points, and what the file asks for; or why there are none.
   [pdf-file-open (->* (pdf-file?) (string?) (or/c trouble/c pdf-opened?))]
-  ;; Wait too. #f: it could not be found out.
-  [pdf-file-words (-> pdf-file? count/c (or/c #f pdf-words?))]
-  [pdf-file-links (-> pdf-file? count/c (or/c #f (listof pdf-link?)))]
+  ;; Wait too. #f: it could not be found out. A turn is in degrees clockwise, beyond the one that the file gives, and only for a file whose pdf-opened-turns? is true. The places are
+  ;; those of the page as it then shows, but how far down a page a link leads is always without a turn.
+  [pdf-file-words (->* (pdf-file? count/c) (turn/c) (or/c #f pdf-words?))]
+  [pdf-file-links (->* (pdf-file? count/c) (turn/c) (or/c #f (listof pdf-link?)))]
+  [turn/c flat-contract?]
   [pdf-file-outline (-> pdf-file? (or/c #f (listof pdf-heading?)))]
   ;; Part of a page, in pixels of the page drawn at scale, 1 for one a point.
-  [struct pdf-area ([page count/c] [scale (>/c 0)] [x count/c] [y count/c] [w exact-positive-integer?] [h exact-positive-integer?])]
+  [pdf-area (->* (count/c (>/c 0) count/c count/c exact-positive-integer? exact-positive-integer?) (turn/c) pdf-area?)]
+  ;; Waits, and leaves what is wanted for the window in peace, which goes first: the pixels of one area, for paper.
+  [pdf-file-picture (-> pdf-file? pdf-area? (or/c #f bytes?))]
+  [pdf-area? (-> any/c boolean?)]
+  [pdf-area-page (-> pdf-area? count/c)] [pdf-area-x (-> pdf-area? count/c)]
+  [pdf-area-w (-> pdf-area? exact-positive-integer?)] [pdf-area-h (-> pdf-area? exact-positive-integer?)] [pdf-area-turn (-> pdf-area? turn/c)]
   ;; These areas are wanted now, the first most, and no other that was asked for before and has not begun. drawn is called with each and its pixels, red, green, blue and
   ;; alpha, a byte each; or #f when it cannot be drawn. It is called on the file's thread, so it has to be quick.
   [pdf-file-draw! (-> pdf-file? (listof pdf-area?) (-> pdf-area? (or/c #f bytes?) any) void?)]
@@ -31,7 +38,11 @@
 (define trouble/c (or/c 'password 'damaged 'unsupported 'too-large 'failed))
 (struct program (to from complaints ended end!))
 (struct pdf-file (thread))
-(struct pdf-area (page scale x y w h) #:transparent)
+(define turn/c (or/c 0 90 180 270))
+(struct pdf-area (page scale x y w h turn) #:transparent #:name area #:constructor-name area)
+(define (pdf-area page scale x y w h [turn 0]) (area page scale x y w h turn))
+;; What asks for a page that is turned; the program need not know the word for one that is not.
+(define (turned question turn) (if (zero? turn) question (hash-set question 'turn turn)))
 (define most-drawn 16000000)
 (define-values (most-json most-rest) (values (* 16 1024 1024) (* 4 most-drawn)))
 (define most-failures 12)            ; of a file, and then nothing more is asked
@@ -42,7 +53,7 @@
   (pdf-file (thread (lambda () (serve (job bytes start idle patience))))))
 
 ;; A message to the thread. reply: called with what came of it.
-(struct ask (what page reply))      ; what: 'open, with the password for page, 'words, 'links or 'outline
+(struct ask (what page reply))      ; what: 'open, with the password for page, 'words or 'links, with (cons page turn), 'picture, with an area, or 'outline
 (struct draw (areas drawn))
 (define (wait-for f what page)
   (define-values (answer there) (values (box #f) (make-semaphore)))
@@ -50,8 +61,9 @@
   (sync there (thread-dead-evt (pdf-file-thread f)))
   (unbox answer))
 (define (pdf-file-open f [password ""]) (or (wait-for f 'open password) 'failed))
-(define (pdf-file-words f page) (wait-for f 'words page))
-(define (pdf-file-links f page) (wait-for f 'links page))
+(define (pdf-file-words f page [turn 0]) (wait-for f 'words (cons page turn)))
+(define (pdf-file-links f page [turn 0]) (wait-for f 'links (cons page turn)))
+(define (pdf-file-picture f area) (wait-for f 'picture area))
 (define (pdf-file-outline f) (wait-for f 'outline #f))
 (define (pdf-file-draw! f areas drawn) (void (thread-send (pdf-file-thread f) (draw areas drawn) void)))
 
@@ -85,15 +97,17 @@
     [(? ask?) (struct-copy state s [asks (append (state-asks s) (list message))])]))
 
 (define (draw-one j s)
-  (match-define (draw (cons area others) drawn) (state-draws s))
-  (match-define (pdf-area page scale x y w h) area)
-  (define-values (after answer)
-    (if (> (* w h) most-drawn)
-        (values s #f)
-        (asked j s (cons 'draw page) (hasheq 'ask "draw" 'page page 'scale (exact->inexact scale) 'x x 'y y 'width w 'height h)
-               (lambda (_a rest) (and (= (bytes-length rest) (* 4 w h)) rest)))))
-  (drawn area (and (bytes? answer) answer))
+  (match-define (draw (cons wanted others) drawn) (state-draws s))
+  (define-values (after answer) (pixels-of j s wanted))
+  (drawn wanted (and (bytes? answer) answer))
   (struct-copy state after [draws (draw others drawn)]))
+
+(define (pixels-of j s wanted)
+  (match-define (struct area (page scale x y w h turn)) wanted)
+  (if (> (* w h) most-drawn)
+      (values s 'too-large)
+      (asked j s (cons 'draw page) (turned (hasheq 'ask "draw" 'page page 'scale (exact->inexact scale) 'x x 'y y 'width w 'height h) turn)
+             (lambda (_a rest) (and (= (bytes-length rest) (* 4 w h)) rest)))))
 
 (define (answer-one j s)
   (match-define (cons (ask what page reply) others) (state-asks s))
@@ -101,8 +115,9 @@
   (define-values (after answer)
     (case what
       [(open) (open-with j rest-of page)]
-      [(words) (asked j rest-of (cons what page) (hasheq 'ask "words" 'page page) answer->words)]
-      [(links) (asked j rest-of (cons what page) (hasheq 'ask "links" 'page page) (lambda (a _rest) (answer->links a (state-pages s))))]
+      [(picture) (pixels-of j rest-of page)]
+      [(words) (asked j rest-of (cons what page) (turned (hasheq 'ask "words" 'page (car page)) (cdr page)) answer->words)]
+      [(links) (asked j rest-of (cons what page) (turned (hasheq 'ask "links" 'page (car page)) (cdr page)) (lambda (a _rest) (answer->links a (state-pages s))))]
       [(outline) (asked j rest-of (cons what #f) (hasheq 'ask "outline") (lambda (a _rest) (answer->outline a (state-pages s))))]))
   (reply (if (or (eq? what 'open) (not (symbol? answer))) answer #f))
   after)

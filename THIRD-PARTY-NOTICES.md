@@ -69,6 +69,20 @@ The application has the texts in `app/licenses/fonts` too.
 - **Liberation Sans, Serif and Mono 2.1.5:** Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with
   Reserved Font Name Liberation. The text is in `liberation/LICENSE`. <https://github.com/liberationfonts/liberation-fonts>
 
+### Excise, which reads PDF files
+
+A program of its own beside Rackmac's files, in `excise-pages`, unchanged from Excise's release 3.36.0. MIT, Copyright (c) 2025-2026 Marc Jones. The full texts of all that is named here are in
+`licenses/excise-pages`, with a list of them in `index.json`. <https://github.com/marctjones/excise>
+
+It includes the .NET runtime (MIT, with notices of its own), SkiaSharp and HarfBuzzSharp (MIT) with Skia and HarfBuzz, BouncyCastle (MIT), LibJpeg.NET (BSD), the JBIG2 decoder of Apache PDFBox (Apache-2.0),
+CoreJ2K, the conversion of CMYK colours of PDFium (BSD), Adobe's CMap resources and glyph list (BSD), the widths of Adobe's 14 standard fonts (APAFML), and the Liberation fonts (SIL Open Font License 1.1).
+
+- **CoreJ2K**, which reads JPEG 2000 pictures, is not under Rackmac's MIT licence. It is under a BSD licence and the notice of JJ2000, which says: "No license or right to this software module is granted for non
+  JPEG 2000 Standard conforming products." Both are in full in `licenses/excise-pages`.
+- LibJpeg.NET is based in part on the work of the Independent JPEG Group.
+- Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved. This is for Linux and Windows.
+- Microsoft's list of notices for SkiaSharp and HarfBuzzSharp is there unchanged. It also names parts that are not in the program, among them "gif" and "libmicrohttpd".
+
 ## In the repository only
 
 These are not in the application.

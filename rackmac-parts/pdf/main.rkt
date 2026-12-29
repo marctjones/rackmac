@@ -33,7 +33,7 @@
              (lambda (record look!)
                (define s (hash-ref (document-record-derived record) 'pdf #f))
                (and (shown-pdf? s)
-                    (for ([i (in-range (shown-pdf-count s))]) (look! (list 'page i) (format "Page ~a" (add1 i)) (shown-pdf-text s i)))
+                    (for ([i (in-range (shown-pdf-count s))]) (look! (list 'page i) (string-append "Page " (shown-pdf-page-name s i)) (shown-pdf-text s i)))
                     #t))
              #:scope here #:doc "The words of the pages.")
   (add-command! 'pdf-zoom-in "Zoom &In" "Shows the pages larger." (lambda (v) (pdf-view-zoom! v 'in)) 6 10 "Mod+=" "Mod+Plus")
@@ -42,11 +42,16 @@
   (add-command! 'pdf-fit-width "Fit &Width" "Makes the pages as wide as the window." (lambda (v) (pdf-view-zoom! v 'width)) 6 40)
   (add-command! 'pdf-fit-page "Fit &Page" "Shows a whole page." (lambda (v) (pdf-view-zoom! v 'page)) 6 50)
   (register! 'command 'pdf-go-to-page
-             (make-command 'pdf-go-to-page (lambda (ctx page) (with-view ctx (lambda (v) (pdf-view-go! v (max 0 (sub1 page))))))
-                           #:title "&Go to Page\u2026" #:help "Shows the page of this number, counted from the first of the file."
-                           #:arguments (list (make-argument 'page number-type #:prompt "Number of the page")))
+             (make-command 'pdf-go-to-page (lambda (ctx page) (with-shown ctx (lambda (v s)
+                                                                                (define i (shown-pdf-page-named s page))
+                                                                                (if i (pdf-view-go! v i) (tell-person! (format "This file has no page \u201C~a\u201D." page))))))
+                           #:title "&Go to Page\u2026" #:help "Shows a page, by the number that the file gives it, such as iv, or counted from the first."
+                           #:arguments (list (make-argument 'page string-type #:prompt "Number of the page")))
              #:scope here)
-  (register! 'menu-item 'pdf-go-to-page (menu-item 'pdf-go-to-page 'view 7 10) #:scope here))
+  (register! 'menu-item 'pdf-go-to-page (menu-item 'pdf-go-to-page 'view 7 10) #:scope here)
+  (add-command! 'pdf-turn-right "Turn Page &Right" "Turns the page that shows a quarter to the right, to read it. The file does not change." (turn 90) 8 10)
+  (add-command! 'pdf-turn-left "Turn Page &Left" "Turns the page that shows a quarter to the left, to read it. The file does not change." (turn -90) 8 20))
+(define ((turn by) v) (unless (pdf-view-turn! v by) (tell-person! "The program that reads PDF files here cannot turn pages.")))
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
@@ -67,10 +72,11 @@
 
 ;; ---- commands ---------------------------------------------------------------------------------------
 
-(define views (hash))             ; the view's name -> its element; only the window's thread changes it
-(define (with-view ctx do)
+(define views (hash))             ; the view's name -> its element and what it shows; only the window's thread changes it
+(define (with-shown ctx do)
   (define view (context-view ctx))
-  (call-soon (lambda () (let ([v (hash-ref views view #f)]) (when v (do v))))))
+  (call-soon (lambda () (let ([its (hash-ref views view #f)]) (when its (do (car its) (cdr its)))))))
+(define (with-view ctx do) (with-shown ctx (lambda (v _s) (do v))))
 (define (add-command! name title help do group order . chords)
   (register! 'command name (make-command name (lambda (ctx) (with-view ctx do)) #:title title #:help help) #:scope here)
   (register! 'menu-item name (menu-item name 'view group order) #:scope here)
@@ -152,7 +158,7 @@
             (wrap-row #:padding 6 #:gap 6
                       (button "Previous Page" #:enabled? (signal-map positive? at) #:action (by -1))
                       (button "Next Page" #:enabled? (signal-map (lambda (i) (< (add1 i) count)) at) #:action (by 1))
-                      (text (signal-map (lambda (i) (format "Page ~a of ~a" (add1 i) count)) at) #:live 'polite)
+                      (text (signal-map (lambda (i) (shown-pdf-page-words s i)) at) #:live 'polite)
                       (icon-button 'zoom-out #:name "Zoom Out" #:action (lambda () (pdf-view-zoom! view 'out)))
                       (text (signal-map (lambda (z) (format "~a%" (inexact->exact (round (* 100 z))))) zoom) #:width 48 #:align 'center)
                       (icon-button 'zoom-in #:name "Zoom In" #:action (lambda () (pdf-view-zoom! view 'in)))
@@ -163,7 +169,7 @@
             view))
   (while-attached! pane
     (lambda ()
-      (set! views (hash-set views name view))
+      (set! views (hash-set views name (cons view s)))
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
       ;; a page of the search in the open tabs, a place that was kept, or the number of a heading
@@ -176,9 +182,9 @@
             (define all (or (hash-ref (signal-peek (document-pane-derived p)) 'pdf-headings #f) '()))
             (when (<= 1 place (length all))
               (define h (list-ref all (sub1 place)))
-              (pdf-view-go! view (pdf-heading-page h) (pdf-heading-top h)))])
+              (pdf-view-go! view (pdf-heading-page h) (shown-pdf-down s (pdf-heading-page h) (pdf-heading-top h))))])
          (focus! view)))
-      (lambda () (when (eq? (hash-ref views name #f) view) (set! views (hash-remove views name))))))
+      (lambda () (when (eq? (car (hash-ref views name '(#f))) view) (set! views (hash-remove views name))))))
   pane)
 
 ;; ---- Find -------------------------------------------------------------------------------------------

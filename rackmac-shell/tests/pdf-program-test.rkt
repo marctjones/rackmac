@@ -13,7 +13,7 @@
   (for/list ([_ (in-list areas)]) (sync/timeout 100 got)))
 
 (test-case "without the program in its folder, that is what is said"
-  (check-equal? (shipped-pdf-program (find-system-path 'temp-dir)) "Rackmac cannot show PDF files yet."))
+  (check-equal? (shipped-pdf-program (find-system-path 'temp-dir)) "This copy of Rackmac came without the program that reads PDF files."))
 
 (cond
   [(sandbox-problem) => (lambda (why) (check-regexp-match #rx"^Rackmac reads PDF files only where" start) (printf "not tried, for there is no sandbox here: ~a\n" why))]

@@ -3,23 +3,24 @@
 ;; What is drawn of it is a rough picture of the whole page, made once, and over it sharp tiles for what is in view. Painting takes what there is and
 ;; asks for nothing: after each frame look! sees what is in view and lacking, and says so to the file, which forgets what it was told before.
 (require racket/list racket/match racket/math racket/string rackmac/elements rackmac/pdf)
-(provide pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected?)
+(provide pdf-view pdf-view-go! pdf-view-zoom! pdf-view-copy! pdf-view-find! pdf-view-find-next! pdf-view-page pdf-view-selected? pdf-view-turn!)
 
 ;; ---- what a view knows ------------------------------------------------------------------------------
 
 ;; Only the window's thread uses it. fit: 'width, 'page or #f. next: where to scroll once the pages are laid out again, (cons y x), or #f. backing: device pixels to a unit.
 ;; rough: page -> picture. tiles: key -> (cons picture when last in view), pixels of them in all. failed: keys of what cannot be drawn. wanted: what was asked last.
-;; at-link: the link that the keyboard is at, (list* page link box), or #f. left: where it was when it closed, or the start, until it is there. place: where it is, as keep! was told last. keep!, leaving! and follow-link!: what pdf-view was given.
+;; at-link: the link that the keyboard is at, (list* page link box), or #f. left: where it was when it closed, or the start, until it is there. place: where it is, as keep! was told last. turns: which pages were turned, as this has them. gone: (cons page offset), the page that was gone to or turned and where the pages stood then, #f until they are drawn there, or #f. keep!, leaving! and follow-link!: what pdf-view was given.
 ;; late: page -> whether it is known to take long, once its first picture was asked for. words, links: page -> what there is, or 'asked. from, to: (cons page place) of the selection, or #f. matches: page -> places, searching: which search is on, match: (cons page n) or #f.
 (struct look (shown pages scroll [placed #:mutable] [fit #:mutable] [next #:mutable] [room #:mutable] [backing #:mutable]
                     rough late tiles [clock #:mutable] failed [wanted #:mutable] words links [from #:mutable] [to #:mutable]
                     [matches #:mutable] [searching #:mutable] [match #:mutable] [tell #:mutable] [page #:mutable] [hover #:mutable]
-                    [at-link #:mutable] [left #:mutable] [place #:mutable] keep! leaving! follow-link!) #:authentic)
+                    [at-link #:mutable] [left #:mutable] [place #:mutable] [turns #:mutable] [gone #:mutable] keep! leaving! follow-link!) #:authentic)
 (define (look-of el) (hash-ref (element-data el) 'look))
 (define (count l) (shown-pdf-count (look-shown l)))
 (define (sheet l i) (list-ref* (look-pages l) i))
 (define (list-ref* pages i) (vector-ref (hash-ref (element-data pages) 'sheets) i))
 (define (repaint! l i) (invalidate! (sheet l i) '(paint)))
+(define (turn-of l i) (hash-ref (look-turns l) i 0))
 (define (points l) (* units-a-point (pages-placed-zoom (look-placed l))))      ; units to a point
 
 ;; ---- a page -----------------------------------------------------------------------------------------
@@ -75,7 +76,14 @@
   #:semantics (lambda (el)
                 (define l (look-of el))
                 (define i (property el 'index))
-                (pdf-page-semantics #:role 'label #:name (format "Page ~a of ~a" (add1 i) (count l)) #:text (lambda () (shown-pdf-text-read (look-shown l) i)))))
+                (define words (words-now l i))
+                (define (chosen) (or (chosen-on l i) '(0 . 0)))
+                (pdf-page-semantics #:role 'label #:name (shown-pdf-page-words (look-shown l) i) #:text (lambda () (shown-pdf-text-read (look-shown l) i))
+                                    #:text-runs (and words (lambda () (pdf-page-text words (car (chosen)) (cdr (chosen)))))
+                                    #:text-bounds (and words (pdf-page-text-bounds words (points l)))
+                                    #:actions (if words
+                                                  (hasheq 'set-selection (lambda (p) (when (pair? p) (select! l (cons i (car p)) (cons i (cdr p))) (invalidate! el '(accessibility)))))
+                                                  (hasheq)))))
 
 ;; ---- all pages --------------------------------------------------------------------------------------
 
@@ -139,7 +147,7 @@
 
 (define (fitted l)
   (define-values (w h) (values (car (look-room l)) (cdr (look-room l))))
-  (define sizes (shown-pdf-sizes (look-shown l)))
+  (define sizes (pages-placed-sizes (look-placed l)))
   (define widest (for/fold ([a (vector-ref sizes 0)]) ([b (in-vector sizes)]) (cons (max (car a) (car b)) (cdr a))))
   ;; for the bar at the side
   (fitting-zoom (if (eq? (look-fit l) 'width) widest (vector-ref sizes (look-page l))) (look-fit l) (- w 10) h))
@@ -147,7 +155,11 @@
 (define (place! l zoom [at-x #f] [at-y #f])
   (define old (look-placed l))
   (unless (= zoom (pages-placed-zoom old))
-    (define new (place-pages (pages-placed-sizes old) zoom))
+    (put! l (place-pages (pages-placed-sizes old) zoom) at-x at-y)
+    (call-soon (lambda () (run-callback! (frame-of l) 'on-zoom zoom)))))
+(define (put! l new [at-x #f] [at-y #f])
+  (define old (look-placed l))
+  (let ([zoom (pages-placed-zoom new)])
     (define-values (y x) (values (scroll-area-offset (look-scroll l)) (scroll-area-offset-x (look-scroll l))))
     (define h (cdr (look-room l)))
     (define w (car (look-room l)))
@@ -159,8 +171,19 @@
     ;; the frame too, which scrolls once they are laid out
     (invalidate! (frame-of l) '(measure))
     (invalidate! (look-pages l) '(measure paint))
-    (for ([s (in-list (element-children (look-pages l)))]) (invalidate! s '(measure paint)))
-    (call-soon (lambda () (run-callback! (frame-of l) 'on-zoom zoom)))))
+    (for ([s (in-list (element-children (look-pages l)))]) (invalidate! s '(measure paint)))))
+;; Pages that were turned here, or where the same file shows a second time. What was made of them is of no use any more; the words that are selected or found are the same ones.
+(define (turned! l)
+  (define-values (was now) (values (look-turns l) (shown-pdf-turns (look-shown l))))
+  (define others (for/list ([i (in-list (remove-duplicates (append (hash-keys was) (hash-keys now))))] #:unless (eqv? (hash-ref was i 0) (hash-ref now i 0))) i))
+  (set-look-turns! l now)
+  (for ([kept (in-list (list (look-rough l) (look-late l) (look-words l) (look-links l)))] #:when #t [i (in-list others)]) (hash-remove! kept i))
+  (for ([kept (in-list (list (look-tiles l) (look-failed l)))] #:when #t [key (in-list (hash-keys kept))] #:when (memv (car key) others)) (hash-remove! kept key))
+  (when (and (look-at-link l) (memv (car (look-at-link l)) others)) (go-to-link! l #f))
+  (set-look-wanted! l '())
+  (put! l (place-pages (shown-pdf-sizes (look-shown l)) (pages-placed-zoom (look-placed l))))
+  (when (and (look-fit l) (look-room l)) (place! l (fitted l)))
+  (for ([i (in-list others)]) (repaint! l i)))
 (define (frame-of l) (hash-ref (element-data (look-pages l)) 'frame))
 
 (define key-step 40)
@@ -226,7 +249,7 @@
   (hover! l (and to (link-in-words l (car to) (cdr to)))))
 (define (link-in-words l i link)
   (define said (words-in-link l i link))
-  (define goes (match (pdf-link-target (car link)) [(list 'place page _) (format "page ~a" (add1 page))] [(list 'address s) s] [_ "something that Rackmac does not open"]))
+  (define goes (match (pdf-link-target (car link)) [(list 'place page _) (format "page ~a" (shown-pdf-page-name (look-shown l) page))] [(list 'address s) s] [_ "something that Rackmac does not open"]))
   (if (string=? said "") (format "Link to ~a" goes) (format "Link \u201C~a\u201D to ~a" said goes)))
 (define (words-in-link l i link)
   (match-define (list left top right bottom) (cdr link))
@@ -329,11 +352,12 @@
 (define (hover! l address) (unless (equal? address (look-hover l)) (set-look-hover! l address) (run-callback! (frame-of l) 'on-hover address)))
 (define (follow! l i link)
   (match (pdf-link-target (car link))
-    [(list 'place page top) (keep-place! l) ((look-leaving! l)) (go-to-link! l #f) (go! l page top)]
+    [(list 'place page top) (keep-place! l) ((look-leaving! l)) (go-to-link! l #f) (go! l page (shown-pdf-down (look-shown l) page top))]
     [target ((look-follow-link! l) (words-in-link l i link) (and (pair? target) (second target)))]))
 
 (define (go! l page [top #f])
   (define y (max 0 (offset-of l page (or top 0))))
+  (set-look-gone! l (cons page #f))
   (if (look-next l)
       (set-look-next! l (cons y (cdr (look-next l))))    ; the pages are still to be laid out at another zoom
       (scroll-area-scroll-to! (look-scroll l) y)))
@@ -360,15 +384,20 @@
 
 (define-values (most-tiles most-pages-rough most-pages-words) (values (* 32 1024 1024) 60 60))
 (define (look! l)
+  (unless (eq? (look-turns l) (shown-pdf-turns (look-shown l))) (turned! l))
   (define p (look-placed l))
   (when (and (look-room l) (not (look-next l)))
     (define-values (offset across) (values (scroll-area-offset (look-scroll l)) (scroll-area-offset-x (look-scroll l))))
     (define-values (w h) (values (car (look-room l)) (cdr (look-room l))))
     (define-values (from to) (pages-between p offset (+ offset h)))
-    (define middle (page-at p (+ offset (/ h 2))))
-    (unless (= middle (look-page l))
-      (set-look-page! l middle)
-      (run-callback! (frame-of l) 'on-page middle))
+    ;; The page in the middle; but a short one at the end cannot get there, so the page that was gone to is the one until the pages move.
+    (define page
+      (match (look-gone l)
+        [(cons i at) #:when (and (<= from i to) (or (not at) (= at offset))) (set-look-gone! l (cons i offset)) i]
+        [_ (set-look-gone! l #f) (page-at p (+ offset (/ h 2)))]))
+    (unless (= page (look-page l))
+      (set-look-page! l page)
+      (run-callback! (frame-of l) 'on-page page))
     (keep-place! l)
     (set-look-clock! l (add1 (look-clock l)))
     (define pages (for/list ([i (in-range from (add1 to))]) i))
@@ -404,14 +433,15 @@
   (unless (equal? wanted (look-wanted l))
     (set-look-wanted! l wanted)
     (define areas (for/list ([key (in-list wanted)]) (cons (area-of l key) key)))
-    (shown-pdf-draw! (look-shown l) (map car areas) (lambda (a picture) (drawn! l (cdr (assoc a areas)) picture)))))
+    (define turns (look-turns l))
+    (shown-pdf-draw! (look-shown l) (map car areas) (lambda (a picture) (define key (cdr (assoc a areas))) (when (eqv? (turn-of l (car key)) (hash-ref turns (car key) 0)) (drawn! l key picture))))))
 (define (area-of l key)
   (match key
     [(list i 'rough)
      (define s (vector-ref (pages-placed-sizes (look-placed l)) i))
      (define scale (/ most-rough (max (car s) (cdr s))))
-     (pdf-area i scale 0 0 (max 1 (exact-ceiling* (* scale (car s)))) (max 1 (exact-ceiling* (* scale (cdr s)))))]
-    [(list i scale x y w h) (pdf-area i scale x y w h)]))
+     (pdf-area i scale 0 0 (max 1 (exact-ceiling* (* scale (car s)))) (max 1 (exact-ceiling* (* scale (cdr s)))) (turn-of l i))]
+    [(list i scale x y w h) (pdf-area i scale x y w h (turn-of l i))]))
 (define (drawn! l key picture)
   (define i (car key))
   (set-look-wanted! l (remove key (look-wanted l)))
@@ -439,13 +469,18 @@
     [(eq? (hash-ref (look-words l) i #f) 'asked) (unless (eq? then void) (call-soon (lambda () (need-words! l i then))))]
     [else
      (hash-set! (look-words l) i 'asked)
-     (shown-pdf-read-page! s i
+     (define turn (turn-of l i))
+     (shown-pdf-read-page! s i turn
                            (lambda (words links)
-                             (hash-set! (look-words l) i words)
-                             (hash-set! (look-links l) i links)
-                             (repaint! l i)
-                             (invalidate! (sheet l i) '(accessibility))
-                             (then)))]))
+                             (cond
+                               [(eqv? turn (turn-of l i))
+                                (hash-set! (look-words l) i words)
+                                (hash-set! (look-links l) i links)
+                                (repaint! l i)
+                                (invalidate! (sheet l i) '(accessibility))
+                                (then)]
+                               ;; it was turned meanwhile, and is asked for anew
+                               [(not (eq? then void)) (need-words! l i then)])))]))
 
 ;; ---- Copy and Find --------------------------------------------------------------------------------------
 
@@ -549,7 +584,7 @@
       [(list (? exact-nonnegative-integer? page) (? exact-nonnegative-integer? _) (or 'width 'page (? exact-positive-integer? _))) #:when (< page (vector-length sheets)) kept]
       [_ '(0 0 width)]))
   (define zoom (match (third left) [(? symbol? fit) fit] [n (/ n whole-zoom)]))
-  (define l (look s pages scroll (place-pages (shown-pdf-sizes s) (if (symbol? zoom) 1 (max smallest-zoom (min largest-zoom zoom)))) (and (symbol? zoom) zoom) #f #f 1 (make-hasheqv) (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f #f left #f keep! leaving! follow-link!))
+  (define l (look s pages scroll (place-pages (shown-pdf-sizes s) (if (symbol? zoom) 1 (max smallest-zoom (min largest-zoom zoom)))) (and (symbol? zoom) zoom) #f #f 1 (make-hasheqv) (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f #f left #f (shown-pdf-turns s) #f keep! leaving! follow-link!))
   (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-hover on-hover))
   (for ([e (in-vector sheets)]) (hash-set! (element-data e) 'look l))
   (hash-set! (element-data pages) 'look l)
@@ -569,6 +604,9 @@
         (for ([kept (in-list (list (look-rough l) (look-late l) (look-tiles l) (look-words l)))]) (hash-clear! kept)))))
   el)
 (define (pdf-view-go! el page [top #f]) (go! (look-of el) (max 0 (min page (sub1 (count (look-of el))))) top))
+(define (pdf-view-turn! el by)        ; the page that shows: whether that can be done
+  (define l (look-of el))
+  (and (shown-pdf-turn! (look-shown l) (look-page l) by) (begin (set-look-gone! l (cons (look-page l) #f)) (turned! l) #t)))
 (define (pdf-view-page el) (look-page (look-of el)))
 (define (pdf-view-selected? el) (let-values ([(a b) (in-order (look-of el))]) (and a (not (equal? a b)))))
 (define (pdf-view-zoom! el to)

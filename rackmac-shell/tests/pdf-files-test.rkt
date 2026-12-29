@@ -1,6 +1,5 @@
 #lang racket/base
-;; PDF files in Rackmac, opened and looked at as a person does, with a stand-in for the program that reads PDF (rackmac-pdf/tests/stand-in.rkt). The part is not among
-;; those that are shipped until there is such a program, so it is loaded here.
+;; PDF files in Rackmac, opened and looked at as a person does, with a stand-in for the program that reads PDF (rackmac-pdf/tests/stand-in.rkt).
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match racket/string
                   (only-in "../../rally/rally/element.rkt" root-edits shortcut-mod)
          (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! window-root)
@@ -18,7 +17,6 @@
  (lambda ()
    (define-values (p out in err) (subprocess #f #f #f (find-exe) stand-in-program))
    (program in out err p (lambda () (subprocess-kill p #t)))))
-(void (load-approved! (build-path shipped-folder "pdf")))
 
 (define shell (open-shell!))
 (define (frame!) (turns) (window-run-frame! shell))
@@ -37,7 +35,7 @@
   (define view (apply opened "Book.PDF" book))
   (until-says at-page-1)
   (check-false (unsaved? view))
-  (check-equal? (run! view 'pdf-go-to-page 3) 'done)
+  (check-equal? (run! view 'pdf-go-to-page "3") 'done)
   (until-says at-page-3)
   (press! shell 'home)
   (until-says at-page-1)
@@ -194,20 +192,20 @@
   (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(((open-url "https://example.com/")) () ()))
   (define view (apply opened "copied.pdf" book))
   (until-says at-page-1)
-  (check-equal? (run! view 'pdf-go-to-page 3) 'done)
+  (check-equal? (run! view 'pdf-go-to-page "3") 'done)
   (until-says at-page-3)
   (until "the place" (lambda () (frame!) (match (view-state-scroll (view-of (current-workspace) view)) [(list 'place (list 2 _ 'width)) #t] [_ #f])))
   (close-all!)
   (withdraw! 'pdf)
   (delete-directory/files copy)
-  (void (load-approved! (build-path shipped-folder "pdf")))     ; start-shell! does not know it, so it does not come back by itself
+
   (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "file:///etc/passwd")) (list '() (list (regexp #rx"^This link asks for something")) '())))
 
 ;; The last, since the window goes.
 (test-case "a PDF file that was open comes back with the session where it was"
   (define view (apply opened "session.pdf" book))
   (until-says at-page-1)
-  (check-equal? (run! view 'pdf-go-to-page 3) 'done)
+  (check-equal? (run! view 'pdf-go-to-page "3") 'done)
   (define (scroll-of v) (view-state-scroll (view-of (current-workspace) v)))
   (until "the place" (lambda () (frame!) (match (scroll-of view) [(list 'place (list (? positive?) _ _)) #t] [_ #f])))
   (define was (scroll-of view))

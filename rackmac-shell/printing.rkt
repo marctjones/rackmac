@@ -16,7 +16,7 @@
          (only-in "../rally/rally/text.rkt" property-set-map)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text rope-length [document? text?])
-         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
+         "decorations.rkt" "derived.rkt" "entries.rkt" "exporting.rkt" "look.rkt" "menus.rkt" "on-paper.rkt" "paper.rkt" "settings.rkt" (only-in "pdf.rkt" shown-pdf? shown-pdf-locked?) "pdf-paper.rkt" (only-in "stop.rkt" also-stops!) (only-in "to-read.rkt" format-to-read-name texts-to-read) (only-in "window.rkt" open-shell!) "workspace.rkt")
 (provide print-document export-as-pdf
          (contract-out
           [prints? (-> context? boolean?)]
@@ -159,21 +159,23 @@
 (define at-work #f)                ; the name of the document and what stops it; only the window's thread uses it
 (define (with-pages ctx making)
   (define-values (record w view) (values (context-record ctx) (context-workspace ctx) (context-view ctx)))
-  (define name (title-of record))
-  (define long? (> (rope-length (document-text (document-record-value record))) long-text))
+  (start-making! (title-of record) (> (rope-length (document-text (document-record-value record))) long-text)
+                 (lambda (done failed) (pages-of record w view done failed))
+                 (lambda (pages) (making record pages))))
+;; work: is given what takes the pages and what takes an error, and gives what stops it.
+(define (start-making! name long? work making)
   (call-soon
    (lambda ()
      (when at-work ((cdr at-work)))
      (when long? (tell-export! (format "Making the pages of \u201C~a\u201D\u2026" name) #:level 'info))
      (define stop
-       (pages-of record w view
-                 (lambda (pages)
-                   (set! at-work #f)
-                   (when long? (tell-export! (format "The ~a pages of \u201C~a\u201D are made." (length pages) name) #:level 'info))
-                   (making record pages))
-                 (lambda (e)
-                   (set! at-work #f)
-                   (tell-export! (format "The pages of \u201C~a\u201D could not be made. ~a" name (exn-message e))))))
+       (work (lambda (pages)
+               (set! at-work #f)
+               (when long? (tell-export! (format "The ~a pages of \u201C~a\u201D are made." (length pages) name) #:level 'info))
+               (making pages))
+             (lambda (e)
+               (set! at-work #f)
+               (tell-export! (format "The pages of \u201C~a\u201D could not be made. ~a" name (exn-message e))))))
      (set! at-work (cons name stop)))))
 (also-stops! (lambda ()
                (when at-work
@@ -200,13 +202,40 @@
                                              (if (notes-after? record ctx) ". Its footnotes are after the text" "")))))))))))
 
 (define-command (print-document)
-  #:title "&Print\u2026" #:help "Prints the document. The system's own dialog has the printers, the copies and the pages." #:repeatable? #f #:applies prints?
-  (with-pages ctx
-    (lambda (record pages)
-      (cond
-        [(not (print-pages! (open-shell!) pages #:title (title-of record)))
-         (tell-export! "This system has no print dialog for Rackmac. Choose Export as PDF, and print that file.")]
-        [(notes-after? record ctx) (tell-export! "On paper the footnotes are after the text." #:level 'info)]))))
+  #:title "&Print\u2026" #:help "Prints the document. The system's own dialog has the printers, the copies and the pages." #:repeatable? #f #:applies (lambda (ctx) (or (prints? ctx) (and (pdf-in ctx) #t)))
+  (define s (pdf-in ctx))
+  (if s
+      (print-pdf! ctx s #f)
+      (with-pages ctx
+        (lambda (record pages)
+          (when (and (to-printer! record pages "Choose Export as PDF, and print that file.") (notes-after? record ctx))
+            (tell-export! "On paper the footnotes are after the text." #:level 'info))))))
+(define (to-printer! record pages instead)
+  (or (print-pages! (open-shell!) pages #:title (title-of record))
+      (begin (tell-export! (string-append "This system has no print dialog for Rackmac. " instead)) #f)))
+
+;; ---- a PDF file (pdf-paper.rkt) ---------------------------------------------------------------------------
+
+(define (pdf-in ctx)
+  (define record (context-record ctx))
+  (define s (and record (eq? (document-record-kind record) 'pdf) (hash-ref (document-record-derived record) 'pdf #f)))
+  (and (shown-pdf? s) (not (shown-pdf-locked? s)) s))
+;; words: which pages, as the person writes them, or #f for all.
+(define (print-pdf! ctx s words)
+  (define record (context-record ctx))
+  (define pages (pdf-pages-named s words))
+  (define most (and (pair? pages) (most-pdf-pages s pages)))
+  (cond
+    [(null? pages) (tell-export! (format "This file has no pages \u201C~a\u201D. Write them as 3, or 12-40, or 1, 4-6." words))]
+    [(< most (length pages))
+     (tell-export! (format "These are ~a pages, and Rackmac can print about ~a of this file at once. Choose Print Pages in the File menu, and say which." (length pages) most))]
+    [else (start-making! (title-of record) (> (length pages) 3)
+                         (lambda (done failed) (pdf-on-paper s pages done failed))
+                         (lambda (made) (to-printer! record made "Open the file in another program, and print it there.")))]))
+(define-command (print-pdf-pages [pages string-type #:prompt "Which pages, such as 3, or 12-40"])
+  #:title "Print Pa&ges\u2026" #:help "Prints some pages of a PDF file." #:repeatable? #f #:applies (lambda (ctx) (and (pdf-in ctx) #t))
+  (print-pdf! ctx (pdf-in ctx) pages))
+(void (register! 'menu-item 'print-pdf-pages (menu-item 'print-pdf-pages 'file 40 25) #:scope (in-kind 'pdf)))
 
 (for ([command (in-list '(export-as-pdf print-document))] [order (in-list '(10 20))])
   (void (register! 'menu-item command (menu-item command 'file 40 order))))

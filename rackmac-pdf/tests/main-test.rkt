@@ -22,8 +22,12 @@
   (define after (cadr (regexp-match (pregexp (format "(?s:question  \\{\"ask\":\"~a\".*?\nanswer    (.*))" name)) (file->string document))))
   (read-json (open-input-string after)))
 (test-case "the examples of the document are taken as it says"
-  (check-equal? (answer->opened (example "open")) (pdf-opened (vector-immutable '(612 . 792) '(792 . 612)) '(copy print)))
-  (check-equal? (answer->opened (hash-set* (example "open") 'labels '("i" "") 'turns #t)) (answer->opened (example "open")) "what 2.7 adds is passed over")
+  (check-equal? (answer->opened (example "open")) (pdf-opened (vector-immutable '(612 . 792) '(792 . 612)) '(copy print) #f #f))
+  (define (more . its) (answer->opened (apply hash-set* (example "open") its)))
+  (check-equal? (more 'labels '("i" "") 'turns #t) (pdf-opened (vector-immutable '(612 . 792) '(792 . 612)) '(copy print) (vector-immutable "i" "") #t))
+  (check-equal? (more 'labels (json-null)) (answer->opened (example "open")))
+  (check-equal? (pdf-opened-labels (more 'labels '("A\n1" "x"))) (vector-immutable "A 1" "x"))
+  (for ([bad (list '("i") '("i" 2) (list "i" (make-string 101 #\x)) "i")]) (check-false (more 'labels bad) (format "~s" bad)))
   (define text (hash-ref (example "words") 'text))
   (check-equal? (pdf-words-text (answer->words (example "words") (make-bytes (* 16 (string-length text))))) "Hello\nworld")
   (check-equal? (answer->links (example "links") 5)
@@ -135,3 +139,13 @@
 (test-case "a program that cannot be started"
   (define f (make-pdf-file #"" (lambda () (error "none"))))
   (check-equal? (pdf-file-open f) 'failed))
+
+(test-case "a page is turned only where the question says so, and a picture for paper comes beside what the window wants"
+  (define f (file '(turns) '(page 100 50 (words "Hi" 10 20) (link (10 20 30 40) 0 5) (part 255 0 0 0 0 10 10))))
+  (check-true (pdf-opened-turns? (pdf-file-open f)))
+  (define (first-box turn) (for/list ([i 4]) (vector-ref (pdf-words-places (pdf-file-words f 0 turn)) i)))
+  (check-equal? (map first-box '(0 90 180 270)) '((10.0 20.0 16.0 30.0) (20.0 10.0 30.0 16.0) (84.0 20.0 90.0 30.0) (20.0 84.0 30.0 90.0)))
+  (check-equal? (pdf-link-boxes (first (pdf-file-links f 0 90))) '((10 10 30 30)))
+  (define (corner x y turn) (subbytes (pdf-file-picture f (pdf-area 0 1 x y 1 1 turn)) 0 3))
+  (check-equal? (map corner '(0 45 0) '(0 5 0) '(0 90 90)) (list (bytes 255 0 0) (bytes 255 0 0) (bytes 255 255 255)))
+  (check-false (pdf-file-picture f (pdf-area 0 1 0 0 5000 5000)) "too large"))
