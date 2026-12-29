@@ -1,9 +1,9 @@
 #lang scribble/manual
 @(require scribble/example
-          (for-label racket/base racket/contract/base rackmac-flow rackmac-slides rackmac-mdslides))
+          (for-label racket/base racket/contract/base rackmac-flow rackmac-slides rackmac-mdslides rackmac-mdslides/pptx))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/list rackmac-flow rackmac-slides rackmac-mdslides))
+@(ev '(require racket/list rackmac-flow rackmac-slides rackmac-mdslides rackmac-mdslides/pptx))
 
 @title{rackmac-mdslides: Markdown slide decks}
 @author["marctjones"]
@@ -24,7 +24,8 @@ Both conventions cut slides at horizontal rules, and a slide's first heading is 
  @item{Marp: HTML comments are speaker notes, except directives (@tt{<!-- _class: lead -->}; an
        underscore applies to one slide, no underscore to it and the ones after it); @tt{theme},
        @tt{paginate}, @tt{size}, @tt{class}, @tt{header}, @tt{footer}, @tt{backgroundColor} and
-       @tt{color} in the front matter; @tt{![bg](x.png)} is the slide's background.}]
+       @tt{color} in the front matter; @tt{headingDivider}, which starts a slide at each heading of
+       its level or above; @tt{![bg](x.png)} is the slide's background.}]
 What the deck cannot show (an unsupported directive, raw HTML) stays in the text and is named in
 the view's losses.
 
@@ -67,3 +68,28 @@ writes a new slide order, or deleted slides, back into the text, and refuses any
 (define d (slides-view-deck view))
 (define swapped (struct-copy deck d [slides (reverse (deck-slides d))]))
 (display (write-md-deck (slides-lens-put md-slides-lens t swapped)))]}
+
+@section{As a PowerPoint file}
+
+@defmodule[rackmac-mdslides/pptx]
+
+A deck says what is on a slide, and not where. This module lays it out, as a whole .pptx file with a
+master, layouts and a theme. Rackmac shows, presents, prints and exports a deck through it.
+
+@defproc[(deck->pptx [view slides-view?]
+                     [#:picture picture (-> string? (or/c #f (list/c bytes? exact-positive-integer? exact-positive-integer?))) (lambda (_) #f)])
+         made-pptx?]{
+The file of the deck. @racket[picture] gives, for an address in the note, the bytes of a PNG, JPEG,
+GIF or BMP file with its width and height in pixels, or @racket[#f].
+@examples[#:eval ev (made-pptx-missing (deck->pptx view))]}
+
+@defstruct*[made-pptx ([bytes bytes?] [steps list?] [missing (listof (listof string?))])]{
+@racket[bytes] is the file. @racket[steps] says for each slide what comes later in a show, as pairs
+of a shape's place on the slide and its step, or the steps of its paragraphs. @racket[missing] has
+for each slide sentences about what is not on it.}
+
+@defproc[(deck-picture-refs [d deck?]) (listof string?)]{The addresses of the pictures that the deck
+asks for.}
+
+@defproc[(css-color [v any/c]) (or/c #f string?)]{A color of CSS as six digits, or @racket[#f].
+@examples[#:eval ev (css-color "#fa0") (css-color "steelblue")]}

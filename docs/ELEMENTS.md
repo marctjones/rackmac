@@ -181,7 +181,7 @@ of an SVG drawing does not show, `drawing-things` and what is beside it change w
 
 A part with a type of element of its own has `define-element`, `properties`, `element-data`, `run-callback!`, `zoom-behavior`, `takes/c`, `intrinsic-size`, `layout-child!` and `place-child!`. What the part gives the type, such as its `#:paint`, `#:on-event` and `#:layout`, a property's default or contract, and a callback that `run-callback!` calls, runs as that part, with its grants and its time for one call (`rackmac-elements/own-element.rkt`). Drawing that takes long is a library's work, whose time is not the part's.
 
-`rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` and `read-slides` make slides of a .pptx file, `paint-slide!` draws one, and names that start with `with-` give the file after a change. `open-full-screen!` shows elements of the part's full screen, one on each display, in windows that the shell opens, and closes them when the part ends. The slides part (`rackmac-parts/slides`) has the kind, the slides large and small, the box to type in, what is chosen, the slide show and the commands, so a copy of the part carries them ([SLIDES.md](SLIDES.md)).
+`rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` and `read-slides` make slides of a .pptx or .odp file, `note-slides` those of a Markdown note, `paint-slide!` draws one, and names that start with `with-` give the file after a change. `open-full-screen!` shows elements of the part's full screen, one on each display, in windows that the shell opens, and closes them when the part ends. The slides part (`rackmac-parts/slides`) has the kind, the slides large and small, the box to type in, what is chosen, the slide show and the commands, so a copy of the part carries them ([SLIDES.md](SLIDES.md)).
 
 `rackmac/pdf` (`rackmac-shell/pdf.rkt`) is a ninth, with the same grant: `read-shown-pdf` has the program that reads PDF files open one, or gives a sentence that says why not, `pdf-unlock!` tries a password,
 `shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings, `shown-pdf-read-page!` its words and links once they are there, and `shown-pdf-draw!` pictures of the areas that are wanted now. It opens no link and keeps no place.
@@ -242,6 +242,8 @@ Every part may add these, with nothing asked for but what the last column says. 
 | `menu`, `menu-item`, `toolbar-item` | `menu-title`, `menu-item`, `toolbar-item` | That the part may run the command: its own, registered before, one that is open, or one it was given to call. The picture is one of Rally's |
 | `status-segment` | `status-segment` | The same, for the command that a click runs |
 | `document-view` | A procedure from a `document-pane` to an element view: it shows the documents of a kind, given with `#:scope (in-kind 'name)`, in place of the text editor | `(documents read)`, and `(view elements)` for what it makes |
+| `text-beside` | A `beside-view`: something beside the text of a document, such as the slides that a note makes | `(documents read)`, and `(view elements)` for what it makes |
+| `paper-slides` | A procedure of a document's record that gives its slides, or `#f`, for Print and Export as PDF | `(documents read)` |
 | `settings-item` | `settings-item` | That the setting is the part's own. Only the window's own lines have a button |
 
 - A procedure in one of these runs as the part, with the limit of a callback, and sees the document in front and no other, as a command does.
