@@ -2,7 +2,7 @@
 ;; Which code a block runs, and how its result stands in the file. Nothing is run here (code-commands.rkt asks Rackmac for that), and it knows nothing of Rackmac. What a result looks like
 ;; is as Emacs writes it, so that a file reads the same in both.
 (require racket/list racket/string "parser.rkt" "edits.rkt" "tables.rkt" "code.rkt")
-(provide code-at result-put)
+(provide code-at result-put language-of variables as-python as-racket number-value? second-of-number)
 
 ;; The code of the block around `place`: (list language text which), where which is how many blocks before it would run the same; or a text that says why nothing is run.
 ;; The text is all that runs: with the values of `:var` in it, and with what gives the value of a Python block, which Org takes for the body of a function.
@@ -24,8 +24,14 @@
 (define (block-code d n)
   (define s (org-text-text d))
   (define language (language-of n))
-  (define header ((headers-of s (org-text-tree d)) n))
-  (define body (block-words s n))
+  (define header-of (headers-of s (org-text-tree d)))
+  (define header (header-of n))
+  (define own (block-lines s n))
+  (define-values (lines unknown)       ; with the code of other blocks that it names
+    (if (and (hash-has-key? header ":noweb") (ormap (lambda (l) (regexp-match? reference-rx l)) own))
+        ((references-of s (nodes-of (org-text-tree d) 'src-block) header-of) own n 'run)
+        (values own '())))
+  (define body (string-join lines "\n"))
   (define asks (for/first ([key (in-list '(":session" ":dir" ":file" ":stdin" ":python" ":cmdline" ":prologue" ":epilogue" ":return" ":colnames" ":rownames" ":hlines" ":post"))]
                            #:unless (member (string-trim (said header key)) '("" "none" "no"))) key))
   (define values-of (variables d (said header ":var")))
@@ -34,8 +40,7 @@
     [(ormap (lambda (w) (member w '("no" "never"))) (words-said header ":eval")) "The header of this block says :eval no, so it is not run."]
     [asks (format "The header of this block has ~a, which Rackmac does not know. The block is not run." asks)]
     [(ormap (lambda (w) (member w '("file" "graphics" "link"))) (words-said header ":results")) "This block writes a file, and code that Rackmac runs cannot. It is not run."]
-    [(and (ormap (lambda (w) (member w '("yes" "tangle" "eval" "no-export" "strip-export" "strip-tangle"))) (words-said header ":noweb")) (regexp-match? #px"<<[^<>\n]+>>" body))
-     "This block takes code of other blocks into it (:noweb), which Rackmac does not do. It is not run."]
+    [(pair? unknown) (format "This block takes the code of \u201C~a\u201D into it, and no block has that name. It is not run." (first unknown))]
     [(string=? "" (string-trim body)) "The block is empty."]
     [(string? values-of) values-of]
     [(string=? language "racket")
@@ -99,6 +104,8 @@
        [else #f])]
     [else #f]))
 (define (cell-words s c) (if (node-inside c) (string-trim (substring s (node-inside c) (node-inside-end c))) ""))
+;; The words of such a number
+(define (second-of-number v) (second v))
 (define (number-value? v) (and (pair? v) (eq? (first v) 'number)))
 (define (in-quotes text) (string-append "\"" (for/fold ([t text]) ([p (in-list '(("\\" "\\\\") ("\"" "\\\"") ("\n" "\\n") ("\r" "\\r") ("\t" "\\t")))]) (string-replace t (first p) (second p))) "\""))
 (define (as-python v)

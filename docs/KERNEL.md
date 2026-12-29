@@ -609,6 +609,8 @@ Writing a file is the one piece of I/O the kernel owns, because recovery and sav
 |---|---|---|
 | `write-whole-file!` | `(-> path-string? bytes? void?)` | S: raises when it could not, and then the file is as it was |
 | `may-be-granted?` | `(-> path? boolean?)` | S: whether a part may be handed the file at all (§9.5, "never given") |
+| `real-place` | `(-> path? path?)` | S: a complete path with no link in it. It need not exist; raises for a link to what is not there |
+| `below?` | `(-> path? path? boolean?)` | S: whether the first is the second, or in it, wherever links lead |
 
 It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
 not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,

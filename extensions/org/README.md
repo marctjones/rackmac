@@ -42,14 +42,19 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 **Export**, in the menu File, makes a Word file, a web page or a Markdown file; the Org file stays as it is. Export as PDF and Print are Rackmac's own and print the text as it shows. What goes along is as in Emacs: nothing under `:noexport:` or `COMMENT`, only
 what has the tag `export` if anything has, no properties, planned days or `LOGBOOK`, and of a block of code what `:exports` says. Of `#+OPTIONS:` it follows `title`, `author`, `date`, `email`, `todo`, `tags`, `pri`, `tasks`, `stat`, `arch`, `d`, `p`, `c`, `prop`, `^`, `-`,
 `*`, `<`, `f`, `|`, `:`, `e` and `\n`. Macros of the file are filled in. No code is run, so a result that is not in the file yet is missing, and you are told. Otherwise than in Emacs there is no table of contents, headings have no numbers, and a formula of LaTeX is only its text.
-What is written for HTML alone goes only into the Markdown file. `#+INCLUDE:`, bibliographies and `\to` and other names that only Org has are not filled in.
+What is written for HTML alone goes only into the Markdown file. Bibliographies and `\to` and other names that only Org has are not filled in.
+Files that `#+INCLUDE:` names go along, whole, as a block, or the part after `::` or of `:lines`, when they are in the folder of the Org file or in one of your folders of notes. One that cannot be read is said when the export is done.
 
 **Code:** Run Code Block, in the menu Format, runs the block of Python or Racket at the caret and puts its result below it under `#+RESULTS:`, as Emacs writes it. Rackmac shows the code and asks before it runs it for the first time, and again when a character of it
 changed. The code runs apart from Rackmac: it cannot reach your files, the network or other programs, and ends after a minute. Followed are `:results` (`value`, `output`, `raw`, `drawer`, `code`, `org`, `html`, `list`, `table`, `verbatim`, `silent`, `append`, `prepend`), `:wrap`,
 `:eval no`, and `:var` with a number, a text in quotes, or the name of a table, a list or a result in the file. As in Org, a Python block gives what it returns, and with `:results output` what it prints. A Racket block always gives what it prints. A block whose header asks for
-something else that would change what runs, such as `:session`, `:dir`, `:file`, `:noweb` or a cell of a table, is not run, and you are told why.
+something else that would change what runs, such as `:session`, `:dir`, `:file` or a cell of a table, is not run, and you are told why. With `:noweb`, `<<name>>` stands for the code of the block with that name, or of all with `:noweb-ref name`, where it is run, written to a file or exported.
 
-**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; code in other languages, code within a line, `#+CALL:`, and writing code to files (tangling); export to LaTeX, OpenDocument or slides; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
+**Code to files** (tangling): Write Code to Files, in the menu Format, writes each block to the file that `:tangle` in its header names, as `org-babel-tangle` does. You choose the folder, and nothing is written outside it. A name that starts with `~/` works when that folder has it in it.
+Rackmac asks before it replaces a file that it did not write itself or that was changed since, and before it makes a hidden file or a program. Folders that are not there are made. Followed are `:shebang`, `:padline`, `:prologue`, `:epilogue`, `:var` for Python, Racket and shells, and `:noweb`.
+Nothing is run. Comments that lead back to the Org file (`:comments`) are not written, and changes in the files are not brought back.
+
+**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; code in other languages, code within a line and `#+CALL:`; export to LaTeX, OpenDocument or slides; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|

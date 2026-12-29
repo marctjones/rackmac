@@ -42,3 +42,11 @@
   (check-regexp-match #rx"^# The shed\n\n## TODO Paint :home:\n\nThe \\*\\*old\\*\\* !\\[\\]\\(red.png\\) shed, H<sub>2</sub>O.\\[\\^1\\]\n" (file->string (exported 'org-export-markdown "Shed.md")))
   (check-equal? (file->string (file "Shed.org")) words)
   (check-false (file-exists? (file "ran"))))
+(test-case "with the files that it includes, and what cannot be is said"
+  (make-directory* (file "parts"))
+  (void (put! "parts/one.org" "* One\nSee [[file:../red.png]].\n") (put! "tool.py" "x = 1\n"))
+  (define book (open-file! (put! "Book.org" "* Book\n#+INCLUDE: \"parts/one.org\"\n#+INCLUDE: \"tool.py\" src python\n#+INCLUDE: \"../outside.org\"\n#+INCLUDE: \"gone.org\"\n")))
+  (choosing (file "Book.md") (run! book 'org-export-markdown) (until "the file" (lambda () (file-exists? (file "Book.md")))))
+  (define made (file->string (file "Book.md")))
+  (check-regexp-match #rx"^# Book\n\n## One\n\nSee !\\[\\]\\(parts/../red.png\\).\n\n```python\nx = 1\n```\n" made)
+  (told? #rx"gone.org., which is not there"))
