@@ -22,25 +22,28 @@
          "comment-changes.rkt" "diff.rkt" (only-in "format.rkt" with-link-rel) "leftovers.rkt" "looks.rkt" "model.rkt" "ops.rkt" (only-in "protection.rkt" with-track-revisions) "revision-changes.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
-          [docx-with-text (-> docx? word-text? docx?)]))
+          ;; part: the one that the body is from, as docx->text has it. Then what the text says of the document as a whole counts for nothing, and all that is in the file stays there.
+          [docx-with-text (->* (docx? word-text?) (#:part (or/c #f string?)) docx?)]))
 
 (define (cannot-write why)
   (raise-user-error (string-append "This change cannot be saved in the .docx file: " why ".")))
 
-(define (docx-with-text given all-wanted)
+(define (docx-with-text given all-wanted #:part [part #f])
+  (define (links d now want) (with-links d now want (or part (docx-main d))))
+  (define of-words (list with-words links with-answers with-paragraphs with-old-letters with-characters with-revisions with-cells))
   (define d0 (with-a-paragraph given))
   (with-handlers ([exn:fail:docx-op? (lambda (e) (cannot-write (regexp-replace #rx"^Rackmac cannot do that edit: " (exn-message e) "")))])
     (call-with-id-source d0
       (lambda ()
         (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
-        (define first-read (read-in (docx->text d)))
+        (define first-read (read-in (docx->text d #:part part)))
         (unless (or (eq? d d0) (equal? (cells-in first-read) (cells-in want)))
           (cannot-write "the cells of a table would not come out as they are here"))
-        (for/fold ([d d] [now first-read] #:result (let ([changed (with-comment-changes d first-read now want)]) (if (eq? changed given) given (without-leftovers changed)))) ([step (in-list (list with-words with-links with-answers with-paragraphs with-old-letters with-characters with-revisions with-cells with-tracking))])
+        (for/fold ([d d] [now first-read] #:result (let ([changed (with-comment-changes d first-read now want)]) (if (or part (eq? changed given)) changed (without-leftovers changed)))) ([step (in-list (if part of-words (append of-words (list with-tracking))))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
-                [else (define its (read-in (docx->text next)))
+                [else (define its (read-in (docx->text next #:part part)))
                       (check-words its want step)
                       (values next its)]))))))
 (define (check-words now want step)
@@ -409,7 +412,7 @@
 ;; ---- links ------------------------------------------------------------------------------------------
 
 ;; Where the text has another link than the document. The colour and the line under it are characters' formatting like any.
-(define (with-links d now want)
+(define (with-links d now want part)
   (define lines (list->vector (content-lines now)))
   (for*/fold ([d d]) ([r (in-list (differences now want 'link))]
                       [l (in-list (lines-in lines (first r) (second r)))] #:when (line-id l))
@@ -418,7 +421,7 @@
     (define-values (with-target attributes)
       (cond [(not (third r)) (values d #f)]
             [to-place (values d (list (cons 'w:anchor (second to-place)) '(w:history . "1")))]
-            [else (define-values (d2 id) (with-link-rel d (third r))) (values d2 (list (cons 'r:id id) '(w:history . "1")))]))
+            [else (define-values (d2 id) (with-link-rel d (third r) part)) (values d2 (list (cons 'r:id id) '(w:history . "1")))]))
     (with-each with-target
       (hash (line-id l) (lambda (p) (struct-copy para p [kids (linked (para-kids p) from to attributes)]))))))
 

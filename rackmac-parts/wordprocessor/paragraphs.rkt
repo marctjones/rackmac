@@ -6,7 +6,7 @@
 (provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of style-of-name with-style as-item new-list-number list-name)
 
 (define (add-paragraph-commands! here)
-  (define (add! name title help run keys group order) (add-command! here name title help run keys group order))
+  (define (add! name title help run keys group order) (add-command! here name title help run keys group order #:margins? #t))
   (define (style name title order keys)
     (add! (string->symbol (string-append "wordprocessor-" (string-replace (string-downcase name) " " "-"))) title
           (string-append "Gives the selected paragraphs the style " (string-titlecase name) ".") (restyle name) keys 30 order))
@@ -28,14 +28,14 @@
 
 ;; Changes the paragraphs of the selection. change: (document end) -> sets and removals, each a list.
 (define (change-paragraphs! ctx label ends change)
-  (define document (context-value ctx))
+  (define document (document-at ctx))
   (when (null? ends) (error "That part of the document cannot be changed here."))
   (define-values (sets removals)
     (for/fold ([sets '()] [removals '()]) ([end (in-list ends)])
       (define-values (s r) (change document end))
       (values (append s sets) (append r removals))))
   (commit! ctx label sets removals))
-(define (chosen ctx) (ends-in (context-value ctx) (context-selection ctx)))
+(define (chosen ctx) (ends-in (document-at ctx) (selection-at ctx)))
 
 ;; What makes these properties of one place into others: those of `keys` alone. A value of #f stands for none.
 (define (place-changes document at keys wanted)
@@ -56,7 +56,7 @@
 
 ;; What the old style gave becomes what the new one gives. What differs from the old style was given by hand, and stays.
 (define ((restyle name) ctx)
-  (define new (style-of-name (context-value ctx) name))
+  (define new (style-of-name (document-at ctx) name))
   (unless new (error "This document has no such style."))
   (change-paragraphs! ctx (string-titlecase name) (chosen ctx) (lambda (document end) (with-style document end new))))
 (define (style-of-name document name)      ; or #f
@@ -141,7 +141,7 @@
 (define ((toggle-space key label) ctx)
   (define ends (chosen ctx))
   (define (place document end) (if (eq? key 'space-before) (first (breaks-of document end)) end))
-  (define on? (for/and ([end (in-list ends)]) (hash-ref (said (context-value ctx) (place (context-value ctx) end)) key #f)))
+  (define on? (for/and ([end (in-list ends)]) (hash-ref (said (document-at ctx) (place (document-at ctx) end)) key #f)))
   (change-paragraphs! ctx label ends
     (lambda (document end)
       (define before (or (hash-ref (said document end) 'word-spacing #f) '(#f #f)))
@@ -172,7 +172,7 @@
     (values (append s sets) (append r removals))))
 
 (define ((toggle-list kind) ctx)
-  (define document (context-value ctx))
+  (define document (document-at ctx))
   (define file (file-of document))
   (define ends (chosen ctx))
   (define (of-kind? item) (and item (eq? (list-kind file (first item) (second item)) kind)))
@@ -201,7 +201,7 @@
 (define (list-name number) (string->immutable-string (format "numbers-~a" number)))
 
 (define ((change-level by) ctx)
-  (define document (context-value ctx))
+  (define document (document-at ctx))
   (define file (file-of document))
   (define ends (filter (lambda (end) (item-at document end)) (chosen ctx)))
   (when (null? ends) (error "This is not in a list."))

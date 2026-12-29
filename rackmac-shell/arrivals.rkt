@@ -22,7 +22,7 @@
          (only-in "../rally/rally/draw.rkt" fill-rect! rect-h rect-w rect-x rect-y)
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-position-rect text-view-run! text-view-state-of
                   editor-state-properties editor-state-text empty-property-set html->styled-text property-set-paste rich-text rope->string rope-length rope-line-count rope-char-ref rope-ref-string
-                  state-styled-text string->rope styled-text->html styled-text->rtf styled-text-plain? styled-text-properties styled-text-string rtf->styled-text text-view-document text-view-state-selection text-view?)
+                  state-styled-text string->rope styled-text->html styled-text->rtf styled-text-plain? styled-text-properties styled-text-string rtf->styled-text text-view-document text-view-margin-view text-view-state-selection text-view?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text document?) (only-in "../rackmac-elements/pastes.rkt" paste-for-the-person!) (only-in "brought-in.rkt" nearest taker-in) "inside.rkt" "workspace.rkt")
 (provide text-copies-kind styled-paste-kind arrival-layer
          (contract-out ;; Puts words with their formatting where the selection of that view is, or gives #f where its kind has no way for it. from, to: in the document.
@@ -61,22 +61,22 @@
              (place-child! inside 0 0)
              its)
   #:edits (lambda (el)
-            (define text (with-keyboard el))
+            (define text (or (with-keyboard el) (margin-with-keyboard el)))
             (define some? (and text (ormap (lambda (r) (< (sel-range-from r) (sel-range-to r))) (selection-ranges (selected text)))))
-            (define writable? (and (typed-in el) #t))
+            (define writable? (and text (writable el) #t))
             (if text (hasheq 'copy some? 'cut (and some? writable?) 'paste writable?) (hasheq)))
   #:on-event (lambda (el e)
                (case (event-type e)
                  [(focus) (heard-focus el) #f]
-                 [(copy) (and (with-keyboard el) (copy! el 'copy))]
-                 [(cut) (and (typed-in el) (copy! el 'cut))]
-                 [(paste) (and (typed-in el) (paste! el))]
+                 [(copy) (copied! el)]
+                 [(cut) (cut! el)]
+                 [(paste) (pasted! el)]
                  [(key-down)
                   (define key (and (shortcut? e) (null? (remq* '(meta control) (key-event-mods e))) (key-event-key e)))
                   (case key
-                    [(#\c #\C) (and (with-keyboard el) (copy! el 'copy))]
-                    [(#\x #\X) (and (typed-in el) (copy! el 'cut))]
-                    [(#\v #\V) (and (typed-in el) (paste! el))]
+                    [(#\c #\C) (copied! el)]
+                    [(#\x #\X) (cut! el)]
+                    [(#\v #\V) (pasted! el)]
                     [else #f])]
                  [else #f]))
   #:paint-over (lambda (el g _w _h) (paint-mark el g))
@@ -92,6 +92,18 @@
   (define text (property el 'text-element))
   (and text (text-view? text) (eq? (root-focused (element-root-of el)) text) text))
 (define (typed-in el) (and (writable el) (with-keyboard el)))
+;; What is edited in the page, such as a header, while that has it: its words are copied and pasted without the forms of the text.
+(define (margin-with-keyboard el)
+  (define text (property el 'text-element))
+  (define inner (and text (text-view? text) (text-view-margin-view text)))
+  (and inner (eq? (root-focused (element-root-of el)) inner) inner))
+(define (in-margin! el what)
+  (define inner (margin-with-keyboard el))
+  (and inner (begin (if (eq? what 'paste) (paste-for-the-person! inner) (text-view-run! inner what)) #t)))
+;; What the person asked for, in the text or in what is edited in the page.
+(define (copied! el) (if (with-keyboard el) (copy! el 'copy) (in-margin! el 'copy)))
+(define (cut! el) (if (typed-in el) (copy! el 'cut) (in-margin! el 'cut)))
+(define (pasted! el) (if (typed-in el) (paste! el) (in-margin! el 'paste)))
 (define (selected text) (text-view-state-selection (text-view-state-of text)))
 
 ;; The text has the keyboard again, and not something in it.

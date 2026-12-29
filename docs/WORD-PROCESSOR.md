@@ -18,7 +18,7 @@ the record of an open document gets one more field, `origin`: what decoding gave
 
 - *Rejected:* a value that wraps text and package, with a change that wraps a text's change. Every place that asks for a rich text would have to learn it.
 - *Rejected:* the package as a property of the text. Select All and Delete would take the package with it.
-- *Later:* headers and notes that can be edited are texts of their own and need the wrapped change (RICH-TEXT-DESIGN.md §3). The fuller editor decides that.
+- Headers and notes that are edited are texts of their own. What was typed in them is a property of the document's text until it is saved (section 7), so no wrapped change was needed.
 
 **2. `rackmac-docx` stays a library of its own.** Its new module `text.rkt` takes an opened file to a string and a list of `(from to key value)`, and
 requires nothing of Rally. Every value is plain data, which `rackmac/text` demands: no XML structs in properties, only strings, numbers, symbols and lists.
@@ -163,7 +163,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   Picture Width makes the one that is selected or beside the caret larger or smaller, and it keeps its shape. Picture Description gives it words for people who do not see it. Neither can be
   tracked. Logo Width and Logo Description do the same for the picture in the first line of the header.
 - Footnotes (#450): put in at the caret, and changed, also those that a file came with and endnotes, whose formatting stays (`rackmac-docx/footnotes.rkt`). Deleting the mark deletes one. Their
-  words are in the panel Comments, and a footnote stands at the foot of the page that has its mark, also in .odt and .rtf files. A note of several paragraphs is changed in Word.
+  words are in the panel Comments, and a footnote stands at the foot of the page that has its mark, also in .odt and .rtf files. A click on a footnote edits it there (section 7), also one of several paragraphs, which Edit Footnote cannot.
 - Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be
   taken out. It has no page numbers, as nothing here knows the pages: the field is marked so that Word fills them in when it opens the file, and a number that Word wrote for a heading is
   kept. One that Word made from its gallery is in a content control and is only shown. While tracking is on it cannot be put in or taken out, and updating it is no tracked change.
@@ -222,7 +222,14 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
   start on an odd or an even page starts on the next one; on paper an empty page comes before it where one is needed.
 - **A header is a small document of its own**, read as the text is (`rackmac-docx/story-text.rkt`): fonts, colours, tables, pictures and tabs as the file has them, with the numbers of the page. It stands as far from the edge of the paper as the
   file says. A picture that floats stands beside the words or in a line of its own, and one that is higher than a third of the page is left out, as one behind the whole page is. The words of a text box, as Word's own page numbers often are,
-  stand below the rest, and what a frame puts at the right is at the right. Shapes and lines are not drawn. One that is higher than its margin, such as a letterhead, moves the text of its own page down. Headers are changed with the commands of the menu Layout, not on the page, and the file keeps what does not show.
+  stand below the rest, and what a frame puts at the right is at the right. Shapes and lines are not drawn. One that is higher than its margin, such as a letterhead, moves the text of its own page down. The file keeps what does not show.
+- **Headers, footers and footnotes are edited where they stand** (rally #622, #1025): a double click on a header, a click on a note, Escape to go back. Rally has the text view; which text it is and what typing in it
+  changes is ours (`rackmac-shell/margins.rkt`, `rackmac-parts/wordprocessor/margins.rkt`, the registry kind `margin-typing`).
+  - What was typed is a change of the document: `'word-note` on the mark of a footnote, and `'word-edges` on the last break, which is always there, for headers and footers, by the name of their part. So Undo, recovery copies, paper and PDF have it, and Save writes it into
+    that part (`with-story-text` in `headers.rkt`, `with-footnote-texts` in `footnotes.rkt`). Sections that go on with a header of the one before have the same part, so it changes for all of them, until Separate Header and Footer from Here.
+  - Typing goes by the same rules as in the text (`typing.rkt`), with Track Changes too. The number of a note cannot be deleted, and the numbers of pages only show in the place of their fields.
+  - Commands for letters, alignment, styles, lists and the space round paragraphs act there. All others say that they are for the text. Paste puts in words alone.
+  - A picture that floats, a text box and what a frame holds show but are not typed in. A section without a header gets its first with Header… in the menu Layout. Endnotes are changed with Edit Footnote.
 - **Shapes, text boxes, groups and word art are pictures in the text**, each where it is anchored. `rackmac-docx/drawings.rkt` reads them, DrawingML and VML, as plain data, which the text's `word-object` has; `rackmac-shell/word-drawing.rkt` makes a slide
   of one and paints it with `slide-paint.rkt`. Rally shows things only in a line and not at a place on the page (rally #537), so one that floats takes room in the text. A floating one that is nothing but text boxes is only as high as its words. Nobody can type in
   them, and the file keeps them as they are. An embedded object shows its picture where that is in a format that Rackmac reads, and else its name.
@@ -244,4 +251,4 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **On paper too each section has its own paper, headers and footers.** Each is laid out as a text by itself (`paper-sections-in` in `word-pages.rkt`), and one that goes on on the same page is part of
   the one before it. The numbers of the pages go on, and an odd or even page is left empty where the file asks for one. **Endnotes are after the text**, and a
   message says so. With 14 files of other programs (2026-12-28), the paper is as large as in LibreOffice's PDF in all, and the pages are as many in ten.
-- Speed: `studies/redesign/results/word-pages-2026-12-25.txt`, and with footnotes `page-feet-2026-12-29.txt`. Small gaps are on #1025.
+- Speed: `studies/redesign/results/word-pages-2026-12-25.txt`, and with footnotes and typing in a header `page-feet-2026-12-29.txt`. Small gaps are on #1025.

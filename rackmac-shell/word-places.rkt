@@ -15,6 +15,7 @@
   [sections-of-file (-> bytes? (listof word-section?))]           ; of bytes that were noted
   [paragraph-space-of-file (-> bytes? (or/c 'both 'larger))]      ; what there is between two of its paragraphs: both their spaces, or the larger one
   [file-of (-> any/c (or/c #f bytes?))]                           ; the bytes that a document was read from
+  [edges-of (-> any/c hash?)]                                     ; the headers and footers of a document that were edited since
   [section-at (-> any/c exact-nonnegative-integer? exact-nonnegative-integer?)]       ; which one a place is in
   ;; Its sides in twips, the short one first.
   [struct paper ([name string?] [size string?] [short exact-positive-integer?] [long exact-positive-integer?])]
@@ -46,6 +47,10 @@
 (define (file-of document)
   (define n (rope-length (document-text document)))
   (and (positive? n) (hash-ref (property-set-at (document-properties document) (sub1 n)) 'word-file #f)))
+;; The headers and footers that were edited in the page since the file was read (word-pages.rkt).
+(define (edges-of document)
+  (define n (rope-length (document-text document)))
+  (or (and (positive? n) (hash-ref (property-set-at (document-properties document) (sub1 n)) 'word-edges #f)) (hash)))
 (define (sections-of-file bytes) (second (noted-of bytes)))
 (define (sections-in document) (let ([file (file-of document)]) (if file (sections-of-file file) '())))
 (define (section-at document place)

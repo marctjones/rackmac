@@ -83,7 +83,7 @@
 
 (define (copied said) (for/hash ([(k v) (in-hash said)] #:unless (or (pair? k) (memq k of-its-own))) (values k v)))
 ;; What the break of a covered cell says: only what is said of the whole document. / And that of a place where the row has no cell.
-(define (covered-like said) (for/hash ([(k v) (in-hash (hash-set said 'ends 'cell))] #:when (memq k '(ends word-file word-other-format word-tracking only-to-read))) (values k v)))
+(define (covered-like said) (for/hash ([(k v) (in-hash (hash-set said 'ends 'cell))] #:when (memq k '(ends word-file word-edges word-other-format word-tracking only-to-read))) (values k v)))
 (define (none-like said) (hash-set (covered-like said) 'word-no-cell 'none))
 ;; How a cell looks by itself, which a new one beside it has too.
 (define cell-looks '(fill vertical-align cell-margins cell-top cell-end cell-bottom cell-start))

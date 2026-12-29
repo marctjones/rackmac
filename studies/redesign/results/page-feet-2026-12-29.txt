@@ -17,3 +17,14 @@ The document of bench/wordprocessor.rkt --make, which has no notes, to compare w
   a key in its middle lowest 9.516  50% 10.884  99% 73.786  of 200
   a letter in Find   lowest 6.175  50% 6.667  99% 55.346  of 17
   Save after a key   lowest 457.500  50% 465.775  99% 472.023  of 7
+
+Headers, footers and notes edited in the page (rally #622), the same day and container, one run of each. The third document is the second with a header that has page numbers.
+
+                       without notes    289 footnotes    and a header
+  a key in its middle  7.5 to 7.9       11.7 to 12.3     12.4 to 12.9
+  a key in the header                                    13.3
+  a key in a note                       18.5             15.7
+  opening another      119              141
+  Save after a key     153              187              190
+
+With the edited headers as a property of all of the text, and not of its last break, a key in the header took 72, since all of the text was laid out again.

@@ -12,7 +12,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length rope-line-count string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "fold-mark.rkt" "folding.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout!))   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "fold-mark.rkt" "folding.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "margin-places.rkt" "margins.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" element-after-layout!))   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -114,7 +114,9 @@
                 (define r (view-record w view))
                 (if (and r (signal-ref paper)) (feet-for r w view) (hash)))
               #:equal? equal?))
-  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters) #:looks (signal-ref edge-looks) #:feet (signal-ref feet))))) #:equal? eq?))
+  (define in-margins (margin-texts view (lambda () element)))
+  (define edits-margins (computed (lambda () (signal-ref changes) (edits-margins? (signal-ref shown-signal) view))))
+  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (signal-ref letters) #:looks (signal-ref edge-looks) #:feet (signal-ref feet) #:editable (and (signal-ref edits-margins) in-margins))))) #:equal? eq?))
   (define zoom (computed (lambda () (if (signal-ref paper) (text-look-larger (signal-ref look)) 1))))
   (define paragraph-space
     (computed (lambda ()
@@ -137,8 +139,9 @@
                 (define r (signal-ref record))
                 (if (and r (not (signal-ref read-only?))) (typing-keys-for (signal-peek shown-signal) view) '()))
               #:equal? equal?))
+  ;; A header or a note types as any text.
   (define keys
-    (signal-map (lambda (its) (for/hash ([k (in-list its)]) (values (car k) (handed (lambda (context) ((cdr k) (signal-peek record) context)))))) typing-keys))
+    (signal-map (lambda (its) (for/hash ([k (in-list its)]) (values (car k) (handed (lambda (context) (and (not (margin-in view)) ((cdr k) (signal-peek record) context))))))) typing-keys))
   (define element #f)
   (define (page-moved!) (when element (note-page! view element (signal-peek paper))))
   (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)
@@ -183,6 +186,7 @@
                         [(not (equal? selection its-own)) (back-outside! view selection)])))
         (handed (lambda (position) (update-view! view #:scroll position)))
         (handed (lambda (_count) (page-moved!)))
+        (handed (lambda (inner) (margin-opened! view inner)))
         (handed zoom-text!)
         (handed (lambda (el) (set! element el) (attach el)))
-        (handed (lambda (name extend?) (after-typing! (lambda () (note-key! name extend?)))))))
+        (handed (lambda (name extend?) (unless (margin-in view) (after-typing! (lambda () (note-key! name extend?))))))))

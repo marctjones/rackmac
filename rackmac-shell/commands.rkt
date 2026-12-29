@@ -7,7 +7,8 @@
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type switch-mode
-         (contract-out [read-only-here? (-> context? boolean?)]               ; the same of the document that a command was run in, for a part, whose context has no record
+         (contract-out [author (-> context? string?)]                          ; what stands at the changes that the person makes there, where they are tracked
+                       [read-only-here? (-> context? boolean?)]               ; the same of the document that a command was run in, for a part, whose context has no record
                        [document-to-change? (-> document-number? boolean?)]   ; whether it is open and may be changed, for what is done some time after a command
                        [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
                        ;; before it is shown: nothing changes this document. why: what the person is told of it, and whether they may change it all the same.

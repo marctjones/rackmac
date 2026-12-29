@@ -83,7 +83,7 @@
   (cond
     [(and next (> place (line-start (document-text document) place)))
      (define at (add1 place))
-     (define (kept? key) (or (pair? key) (memq key '(word-file word-other-format word-tracking only-to-read)) (memq key of-its-own)))
+     (define (kept? key) (or (pair? key) (memq key '(word-file word-edges word-other-format word-tracking only-to-read)) (memq key of-its-own)))
      (define its (filter (lambda (p) (not (kept? (car p)))) next))
      (define old (hash-ref said 'word-paragraph-was #f))
      (define record
@@ -189,7 +189,7 @@
   (define its-break (or (paragraph-end document (min to (sub1 n))) end))      ; the one that is left when two are joined
   (define of-paragraph (property-set-at properties its-break))
   ;; the mark of a note does not say how the words beside it look
-  (define (mark? i) (let ([o (hash-ref (property-set-at properties i) 'word-object #f)]) (and o (memq (first o) '(footnote endnote)) #t)))
+  (define (mark? i) (let ([o (hash-ref (property-set-at properties i) 'word-object #f)]) (and o (memq (first o) '(footnote endnote note-mark)) #t)))
   (define (letter-after i) (if (and (< i its-break) (mark? i)) (letter-after (add1 i)) (min i its-break)))
   (define (letter-before i) (and (> i (line-start (document-text document) from)) (if (mark? (sub1 i)) (letter-before (sub1 i)) (sub1 i))))
   (define beside
@@ -214,7 +214,7 @@
     (values (for/list ([(k v) (in-hash wanted)] #:unless (equal? (hash-ref around k #f) v)) (list a b k v))
             (for/list ([k (in-hash-keys around)]
                        #:unless (hash-has-key? wanted k)
-                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-other-format word-tracking only-to-read)))))
+                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-edges word-other-format word-tracking only-to-read)))))
               (list a b k))))
   (let loop ([lines (regexp-split #rx"\n" string)] [at at] [sets '()] [removals '()])
     (define after (+ at (string-length (first lines))))

@@ -3,7 +3,7 @@
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
 (require racket/contract/base racket/path (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
          (only-in "../rackmac-kernel/command.rkt" context?) (only-in "../rackmac-kernel/part/text.rkt" document?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
-         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "chosen.rkt" "derive-again.rkt" "time-words.rkt")
+         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "chosen.rkt" "derive-again.rkt" (only-in "margin-places.rkt" margin-of) "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, the documents that are open, every panel, or editing commands that Rally has.
@@ -27,6 +27,7 @@
 (provide
  time-in-words
  chosen-value chosen-value? chosen-value-data chosen-value-in tell-person!      ; chosen.rkt
+ margin-of      ; margin-places.rkt
  document-record-kind document-record-value document-record-derived
  (contract-out
   ;; The file's name, without its folder, or #f when the document is in no file. A part sees the name and not the path.
@@ -71,11 +72,13 @@
      [sections (hash/c exact-nonnegative-integer? paper-look? #:immutable #t)])]
   [struct paper-section ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [start (or/c 'next 'even 'odd)] [number (or/c #f exact-nonnegative-integer?)] [look paper-look?])]
   [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (or/c 'page 'pages)))]
-                      [distance (or/c #f (>=/c 0))])]
+                      [distance (or/c #f (>=/c 0))]
+                      ;; what its document calls it when it is edited in the page (margins.rkt), or #f for one that cannot be. Those with the same name are one.
+                      [name (or/c #f string?)])]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
-     [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
+     [counted! (-> exact-positive-integer? any)] [margin! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
      [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)]
@@ -264,7 +267,8 @@
 ;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. find-apart!: looks for a
 ;; pattern without holding the window up (pattern-search.rkt). found!: the decoration source that marks what Find looks for, or #f, so that what stands in
 ;; the text, such as a table, can mark it too. list!: what was looked for, and the places that have it, to be listed in a panel. selected!: a selection.
-;; scrolled!: a place. counted!: how many pages there are. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
+;; scrolled!: a place. counted!: how many pages there are. margin!: the text view
+;; of a header, a footer or a note that is edited in the page now, or #f. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
 ;; key-did!: a key moved the caret or deleted something, by the name of the text command, and whether it selected; for a recording.
 ;; Opaque, so that what is in it goes to the part as it is.
 ;; The pages of a text, as plain data and in pixels at the usual size, 96 to the inch. margins: at the top, the right, the bottom and the left. first-number: the
@@ -278,11 +282,11 @@
 (struct paper-section (from to start number look) #:transparent)
 ;; A header or a footer. on: which pages it is on, 'default for all the others. text: a document. numbers: which of its words are the page's number or how many pages there are, (list from to which)
 ;; each. distance: how far it is from the edge of the paper, and one that needs more than its margin then moves the text of its page away; #f for the middle of the margin.
-(struct page-edge (side on text numbers distance) #:transparent)
+(struct page-edge (side on text numbers distance name) #:transparent)
 ;; name: what the status line says, or a procedure of the view's modes that gives it. several: such documents, where settings can be for them alone. new: the title of the File
 ;; menu's entry that makes an empty one, or #f; order: its place among those.
 (struct kind-words (name several new order) #:transparent)
-(struct pane (view text selection decorations font wrap? line-spacing paragraph-space pages zoom gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! zoom! attach! key-did!))
+(struct pane (view text selection decorations font wrap? line-spacing paragraph-space pages zoom gutter keys read-only? scroll edit! replace! find-apart! found! list! selected! scrolled! counted! margin! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a chosen-value, whose text Copy

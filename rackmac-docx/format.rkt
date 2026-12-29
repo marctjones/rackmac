@@ -332,9 +332,8 @@
           (if r (rel-target r) link)]))
 
 ;; The relationship id for an external address, adding it to the main part's rels when new.
-(define (with-link-rel d url)
+(define (with-link-rel d url [main (docx-main d)])      ; main: the part that the link is in
   (define pk (docx-pkg d))
-  (define main (docx-main d))
   (define rels (part-rels pk main))
   (define existing (for/first ([r (in-list rels)] #:when (and (equal? (rel-type r) hyperlink-type) (equal? (rel-target r) url) (equal? (rel-mode r) "External"))) r))
   (cond

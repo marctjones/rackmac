@@ -3,7 +3,7 @@
 ;;
 ;; Each section has a paper-look of its own. It is worked out as the file is read, so typing never waits for it: a command that changes sections or pages makes a new file, which is read again.
 (require racket/contract/base racket/list
-         (only-in "../rackmac-docx/main.rkt" page-bottom page-height page-left page-right page-top page-width story-distance story-kind story-text story-type word-text? word-text-settings word-text-string)
+         (only-in "../rackmac-docx/main.rkt" page-bottom page-height page-left page-right page-top page-width story-distance story-kind story-part story-text story-type word-text? word-text-settings word-text-string)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document property-set->list rope-length string->rope)
          (only-in racket/string string-split) "entries.rkt" "word-places.rkt")
 (provide (contract-out
@@ -36,12 +36,39 @@
     [else (first looks)]))
 (define (goes-on? how look before)
   (and (eq? how 'continuous) (equal? (paper-look-width look) (paper-look-width before)) (equal? (paper-look-height look) (paper-look-height before)) (equal? (paper-look-margins look) (paper-look-margins before))))
-(define (pages-in document) (let ([file (file-of document)]) (and file (car (hash-ref noted file '(#f))))))
+(define (pages-in document) (let ([file (file-of document)]) (and file (let ([look (car (hash-ref noted file '(#f)))]) (and look (as-edited look (edges-of document)))))))
+
+;; A header or a footer that was edited in the page is not in the file yet. 'word-edges on the last break, which is always there, has the text of each, by the name of its part: (cons string settings). Every
+;; section with that part shows it, as in Word, and typing elsewhere gives the very same documents again.
+(define edited-edges (make-ephemeron-hasheq))      ; such a pair -> page-edge as it was read -> as it is
+(define edited-looks (make-ephemeron-hasheq))      ; a value of 'word-edges -> look as it was read -> as it is
+(define (as-edited look edits)
+  (define (edge e)
+    (define its (hash-ref edits (page-edge-name e) #f))
+    (if its (hash-ref! (hash-ref! edited-edges its make-weak-hasheq) e (lambda () (edge-with e (car its) (cdr its)))) e))
+  (define (with-edits look)
+    (struct-copy paper-look look [edges (map edge (paper-look-edges look))] [sections (for/hash ([(number its) (in-hash (paper-look-sections look))]) (values number (with-edits its)))]))
+  (if (hash-empty? edits) look (hash-ref! (hash-ref! edited-looks edits make-weak-hasheq) look (lambda () (with-edits look)))))
+;; The places for tabs go by how wide the text is, which is another thing in each section.
+(define (edge-with e words settings)
+  (define (paragraphs settings) (for/hash ([s (in-list settings)] #:when (memq (third s) '(word-paragraph word-fixed)) #:unless (eq? (fourth s) 'new)) (values (fourth s) (first s))))
+  (define (tabs settings) (for*/hasheqv ([s (in-list settings)] #:when (eq? (third s) 'word-tabs) [at (in-range (first s) (second s))]) (values at (fourth s))))
+  (define read (property-set->list (document-properties (page-edge-text e))))
+  (define-values (was here) (values (paragraphs read) (paragraphs settings)))
+  (define-values (its-tabs now-tabs) (values (tabs read) (tabs settings)))
+  (define at-breaks
+    (for/fold ([h now-tabs]) ([(id at) (in-hash here)] #:when (hash-has-key? was id))
+      (define its (hash-ref its-tabs (hash-ref was id) #f))
+      (if its (hash-set h at its) (hash-remove h at))))
+  (define all (append (for/list ([(at its) (in-hash at-breaks)]) (list at (add1 at) 'word-tabs its)) (filter (lambda (s) (not (eq? (third s) 'word-tabs))) settings)))
+  (define file (for/first ([s (in-list read)] #:when (eq? (third s) 'word-file)) (fourth s)))
+  (struct-copy page-edge e [text (edge-document words all file)] [numbers (numbers-in all)]))
 
 ;; What breaks there are is asked of the document as it is now, and their paper of the file. One that goes on on the same page is part of what is before it, and one on other paper cannot.
 (define (paper-sections-in document)
   (define file (file-of document))
-  (define looks (if file (cdr (hash-ref noted file '(#f))) '()))
+  (define edits (edges-of document))
+  (define looks (if file (map (lambda (look) (and look (as-edited look edits))) (cdr (hash-ref noted file '(#f)))) '()))
   (define breaks (breaks-of (property-set->list (document-properties document))))
   (define starts (if file (map word-section-starts-at (sections-of-file file)) '()))
   (cond
@@ -71,13 +98,13 @@
   (define t (story-text story))
   (define words (word-text-string t))
   (define settings (word-text-settings t))
-  (page-edge (story-kind story) (story-type story)
-             (make-document (string->rope words) (cons (list 0 (string-length words) 'word-file bytes) settings))
-             (for*/list ([s (in-list settings)] #:when (eq? (third s) 'word-field)
-                         [name (in-value (string-downcase (first (append (string-split (fourth s)) '("")))))]
-                         [which (in-value (cond [(string=? name "page") 'page] [(member name '("numpages" "sectionpages")) 'pages] [else #f]))] #:when which)
-               (list (first s) (second s) which))
-             (pixels (story-distance story))))
+  (page-edge (story-kind story) (story-type story) (edge-document words settings bytes) (numbers-in settings) (pixels (story-distance story)) (story-part story)))
+(define (edge-document words settings bytes) (make-document (string->rope words) (cons (list 0 (string-length words) 'word-file bytes) settings)))
+(define (numbers-in settings)
+  (for*/list ([s (in-list settings)] #:when (eq? (third s) 'word-field)
+              [name (in-value (string-downcase (first (append (string-split (fourth s)) '("")))))]
+              [which (in-value (cond [(string=? name "page") 'page] [(member name '("numpages" "sectionpages")) 'pages] [else #f]))] #:when which)
+    (list (first s) (second s) which)))
 
 ;; The line spacing of the text view, which a paragraph has until its own is known, as one that was just begun: the one that most of the text has. A value of "auto" is in 240ths of a line.
 ;; "exact" and "atLeast" are in twips, and a line of letters without more space takes about 1.2 of their size.

@@ -10,7 +10,10 @@
          "model.rkt" (only-in "objects.rkt" chart-in find-desc has-text-box? named? picture-in) "package.rkt" "sections.rkt" (only-in "styles.rkt" docx-formatting paragraph-format) "text.rkt" "xml.rkt"
          (only-in "ops.rkt" paragraph-length))
 (provide (contract-out
-          [part-as-text (-> docx? string? page? word-text?)]      ; of the part with this name, on such a page
+          ;; Of the part with this name, on such a page. A paragraph that shows otherwise than it is in the file has 'word-fixed there instead of 'word-paragraph: it cannot be changed
+          ;; as text.
+          [part-as-text (-> docx? string? page? word-text?)]
+          [shown-blocks (-> docx? string? page? list?)]          ; what that is read from
           [blocks-of (-> docx? string? list?)]))                ; what is in it
 
 ;; Page numbers that Word put there itself stand in a control that names the gallery they are from. They are read, and written when the header is changed, without it.
@@ -20,6 +23,15 @@
   (read-story-blocks (opened (x-kids (xdoc-root (package-xdoc (docx-pkg d) name)))) (string-append name ":")))
 
 (define (part-as-text d name page)
+  (define all (shown-blocks d name page))
+  (define own (make-hash))
+  (void (map-paragraphs (lambda (p) (hash-set! own (para-id p) p) (list p)) (blocks-of d name)))
+  (define fixed (for/hash ([p (in-list (all-paragraphs all))] #:unless (equal? p (hash-ref own (para-id p) #f))) (values (para-id p) #t)))
+  (define t (with-tab-places (docx->text (docx-with-body d all) #:part name) (for*/hash ([p (in-list all)] #:when (para? p) [its (in-value (tabs-to-sides (para-kids p)))] #:when (pair? its)) (values (para-id p) its)) (text-width page)))
+  (struct-copy word-text t
+    [settings (for/list ([s (in-list (word-text-settings t))])
+                (if (and (eq? (third s) 'word-paragraph) (hash-ref fixed (fourth s) #f)) (list (first s) (second s) 'word-fixed (fourth s)) s))]))
+(define (shown-blocks d name page)
   (define formatting (docx-formatting d))
   (define blocks (blocks-of d name))
   (define own
@@ -32,8 +44,7 @@
                  (if (and (para? b) (car box)) (aligned b (car box)) b)))))
   ;; a picture that floats took no line in the file, and the empty ones below it were left for it
   (define left-for-more? (or (pair? boxed) (for/or ([b (in-list blocks)]) (and (para? b) (pair? (cdr (without-floating (para-kids b) page)))))))
-  (define all (if left-for-more? (append (reverse (dropf (reverse own) blank?)) boxed) own))
-  (with-tab-places (docx->text (docx-with-body d all) #:part name) (for*/hash ([p (in-list all)] #:when (para? p) [its (in-value (tabs-to-sides (para-kids p)))] #:when (pair? its)) (values (para-id p) its)) (text-width page)))
+  (if left-for-more? (append (reverse (dropf (reverse own) blank?)) boxed) own))
 (define (blank? b) (and (para? b) (zero? (paragraph-length b))))
 
 (define (aligned p side)

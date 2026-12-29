@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The Layout menu of a .docx document: paper, margins, breaks, headers and footers, and a signature block. All of it is done to the file (file.rkt), and the pages
 ;; on the screen follow what the file says (rackmac-shell/word-pages.rkt). What is said of pages is for the sections that are selected, or the one that the caret is in.
-(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "margins.rkt" "typing.rkt")
 (provide add-layout-commands!)
 
 (define (add-layout-commands! here)
@@ -143,8 +143,10 @@
 ;; ---- headers and footers ------------------------------------------------------------------------------------
 
 (define (story-now ctx kind type)
-  (define its (findf (lambda (s) (and (eq? (story-kind s) kind) (eq? (story-type s) type))) (word-section-stories (section-here ctx))))
+  (define its (findf (lambda (s) (and (eq? (story-kind s) kind) (eq? (story-type s) type))) (word-section-stories (list-ref (sections-in (up-to-date (context-value ctx))) (number-here ctx)))))
   (if its (story-words its) ""))
+;; With what was edited in the headers and footers on the page, which the sections of the file do not have yet.
+(define (up-to-date document) (if (edges-edited? document) (remade document values) document))
 (define ((story! kind type) ctx words)
   (untracked! ctx)
   (define n (number-here ctx))

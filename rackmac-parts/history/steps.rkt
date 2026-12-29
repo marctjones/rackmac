@@ -80,12 +80,13 @@
   (values (and id #t) change (and id (history-node-label h id)) (and after (past (past-version p) after #f #f #f)) beside?))
 
 ;; One command's changes are one step. So is typing without a pause, where each change touches the one before and none says that it
-;; begins a step.
+;; begins a step. What is typed in a header or a note changes a value that all of the text can have, so its note says where it was typed.
 (define longest-pause-ms 500)
 (define (joins? last c)
   (and last
        (or (and (commit-run c) (eqv? (commit-run c) (commit-run last)))
            (and (typing? last) (typing? c) (not (hash-ref (commit-note c) 'new-step? #f))
+                (equal? (hash-ref (commit-note last) 'typed-in #f) (hash-ref (commit-note c) 'typed-in #f))
                 (<= 0 (- (commit-time c) (commit-time last)) longest-pause-ms)
                 (touch? (commit-inverse last) (commit-change c))))))
 (define (typing? c) (hash-ref (commit-note c) 'typing? #f))

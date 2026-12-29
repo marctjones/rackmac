@@ -2,7 +2,7 @@
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "page-breaks.rkt" "table-changes.rkt")
-(provide wordprocessor-look comment-marks edge-pictures break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper feet link-of heading-of-entry shows-picture? picture-words title-of commented small)
+(provide wordprocessor-look comment-marks edge-pictures break-marks break-marks-on-pages label-style wordprocessor-pictures headings notes notes-for-paper feet noted link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -363,6 +363,11 @@
 ;; The footnotes that stand at the foot of the page with their mark: what the mark has as 'foot -> the document of the note, which shows the number that it has now. One that
 ;; is as it was is the same document again, so that it is not laid out anew.
 (define feet-before (hasheq))         ; the text of a note, as 'word-note has it -> (cons label document), of the last document that was looked at
+(define (noted text label file)
+  (define before (hash-ref feet-before text #f))
+  (define made (if (and before (equal? (car before) label)) before (cons label (note-document text label file))))
+  (set! feet-before (hash-set feet-before text made))
+  (cdr made))
 (define (feet document)
   (define properties (document-properties document))
   (define marks (sort (filter (lambda (p) (eq? (third p) 'word-note)) (property-set->list properties)) < #:key first))
@@ -371,9 +376,8 @@
   (define-values (its kept)
     (for*/fold ([its (hash)] [kept (hasheq)]) ([p (in-list marks)] [name (in-value (hash-ref (property-set-at properties (first p)) 'foot #f))] #:when (and name (not (hash-has-key? its name))))
       (define-values (text label) (values (fourth p) (hash-ref numbers (first p) "")))
-      (define before (hash-ref feet-before text #f))
-      (define made (if (and before (equal? (car before) label)) before (cons label (note-document text label file))))
-      (values (hash-set its name (cdr made)) (hash-set kept text made))))
+      (define document (noted text label file))
+      (values (hash-set its name document) (hash-set kept text (cons label document)))))
   (set! feet-before kept)
   its)
 (define (note-document text label file)

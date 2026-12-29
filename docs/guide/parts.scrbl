@@ -494,6 +494,7 @@ What a part keeps in its own variables is gone when it is loaded again. What mat
        (list @tt{edge-decorations} "a procedure that gives decorations for the document of a header or footer" "their fonts, colours and pictures")
        (list @tt{paper-notes} "a procedure that gives a list of marks and words" "endnotes, which are printed after the text")
        (list @tt{page-feet} "a procedure that gives a hash of names and documents" "footnotes, at the foot of the page that has their mark")
+       (list @tt{margin-typing} "a procedure that gives a change of the document" "typing in a header, a footer or a footnote where it stands")
        (list @tt{text-links} "a procedure that gives a document-link or #f" "links that open with a click")
        (list @tt{text-tasks} @tt{task-format} "the tasks of a kind of file, in Today, and reminders of its times")
        (list @tt{text-sections} @tt{section-format} "moving a heading to another place or file")

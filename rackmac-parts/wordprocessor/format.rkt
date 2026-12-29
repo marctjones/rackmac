@@ -1,11 +1,11 @@
 #lang rackmac/part
 ;; What a person does to the look of a .docx document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
-(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
-(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! author stamp chosen-words words-in ends-in breaks-of)
+(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "margins.rkt" "tracked.rkt" "typing.rkt")
+(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! document-at selection-at author stamp chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-letter-commands! here)
-  (define (add! name title help run #:keys [keys #f] group order) (add-command! here name title help run keys group order))
+  (define (add! name title help run #:keys [keys #f] group order) (add-command! here name title help run keys group order #:margins? #t))
   (register! 'menu 'wordprocessor-format (menu-title "F&ormat" 25) #:scope here)
   (add! 'wordprocessor-bold "&Bold" "Makes the selected words bold, or no longer bold." (toggle 'bold "Bold") #:keys "Mod+B" 10 10)
   (add! 'wordprocessor-italic "&Italic" "Makes the selected words italic, or no longer italic." (toggle 'italic "Italic") #:keys "Mod+I" 10 20)
@@ -14,7 +14,7 @@
   (register! 'toolbar-item 'wordprocessor-bold (toolbar-item 'wordprocessor-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'wordprocessor-italic (toolbar-item 'wordprocessor-italic 'text-italic 30 20) #:scope here))
 (define (add-commands! here)
-  (define (add! name title help run group order) (add-command! here name title help run #f group order))
+  (define (add! name title help run group order) (add-command! here name title help run #f group order #:margins? #t))
   (add-letter-commands! here)
   (add! 'wordprocessor-align-left "Align &Left" "Lines the selected paragraphs up at the left." (align #f "Align Left") 20 10)
   (add! 'wordprocessor-align-center "&Center" "Puts the selected paragraphs in the middle." (align 'center "Center") 20 20)
@@ -23,13 +23,22 @@
 
 ;; applies?: whether it is of any use, of a context. The menus ask after each key, and commands with the same procedure once: so it is made once with for-documents, and not for
 ;; each command.
-(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'wordprocessor-format] #:applies [applies? in-text?])
-  (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies applies?) #:scope here)
+(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'wordprocessor-format] #:applies [applies? in-text?] #:margins? [margins? #f])
+  (register! 'command name (make-command name (if margins? run (in-the-text run)) #:title title #:help help #:arguments arguments #:applies applies?) #:scope here)
   (register! 'menu-item name (menu-item name menu group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 
 ;; Where there is a caret, and in documents that are so.
 (define ((for-documents so?) ctx) (and (context-selection ctx) (so? (context-value ctx)) #t))
+;; Most commands are for the text. One with #:margins? also is for a header, a footer or a note that is edited in the page: it goes by document-at and selection-at, and what it
+;; commits is a change of that.
+(define ((in-the-text run) ctx . arguments)
+  (when (margin-of ctx) (error "This cannot be done in a header, a footer or a note. Click in the text first."))
+  (apply run ctx arguments))
+(define (document-at ctx)
+  (define open (margin-of ctx))
+  (if open (or (margin-document (context-value ctx) (first open)) (error "That part of the document cannot be changed here.")) (context-value ctx)))
+(define (selection-at ctx) (let ([open (margin-of ctx)]) (if open (rest open) (context-selection ctx))))
 (define in-text? (for-documents (lambda (_document) #t)))
 
 ;; What the person is called at comments and tracked changes, and with the time of now.
@@ -39,12 +48,12 @@
 ;; A change of how paragraphs look. set, remove: as text-change has them. Nothing at all to do is no step of undo. While changes are tracked each
 ;; paragraph also says what it was before.
 (define (commit! ctx label set remove)
-  (define document (context-value ctx))
+  (define document (document-at ctx))
   (define-values (marks unmarks) (if (tracking? document) (paragraphs-marked document set remove (stamp ctx)) (values '() '())))
   (when (pair? marks) (need-record! document))
   (commit-formatting! ctx label (append set marks) (append remove unmarks)))
 (define (commit-formatting! ctx label set remove)
-  (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (context-value ctx) '() #:set set #:remove remove) (hasheq 'label label))))
+  (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (document-at ctx) '() #:set set #:remove remove) (hasheq 'label label))))
 ;; One that says itself what the text is to be, tracked or not: a row of a table, a comment, and what is done about tracked changes themselves.
 (define (commit-structure! ctx label change) (commit-change! ctx change (hasheq 'label label 'wordprocessor-structure #t)))
 ;; One that makes the document another that was read from a file, which says all of itself already.
@@ -70,7 +79,9 @@
         (values sets removals)
         (values (if next (cons (list end (add1 end) 'word-paragraph-was next) sets) sets)
                 (list* (list end (add1 end) 'word-paragraph-was) (list end (add1 end) 'word-paragraph-restored) removals)))))
-(define (commit-change! ctx change note)
+(define (commit-change! ctx asked note)
+  (define open (margin-of ctx))
+  (define change (if open (margin-change (context-value ctx) (first open) asked) asked))
   (define version (snapshot-version (call-service 'documents 'read (context-document ctx))))
   (unless (call-service 'documents 'commit-one (context-document ctx) version change note)
     (error "That part of the document cannot be changed here.")))
@@ -78,8 +89,8 @@
 ;; ---- letters ------------------------------------------------------------------------------------------
 
 (define ((toggle key label) ctx)
-  (define document (context-value ctx))
-  (define-values (from to) (chosen-words document (context-selection ctx)))
+  (define document (document-at ctx))
+  (define-values (from to) (chosen-words document (selection-at ctx)))
   (define stretches (words-in document from to))
   (define on? (for/and ([s (in-list stretches)]) (all-of? document key (car s) (cdr s))))
   (cond
@@ -121,8 +132,8 @@
 ;; ---- paragraphs ---------------------------------------------------------------------------------------
 
 (define ((align value label) ctx)
-  (define document (context-value ctx))
-  (define ends (ends-in document (context-selection ctx)))
+  (define document (document-at ctx))
+  (define ends (ends-in document (selection-at ctx)))
   (when (null? ends) (error "That part of the document cannot be changed here."))
   (define places (append* (map (lambda (end) (breaks-of document end)) ends)))
   (define (now at) (hash-ref (property-set-at (document-properties document) at) 'align #f))

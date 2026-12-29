@@ -5,13 +5,14 @@
 ;; "{bold}" and "{plain}" is bold. Only what is different is written, so the formatting of the rest stays.
 ;; A section that has none of its own has the one of the section before (sections.rkt).
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" "looks.rkt" "model.rkt" "package.rkt" "pictures.rkt" "references.rkt" (prefix-in only: (only-in "sections.rkt" with-pages without-section-break)) (except-in "sections.rkt" with-pages without-section-break) "story-text.rkt" (only-in "styles.rkt" docx-formatting paragraph-format run-format) "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
+         "diff.rkt" "looks.rkt" "model.rkt" "package.rkt" "pictures.rkt" "references.rkt" (prefix-in only: (only-in "sections.rkt" with-pages without-section-break)) (except-in "sections.rkt" with-pages without-section-break) "story-text.rkt" (only-in "styles.rkt" docx-formatting paragraph-format run-format) "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source) (only-in "write.rkt" docx-with-text))
 (define kind/c (or/c 'header 'footer))
 (define type/c (or/c 'default 'first 'even))
 (provide (contract-out
           ;; type: which pages it is on: the first one of its section, the even ones, or all others. here?: whether its section says it itself. words: as above.
+          ;; part: the name of its part in the file: sections that have the same one share it, and a change of it is one of all of them.
           ;; text: how it looks, for whoever draws it (story-text.rkt). distance: how far it is from the edge of the paper, in twips.
-          [struct story ([kind kind/c] [type type/c] [here? boolean?] [words string?] [text word-text?] [distance (>=/c 0)])]
+          [struct story ([kind kind/c] [type type/c] [here? boolean?] [words string?] [text word-text?] [distance (>=/c 0)] [part string?])]
           ;; Of each section those that show, and whether its first page has its own.
           [docx-stories (-> docx? (listof (cons/c boolean? (listof story?))))]
           [docx-even-pages? (-> docx? boolean?)]         ; whether even pages have their own
@@ -20,6 +21,8 @@
           [with-first-page (-> docx? exact-nonnegative-integer? boolean? docx?)]
           ;; The section gets copies of the headers and footers that it has from the one before, to be changed by themselves.
           [with-own-stories (-> docx? exact-nonnegative-integer? docx?)]
+          ;; The part with this name with its text, as a story has it, changed to this one.
+          [with-story-text (-> docx? string? word-text? docx?)]
           ;; "Page 1 of 3" in the middle of the footer.
           [with-page-numbers (-> docx? exact-nonnegative-integer? docx?)]
           ;; A picture from a file's bytes, such as a logo, before the words, or for the one that stands there. pixels: how wide and high it is. It is not made larger.
@@ -32,7 +35,7 @@
           ;; As sections.rkt has them, and what stands in the middle and at the right of a header or footer goes with the margins.
           [with-pages (-> docx? (listof exact-nonnegative-integer?) (-> page? page?) docx?)]
           [without-section-break (-> docx? exact-nonnegative-integer? docx?)]))
-(struct story (kind type here? words text distance) #:transparent)
+(struct story (kind type here? words text distance part) #:transparent)
 
 (define (cannot why) (raise-user-error why))
 (define (item name value) (x name (list (cons 'w:val value)) '()))
@@ -56,14 +59,15 @@
   (define elements (section-elements d))
   (define read (make-hash))
   (define (words-of id page)       ; the places for tabs go by the page
-    (hash-ref! read (cons id page) (lambda () (let ([name (part-named d id)]) (and name (cons (words-in (lines-in d (blocks-of d name))) (part-as-text d name page)))))))
+    (hash-ref! read (cons id page) (lambda () (let ([name (part-named d id)]) (and name (list (words-in (lines-in d (blocks-of d name))) (part-as-text d name page) name))))))
   (for/list ([e (in-list elements)] [references (in-list (references-in-effect elements))] [its-page (in-list (docx-pages d))])
     (define own (own-references e))
     (cons (on? (x-kid e 'w:titlePg))
           (for*/list ([kind (in-list '(header footer))] [type (in-list (types-of d e))]
                       [id (in-value (hash-ref references (key-of kind type) #f))] #:when id
-                      [its (in-value (words-of id (struct-copy page its-page [start 'next-page])))] #:when its)
-            (story kind type (hash-has-key? own (key-of kind type)) (car its) (cdr its) (section-edge-distance e kind))))))
+                      [its (in-value (words-of id (as-paper its-page)))] #:when its)
+            (story kind type (hash-has-key? own (key-of kind type)) (first its) (second its) (section-edge-distance e kind) (third its))))))
+(define (as-paper p) (struct-copy page p [start 'next-page]))      ; where its section starts is nothing to a header
 
 ;; ---- as lines ---------------------------------------------------------------------------------------------
 
@@ -440,6 +444,31 @@
       (define as-lines (blocks-of changed name))
       (define as-typed (with-bold changed as-lines words))
       (if (eq? as-typed as-lines) changed (with-content changed name as-typed)))))
+(define (with-story-text d name text)
+  (define its-page
+    (for/first ([references (in-list (references-in-effect (section-elements d)))] [p (in-list (docx-pages d))] #:when (for/or ([id (in-hash-values references)]) (equal? (part-named d id) name))) (as-paper p)))
+  (unless its-page (cannot "This header or footer is no longer in the document."))
+  (define shown (shown-blocks d name its-page))
+  (define wanted
+    (struct-copy word-text text [settings (for/list ([s (in-list (word-text-settings text))]) (if (eq? (third s) 'word-fixed) (list* (first s) (second s) 'word-paragraph (cdddr s)) s))]))
+  (define changed (docx-with-text (docx-with-body d shown) wanted #:part name))
+  (if (equal? (docx-body changed) shown)
+      d
+      (with-content (docx-with-body changed (docx-body d)) name (as-in-file (blocks-of d name) shown (docx-body changed)))))
+;; What shows otherwise than it is in the file, such as a picture that floats, was not changed, and is there as it was.
+(define (as-in-file own shown changed)
+  (define (by-id blocks) (for/hash ([p (in-list (all-paragraphs blocks))]) (values (para-id p) p)))
+  (define-values (owns showns) (values (by-id own) (by-id shown)))
+  (define left-out (filter (lambda (b) (and (para? b) (not (hash-has-key? showns (para-id b))))) (reverse (takef (reverse own) para?))))      ; empty ones at its end
+  (append (map-paragraphs
+           (lambda (p)
+             (define-values (was before) (values (hash-ref owns (para-id p) #f) (hash-ref showns (para-id p) #f)))
+             (cond [(not before) (list p)]          ; new
+                   [(not was) '()]                  ; put together for the page, as the words of a text box are
+                   [(equal? was before) (list p)]
+                   [else (list was)]))
+           changed)
+          left-out))
 (define (with-content d name blocks)
   (define xd (package-xdoc (docx-pkg d) name))
   (struct-copy docx d [pkg (package-set (docx-pkg d) name (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids (blocks->x blocks)])]))]))

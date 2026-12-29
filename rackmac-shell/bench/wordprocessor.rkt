@@ -4,13 +4,13 @@
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/wordprocessor.rkt FILE.docx
 ;;   racket rackmac-shell/bench/wordprocessor.rkt --make FILE.docx     makes one of about 200 pages with a table of 500 rows, to give each version the same
 (require racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" keep-settings! signal-peek)
+         (only-in "../../rally/rally/main.rkt" keep-settings! signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants)
          (only-in "../../rally/rally/documents.rkt" document-save! document-set-ref)
-         (only-in "../../rally/rally/editor.rkt" selection-cursor)
+         (only-in "../../rally/rally/editor.rkt" editor-state-length selection-cursor text-view-document text-view-edit-margin! text-view?)
          (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-key! headless-window-type! run-host-step!)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
-         "../files.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt")
+         "../files.rkt" "../paper.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt")
          (only-in "made.rkt" long-document))
 (define arguments (vector->list (current-command-line-arguments)))
 
@@ -84,6 +84,22 @@
 (headless-window-key! window 'escape)
 (update-view! view #:selection (selection-cursor (quotient (length-in view) 2)))
 (settle!)
+
+;; What is typed in the header and in a note, in a document that has them.
+(define pane (findf text-view? (element-descendants (window-content window))))
+(for ([name (in-list '("a key in a header  " "a key in a note    "))]
+      [where (in-list (list '(header 1) (let ([feet (hash-keys (feet-for (view-record (signal-peek workspace-signal) view) (signal-peek workspace-signal) view))]) (and (pair? feet) (list 'foot (first feet))))))])
+  (define in (and where (apply text-view-edit-margin! pane where)))
+  (when in
+    (settle!)
+    (define (long) (editor-state-length (text-view-document in)))
+    (define before (long))
+    (define times (for/list ([_ (in-range 100)]) (key!)))
+    (settle!)
+    (unless (= (long) (+ before 100)) (error 'wordprocessor "~a of 100 keys changed the margin: ~s" (- (long) before) (why)))
+    (row name times)
+    (headless-window-key! window 'escape)
+    (settle!)))
 
 (define (save!)
   (void (keys 1))

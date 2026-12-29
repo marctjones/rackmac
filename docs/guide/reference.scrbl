@@ -175,6 +175,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{edge-decorations} "a symbol" @elem{a procedure of the document in a @racket[page-edge] that gives a list of decorations: how headers and footers look} @tt{(documents read)})
        (list @tt{paper-notes} "a symbol" @elem{a procedure of a document's record that gives the notes that are printed after the text, such as endnotes, each a pair of its mark and its words} @tt{(documents read)})
        (list @tt{page-feet} "a symbol" @elem{a procedure of a document's record that gives a hash from names to documents: what stands at the foot of the page where the text has the name as its property @tt{'foot}, such as footnotes. A document that is as it was is given again as the same one} @tt{(documents read)})
+       (list @tt{margin-typing} "a symbol" @elem{what makes the headers, footers and texts of @tt{page-feet} ones that are edited in the page. A procedure of a document's record, the place as @racket[margin-of] has it, a list of edits of the text there, each a list of from, to and new words, and what goes with the change. It gives the change of the document that they are, or @tt{#f}. The document of a text that is edited so ends with a line break} @tt{(documents change)})
        (list @tt{page-decorations} "a symbol" @elem{the same, also given whether the view shows the document on its pages} @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
        (list @tt{prose} "the kind of document" @elem{a procedure of a document's record and two places, where a line starts and where one ends. It says what is to be known of ranges between them, each a list of two places and @tt{'other} for what is not prose, such as code, @tt{'gone} for what is not part of the words, such as deleted text, or a language, such as @tt{"en-GB"}; or it gives @tt{#f} when nothing in the document is prose. Spelling is checked in the rest, in the system's own language where none is named. A kind without one is not checked} @tt{(documents read)})
@@ -993,6 +994,8 @@ words name another address. @tt{leaving!} is for a link to a place in the same d
 What is chosen in a view of the part's own, for @tt{chosen!} of a @racket[document-pane]. Menus show its title, and Copy takes its text. A procedure in place of either is called when somebody asks, and
 runs as the part. @tt{data} is what the part knows the choice by. Only the part that made the value gets it back: @racket[chosen-value-in] gives that of the first one chosen where a command was run which
 @tt{its?} takes, and @racket[chosen-value-data] that of a value the command was given. Both give @racket[#f] for none.}
+@defproc[(margin-of [context context?]) (or/c #f list?)]{What of its document is edited in a page where a command was run: a list of its place and where the selection in it starts and ends, or @racket[#f] when it is the
+text itself. The place is a pair of @racket['edge] and the @tt{name} of a @racket[page-edge], or of @racket['foot] and a name of @tt{page-feet}. The context's selection is that of the text all the while.}
 @defproc[(tell-person! [words string?] [#:level level (or/c 'info 'warning) 'warning]) void?]{Says a sentence in the line of messages, as a warning unless @racket[level] is @racket['info], after the message of the command that is at work. For what a person should know of something that was done; raise an error for what was not.}
 
 @example[#:libraries '(rackmac/shell)]|{
@@ -1006,6 +1009,13 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 (register! 'command 'count-cells
            (make-command 'count-cells count-cells #:title "Count Cells" #:help "Says how many cells are chosen."
                          #:applies (lambda (context) (and (chosen-value-in context cells?) #t))))
+}|
+
+@example[#:libraries '(rackmac/shell)]|{
+(define (say-where context)
+  (define open (margin-of context))
+  (tell-person! (if open (format "The caret is at ~a of a text in the margin." (third open)) "The caret is in the text.")))
+(register! 'command 'say-where (make-command 'say-where say-where #:title "Say Where" #:help "Says which text is edited."))
 }|
 
 @example[#:libraries '(racket/list rackmac/shell rackmac/text) #:needs '((documents read))]|{
@@ -1031,7 +1041,7 @@ runs as the part. @tt{data} is what the part knows the choice by. Only the part 
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
 (register! 'kind-words 'log (kind-words "Log" "Logs" "New &Log" 50))
 (list (kind-words-name (entry-value (registry-lookup 'kind-words 'log))) (kind-words-order (entry-value (registry-lookup 'kind-words 'log))))
-(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48))
+(define foot (page-edge 'footer 'default (make-document (string->rope "Page 1\n") '((0 7 align center))) '((5 6 page)) 48 #f))
 (define annex (paper-look 1123 794 '(96 96 96 96) 1 #f #f #f '() 'both (hash)))
 (define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) 'both (hash 1 annex)))
 (register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
@@ -1074,10 +1084,10 @@ What the window says of a kind of document, for @tt{kind-words}. @tt{name} is wh
 documents are called in the Settings window, where they can have settings of their own, or @tt{#f} where that is not offered. @tt{new} is the title of an entry in the File menu
 that makes an empty one, or @tt{#f}; @tt{order} is its place among those.}
 
-@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))])]{
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [text document?] [numbers list?] [distance (or/c #f (>=/c 0))] [name (or/c #f string?)])]{
 A header or footer, and which pages it is on. @tt{text} is a document, whose look comes from @tt{edge-decorations}. @tt{numbers} says which of its words are the number of the page, or how many pages there are: a list of two places
 and @tt{'page} or @tt{'pages} each. @tt{distance} is how far it is from the edge of the paper, @tt{#f} for the middle of the margin.
-One with a distance that needs more than its margin moves the text of its page away.}
+One with a distance that needs more than its margin moves the text of its page away. @tt{name} is what its document calls it when it is edited in the page, with @tt{margin-typing}, or @tt{#f} for one that is only shown.}
 
 @bold{For the services}
 
@@ -1182,10 +1192,10 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
 @defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [paragraph-space any/c] [pages any/c] [zoom any/c] [gutter any/c] [keys any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
-                                    [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
+                                    [replace! (-> list? any)] [find-apart! procedure?] [found! (-> any/c any)] [list! (-> string? list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [counted! (-> exact-positive-integer? any)] [margin! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
-@tt{paragraph-space} is for a @tt{text-view}'s @tt{#:paragraph-space}. @tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, @tt{zoom} says how many times as large the pages are shown, for its @tt{#:zoom}, and @tt{counted!} is told how many pages there are. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
+@tt{paragraph-space} is for a @tt{text-view}'s @tt{#:paragraph-space}. @tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, @tt{zoom} says how many times as large the pages are shown, for its @tt{#:zoom}, and @tt{counted!} is told how many pages there are. @tt{margin!} is told by its @tt{#:on-margin} of the text that is edited in a page. @tt{gutter} has the columns beside the text, for a @tt{text-view}'s @tt{#:gutter}: one for the numbers of the lines, or none. @tt{keys} has the keys that type something else in this text, for its @tt{#:keymap}.
 @tt{find-apart!} takes a @tt{text-search}, a text, the replacement and a procedure, and looks for a pattern without holding the window up. The procedure gets a list of places, each with from, to and the words to
 put there, or @tt{'stopped}, or @tt{'late} when it took more than ten seconds. The result is a procedure that ends the search.
 @tt{found!} takes the decoration source that marks what Find looks for, or @tt{#f} when it marks nothing. What stands in the text, such as a table of a note, marks the same words.

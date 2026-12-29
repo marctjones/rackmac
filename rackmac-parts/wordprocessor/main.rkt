@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "language-commands.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "language-commands.rkt" "layout-commands.rkt" "old-word.rkt" "link-commands.rkt" "look.rkt" "margins.rkt" "paragraphs.rkt" "paste.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -67,7 +67,8 @@
   (register! 'edge-decorations 'wordprocessor (lambda (document) (list (wordprocessor-look document #:close? #t) (wordprocessor-numbers document) (edge-pictures document))) #:scope here)
   (register! 'paper-sections 'wordprocessor (lambda (record) (paper-sections-in (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-feet (derived feet 40) #:scope here #:doc "The footnotes of a .docx document, for the foot of its pages.")
-  (register! 'page-feet 'wordprocessor (lambda (record) (or (its 'wordprocessor-feet record) (hash))) #:scope here)
+  (register! 'page-feet 'wordprocessor (lambda (record) (feet-now (document-record-value record) (or (its 'wordprocessor-feet record) (hash)))) #:scope here)
+  (register! 'margin-typing 'wordprocessor margin-typing #:scope here)
   (register! 'paper-notes 'wordprocessor (lambda (record) (notes-for-paper (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
   (register! 'text-outline 'wordprocessor (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)

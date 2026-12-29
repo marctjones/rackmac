@@ -11,7 +11,7 @@
          (only-in "../rally/rally/main.rkt" call-after signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/draw.rkt" fill-rect! font-size font-with font? render-picture)
          (only-in "../rally/rally/editor.rkt" page-info-section-page page-setup decoration-provider decoration-set decoration-source/c inline-image replace-range make-editor-state sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
-         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text document? make-document property-set->list rope->string string->rope)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text document? make-document property-set->list rope->string rope-length rope-ref-string string->rope)
          "../rackmac-kernel/main.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt" "workspace.rkt")
 (provide show-pages show-continuous
          (contract-out
@@ -19,11 +19,12 @@
            [paper-of (-> document-record? workspace? view-id? (or/c #f paper-look?))]        ; whatever the person has chosen: what it is printed on
            [paragraph-space-in (-> document-record? workspace? view-id? (or/c 'both 'larger))]   ; what is left between two paragraphs, on pages or not
            ;; Its page-setup, with letters in this font. For the screen a pixel of the paper is a pixel of the window. #:print? is for paper of the true size.
+           ;; editable: what gives a text that can be edited in the page (margin-texts in margins.rkt), or #f for a page that only shows.
            ;; count: how many pages there are of all, for one section of several. looks: what gives the decorations of a header or footer.
-           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?) #:looks (or/c #f procedure?) #:feet hash?) any/c)]
+           [setup-of (->* (paper-look? font?) (#:print? boolean? #:count (or/c #f exact-positive-integer?) #:looks (or/c #f procedure?) #:feet hash? #:editable (or/c #f procedure?)) any/c)]
            [feet-for (-> document-record? workspace? view-id? hash?)]                         ; what stands at the foot of its pages, by name
            ;; That for a page-setup, with what separates it from the text; #f and #f for none.
-           [foot-of (-> hash? (or/c #f procedure?) (values (or/c #f procedure?) (or/c #f procedure?)))]
+           [foot-of (->* (hash? (or/c #f procedure?)) ((or/c #f procedure?)) (values (or/c #f procedure?) (or/c #f procedure?)))]
            [edge-looks-for (-> document-record? workspace? view-id? (or/c #f procedure?))]    ; those that its kind has; the same one each time
            [paper-text-size (-> font? (>/c 0))]                                              ; the size of a text view's letters on it, as a multiple of that font's
            [sections-for (-> document-record? workspace? view-id? (listof paper-section?))]     ; the parts that are printed on paper of their own; '() for one that has none
@@ -78,8 +79,8 @@
 (define usual-size 13)
 (define (paper-text-size letters) (/ usual-size (font-size letters)))
 
-(define (setup-of p letters #:print? [print? #f] #:count [count #f] #:looks [looks #f] #:feet [feet nothing-at-foot])
-  (define-values (foot separator) (foot-of feet looks))
+(define (setup-of p letters #:print? [print? #f] #:count [count #f] #:looks [looks #f] #:feet [feet nothing-at-foot] #:editable [editable #f])
+  (define-values (foot separator) (foot-of feet looks editable))
   (define per-point (if print? 4/3 1))        ; pixels of the text to a point: it is laid out at 96 to the inch, and a point is a 72nd
   (define (scaled n) (/ n per-point))
   (define (setup p sections foot separator)      ; the pages of a section have no foot of their own
@@ -87,7 +88,7 @@
     (page-setup #:scale per-point
                 #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
                 #:margins (map scaled (paper-look-margins p))
-                #:header (edge-of p 'header count looks) #:footer (edge-of p 'footer count looks)
+                #:header (edge-of p 'header count looks editable) #:footer (edge-of p 'footer count looks editable)
                 #:header-distance (distance 'header) #:footer-distance (distance 'footer)
                 #:first-number (paper-look-first-number p)
                 #:foot foot #:foot-separator separator
@@ -97,7 +98,7 @@
 ;; What stands in a margin of the page with this number, of so many. The text view lays each out once for as long as it is given the same one, so they are kept, and pages that say the
 ;; same have the same one.
 (define most-kept 100)
-(define (edge-of p side whole-count looks)
+(define (edge-of p side whole-count looks editable)
   (define kept (make-hash))
   (define (on-page number first?)
     (define on (cond [(and first? (paper-look-first-page? p)) 'first] [(and (even? number) (paper-look-even-pages? p)) 'even] [else 'default]))
@@ -110,7 +111,13 @@
          (when (>= (hash-count kept) most-kept) (hash-clear! kept))
          (and its
               (hash-ref! kept (list (page-edge-on its) (for/list ([n (in-list (page-edge-numbers its))]) (said (third n))))
-                         (lambda () (edge-state (with-numbers its said) looks)))))))
+                         (lambda () (if (and editable (page-edge-name its) (closed? (page-edge-text its))) (editable-edge its said looks editable) (edge-state (with-numbers its said) looks))))))))
+;; Its text is the same one on all pages, and the numbers are only shown in their places.
+(define (editable-edge e said looks editable)
+  (define numbers (for/list ([n (in-list (sort (page-edge-numbers e) < #:key first))]) (replace-range (first n) (second n) (said (third n)))))
+  (editable (kept-state (page-edge-text e) looks) (cons 'edge (page-edge-name e)) (if (eq? (page-edge-side e) 'header) "Header" "Footer") (if (null? numbers) '() (list (decoration-set numbers)))))
+;; Rally edits a text in a margin only when a line break ends it.
+(define (closed? document) (let ([n (rope-length (document-text document))]) (and (positive? n) (string=? (rope-ref-string (document-text document) (sub1 n) n) "\n"))))
 
 ;; An editor state, which Rally shows as its own decorations have it.
 (define (edge-state document looks)
@@ -120,17 +127,21 @@
 
 ;; ---- at the foot -----------------------------------------------------------------------------------------
 
-(define (foot-of feet looks)
+(define (foot-of feet looks [editable #f])
   (if (hash-empty? feet)
       (values #f #f)
-      (values (lambda (name) (let ([d (hash-ref feet name #f)]) (and d (foot-state d looks)))) (lambda (_goes-on?) line-above))))
+      (values (lambda (name)
+                (define d (hash-ref feet name #f))
+                (define state (and d (kept-state d looks)))
+                (if (and state editable (closed? d)) (editable state (cons 'foot name) "Note" '()) state))
+              (lambda (_goes-on?) line-above))))
 ;; The same one for as long as the document is, also in another page-setup, so that a note that is as it was is laid out once.
-(define foot-states (make-ephemeron-hasheq))      ; document -> (cons looks state)
-(define (foot-state document looks)
-  (define before (hash-ref foot-states document #f))
+(define kept-states (make-ephemeron-hasheq))      ; document -> (cons looks state)
+(define (kept-state document looks)
+  (define before (hash-ref kept-states document #f))
   (cond [(and before (eq? (car before) looks)) (cdr before)]
         [else (define made (edge-state document looks))
-              (hash-set! foot-states document (cons looks made))
+              (hash-set! kept-states document (cons looks made))
               made]))
 ;; A short line, as word processors have it: two inches.
 (define line-above

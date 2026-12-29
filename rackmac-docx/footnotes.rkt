@@ -2,11 +2,13 @@
 ;; Footnotes put in and changed (docs/WORD-PROCESSOR.md), in the document itself. Places are those of the text that text.rkt gives, where a note is one character.
 ;; One whose mark is deleted goes from the file when that is written (leftovers.rkt).
 (require racket/contract/base racket/list racket/string
-         "looks.rkt" "model.rkt" "package.rkt" "references.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source paragraph-length))
+         "looks.rkt" "model.rkt" "package.rkt" "references.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source paragraph-length) (only-in "text.rkt" docx-footnotes note-blocks word-text?) (only-in "write.rkt" docx-with-text))
 (provide (contract-out
           [with-footnote (-> docx? exact-nonnegative-integer? string? track/c docx?)]
           ;; at: where the mark of the footnote or endnote is.
-          [with-note-changed (-> docx? exact-nonnegative-integer? string? docx?)]))
+          [with-note-changed (-> docx? exact-nonnegative-integer? string? docx?)]
+          ;; The footnotes with these names, as docx-footnotes has them, changed to these texts. One that is not in the file is passed over.
+          [with-footnote-texts (-> docx? (hash/c string? word-text?) docx?)]))
 
 (define (cannot why) (raise-user-error why))
 (define (item name value) (x name (list (cons 'w:val value)) '()))
@@ -85,3 +87,17 @@
   (define made (struct-copy x note [kids (for/list ([b (in-list blocks)]) (block->x (if (eq? b line) changed b)))]))
   (define root (xdoc-root xd))
   (struct-copy docx d [pkg (package-set (docx-pkg d) name (struct-copy xdoc xd [root (struct-copy x root [kids (for/list ([k (in-list (x-kids root))]) (if (its? k) made k))])]))]))
+
+(define (with-footnote-texts d0 texts)
+  (define name (part-of d0 "footnotes"))
+  (define before (if (and name (positive? (hash-count texts))) (docx-footnotes d0) (hash)))
+  (for/fold ([d d0]) ([(id text) (in-hash texts)] #:when (and (hash-has-key? before id) (not (equal? text (hash-ref before id)))))
+    (define xd (package-xdoc (docx-pkg d) name))
+    (define (its? e) (and (x? e) (eq? (x-name e) 'w:footnote) (equal? (x-attr e 'w:id) id)))
+    (define changed (docx-with-text (docx-with-body d (note-blocks name id (findf its? (x-kids (xdoc-root xd))))) text #:part name))
+    ;; a style or a list that the text has now may be new in the file
+    (define now (package-xdoc (docx-pkg changed) name))
+    (define root (xdoc-root now))
+    (struct-copy docx (docx-with-body changed (docx-body d))
+      [pkg (package-set (docx-pkg changed) name
+                        (struct-copy xdoc now [root (struct-copy x root [kids (for/list ([k (in-list (x-kids root))]) (if (its? k) (struct-copy x k [kids (map block->x (docx-body changed))]) k))])]))])))

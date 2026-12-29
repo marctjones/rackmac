@@ -164,7 +164,17 @@
 (define (list-kind bytes id level) (docx-list-kind (definitions-of bytes) id level))
 (define (bullets-of bytes) (docx-bullets (definitions-of bytes)))
 (define (write-docx bytes text settings)
-  (told cannot-write exn-message (lambda () (docx->bytes (docx-with-text (open-docx (or bytes (new-docx))) (word-text text settings))))))
+  (told cannot-write exn-message (lambda () (docx->bytes (as-it-is (open-docx (or bytes (new-docx))) text settings)))))
+;; The document with this text, and with the headers, footers and notes that the settings have, each only where it is another.
+(define (as-it-is d text settings)
+  (define edges (or (for/first ([s (in-list settings)] #:when (and (eq? (third s) 'word-edges) (= (second s) (string-length text)))) (fourth s)) (hash)))
+  (define-values (names texts)
+    (for/fold ([names (hasheqv)] [texts (hasheqv)]) ([s (in-list settings)])
+      (case (third s) [(foot) (values (hash-set names (first s) (fourth s)) texts)] [(word-note) (values names (hash-set texts (first s) (fourth s)))] [else (values names texts)])))
+  (define (as-text its) (word-text (car its) (cdr its)))
+  (define notes (for*/hash ([(at name) (in-hash names)] [its (in-value (hash-ref texts at #f))] #:when its) (values name (as-text its))))
+  (define with-edges (for/fold ([d d]) ([(name its) (in-hash edges)]) (with-story-text d name (as-text its))))
+  (docx-with-text (with-footnote-texts with-edges notes) (word-text text settings)))
 ;; What work gives, or in words for the person why it could not. why: of what the libraries say for the person; failure: for the log, and for the person, when it is anything else.
 (define (told failure why work)
   (with-handlers ([exn:fail:user? why]
@@ -218,7 +228,7 @@
    (lambda (file text settings accept?)
      (elsewhere 'answer-changes
        (lambda ()
-         (define written (told cannot-write exn-message (lambda () (read-again (docx-with-text (open-docx file) (word-text text settings))))))
+         (define written (told cannot-write exn-message (lambda () (read-again (as-it-is (open-docx file) text settings)))))
          (if (string? written)
              written
              (told cannot-change sentence-of

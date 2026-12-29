@@ -74,6 +74,7 @@
           [docx->text (->* (docx?) (#:part (or/c #f string?)) word-text?)]
           ;; The texts of the footnotes, by what 'foot says on their marks.
           [docx-footnotes (-> docx? (hash/c string? word-text? #:immutable #t))]
+          [note-blocks (-> string? string? x? list?)]      ; what is in a note, by the name of its part and its own
           ;; Whether the space after a paragraph and the one before the next are both left between them, Word's older way, which a document can ask for. Else the larger one is.
           [docx-adds-spaces? (-> docx? boolean?)]
           ;; Whether a table's words are in line with those around it, so that its edge is out by the margin of its cells, as before Word 2013. Else its edge is.
