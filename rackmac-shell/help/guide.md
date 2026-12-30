@@ -129,8 +129,9 @@ The document changes as the answer comes: notes, Word documents, code and other 
 - When you run a command from Find a Command or the toolbar, its shortcut is said once at the bottom of the window. Remind me of shortcuts in Settings turns that off.
 - **Add to Toolbar** gives any command a button.
 - **Record Actions** in the Tools menu records what you type and do, and Play Recording does it again.
-- **New Command** in the Tools menu is for people who program: it writes a small program. **Load This Part** (Shift+Cmd+R) turns it on. After that, change it and press Option+Cmd+Return, **Run This Definition**: the command does the new thing at once, and nothing is asked again.
+- **New Command** in the Tools menu is for people who program: it writes a small program. **Load This Part** (Shift+Cmd+R) turns it on. After that, change it and press Option+Cmd+Return, **Run This Definition**: the command does the new thing at once.
 - **Parts** in the Tools menu lists what you changed so. **Compare** shows the change and **Take Back** undoes it. Load the part to keep it.
+- A part that goes to other files, the network or another program asks you first. How often is set in the Parts window. A part from somebody else also asks before it is turned on.
 - **Claude Code Connection** in the Tools menu lets Claude Code read what is open in Rackmac and offer you new parts. It is off until you turn it on, and you see and allow each part first.
 
 ## When something is stuck
