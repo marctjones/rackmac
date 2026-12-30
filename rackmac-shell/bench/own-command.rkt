@@ -108,7 +108,7 @@
 (steps! 5)
 (timed "withdraw the picker's approval" (eq? (state-of 'plain-picker) 'not-allowed) (press! parts "Withdraw Approval: plain-picker"))
 (steps! 5)
-(void (find parts #:name #rx"plain-picker . not allowed yet"))
+(void (find parts #:role 'label #:name #rx"plain-picker . not allowed yet"))
 (set! picked 'none)
 (change-workspace! (focus-change view))
 (steps! 5)

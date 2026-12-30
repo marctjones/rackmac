@@ -225,8 +225,7 @@
                  (handed (lambda (target words)
                            (define (go!) (follow-target! view (document-link 0 0 target words)))
                            ;; whether the person pressed it only the part knows, so one that is not Rackmac's own asks as if it opened it itself
-                           (when (regexp-match? #px"^(?i:[a-z][a-z0-9+.-]*:)" target) (permit-part! owner '(open-with-system) (lambda () (call-soon go!))))
-                           (go!)))))
+                           (if (regexp-match? #px"^(?i:[a-z][a-z0-9+.-]*:|www[.])" target) (permit-part! owner '(open-with-system) go!) (go!))))))
 
 ;; Where the person is in a view of a part's own is kept as the view's scroll, and so with the session and for a tab that is opened again. A text that has
 ;; such a view has the scroll of its text there when it is shown as one, which is a number.

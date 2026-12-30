@@ -75,6 +75,13 @@
   (check-false (part-question folder))
   (check-equal? (part-standing folder) 'other))
 
+(test-case "one of the person's own that cannot be read is theirs still, and loading it says what is wrong"
+  (define folder (write-part! 'broken "(define (f"))
+  (claim-part! folder)
+  (check-false (part-question folder))
+  (check-equal? (part-standing folder) 'own)
+  (check-exn #rx"expected a" (lambda () (load! folder))))
+
 (test-case "a command that uses what is restricted ends, what it changed is put back, and it runs again when it is allowed; and is not asked again"
   (fresh!)
   (own! 'reader (command 'read-it (format "(insert-text! ctx \"before \") (insert-text! ctx ~a)" reading)))

@@ -164,17 +164,22 @@
   (if (and (memq (car request) '(file folder)) (near? (written-path (cadr (grant-request g))))) #f (ask)))
 (define (grant-own? g) (for/or ([o (in-list (loaded-owners))]) (and (eq? (owner-id o) (grant-holder g)) (its-own? o))))
 
-;; For what the window's program does for a part on its word, such as opening a link. again: does it, when the person has allowed it after this was refused.
-(define (permit-part! o request again)
+;; For what the window's program does for a part on its word, such as opening a link: does it, at once or when the person has allowed it. It raises nothing for that, since
+;; to be asked is no failure of the part's callback.
+(define (permit-part! o request do-it)
   (only-kernel 'permit-part!)
-  (when (and (held? o) (not (eq? (owner-from o) 'shipped)) (unbox asker) (current-home))
-    (void (allow-or-ask (owner-id o) request (permission-of request) (its-own? o) again))))
+  (define asks? (and (held? o) (not (eq? (owner-from o) 'shipped)) (unbox asker) (current-home)))
+  (when (or (not asks?)
+            (with-handlers ([exn:fail:kernel:refused:asking? (lambda (_) #f)])
+              (allow-or-ask (owner-id o) request (permission-of request) (its-own? o) do-it)
+              #t))
+    (void (do-it))))
 
 (define (allow-or-ask part request permission own? [do-it #f])
   (define f (home-kernel-file))
   (define level (level-for permission own? f))
   (define kept (and (eq? level 'once) (allowed-for-good f part request)))
-  (define now (answered part request))
+  (define now (and (not do-it) (answered part request)))
   (define by-name? (request-by-name? request))
   (define (refuse make)
     (raise (make (format "~a was not allowed to do this: ~a" part (request-short request)) (current-continuation-marks))))

@@ -22,7 +22,7 @@
   [near-with! (-> (-> (listof path?)) void?)]        ; gives the folders and files that no question is asked about
   ;; That a command or a service of the program's reaches outside without asking the person itself.
   [declare-reach! (-> symbol? symbol? (or/c 'files 'network 'programs 'secrets 'full) void?)]
-  [permit-part! (-> owner? known-request? (-> any) void?)]      ; before the program does something for a part on its word; raises when the person has to be asked, and does it when they allow it
+  [permit-part! (-> owner? known-request? (-> any) void?)]      ; does something for a part on its word, at once or when the person has allowed it
   [permission-question? (-> any/c boolean?)]
   [permission-question-part (-> permission-question? symbol?)]
   [permission-question-own? (-> permission-question? boolean?)]

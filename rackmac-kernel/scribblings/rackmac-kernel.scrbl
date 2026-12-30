@@ -2113,7 +2113,7 @@ value. For one that the program keeps inside a value of its own.
 @defproc[(ask-with! [ask (-> permission-question? (-> (or/c boolean? string?) any) any)]) void?]
 @defproc[(near-with! [near (-> (listof path?))]) void?]
 @defproc[(declare-reach! [kind symbol?] [name symbol?] [permission (or/c 'files 'network 'programs 'secrets 'full)]) void?]
-@defproc[(permit-part! [part owner?] [request request?] [again (-> any)]) void?]
+@defproc[(permit-part! [part owner?] [request request?] [do-it (-> any)]) void?]
 @defproc[(permission-question? [v any/c]) boolean?]
 @defproc[(permission-question-part [q permission-question?]) symbol?]
 @defproc[(permission-question-own? [q permission-question?]) boolean?]
@@ -2125,7 +2125,7 @@ value. For one that the program keeps inside a value of its own.
 For the program: how the person is asked before a part uses what is restricted. @racket[ask-with!] gives the procedure that shows a question; it is called on a thread of the kernel's, with the question and
 a procedure that takes the answer once: @racket[#f], @racket[#t], or the path of a program that was asked for by name. Until there is one, what was approved when the part was loaded stands.
 @racket[near-with!] gives the folders and files that nothing is asked about. @racket[declare-reach!] says that a command or a service of the program's reaches outside, so that a part that calls it or goes
-round it is asked as if it did that itself. @racket[permit-part!] is for what the program does on a part's word: it raises an exception when the person has to be asked, and calls @racket[again] when they allow it.
+round it is asked as if it did that itself. @racket[permit-part!] is for what the program does on a part's word: @racket[do-it] is called at once, or when the person has allowed it.
 
 @racket[permission-question-how] says what the answer is for: a command that is run again, a part that is loaded then, one thing that is done then, or work that waits.
 

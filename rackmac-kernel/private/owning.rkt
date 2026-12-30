@@ -52,7 +52,8 @@
 
 ;; What the part asks for; and for the person's own also what its program plainly needs, so that nobody has to write it in the manifest.
 (define (all-requests written own?)
-  (remove-duplicates (append (requests-of (part-source-manifest written)) (if own? (unasked-in written) '()))))
+  (define needed (if own? (with-handlers ([exn:fail? (lambda (_) '())]) (unasked-in written)) '()))    ; loading one that cannot be read says what is wrong
+  (remove-duplicates (append (requests-of (part-source-manifest written)) needed)))
 
 ;; What stands for this content without asking whose it is: the approval the person gave, or all that it asks for when it is their own. Else #f.
 (define (standing-approval f written path)
