@@ -62,6 +62,23 @@
   (check-regexp-match #rx"oh no" (second status))
   (check-equal? (current-registry) before))
 
+(test-case "what a part registers is checked by the kind's owner, the key first, whether that is the kernel or another part"
+  (define seen (box '()))
+  (define ((asking what ok?) v) (set-box! seen (cons (list what (owner-id (current-owner))) (unbox seen))) (ok? v))
+  (define-values (definer _1)
+    (as-part 'definer '() (define-registry-kind snack #:key (asking 'key symbol?) #:value (asking 'value string?) #:doc "Something to eat.")))
+  (define (said kind key value)
+    (define-values (o status) (as-part 'eater '() (register! kind key value)))
+    (unload o)
+    (if (eq? status 'loaded) status (second status)))
+  (check-equal? (said 'snack 'plum "a plum") 'loaded)
+  (check-equal? (reverse (unbox seen)) '((key definer) (value definer)))
+  (check-regexp-match #rx"the key does not satisfy" (said 'snack "plum" 1))
+  (check-regexp-match #rx"the value does not satisfy" (said 'snack 'plum 1))
+  (check-regexp-match #rx"the key does not satisfy.*symbol[?]" (said 'command "a" 1))
+  (check-regexp-match #rx"the value does not satisfy.*command[?]" (said 'command 'a 1))
+  (unload definer))
+
 (test-case "undo actions run newest first, and one that fails stops nothing"
   (define said (box '()))
   (define ((say x)) (set-box! said (cons x (unbox said))))
