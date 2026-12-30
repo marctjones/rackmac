@@ -63,7 +63,7 @@
     (define window (asked!))
     (turns)
     (check-equal? (button-text (with-keyboard window)) "Don\u2019t Allow")
-    (check-regexp-match #rx"^Your part .fetch. wants to do this:.*Read the file .*elsewhere[.]txt.*A fault in the part can damage"
+    (check-regexp-match #rx"^Your part .fetch. wants to do this:.*Read the file .*elsewhere[.]txt.*The part sees all that is in it, but cannot change it[.]"
                         (string-append* (map (lambda (el) (accessibility-node-name (car (accessibility-nodes el)))) (property (with-keyboard window) 'described-by))))
     (press! window key)
     (turns)
