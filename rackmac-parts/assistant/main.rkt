@@ -101,9 +101,10 @@
   (while-attached! conversation-view (lambda () (show-words! (signal-peek shown)) (signal-observe! shown show-words!)))
   ;; Return sends, as where people chat. While an input method composes, Return is its own and takes what it composed.
   (define keys
-    (hash-set* (default-text-keymap)
-               'enter (lambda (c) (unless (text-view-state-preedit (view-context-state c)) (send!)) #t)
-               '(shift enter) 'new-line))
+    (computed (lambda ()
+                (hash-set* (default-text-keymap)
+                           'enter (lambda (c) (unless (text-view-state-preedit (view-context-state c)) (send!)) #t)
+                           '(shift enter) 'new-line))))
   (define question (text-area typed #:name "Ask the Assistant" #:lines 2 #:keymap keys #:on-change (lambda (s) (signal-set! typed s))))
   (define give-document (icon-button 'document-add #:name "Give This Document" #:action (run 'assistant-add-document)))
   (define (ask-here!) (focus! question))

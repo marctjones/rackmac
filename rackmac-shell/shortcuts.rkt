@@ -2,10 +2,10 @@
 ;; The panel Keyboard Shortcuts: every command that a person can run, with its keys and where it can be used; and the window in which a command gets other
 ;; keys, by pressing them (rackmac #965, #461). What is chosen is kept by own-keys.rkt.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/main.rkt" action? action-keys action-title button call-soon column computed open-window row shortcut->string signal signal-map
+         (only-in "../rally/rally/main.rkt" action? action-keys-now action-title button call-soon column computed edit-menu open-window row shortcut->string signal signal-map
                   signal-peek signal-ref signal-set! text window-close! window-closed? window-to-front! window?)
          (only-in "../rally/rally/element.rkt" element-root-of menu-label-text root-add-key-hook! root-remove-key-hook!)
-         "../rackmac-kernel/main.rkt" "asker.rkt" "entries.rkt" "keys.rkt" "look.rkt" "own-keys.rkt" "palette.rkt" "panel.rkt" "settings.rkt" "stop.rkt" "window.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
+         "../rackmac-kernel/main.rkt" "asker.rkt" "entries.rkt" "key-presets.rkt" "keys.rkt" "look.rkt" "own-keys.rkt" "palette.rkt" "panel.rkt" "settings.rkt" "stop.rkt" "window.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 (provide change-shortcut usual-shortcuts
          (contract-out
           [shortcut-rows (-> (listof named-command?))]
@@ -16,7 +16,7 @@
 (define (command-entries) (remove-duplicates (registry-entries 'command) #:key entry-key))     ; the newest of a name is first
 (define (entry-of name) (registry-lookup 'command name))
 (define (title-of name) (let ([e (entry-of name)]) (if e (menu-label-text (command-title (entry-value e))) (symbol->string name))))
-(define (written keys) (string-join (for/list ([k (in-list keys)]) (shortcut->string (chord->shortcut k))) " "))
+(define written keys-shown)
 
 ;; Whether the first is wherever the second is, and whether there can be a document in which both of them are.
 (define (within? s in)
@@ -30,11 +30,14 @@
 ;; The keys that the command came with, each a list of chords in a row.
 (define (usual-keys name)
   (define (its? runs) (and (eq? (invocation-template-command runs) name) (null? (invocation-template-arguments runs))))
-  (define preset (registry-lookup 'key-preset (setting-now 'keys.preset)))
+  (define preset (setting-now 'keys.preset))
+  (define (lines-of preset) (for/list ([l (in-list (preset-lines preset))] #:when (its? (cdr l))) (car l)))
+  (define single (for/list ([e (in-list (registry-entries 'key-binding))] #:when (its? (entry-value e))) (list (entry-key e))))
+  (define in-a-row (for/list ([e (in-list (registry-entries 'key-sequence))] #:when (its? (entry-value e))) (entry-key e)))
   (remove-duplicates
-   (append (for/list ([e (in-list (registry-entries 'key-binding))] #:when (its? (entry-value e))) (list (entry-key e)))
-           (for/list ([e (in-list (registry-entries 'key-sequence))] #:when (its? (entry-value e))) (entry-key e))
-           (for/list ([line (in-list (if preset (entry-value preset) '()))] #:when (its? (cdr line))) (map key-chord (car line))))))
+   (if (with-profile? preset)      ; as in keys.rkt
+       (append (lines-of preset) (filter-not (lambda (keys) (used-by-profile? (first keys))) (append single (lines-of 'rackmac))) in-a-row)
+       (append single in-a-row (lines-of preset)))))
 ;; Those that it has now, wherever it can be used. own: what own-keys-now gives.
 (define (keys-of e own)
   (define name (entry-key e))
@@ -54,12 +57,21 @@
 
 ;; (cons title shortcut), as Rally writes one: the documents' actions, what every program has, and what the system keeps for itself.
 (define (fixed)
-  (append (for*/list ([a (in-list (all-actions))] #:when (action? a) [k (in-list (action-keys a))]) (cons (menu-label-text (action-title a)) k))
-          '(("Cut" meta #\x) ("Copy" meta #\c) ("Paste" meta #\v) ("Select All" meta #\a) ("Settings\u2026" meta #\,) ("Stop the Running Command" meta #\.))
+  (append (for*/list ([a (in-list (append (all-actions) (edit-menu #:commands '(cut copy paste select-all))))] #:when (action? a) [k (in-list (action-keys-now a))])
+            (cons (menu-label-text (action-title a)) k))
+          '(("Settings\u2026" meta #\,) ("Stop the Running Command" meta #\.))
           (if (eq? (system-type) 'macosx) '(("Quit Rackmac" meta #\q) ("Hide Rackmac" meta #\h) ("Minimize" meta #\m)) '(("Close the Window" alt f4)))))
 (define (fixed-title chords)
   (define names (map (lambda (c) (shortcut->string (chord->shortcut c))) chords))
   (for/first ([f (in-list (fixed))] #:when (member (shortcut->string (cdr f)) names)) (car f)))
+
+;; Keys in a row, as Rally writes them, that begin with this one, or #f: it could never be pressed alone.
+(define (begins-a-row c)
+  (define name (shortcut->string (chord->shortcut c)))
+  (define rows
+    (append (filter (lambda (s) (eq? (first s) 'sequence)) (map cdr (fixed)))
+            (for*/list ([e (in-list (command-entries))] [keys (in-list (usual-keys (entry-key e)))] #:when (pair? (rest keys))) (keys->shortcut keys))))
+  (findf (lambda (s) (string=? name (shortcut->string (second s)))) rows))
 
 ;; What the system usually hears before Rackmac does (rackmac #968). It is said and not refused: keys that were heard here may have been changed there.
 (define-values (system-name kept-by-system)
@@ -89,12 +101,14 @@
   (define chord (first chords))
   (define shown (written (list chord)))
   (define fixed-one (fixed-title chords))
-  (define usual (append* (usual-keys name)))
+  (define usual (append* (filter (lambda (keys) (null? (rest keys))) (usual-keys name))))
   (cond
     [(findf (lambda (c) (member c usual)) chords)
      => (lambda (c) (offer-or-taken name (list c) c))]
     [(types? chord) (offer #f (format "~a types or moves. Hold ~a with it, or use one of F1 to F12." shown (if (eq? (system-type) 'macosx) "\u2318 or \u2303" "Ctrl")) '())]
     [fixed-one (offer #f (format "~a is for \u201C~a\u201D, which cannot be changed." shown fixed-one) '())]
+    [(for/or ([c (in-list chords)]) (begins-a-row c))
+     => (lambda (row) (offer #f (format "~a begins other keys, such as ~a." shown (shortcut->string row)) '()))]
     [(member (key-chord-key chord) moving) (offer #f (format "~a moves through text or between tabs." shown) '())]
     [else
      (define o (offer-or-taken name chords chord))

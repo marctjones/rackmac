@@ -3,7 +3,7 @@
 ;; command until Rackmac is started again, and never in place of what the command itself said. Not for the menus: the keys stand in them, and a menu runs its command
 ;; also when those are pressed.
 (require racket/contract/base racket/string racket/treelist
-         (only-in "../rally/rally/main.rkt" shortcut->string) (only-in "../rally/rally/element.rkt" menu-label-text)
+         (only-in "../rally/rally/element.rkt" menu-label-text)
          "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "settings.rkt" "workspace.rkt")
 (provide (contract-out [forget-hints! (-> void?)]))      ; as at the start
 
@@ -22,11 +22,11 @@
              (define ctx (invocation-context inv))
              (define name (invocation-command inv))
              (when (and (memq (context-source ctx) '(palette toolbar)) (not (hash-ref said name #f)) (setting-now remind?))
-               (define keys (hash-ref (bound-chords (context-scope ctx)) name '()))
+               (define keys (hash-ref (bound-keys (context-scope ctx)) name '()))
                (define entry (resolve 'command name (context-scope ctx)))
                (when (and (pair? keys) entry)
                  (set! said (hash-set said name #t))
                  (define words (format "The shortcut for \u201C~a\u201D is ~a." (string-trim (menu-label-text (command-title (entry-value entry))) "\u2026" #:left? #f)
-                                       (shortcut->string (chord->shortcut (car keys)))))
+                                       (keys-shown (car keys))))
                  (define before (newest (context-workspace ctx)))
                  (arrange! (lambda (w) (if (eq? (newest w) before) ((message-change (make-message words #:level 'info)) w) w)))))))

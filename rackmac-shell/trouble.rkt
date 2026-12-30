@@ -2,7 +2,7 @@
 ;; Telling the person when a part did not start, or was stopped or passed over because it kept failing (rackmac #942). The kernel says so to
 ;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to the Activity Log and to Racket's log. What
 ;; a part writes to the log itself comes the same way.
-(require racket/path racket/string (only-in "../rally/rally/main.rkt" call-soon shortcut->string) (only-in "../rally/rally/element.rkt" menu-label-text)
+(require racket/path racket/string (only-in "../rally/rally/main.rkt" call-soon) (only-in "../rally/rally/element.rkt" menu-label-text)
          "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "own-keys.rkt" "part-name.rkt" "trouble-bar.rkt" "workspace.rkt")
 
 (define (told r)
@@ -47,7 +47,7 @@
   (and chords
        (not (assq (invocation-template-command (entry-value e)) (own-keys-now)))     ; the person has seen to it
        (format "\u201C~a\u201D has no key: \u201C~a\u201D has ~a already. View > Keyboard Shortcuts gives it others. ~a"
-               (title e) (title has-it) (string-join (for/list ([c (in-list chords)]) (shortcut->string (chord->shortcut c))) " ")
+               (title e) (title has-it) (keys-shown chords)
                (if (null? (cdr chords))
                    (format "To have it come with others, change the part \u201C~a\u201D, or put (replace (key-binding ~s)) into the needs of its part.rktd."
                            (owner-id (entry-owner e)) (key-chord->string (car chords)))

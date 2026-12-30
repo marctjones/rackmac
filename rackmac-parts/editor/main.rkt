@@ -26,19 +26,24 @@
 
 ;; Undo is the history part's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
 ;; names in its keys the view leaves them to the menu. So is a page break, which a file has its own way to say. Copy, Cut and Paste are left to the shell, which asks the document's kind first and then has the view do it.
+;; An earlier copy is the clipboard history's. A signal, since the person can choose Emacs's keys.
 (define keymap
-  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic copy cut paste page-break))) (values key command)))
+  (computed (lambda ()
+              (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic copy cut paste paste-earlier page-break)))
+                (values key command)))))
 (define moves '(left right up down page-up page-down word-back word-forward row-start row-end text-start text-end
                 caret-above caret-below select-next-match select-all-matches one-selection))
-(define deletions '(delete-back delete-forward delete-word-back delete-word-forward delete-to-row-start))
+(define deletions '(delete-back delete-forward delete-word-back delete-word-forward delete-to-row-start cut-to-line-end))
+;; Emacs's keys for some of these do a little more, which a recording has no use for.
+(define told-as (hasheq 'cancel 'one-selection 'cut-word-back 'delete-word-back 'cut-word-forward 'delete-word-forward))
 ;; The same keys for a pane, which is told of each that moved the caret or deleted something: the view does that by itself, and a recording has it from here.
 (define (keymap-of p)
   (define ((telling name) c)
     (define result ((hash-ref text-commands name) c))
-    (when result ((pane-key-did! p) name (view-context-extend? c)))
+    (when result ((pane-key-did! p) (hash-ref told-as name name) (view-context-extend? c)))
     result)
-  (for/hash ([(key command) (in-hash keymap)])
-    (values key (if (or (memq command moves) (memq command deletions)) (telling command) command))))
+  (for/hash ([(key command) (in-hash (signal-ref keymap))])
+    (values key (if (or (memq command moves) (memq command deletions) (hash-ref told-as command #f)) (telling command) command))))
 ;; What a kind of document has a key type goes first (typing-keys.rkt in the shell). Where that is #f, the key does what it does in any text.
 (define (with-typing-keys usual its)
   (for/fold ([all usual]) ([(key types) (in-hash its)])
@@ -47,13 +52,13 @@
 (define scroll-pause 200)   ; ms without scrolling before the place is recorded
 
 (define (editor p)
-  (define own-keys (keymap-of p))
+  (define own-keys (computed (lambda () (keymap-of p))))
   (define finding? (signal #f))
   (define search (signal (text-search "")))
   (define marks (signal no-marks #:equal? eq?))      ; a signal: the finder's marks, once there is one
   (define forget-scroll! void)
   (define view
-    (text-view (pane-text p) #:grow 1 #:name "Document" #:style-class (signal-map (lambda (pages) (and pages 'on-paper)) (pane-pages p)) #:keymap (signal-map (lambda (its) (with-typing-keys own-keys its)) (pane-keys p))
+    (text-view (pane-text p) #:grow 1 #:name "Document" #:style-class (signal-map (lambda (pages) (and pages 'on-paper)) (pane-pages p)) #:keymap (signal-map with-typing-keys own-keys (pane-keys p))
                #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:paragraph-space (pane-paragraph-space p) #:pages (pane-pages p) #:zoom (pane-zoom p) #:gutter (pane-gutter p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:on-margin (lambda (inner) ((pane-margin! p) inner)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))

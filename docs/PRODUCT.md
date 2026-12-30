@@ -95,7 +95,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **An office app, not an editor for programmers.** Proportional text, page width, Office shortcuts
   (⌘B, ⌘I, ⌘K, ⌥⌘1–3, ⇧⌘L, ⌘,), menus called File, Edit, Format, View. Code looks like code only when the
   document is code.
-- **Nothing named after Emacs.** The flexibility stays underneath, and no preset with Emacs's keys ships (owner, 2026-10-10).
+- **Nothing named after Emacs.** The flexibility stays underneath. One setting is the exception: Emacs's shortcuts can be chosen, and are off until somebody does (owner, 2026-12-30, in place of "no preset with Emacs's keys ships", 2026-10-10).
 - **Markdown with Org's good ideas.** Notes are `.md` files; outline, folding, checkboxes and states, tags, dates
   and links are layered on syntax other tools also understand. Rackmac's own notes
   are never `.org` files; a separate extension may open those ([DECISIONS.md](DECISIONS.md), entry 32).
@@ -133,7 +133,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
   and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (PDF files open to be read, and for highlights and notes: PDF.md.)
 - **Not a cloud service.** No account, no telemetry, no server. Files live where the person put them.
-- **Not an Emacs.** Not in names, keys or habits.
+- **Not an Emacs.** Not in names or habits, and not in keys unless the person chooses them in Settings.
 
 ## How the programming power stays available without being in the way
 
@@ -213,8 +213,10 @@ What a file's format cannot store is grey from the start, and says why (`make-co
 - **Menus:** File, Edit, Format, View, Tools, Window, Help, in this order, with the usual names for what is in them. **Window** has a line for each open document, the one in front checked, and Next Tab and Previous Tab (⌃Tab and ⌃⇧Tab).
 - **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; in a note Bold, Italic, Bulleted List; and in a word processor's document Font, Text Size, Bold, Italic, Text Color, Highlight, Bulleted List, Numbered List, Line Spacing.
 - **A person can have it otherwise.** A right click on a button moves it left or right or takes it off, and brings the usual buttons back; so does Settings. Any command gets a button with **Add to Toolbar…**, which is also in the menu of its row in Find a Command. A command without a picture shows its title.
-- **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
+- **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence (Emacs's are, where they are chosen), none is ⌥ with a letter alone, and none is one that a system keeps for itself.
 - **A person can have other shortcuts.** The panel **Keyboard Shortcuts** (View menu, and a button in Settings) lists every command with its keys and where it can be used. A double-click on one, or **Change Shortcut…** in Find a Command, waits for the new keys to be pressed. It says which command has them now, and that one goes without. Keys that type or move the caret are refused, and so are those of Save, Copy, Settings and the like. Keys that the system usually has for itself can be given, and the window says whose they are. Usual Keys takes one change back, and Usual Keyboard Shortcuts all of them.
+- **Emacs's shortcuts can be chosen** (owner, 2026-12-30): Settings > Shortcuts, off by default. They apply at once, in texts, menus and lists. The usual ones stay beside them, but for those whose keys
+  Emacs has another use for, which on Windows and Linux are many, such as Ctrl+C and Ctrl+K. What the person gave a command goes before both. Stop keeps its keys, and Ctrl+G does what Escape does.
 - **Shortcuts are learned by the way.** After a command was run from Find a Command or the toolbar, the status line says its shortcut, once for each command until Rackmac starts again, and never in place of what the command itself says. The menus show the keys already. A setting turns it off.
 
 | Command | Key | | Command | Key |
