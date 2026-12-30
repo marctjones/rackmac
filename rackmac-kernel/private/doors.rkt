@@ -179,10 +179,11 @@
                        [else (keep!) (apply values got)]))))))
 
 ;; The library is loaded when it is first needed, by a thread that nobody ends, one at a time: a module whose loading is cut off,
-;; or is done by two threads at once, stays broken (#923). What is wrong with it shows when it is used.
+;; or is done by two threads at once, stays broken (#923). What is wrong with it shows when it is used. The system's library is asked for by its name, and where
+;; the system has none Racket goes on to the current folder: so meanwhile that is one where only the system writes.
 (define loading (make-semaphore 1))
 (define (load-tls)
-  (define (load) (with-handlers ([exn:fail? void]) (ssl-secure-client-context)))
+  (define (load) (with-handlers ([exn:fail? void]) (parameterize ([current-directory (find-system-path 'sys-dir)]) (ssl-secure-client-context))))
   (sync (thread-dead-evt (call-in-kernel (lambda () (thread (lambda () (call-with-semaphore loading load))))))))
 
 ;; ---- programs and the environment ----------------------------------------------------------------

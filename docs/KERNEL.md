@@ -966,7 +966,7 @@ minor collection first. It is not known whether the large one is then avoided or
 
 - **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
   another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
-- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
+- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`: its settings and data, and the whole of an installed application, whose compiled files run as Rackmac's own code.
 - **A program by its name.** Git and Python are elsewhere on each computer, so a manifest can ask for `(program "git")`. The person points to the program, and what is approved is
   `(program "git" "/opt/homebrew/bin/git")`; the grant still goes by the request as the part wrote it. Without a path nothing is given. A part cannot write the path itself, and an update of the part offers the one from before.
 - **A program that keeps running** (`program-start`) belongs to its grant. It ends with the grant, with the part, with the run that started it when that is stopped, and with `(stop-programs!)`, which
