@@ -1,6 +1,7 @@
 #lang racket/base
 ;; What is computed from a document in the background (derived.rkt, rackmac #941), and what Stop leaves of a document in the window.
 (require "isolated.rkt" "support.rkt" rackunit
+         racket/list (only-in "../../rally/rally/main.rkt" signal-observe!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-to hide-range sel-range-from sel-range-to selection-cursor selection-main selection-single)
          "../commands.rkt" "../derived.rkt" (only-in "../entries.rkt" derive-again!) "../files.rkt" "../workspace.rkt")
@@ -46,6 +47,36 @@
   (check-equal? (hidden) '((3 . 6)) "and it moves with what is typed after")
   (for ([_ 3]) (semaphore-post go))
   (unregister! entry)
+  (close-all!))
+
+;; Each time the looks of a text change all its pages are laid out again, and the next letter waits for that.
+(test-case "what comes out the same is left as it stands, and what is computed after the same pause reaches the window together"
+  (define gate (make-semaphore))
+  (define ended '())
+  (define (marks-to n) (decoration-set (list (hide-range 0 n))))
+  (define (quick _v) (begin0 (marks-to 1) (set! ended (cons 'quick ended))))
+  (define (slow v) (semaphore-wait gate) (rope-length (document-text v)))
+  (define (first-letter _v) (semaphore-wait gate) (marks-to 2))
+  (define entries (for/list ([name '(quick slow first-letter)] [compute (list quick slow first-letter)]) (register! 'derived name (derived compute 0))))
+  (define view (open-file! (put! "together.txt" "abcd")))
+  (define (now) (map (lambda (name) (computed-of view name)) '(quick slow first-letter)))
+  (until "the quick one to be done" (lambda () (pair? ended)))
+  (for ([_ 2]) (semaphore-post gate))
+  (until "all of them" (lambda () (andmap values (now))))
+  (define before (now))
+  (set! ended '())
+  (define seen '())
+  (define stop (signal-observe! workspace-signal (lambda (_) (set! seen (cons (now) seen)))))
+  (type! view "e" 4)
+  (until "the quick one to be done again" (lambda () (pair? ended)))
+  (for ([_ 2]) (semaphore-post gate))
+  (until "the length" (lambda () (eqv? (computed-of view 'slow) 5)))
+  (check-equal? (map decoration-to (append-map decoration-set->list (list (first (now)) (third (now))))) '(1 2))
+  (define steps (remove-duplicates seen (lambda (a b) (andmap eq? a b))))
+  (check-true (<= (length steps) 2) "the letter, which moves them, and one step with what is another")
+  (check-true (andmap eq? (list (first (first steps)) (third (first steps))) (list (first (last steps)) (third (last steps)))) "marks that come out the same are the ones that moved")
+  (stop)
+  (for-each unregister! entries)
   (close-all!))
 
 ;; Print would wait for it, and in a long text that was most of the wait (#1061).

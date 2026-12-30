@@ -5,8 +5,9 @@
 ;;
 ;; The procedure is given the document's value, once nothing has changed it for so many milliseconds. What it gives is in the
 ;; record's `derived` under the entry's name. It is no part of the document: nobody undoes or saves it. A decoration set there
-;; moves with each edit until the next one is computed.
-(require racket/contract/base racket/list racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
+;; moves with each edit until the next one is computed. What comes out as it stands there already is left, and what is computed after the same pause goes to
+;; the window together: each time the looks of a text change, all its pages are laid out again, and a letter that is typed meanwhile waits for that.
+(require racket/contract/base racket/list racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek) (only-in "../rally/rally/editor.rkt" decoration-set->list decoration-set?)
          "../rackmac-kernel/main.rkt" (only-in "derive-again.rkt" on-derive-again!) "entries.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide derived derived? derived-compute derived-pause derived-of derived-when derived-paper?
          (contract-out
@@ -69,8 +70,12 @@
 (define longest-pause 500)
 (define (pause-after took) (max took (min (* 4 took) longest-pause)))
 
+;; Those of a document that have the same pause go together, so that they begin together: by the one that takes longest.
+(struct group (document pause) #:transparent)
+(define (group-of key e) (group (car key) (derived-pause (entry-value e))))
+(define (jobs-of g) (for/list ([(key j) (in-hash jobs)] #:when (and (job-entry j) (equal? (group-of key (job-entry j)) g))) j))
 (define (compute-after-pause! key e ask)
-  (define last-took (let ([j (hash-ref jobs key #f)]) (if j (job-took j) 0)))
+  (define last-took (apply max 0 (map job-took (jobs-of (group-of key e)))))
   (void (call-after (max (derived-pause (entry-value e)) (pause-after last-took))
                     (lambda ()
                       (define j (hash-ref jobs key #f))
@@ -80,15 +85,40 @@
   (define record (workspace-document (signal-peek workspace-signal) (car key)))
   (when record
     (define began (current-inexact-monotonic-milliseconds))
-    (set-job! key (job (document-record-version record) e ask #t 0))
+    (set-job! key (struct-copy job (hash-ref jobs key) [asked (document-record-version record)] [entry e] [ask ask] [computing? #t]))
     (spawn-task #:name (cdr key) #:parallel? (eq? (owner-from (entry-owner e)) 'kernel)
                 (lambda (_w)
+                  (define change #f)
                   ;; whatever becomes of it, the next one may start
                   (dynamic-wind
                    void
                    (lambda ()
-                     (arrange! (derived-change (car key) (document-record-version record) (cdr key) (made-of e record))))
-                   (lambda () (call-soon (lambda () (ended! key ask (- (current-inexact-monotonic-milliseconds) began))))))))))
+                     (define made (made-of e record))
+                     (unless (same? made (hash-ref (document-record-derived record) (cdr key) #f))
+                       (set! change (derived-change (car key) (document-record-version record) (cdr key) made))))
+                   (lambda ()
+                     (define took (- (current-inexact-monotonic-milliseconds) began))
+                     (call-soon (lambda ()
+                                  (ended! key ask took)
+                                  (hand-over! (group-of key e) change)))))))))
+;; What stands in the record has moved with the edits since, as this one would.
+(define (same? made there)
+  (or (equal? made there)
+      (and (decoration-set? made) (decoration-set? there) (equal? (decoration-set->list made) (decoration-set->list there)))))
+
+;; What was computed and waits for the others of its group that are still being computed, the newest first; but not for one that takes much longer.
+(define longest-wait 200)
+(define ready (hash))      ; group -> changes
+(define (hand-over! g change)
+  (define waiting (hash-ref ready g '()))
+  (when change
+    (set! ready (hash-set ready g (cons change waiting)))
+    (when (null? waiting) (void (call-after longest-wait (lambda () (hand-over-now! g))))))
+  (unless (ormap job-computing? (jobs-of g)) (hand-over-now! g)))
+(define (hand-over-now! g)
+  (define changes (reverse (hash-ref ready g '())))
+  (set! ready (hash-remove ready g))
+  (unless (null? changes) (apply arrange! changes)))
 (define (made-of e record) ((derived-compute (entry-value e)) (if (eq? (derived-of (entry-value e)) 'record) record (document-record-value record))))
 
 (define (with-derived-for-paper! record w done)

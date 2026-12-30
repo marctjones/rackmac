@@ -856,6 +856,7 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.68 | Taken on 2026-12-30 | The first letter after a file is opened waits less often for a full collection, and a letter in a text with many list items no longer goes over all of them (rally #702, #710) | Nothing |
 | 0.69 | Taken on 2026-12-30 with 0.70 | Undo for a program's own data, and earlier copies of a file that saves itself (rally #730) | Nothing. Rackmac's undo and versions are its own |
 | 0.70 | Taken on 2026-12-30 | A full collection is put off from the first input on, waits for a pause of up to 30 s, and memory held no longer grows while somebody types (rally #733) | Nothing |
+| 0.71 | Taken on 2026-12-30 | A whole application from its parts, and a menu bar of its own for a window (rally #734) | Nothing. Rackmac's windows, files and menus are its own |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 
