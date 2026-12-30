@@ -1,6 +1,7 @@
 #lang racket/base
 ;; What reads a file format or asks a language model is loaded when that is first needed, and not when Rackmac starts (#1077, late.rkt).
-(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "support.rkt" (only-in "../printing.rkt"))
+(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "../late.rkt" "support.rkt" (only-in "../printing.rkt"))
+(require-late "loaded-where.rkt" folder-when-loaded)
 (define-runtime-path root "../..")
 
 (define libraries '("rackmac-docx/main.rkt" "rackmac-odf/main.rkt" "rackmac-rtf/main.rkt" "rackmac-iwork/main.rkt" "rackmac-old-office/doc.rkt" "rackmac-docling/main.rkt"
@@ -37,3 +38,7 @@
   (check-pred bytes? (vector-ref answers 0))
   (check-equal? (vector-ref answers 0) (vector-ref answers 1))
   (check-not-false (member "rackmac-docx/main.rkt" (loaded))))
+
+(test-case "one is loaded with the system's folder as the current one, where nobody else can put a library"
+  (parameterize ([current-directory test-temp-dir])
+    (check-equal? (folder-when-loaded) (find-system-path 'sys-dir))))

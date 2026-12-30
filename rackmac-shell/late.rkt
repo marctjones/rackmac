@@ -9,6 +9,9 @@
 ;; A module whose loading is cut off, or is done by two threads at once, can stay half made (#923). So it is loaded by a thread that nobody ends, with the lock of
 ;; Racket's module registry, as Rally does it (its private/base/late.rkt), and whoever needs it waits, on whatever thread. That thread has what held when this
 ;; module was loaded: a part that calls such a procedure may not read files itself.
+;;
+;; A module may load a library of the system's by its name, as openssl does. Racket goes on to a file of that name in the current folder when the system has none, and a
+;; program is started from any folder, so meanwhile that is a folder where only the system writes.
 (require (for-syntax racket/base))
 (provide require-late)
 
@@ -48,5 +51,5 @@
   (define (load) (namespace-call-with-registry-lock here (lambda () (dynamic-require module 'procedures))))
   (sync (thread-dead-evt
          (call-with-parameterization as-it-was
-           (lambda () (thread (lambda () (parameterize ([current-namespace here]) (set-box! result (with-handlers ([exn? values]) (load))))))))))
+           (lambda () (thread (lambda () (parameterize ([current-namespace here] [current-directory (find-system-path 'sys-dir)]) (set-box! result (with-handlers ([exn? values]) (load))))))))))
   (unbox result))
