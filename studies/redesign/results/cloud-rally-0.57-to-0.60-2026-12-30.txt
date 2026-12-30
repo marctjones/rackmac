@@ -1,0 +1,21 @@
+Rally 0.57 and 0.60 under the same Rackmac (8a47510), 2026-12-30. One Linux machine in the cloud with 4 processors. Compared, with no limit.
+
+The packaged application, started by studies/office-comparison/run.sh, the two in turn. Key: from a key to the changed pixels, the median of 48 letters in each run.
+
+                                        0.57                                  0.60
+Start without a file, content, ms       1575 1601 1922 1563 1594 1518         1928 1781 1776 1730 1503 1495
+  median                                1585                                  1753
+Memory of its own then (PSS), MB        429 430 433 445 433 431               432 438 414 440 419 441
+  median                                432                                   435
+Key in a note of 390 KB, ms             13.9 15.2 14.7                        15.6 14.8
+Key in a long .docx                     20.3 22.4 21.8 22.5                   20.5 22.0 22.0 22.3
+Key in a cell, .docx table of 500 rows  24.2 24.4 25.7 25.2                   23.8 25.0 25.7 26.2
+Key in a cell of a large .xlsx          14.0 15.0 15.0                        13.6 13.5 13.2
+
+Without a screen (rackmac-shell/bench/table.rkt), a letter in a table of a note, median ms, two runs
+  300 cells                             77.7 79.0                             67.4 77.9
+  1200 cells                            233.7 241.0                           234.8 239.4
+
+No difference that these runs can show. The starts of both go from 1.5 to 1.9 s, and which of the two is lower changes from round to round. Rally's own figure for a table
+of 500 rows (7.6 to 5.2 ms, rally #694) does not show in Rackmac: what it saves is the reading for a screen reader, and probably none of that was asked for in these runs.
+In a table of a note the time grows with the cells in both.
