@@ -19,7 +19,7 @@
 ;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? bar-menu button? call-soon computed edit-menu
-                  menu-bar menu-separator set-menu-bar! set-property! signal signal? signal-map signal-observe! signal-peek signal-ref signal-view submenu toolbar)
+                  menu-bar menu-separator off-because set-menu-bar! set-property! signal signal? signal-map signal-observe! signal-peek signal-ref signal-view submenu toolbar)
          (only-in "../rally/rally/transfer.rkt" as-text clip set-clipboard!)
          (only-in "../rally/rally/element.rkt" action-ready? element-descendants element-root-of element? root-edits root-perform!) "../rally/rally/draw.rkt"
          "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "toolbar-choice.rkt" "workspace.rkt")
@@ -219,6 +219,7 @@
          (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))))))
 ;; Which commands apply as things are now: for all the items of one menu bar, toolbar or menu. Every letter that is typed asks this of every command in the menu bar and the
 ;; toolbar, and nearly always each answers as before. So the answers are one signal's value, and what an item shows is worked out again only when one of them is another.
+;; An answer is #t, #f, or an off-because with what the command's limit says, which Rally shows and says to assistive technology.
 ;; names: name -> #t, of the items. one: asks about one name, as answers do. at-once: a signal of whether a command applies that does not wait until the person stops typing.
 (struct applying-commands (names answers one at-once))
 (define (applying-now #:target [target front-view] #:subject [subject subject-signal])
@@ -233,7 +234,7 @@
   (hash-set! (applying-commands-names now) name #t)
   ;; an item that came after the answers were given is asked about by itself
   (signal-map (lambda (answers) (hash-ref answers name (lambda () ((applying-commands-one now) name)))) (applying-commands-answers now)))
-;; Name -> whether it applies, each asked once. The last one is kept, since the menu bar and the toolbar ask about the same place. Only the window's thread uses it.
+;; Name -> the answer, each asked once. The last one is kept, since the menu bar and the toolbar ask about the same place. Only the window's thread uses it.
 (define last-asked (list #f #f #f #f #f))
 (define (which-apply w view subject generation)
   (define asked (list w view subject generation))
@@ -242,8 +243,15 @@
 (define (which-apply-at w view subject)
   (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject subject))
   (define applies? (commands-apply ctx))
+  (define limit (limits-at ctx))
   (define answers (make-hasheq))
-  (lambda (name) (hash-ref! answers name (lambda () (let ([found (resolve 'command name (context-scope ctx))]) (and found (applies? (entry-value found))))))))
+  (define (answer name)
+    (define found (resolve 'command name (context-scope ctx)))
+    (cond [(not found) #f]
+          [(applies? (entry-value found)) #t]
+          [(limit name) => (lambda (l) (off-because (command-limit-why l)))]
+          [else #f]))
+  (lambda (name) (hash-ref! answers name (lambda () (answer name)))))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))
 ;; now: as applying-now gives it, for the same target and subject. target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.

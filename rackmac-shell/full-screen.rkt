@@ -1,9 +1,9 @@
 #lang racket/base
 ;; What a part shows on whole displays, such as a talk and its notes (docs/SLIDES.md). A part opens no windows, so this does, by the libraries that name it. The person can
-;; close each, Stop works in each, and Rally closes them when the part that opened them ends, since they are its custodian's.
+;; close each, Stop works in each, and Rally closes them when the part that opened them ends, since they are its custodian's. The displays stay on meanwhile.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" element? focus! host-screen-work open-window screens window-close! window-closed? window-set-fullscreen! window?)
-         (only-in "../rally/rally/draw.rkt" rect-h rect-w)
+         (only-in "../rally/rally/draw.rkt" rect-h rect-w) (only-in "../rally/rally/system.rkt" keep-awake! let-sleep!)
          "look.rkt" "stop.rkt")
 (provide
  (contract-out
@@ -17,13 +17,13 @@
   [full-screen-windows (-> full-screen? (listof window?))]
   [full-screens (-> (listof full-screen?))]))                             ; that are open, the last one first
 
-(struct full-screen ([windows #:mutable] [open? #:mutable] on-close))
+(struct full-screen ([windows #:mutable] [open? #:mutable] on-close awake))
 (define all '())
 (define (full-screens) (filter (lambda (its) (not (andmap window-closed? (full-screen-windows its)))) all))
 (define (display-count) (length (screens)))
 
 (define (open-full-screen! pages #:on-close on-close)
-  (define its (full-screen '() #t on-close))
+  (define its (full-screen '() #t on-close (keep-awake! #:reason "Showing slides")))
   (define (open-page page)
     (define-values (title shows display) (values (first page) (second page) (third page)))
     (define work (host-screen-work (list-ref (screens) display)))
@@ -44,5 +44,6 @@
   (when (full-screen-open? its)
     (set-full-screen-open?! its #f)
     (set! all (remq its all))
+    (let-sleep! (full-screen-awake its))
     (for ([w (in-list (full-screen-windows its))]) (unless (or (eq? w closing) (window-closed? w)) (window-close! w)))
     (void ((full-screen-on-close its)))))

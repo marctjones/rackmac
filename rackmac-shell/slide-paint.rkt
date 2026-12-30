@@ -5,7 +5,7 @@
          "chart-paint.rkt"
          (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks inline-marks table? row-attrs row-cells table-attrs table-rows text-block-content text-block?)
          (only-in "../rackmac-pptx/main.rkt" paragraph-look-end) "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt"
-         "slide-text.rkt" "svg-pixels.rkt")
+         "slide-text.rkt" "picture-tones.rkt")
 (provide
  (contract-out
   ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!. hints?: whether a placeholder

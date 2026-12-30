@@ -1,11 +1,11 @@
 #lang racket/base
-;; Draws an SVG file (rackmac-svg/, docs/SVG.md) with Rally's drawing calls, at any size and sharp at each. What Rally has no call for is made of pixels
-;; for the size at hand (svg-pixels.rkt).
+;; Draws an SVG file (rackmac-svg/, docs/SVG.md) with Rally's drawing calls, at any size and sharp at each. What Rally has no call for, effects and mixed colors, is made of
+;; pixels for the size at hand (svg-effects.rkt).
 (require racket/contract/base racket/list racket/match racket/math
-         (only-in "../rally/rally/draw.rkt" call-with-clip call-with-opacity call-with-translation draw-image-scaled! draw-text-layout! fill-path! font gfx-backing-scale
+         (only-in "../rally/rally/draw.rkt" call-with-clip call-with-clip-path call-with-mask call-with-opacity call-with-transform call-with-translation draw-image! draw-image-scaled! draw-text-layout! fill-path! font gfx-backing-scale
                   gfx-set-smoothing! gfx? lay-out-text layout-line-baseline linear-gradient path picture-size radial-gradient rect-x render-picture styled-run text-layout-caret
                   text-layout-height text-layout-lines text-layout-text)
-         (except-in "../rackmac-svg/main.rkt" shift) (only-in "../rackmac-svg/main.rkt" [shift moving]) "slide-text.rkt" "svg-effects.rkt" "svg-pixels.rkt")
+         (except-in "../rackmac-svg/main.rkt" shift) (only-in "../rackmac-svg/main.rkt" [shift moving]) "picture-tones.rkt" "slide-text.rkt" "svg-effects.rkt")
 (provide
  (contract-out
   [svg-picture? (-> any/c boolean?)]
@@ -30,9 +30,7 @@
     (let count ([ops (drawing-ops d)])
       (for/sum ([o (in-list ops)])
         (match o
-          [(group (? (lambda (v) (< v 1))) #f #f _ ops) (+ (count ops) (* 1/100 for-all) (* 1/10 for-all (part-of ops)))]
-          [(group _ _ cover _ ops) (+ (count ops) (if cover (+ (count cover) for-any (* for-all (part-of cover))) 0))]
-          [(fill (? radial?) _) (+ for-any (* for-all (part-of (list o))))]
+          [(group opacity _ cover _ ops) (+ (count ops) (if cover (count cover) 0) (if (or cover (< opacity 1)) (+ (* 1/100 for-all) (* 1/10 for-all (part-of (or cover ops)))) 0))]
           [(mixed _ ops) (+ (count ops) for-any (* 2 for-all (part-of ops)))]
           [(filtered effects _ _ ops _) (+ (count ops) for-any (* 1/2 for-all (length effects) (part-of (list o))))]
           [_ 0]))))
@@ -116,16 +114,20 @@
                  (define made (guarded (lambda () (pixels-item its s (lambda (draw) (its-picture draw fine)) fine))))
                  (or made (let ([plain (made-items usual s)]) (lambda (g) (draw-all g plain))))])]
     [(group opacity clip cover by-light? ops)
-     (define layer? (and (not cover) (not clip)))
-     (define items (made-items ops (if layer? (struct-copy sizes s [layers (add1 (sizes-layers s))]) s)))
+     (define inside (if (and clip (not cover)) s (struct-copy sizes s [layers (add1 (sizes-layers s))])))
+     (define deep? (>= (sizes-layers s) most-layers))
+     (define items (made-items ops (if (and cover deep?) (struct-copy sizes s [layers 0]) inside)))
      (cond
        [(null? items) #f]
        [cover
         (define b (region (box-under (list o) s) s))
-        (and b (pixels-item b s (lambda (draw) (covered-picture (draw items) (draw (made-items cover s)) by-light?))))]
+        (define covers (made-items cover (if deep? (struct-copy sizes s [layers 0]) inside)))
+        (define (shows g) (match-let ([(list x y w h) b]) (call-with-mask g (lambda () (draw-all g covers)) x y w h (lambda () (draw-all g items)) #:by (if by-light? 'lightness 'alpha))))
+        ;; a picture has room for its own pixels alone, however many layers are made to draw it
+        (cond [(not b) #f] [deep? (pixels-item b s (lambda (draw) (draw (list shows))))] [else shows])]
        [clip (match-define (list l t r b) (map (lambda (v) (* k v)) clip))
              (lambda (g) (call-with-clip g l t (- r l) (- b t) (lambda () (draw-all g items))))]
-       [(>= (sizes-layers s) most-layers) (lambda (g) (draw-all g items))]
+       [deep? (lambda (g) (draw-all g items))]
        ;; a layer of its own, no larger than it need be
        [(region (box-under ops s) s)
         => (lambda (b) (match-let ([(list x y w h) b]) (lambda (g) (call-with-opacity g opacity x y w h (lambda () (draw-all g items))))))]
@@ -173,75 +175,53 @@
 (define (fill-item paint steps s)
   (match paint
     [(? list?) (path-item (color-text paint) steps)]
-    [(linear a b c stops spread) (linear-item (/ a (sizes-k s)) (/ b (sizes-k s)) c stops spread steps)]
-    [(? radial?) (radial-item paint steps s)]))
+    [(linear a b c stops spread) (path-item (linear-paint (/ a (sizes-k s)) (/ b (sizes-k s)) c stops spread) steps)]
+    [(? radial?) (path-item (radial-paint paint (sizes-k s)) steps)]))
 (define (path-item paint steps)
   (define its (path steps))
   (lambda (g) (fill-path! g paint its 0 0)))
+(define (stops-text stops) (for/list ([s (in-list stops)]) (cons (car s) (color-text (cdr s)))))
 
-;; Rally's gradient goes from one side or corner of the box round the outline to the other. So the box is made to be one whose diagonal goes the way that this one does,
-;; by points at its corners that have no area. The place at x, y is ax + by + c. One that is nearly level would need a very long box, and is drawn level.
-(define (linear-item a b c stops spread steps)
-  (match-define (list l t r d) (steps-box steps))
-  (define-values (w h) (values (max 1e-3 (- r l)) (max 1e-3 (- d t))))
-  (define-values (across down) (values (abs a) (abs b)))
-  (define-values (bw bh from)
-    (cond
-      [(< (* down h) (* across (max 0.25 (* 0.005 w)))) (values w h (if (> a 0) 'left 'right))]
-      [(< (* across w) (* down (max 0.25 (* 0.005 h)))) (values w h (if (> b 0) 'top 'bottom))]
-      [else
-       (define bw (max w (* h (/ across down))))
-       (values bw (* bw (/ down across)) (if (> a 0) (if (> b 0) 'top-left 'bottom-left) (if (> b 0) 'top-right 'bottom-right)))]))
-  (define (at x y) (+ (* a x) (* b y) c))
-  (define-values (x0 y0) (values (if (> a 0) l (+ l bw)) (if (> b 0) t (+ t bh))))
-  (define-values (x1 y1) (values (if (> a 0) (+ l bw) l) (if (> b 0) (+ t bh) t)))
-  (define-values (from-at to-at)
-    (case from [(left right) (values (at x0 t) (at x1 t))] [(top bottom) (values (at l y0) (at l y1))] [else (values (at x0 y0) (at x1 y1))]))
-  (define corners (list (at l t) (at r t) (at l d) (at r d)))
-  (path-item (linear-gradient (stops-between stops spread from-at to-at (apply min corners) (apply max corners)) #:from from)
-             (append steps (list (list 'move l t) (list 'move (+ l bw) (+ t bh))))))
-
-(define most-turns 60)
-;; The part of a gradient from one place to another, which may lie beyond its ends, with the places from 0 to 1. Only what is between low and high is seen.
-(define (stops-between stops spread from to low high)
-  (define span (max 1e-9 (- to from)))
-  (define all
-    (cond
-      [(eq? spread 'pad) stops]
-      [else
-       (define first-turn (exact-floor (max from low)))
-       (append* (for/list ([n (in-range first-turn (max (add1 first-turn) (min (exact-ceiling (min to high)) (+ first-turn most-turns))))])
-                  (define its (if (and (eq? spread 'reflect) (odd? n)) (reverse (for/list ([s (in-list stops)]) (cons (- 1 (car s)) (cdr s)))) stops))
-                  (append (list (cons n (cdr (first its)))) (for/list ([s (in-list its)]) (cons (+ n (car s)) (cdr s))) (list (cons (add1 n) (cdr (last its)))))))]))
-  (define kept (filter (lambda (s) (< from (car s) to)) all))
-  (define its (append (list (cons from (color-between all from))) kept (list (cons to (color-between all to #f)))))
-  (define (place v) (max 0 (min 1 (/ (- v from) span))))
-  (for/list ([s (in-list its)]) (cons (place (car s)) (color-text (cdr s)))))
-
-(define (radial-item g steps s)
-  (match-define (radial back cx cy r fx fy stops spread) g)
-  (match-define (vector a b c d _ _) back)
-  (define k (sizes-k s))
-  (define size (+ (sqr a) (sqr b)))
-  (define round? (and (eq? spread 'pad) (< (abs (- size (+ (sqr c) (sqr d)))) (* 1e-3 size)) (< (abs (+ (* a c) (* b d))) (* 1e-3 size))
-                      (< (+ (abs (- fx cx)) (abs (- fy cy))) (* 1e-3 r))))
-  (match-define (list l t right bottom) (steps-box steps))
-  (define-values (w h) (values (- right l) (- bottom t)))
+;; The place at x, y is ax + by + c. So the gradient goes from the point nearest to 0, 0 where that is 0, straight up to where it is 1.
+(define (linear-paint a b c stops spread)
+  (define steep (+ (sqr a) (sqr b)))
   (cond
-    [(or (<= w 0) (<= h 0)) #f]
-    [round?
-     (define-values (x y) (matrix-at (matrix-inverse back) cx cy))
-     (define radius (* k (/ r (sqrt size))))
-     (path-item (radial-gradient (for/list ([st (in-list stops)]) (cons (car st) (color-text (cdr st)))) #:center (cons (/ (- (* k x) l) w) (/ (- (* k y) t) h)) #:radius (/ radius (max w h))) steps)]
-    [else
-     (define its (region (list l t right bottom) s))
-     (define fine (and its (fineness its s)))
-     (and fine
-          (let ([shape (path-item "#000000" steps)])
-            (match-define (list x y w h) its)
-            (define colors (radial-picture g (scaling (/ k) (/ k)) x y w h fine))
-            (define cover (render-picture w h #:scale fine (lambda (g) (gfx-set-smoothing! g 'smoothed) (call-with-translation g (- x) (- y) (lambda () (shape g))))))
-            (picture-item (covered-picture colors cover #f) x y w h)))]))
+    [(< steep 1e-18) (color-text (color-at stops spread c))]       ; the same everywhere
+    [else (define (at place) (let ([t (/ (- place c) steep)]) (cons (* t a) (* t b))))
+          (linear-gradient (stops-text stops) #:from (at 0) #:to (at 1) #:units 'surface #:spread spread)]))
+(define (color-at stops spread place)
+  (define t (case spread [(pad) (max 0.0 (min 1.0 place))] [(repeat) (- place (floor place))] [else (let ([v (- place (* 2 (floor (/ place 2))))]) (if (> v 1) (- 2 v) v))]))
+  (match (or (for/or ([s (in-list stops)] [next (in-list (cdr stops))]) (and (<= (car s) t (car next)) (< (car s) (car next)) (cons s next))) (if (<= t (caar stops)) (car stops) (last stops)))
+    [(cons (cons from (list r g b a)) (cons to (list r* g* b* a*)))
+     (define part (/ (- t from) (- to from)))
+     (define (mix v w) (+ v (* part (- w v))))
+     (append (map (lambda (v w) (exact-round (mix v w))) (list r g b) (list r* g* b*)) (list (max 0 (min 1 (mix a a*)))))]
+    [(cons _ color) color]))
+
+;; `back` takes a place of the drawing to where the gradient is a circle. What that circle is in the drawing is an oval, as wide and high as the matrix that goes there stretches,
+;; and turned as that turns last.
+(define (radial-paint g k)
+  (match-define (radial back cx cy r fx fy stops spread) g)
+  (define there (matrix-times (scaling k k) (matrix-inverse back)))
+  (define-values (turned across down _first) (matrix-parts there))
+  (define (point x y) (let-values ([(x y) (matrix-at there x y)]) (cons x y)))
+  (define (radius stretch) (max 1e-6 (* r (abs stretch))))
+  (radial-gradient (stops-text stops) #:center (point cx cy) #:radius (cons (radius across) (radius down)) #:focus (and (not (and (= fx cx) (= fy cy))) (point fx fy))
+                   #:rotate turned #:units 'surface #:spread spread))
+
+;; A matrix turns by some degrees, then stretches across and down, and turns once more: every one can be taken apart so, slanted ones too. -> the last turn, both stretches
+;; and the first turn. Down is below 0 for one that mirrors.
+(define (matrix-parts m)
+  (match-define (vector a b c d _ _) m)
+  (define-values (e f g h) (values (/ (+ a d) 2) (/ (- a d) 2) (/ (+ b c) 2) (/ (- b c) 2)))
+  (define-values (both apart) (values (sqrt (+ (sqr e) (sqr h))) (sqrt (+ (sqr f) (sqr g)))))
+  (define-values (one other) (values (angle-of g f) (angle-of h e)))
+  (values (/ (+ other one) 2) (+ both apart) (- both apart) (/ (- other one) 2)))
+(define (angle-of y x) (if (and (zero? x) (zero? y)) 0.0 (radians->degrees (atan y x))))
+(define (call-with-matrix g m draw)
+  (define-values (turned across down first) (matrix-parts m))
+  (call-with-translation g (vector-ref m 4) (vector-ref m 5)
+    (lambda () (call-with-transform g 0 0 (lambda () (call-with-transform g 0 0 draw #:rotate first)) #:rotate turned #:scale (cons across down)))))
 
 ;; ---- pictures and words that may be turned ----------------------------------------------------------
 
@@ -269,17 +249,14 @@
      (define item
        (cond
          [(upright? m) (match-define (vector a _ _ d e f) placed) (lambda (g) (draw-image-scaled! g level e f (* a lw) (* d lh)))]
-         [else (turned-item level placed lw lh s)]))
+         [else ;; Rally smooths no edge of a picture that is turned. With nothing round it, the edge is inside the picture, and is smoothed like the rest
+               (define edged? (<= (* lw lh) most-of-one))      ; it is a copy
+               (define edged (and edged? (render-picture (+ lw 2) (+ lh 2) (lambda (g) (draw-image! g level 1 1)))))
+               (lambda (g) (call-with-matrix g placed (lambda () (if edged (draw-image-scaled! g edged -1 -1 (+ lw 2) (+ lh 2)) (draw-image-scaled! g level 0 0 lw lh)))))]))
      (cond
-       [(not (and cut? item)) item]
+       [(not cut?) item]
        [(upright? m) (define-values (x0 y0) (matrix-at m l t)) (define-values (x1 y1) (matrix-at m (+ l w) (+ t h))) (lambda (g) (call-with-clip g x0 y0 (- x1 x0) (- y1 y0) (lambda () (item g))))]
-       [else item])]))
-
-;; A picture of w by h units, moved by m.
-(define (turned-item p m w h s)
-  (define its (region (steps-box (moved-steps m (box-steps 0 0 w h))) s))
-  (define fine (and its (fineness its s)))
-  (and fine (match-let ([(list x y w h) its]) (picture-item (turned-picture p m x y w h fine) x y w h))))
+       [else (define its (path (moved-steps m (box-steps l t w h)))) (lambda (g) (call-with-clip-path g its 0 0 (lambda () (item g))))])]))
 
 (define smallest 0.5)
 (define (words-item m x y anchor fit pieces s)
@@ -295,25 +272,8 @@
      (cond
        [(null? its-runs) #f]
        [(upright? m) (define-values (at-x at-y) (matrix-at m x y)) (lambda (g) (draw-at g (- at-x back) at-y))]
-       [else
-        ;; written level on a picture of their own, which is then turned
-        (define pad 4)
-        (define top (- (apply min (map (lambda (r) (vector-ref r 2)) its-runs))))
-        (define bottom (apply max (map (lambda (r) (+ (vector-ref r 2) (text-layout-height (vector-ref r 0)))) its-runs)))
-        (define-values (w h) (values (exact-ceiling (+ its-wide pad pad)) (exact-ceiling (+ top bottom pad pad))))
-        (define base (exact-ceiling (+ pad top)))
-        (match-define (vector a b c d _ _) m)
-        (define quarter? (or (< (+ (abs a) (abs d)) (* 1e-6 grow)) (< (+ (abs b) (abs c)) (* 1e-6 grow))))
-        (define fine (min (* (sizes-scale s) (if quarter? 1 2)) (sqrt (/ most-of-one (* w h 1.0)))))
-        (let ()
-           (define p (render-picture w h #:scale fine (lambda (g) (draw-at g pad base))))
-           (define at (matrix-times m (matrix-times (moving x y) (matrix-times (scaling (/ grow) (/ grow)) (moving (- (+ back pad)) (- base))))))
-           (turned-item p (if quarter? (on-pixels at (sizes-scale s)) at) w h s))])]))
-;; A quarter turn that lands on whole pixels keeps the words as sharp as they were.
-(define (on-pixels m scale)
-  (match-define (vector a b c d e f) m)
-  (define (whole v) (/ (round (* v scale)) scale))
-  (vector-immutable a b c d (real->double-flonum (whole e)) (real->double-flonum (whole f))))
+       [else (define placed (matrix-times m (matrix-times (moving x y) (scaling (/ grow) (/ grow)))))
+             (lambda (g) (call-with-matrix g placed (lambda () (draw-at g (- back) 0))))])]))
 
 ;; -> each run as (vector layout x y), its top left where the line begins at 0 on its baseline, and how wide all are. Pieces that go on without a move are one run.
 (define (laid pieces grow)
