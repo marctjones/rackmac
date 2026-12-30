@@ -367,7 +367,7 @@ jobs:
         if: inputs.what == 'typing-linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool dbus-x11
+          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool xclip x11-utils x11-xserver-utils imagemagick dbus-x11
       - name: Rally, with its libraries as people install them
         run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - name: Compile
