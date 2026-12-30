@@ -849,7 +849,7 @@ Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), 
 | | Question | Recommended |
 |---|---|---|
 | 1 | **Adopt this as the design**, in place of the layers of trust: one kind of part, grants, three kinds of compartment, shipped parts loaded like any other? | Yes. It is what you approved at 20:43, made exact |
-| 2 | **Your own code:** does a file of yours start in the part language with every grant but `full`, and get `full` only when you say so for that file? Today it gets everything after one approval (entry 5) | Yes. You lose nothing you ask for, and a mistake in a small command reaches less. "Full access" stays one click |
+| 2 | _Decided on 2026-12-29, otherwise than recommended: [DECISIONS.md](DECISIONS.md), entry 46._ **Your own code:** does a file of yours start in the part language with every grant but `full`, and get `full` only when you say so for that file? Today it gets everything after one approval (entry 5) | Yes. You lose nothing you ask for, and a mistake in a small command reaches less. "Full access" stays one click |
 | 3 | **May a part build Rally elements**, with a grant that says it can hang the window? The other way is views as data only, and then the editor and the picker cannot be replaced | Yes |
 | 4 | **Does the shipped history part use Rally's undo**, with a queue for each part? Entry 17 left this open. It matters less now, since another history part can be put in its place | Yes. One undo to maintain, and Undo then takes back your steps and not a part's |
 | 5 | **Does an edited span apply when you leave it**, as a spreadsheet cell does, with Apply only for many at once? Entry 12 says always Apply | Open. Marc said his earlier answer was a guess, because the question was not explained |

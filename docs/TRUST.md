@@ -137,7 +137,7 @@ Rackmac compiles every extension from its source, into a cache it owns, keyed by
 ## 6. The person's own code (owner decision 5)
 
 _Replaced on 2026-12-24 (DECISIONS.md, entry 22). A person's own part is approved like any other: by its files' content and what it asks for. How much it gets without asking is
-still open (REDESIGN.md §12, question 2)._
+decided on 2026-12-29 (entry 46): section 17._
 
 ## 7. Promoting an installed unit to trusted
 
@@ -374,3 +374,58 @@ These do not block the specification; each has an issue and will be asked when i
 - The default limits (256 MiB, 100 ms) are starting values, to be measured against the typing gate in Core 4.
 - Which capability requests are grouped into one line of the install prompt, from the permission research cited in
   the evaluation (Felt et al. 2012: few, grouped, asked in context).
+
+## 17. What is asked, and how often (DECISIONS.md, entry 46)
+
+This is how it is built. Where an earlier section says otherwise, this one holds.
+
+### 17.1 Whose code it is
+
+| Whose | How it comes to be so | To turn it on |
+|---|---|---|
+| The person's own | New Command, Save Recording, Customize a Copy and Change This Definition make it. Or the person said so in the question | Nothing is asked, except for what 17.3 lists |
+| Somebody else's | Any other folder with a part, and whatever the assistant or Claude Code wrote | The person approves exactly these files, with what they ask for |
+
+The kernel's file has, for each part of the person's own, the SHA-256 of its files as Rackmac last wrote them. Saving a file in Rackmac updates that. A file with other content was written by another program, such as one
+that syncs, so the part is asked about before it is loaded. Ticking "This is my own part" there ends that for this part: whoever writes in another editor is asked once and not at each save.
+
+Opening a file still runs nothing.
+
+### 17.2 What is restricted
+
+| Permission | Requests | Not asked |
+|---|---|---|
+| Files elsewhere | `file`, `folder` | What is in a folder of notes, or is an open document's file |
+| The network | `network`, `open-with-system`, and links that a part has Rackmac open | |
+| Other programs | `program` | |
+| What may be secret | `environment`, `clipboard-read`, `observe-input` | |
+| Full access | `full` | |
+
+Saved passwords have no door, so no part reaches them but one with full access. All else, such as the open documents, is not restricted, and a part of the person's own has it without asking for it in `part.rktd`.
+Taking a name that is somebody else's, and standing in for a service, are written there and not asked about.
+
+### 17.3 When it is asked
+
+- **When a door is used** (`permit!` in `private/permission.rkt`). In a command, the command ends, what it had changed is put back, and it is run again when the person allows it. So nothing waits, and the window goes on. Work on a thread
+  of the part's own waits for the answer; Stop ends the wait. While a part starts, it is not loaded, and is loaded when the person allows it.
+- **When the part is loaded**, for what acts by being there: `full`, and going round a command, a service or a function that reaches outside. Going round a function of a part is asked as whatever that part may do. That closes the way round
+  through a change to one of Rackmac's own parts: a changed copy, a patch and a wrap run as the person's part and not as Rackmac's own, and none of them gets access that was not asked for.
+
+The question is in a window of its own. It comes to the front for what the person has just begun. For work that goes on by itself a bar in the main window says that a part is waiting, and takes no keyboard.
+
+### 17.4 How often
+
+*Ask each time* is for each run of a command, or once for each load for work that no command began. *Ask once* is for each part and each exact thing, such as one host, and is kept. *Only tell me* says it in the status line and the Activity Log. The levels are in the
+kernel's file, which no part can write, and are set in Tools > Parts. They are not settings, since a part that may change the documents may change the settings.
+
+### 17.5 What this protects against, and what not
+
+It protects against mistakes, and against not knowing: a part that does more than the person thought says so before it does. It is no sandbox.
+
+- A part runs inside Rackmac's process. A program that is written to get out of its compartment may be able to (#911).
+- A part with full access is held to nothing once it is allowed.
+- A part sees the documents it is used in, and one that is allowed one host can send them there. The question says so.
+- A part that may change the open documents can change the program of a part that is open there. The person then sees it and saves it as their own.
+- Another program that runs as the person can write the kernel's file, and with it all these answers.
+- After "This is my own part", what other programs write into that part is not noticed.
+- *Never ask* is what it says.

@@ -1794,12 +1794,12 @@ loaded, whoever asks.
 
 @deftogether[(
 @defproc[(part-question [path path-string?]) (or/c #f question?)]
-@defstruct*[question ([part symbol?] [path path?] [hash string?] [requests (listof request?)] [before (listof request?)])
+@defstruct*[question ([part symbol?] [path path?] [hash string?] [requests (listof request?)] [before (listof request?)] [whose (or/c 'own 'changed 'other)])
             #:omit-constructor]
 @defproc[(request-words [request request?]) string?]
 @defproc[(request-by-name? [request request?]) boolean?]
 @defproc[(program-from-before [part symbol?] [request request?]) (or/c #f string?)]
-@defproc[(answer-question! [q question?] [approved (listof request?)]) approval?]
+@defproc[(answer-question! [q question?] [approved (listof request?)] [#:mine? mine? boolean? #f]) approval?]
 @defproc[(approvals-now) (listof approval?)]
 @defproc[(withdraw-approval! [a approval?]) void?]
 @defproc[(load-part-again! [path path-string?] [#:from from (or/c 'person 'installed)] [#:approval approval approval?]) part?]
@@ -1812,7 +1812,8 @@ person's answer, which is written to the kernel's file. @racket[question-before]
 for other content of that part, and an answer takes the place of earlier ones for that part.
 
 A part that cannot know where a program is asks for it by name, as @racket[(program "git")]. @racket[request-by-name?] says that a request is
-one of these. The person points to the program, so the answer has the path too: @racket[(program "git" "/usr/bin/git")].
+one of these. The person points to the program, so the answer can have the path too: @racket[(program "git" "/usr/bin/git")]. Without
+it they are asked when the program is first used. With @racket[mine?] the part is the person's own from then on, also when its files change.
 @racket[program-from-before] is the path that was approved for the same request of that part before, or @racket[#f].
 
 @racket[load-part-again!] loads a part as its files are now and then ends the copy that was loaded; when it does not load, that
@@ -1831,6 +1832,64 @@ on trial that no longer fit.
 (for-each withdraw-approval! (approvals-now))
 (question? (part-question asking))
 (delete-directory/files asking)
+]}
+
+@deftogether[(
+@defproc[(claim-part! [path path-string?] [#:elsewhere? elsewhere? boolean? #f]) void?]
+@defproc[(disown-part! [id symbol?]) void?]
+@defproc[(part-standing [path path-string?]) (or/c 'own 'changed 'other)]
+@defproc[(own-file-written! [folder path?] [file path?] [content bytes?]) void?]
+@defproc[(approval-of [path path-string?]) (or/c #f approval?)]
+@defproc[(loaded-hash [part owner?]) (or/c #f string?)]
+)]{
+Whose a part is. @racket[claim-part!] says that it is the person's own, with its files as they are now; the program does that for a part it makes for them. Such a part has everything it needs that
+is not restricted, and @racket[part-question] is @racket[#f] for it. Another content of its files makes it @racket['changed], unless @racket[own-file-written!] said that the program wrote it or
+@racket[elsewhere?] was true, and it is asked about again. @racket[approval-of] is the approval with which it can be loaded as it is now, and @racket[loaded-hash] is that of the files a
+loaded part came from. No part may call the first four that change something.
+
+@examples[#:eval ev #:label #f
+(define own (make-temporary-directory))
+(display-to-file "(part 1 (id mine))" (build-path own "part.rktd"))
+(display-to-file "#lang rackmac/part\n" (build-path own "main.rkt"))
+(question-whose (part-question own))
+(claim-part! own)
+(part-question own)
+(approval? (approval-of own))
+(define changed #"#lang rackmac/part\n(define a 1)\n")
+(call-with-output-file (build-path own "main.rkt") #:exists 'truncate (lambda (out) (void (write-bytes changed out))))
+(part-standing own)
+(own-file-written! own (build-path own "main.rkt") changed)
+(part-standing own)
+(disown-part! 'mine)
+(part-standing own)
+(loaded-hash (first (loaded-owners)))
+(delete-directory/files own)
+]}
+
+@deftogether[(
+@defproc[(permission-of [request request?]) (or/c #f 'files 'network 'programs 'secrets 'full)]
+@defproc[(level-now [name (or/c 'all 'others 'files 'network 'programs 'secrets 'full)]) (or/c #f 'each 'once 'tell 'never)]
+@defproc[(set-level! [name (or/c 'all 'others 'files 'network 'programs 'secrets 'full)] [level (or/c #f 'each 'once 'tell 'never)]) void?]
+@defproc[(permissions-of [part symbol?]) (listof request?)]
+@defproc[(forget-permissions! [part symbol?]) void?]
+@defproc[(asked-now? [part symbol?]) boolean?]
+@defproc[(exn:fail:kernel:refused:asking? [v any/c]) boolean?]
+)]{
+What the person is asked about when a part uses it, and how often. A permission without a level of its own has that of @racket['all]; for a part that is not the person's own the
+stricter of that and @racket['others] holds. @racket[permissions-of] has what was allowed for good. A door that a command uses before the person answered raises an exception for which
+@racket[exn:fail:kernel:refused:asking?] is true, and the command is run again when they allow it. No part may set a level.
+
+@examples[#:eval ev #:label #f
+(permission-of '(network "example.com" 443))
+(permission-of '(documents read))
+(map level-now '(all others network))
+(set-level! 'network 'each)
+(level-now 'network)
+(set-level! 'network #f)
+(permissions-of 'mine)
+(forget-permissions! 'mine)
+(asked-now? 'mine)
+(exn:fail:kernel:refused:asking? 'no)
 ]}
 
 @defproc[(try-in-part [part owner?] [text string?] [out output-port?] [#:module module (or/c #f string?) #f] [#:source source (or/c #f string?) #f]
@@ -2048,6 +2107,39 @@ value. For one that the program keeps inside a value of its own.
 
 @examples[#:eval ev
 ((parts-own add1) 1)
+]}
+
+@deftogether[(
+@defproc[(ask-with! [ask (-> permission-question? (-> (or/c boolean? string?) any) any)]) void?]
+@defproc[(near-with! [near (-> (listof path?))]) void?]
+@defproc[(declare-reach! [kind symbol?] [name symbol?] [permission (or/c 'files 'network 'programs 'secrets 'full)]) void?]
+@defproc[(permit-part! [part owner?] [request request?] [again (-> any)]) void?]
+@defproc[(permission-question? [v any/c]) boolean?]
+@defproc[(permission-question-part [q permission-question?]) symbol?]
+@defproc[(permission-question-own? [q permission-question?]) boolean?]
+@defproc[(permission-question-request [q permission-question?]) request?]
+@defproc[(permission-question-permission [q permission-question?]) symbol?]
+@defproc[(permission-question-how [q permission-question?]) (or/c 'command 'start 'act 'work)]
+@defproc[(permission-question-level [q permission-question?]) (or/c 'each 'once)]
+)]{
+For the program: how the person is asked before a part uses what is restricted. @racket[ask-with!] gives the procedure that shows a question; it is called on a thread of the kernel's, with the question and
+a procedure that takes the answer once: @racket[#f], @racket[#t], or the path of a program that was asked for by name. Until there is one, what was approved when the part was loaded stands.
+@racket[near-with!] gives the folders and files that nothing is asked about. @racket[declare-reach!] says that a command or a service of the program's reaches outside, so that a part that calls it or goes
+round it is asked as if it did that itself. @racket[permit-part!] is for what the program does on a part's word: it raises an exception when the person has to be asked, and calls @racket[again] when they allow it.
+
+@racket[permission-question-how] says what the answer is for: a command that is run again, a part that is loaded then, one thing that is done then, or work that waits.
+
+@examples[#:eval ev #:label #f
+(near-with! (lambda () '()))
+(declare-reach! 'command 'open-far 'network)
+(permission-of '(wrap (command open-far)))
+(permit-part! (first (loaded-owners)) '(open-with-system) void)
+(define (show q answer!)
+  (printf "~a: ~s, ~a, ~a, ~a, ~a\n" (permission-question-part q) (permission-question-request q) (permission-question-permission q)
+          (permission-question-how q) (permission-question-level q) (permission-question-own? q))
+  (answer! #f))
+(eval:alts (ask-with! show) (void))
+(permission-question? 'no)
 ]}
 
 @defproc[(call-view [make procedure?]) any]{
