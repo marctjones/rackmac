@@ -24,6 +24,8 @@
     #:omit-constructor]
   [struct left-out ([entry entry?] [for entry?]) #:omit-constructor]
   [unregister! (-> (or/c #f entry-id?) void?)]
+  ;; In the place of what the same owner had under that kind, key and scope.
+  [register-in-place! (->* (symbol? any/c any/c) (#:scope scope?) void?)]
   [rename entries-now registry-entries (->* (symbol?) (any/c) (listof entry?))]
   [registry-lookup (-> symbol? any/c (or/c #f entry?))]
   [entry-wraps (-> entry? (listof entry?))]

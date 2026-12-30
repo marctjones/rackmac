@@ -24,6 +24,7 @@
   (and key (not (and (eq? (car key) 'text) (text-search? (cddr key)) (search-pattern (cddr key))))))
 (define (search-pattern s) (vector-ref (struct->vector s) 4))     ; Rally has no name for it: (search query case? whole-word? pattern error)
 (define (hand v) (hand-over v rallys-own?))
+(rallys-values-in! rallys-own?)
 
 (define (handed f) (handed-through call-window f))
 (define (owned f) (handed-through call-as-part f))

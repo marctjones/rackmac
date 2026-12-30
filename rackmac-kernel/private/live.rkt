@@ -3,13 +3,14 @@
 ;; at the top of a module is behind a procedure that looks up the function when it is called. So a new definition, or something that goes round it, is used by all
 ;; that was given the function before: a command, a key, a view. Rackmac's own parts are compiled without this until a part of the person's goes round one of
 ;; their functions (start.rkt).
-(require (for-syntax racket/base) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "registry.rkt")
+(require (for-syntax racket/base) "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "registry.rkt")
 (provide live-define live-form live-functions keep-with-functions! kept-with-functions function-key function-key-parts parts-gone-round own-grant)
 
 ;; ---- the functions of a part ------------------------------------------------------------------------
 
 ;; key: function-key's. own: the function as it is now. standing: what stands for it, and what arity that has; it is made anew when the function takes other
-;; arguments. used: (vector generation wraps procedure): what a call goes to, as long as the registry is of that generation.
+;; arguments. used: (vector generation wraps procedure in-window): what a call goes to, as long as the registry is of that generation; in-window: the same for a call on the
+;; window's thread, or #f when that is no other.
 (struct held-function (key owner [own #:mutable] [standing #:mutable] [used #:mutable]) #:authentic)
 
 ;; Owner -> its functions by module and name, in a box of the part's (ambient.rkt). Those of parts that have ended go when another part comes.
@@ -89,22 +90,44 @@
 
 (define (target f)
   (define used (held-function-used f))
-  (if (and used (eqv? (vector-ref used 0) (registry-generation (current-registry)))) (vector-ref used 2) (find-target! f used)))
+  (define its (if (and used (eqv? (vector-ref used 0) (registry-generation (current-registry)))) used (find-target! f used)))
+  (or (and (vector-ref its 3) (in-window-call?) (vector-ref its 3)) (vector-ref its 2)))
 (define (find-target! f used)
   (define r (current-registry))
   (define key (held-function-key f))
   (define wraps (filter (lambda (e) (holds? (entry-owner e) (name-request 'wrap 'function key))) (entries-for r 'wrap (cons 'function key))))
+  (define same? (and used (equal? (map entry-id wraps) (map entry-id (vector-ref used 1)))))
   (define goes-to
     (cond [(null? wraps) (held-function-own f)]
-          [(and used (equal? (map entry-id wraps) (map entry-id (vector-ref used 1)))) (vector-ref used 2)]
+          [same? (vector-ref used 2)]
           [else (with-wraps f (reverse wraps))]))
-  (set-held-function-used! f (vector (registry-generation r) wraps goes-to))
-  goes-to)
+  (define in-window
+    (cond [(null? wraps) #f]
+          [same? (vector-ref used 3)]
+          [(andmap (lambda (e) (may-run-in-place? (entry-owner e))) wraps) (with-wraps-in-window f (reverse wraps) goes-to)]
+          [else #f]))
+  (define its (vector (registry-generation r) wraps goes-to in-window))
+  (set-held-function-used! f its)
+  its)
 ;; The oldest is innermost, as for the wraps of an entry (register.rkt). One that fails as it is put round has been reported, and is left out.
 (define (with-wraps f wraps)
   (for/fold ([proc (own (held-function-own f) (held-function-owner f) 'command)]) ([w (in-list wraps)])
     (with-handlers ([exn:fail? (lambda (_) proc)])
       (own ((entry-value w) proc) (entry-owner w) 'command))))
+
+;; On the window's thread, where a part's code runs in place because elements and signals may be used there alone, all that goes round the function runs in place too: each as
+;; its owner and by its clock, on this thread. So it is only for parts that may deal with elements. What one is given is cut down to what it may see, as everywhere. elsewhere: what a call goes to
+;; that comes from another thread, as from work that one of them began.
+(define (with-wraps-in-window f wraps elsewhere)
+  (define subject (caddr (function-key-parts (held-function-key f))))
+  (define (placed proc o)
+    (make-keyword-procedure
+     (lambda (names values-given . args)
+       (if (in-window-call?) (call-placed proc o subject names values-given args) (keyword-apply elsewhere names values-given args)))))
+  (for/fold ([proc (placed (held-function-own f) (held-function-owner f))]) ([w (in-list wraps)])
+    (define o (entry-owner w))
+    (define around (with-handlers ([exn:fail? (lambda (_reported) #f)]) (call-in-place o subject (lambda () ((owned-proc (entry-value w)) proc)))))
+    (if (procedure? around) (placed around o) proc)))
 
 ;; ---- the definition ---------------------------------------------------------------------------------
 

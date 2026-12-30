@@ -53,9 +53,9 @@
 
 ;; A part's value as it goes to someone else: owned, and with nothing in it that can still change. A text or a vector that
 ;; can is copied. A hash or a box is refused: two parts would share it, and a thread that is ended while it uses such a hash
-;; can lock it for good.
-(define (crossing v owner)
-  (walk v (lambda (p) (make-owned owner 'callback p))
+;; can lock it for good. own-it: what stands for a procedure of the part's there.
+(define (crossing v owner [own-it (lambda (p) (make-owned owner 'callback p))])
+  (walk v own-it
         (lambda (x)
           (cond
             [(string? x) (string->immutable-string x)]

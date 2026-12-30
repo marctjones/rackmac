@@ -474,6 +474,9 @@
   (undone!)
   ;; how often, in Tools > Parts
   (define parts (call-now open-parts-window!))
+  (until "the Parts window to have the keyboard" (lambda () (window-active? parts)))
+  (sleep 0.3)
+  (front! parts)
   (define (level! which level)
     (define name (regexp (string-append "^When to ask: " which)))
     (call-now (lambda () (focus! (handle-element (find parts #:name name)))))      ; which brings it into view
