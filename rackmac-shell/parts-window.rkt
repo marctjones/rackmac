@@ -62,9 +62,10 @@
                        (signal-view words
                                     (lambda (typed)
                                       (column #:padding 20 #:gap 24 #:align 'stretch
-                                              (following (lambda () (let ([its (filter-own typed (own-parts))]) (cons its (map (lambda (p) (changes-in-place (own-part-id p))) its)))) (lambda (now) (own-section (car now))))
+                                              (following (lambda () (let ([its (filter-own typed (own-parts))]) (list* its (map (lambda (p) (permissions-of (own-part-id p))) its) (map (lambda (p) (changes-in-place (own-part-id p))) its)))) (lambda (now) (own-section (car now))))
                                               (following replaceables provider-section)
                                               (following (lambda () (map approval-part (stray-approvals))) stray-section)
+                                              (following levels-as-set permissions-section)
                                               (following (lambda () (filter-shipped typed (shipped-parts))) shipped-section)))))))
 ;; The text of each part the window lists, one line each.
 (define (part-lines)
@@ -92,6 +93,10 @@
   (define (on!) (load-with-approval! path #:owner shown #:on-allowed (lambda (_id) (done!))))
   (column #:gap 6 #:align 'stretch
           (text (format "~a \u2014 ~a" id (state-words state)))
+          (case (own-part-whose p)
+            [(own) #f]
+            [(changed) (note "It was your own, and another program than Rackmac has changed its files. You are asked about it when you turn it on.")]
+            [else (note "It is not your own, so it is asked about more strictly.")])
           (case (if (null? (own-part-patches p)) (own-part-copy p) 'patched)
             [(patched) (note "Rackmac's own, with the definitions below as you changed them. While it is on, it is used in place of Rackmac's own.")]
             [(current) (note "Your copy of Rackmac's own. While it is on, it is used in its place. Turn it off to have Rackmac's own back.")]
@@ -100,6 +105,8 @@
           (note (if (null? (own-part-requests p))
                     (string-append every-part " It has access to nothing else.")
                     (string-join (map request-words (own-part-requests p)) ". " #:after-last ".")))
+          (let ([allowed (permissions-of id)])
+            (and (pair? allowed) (note (string-append "You allowed it to: " (string-join (map request-words allowed) ". ") "."))))
           (and (own-part-problem p) (note (string-append "Last problem: " (own-part-problem p))))
           (apply row #:gap 8
                  (append
@@ -110,7 +117,8 @@
                   (if (null? (own-part-patches p)) (list (act "Edit" (lambda () (edit! path)))) '())
                   (let ([place (own-part-place p)]) (if place (list (act (place-button place) (lambda () (show-error-place! place)))) '()))
                   (if (memq state '(on changed)) (list (act "What It Adds" (lambda () (explain! (thing 'part id))))) '())
-                  (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
+                  (if (pair? (permissions-of id)) (list (act "Ask Again" (lambda () (forget-permissions! id)))) '())
+                  (if (or (not (eq? 'other (own-part-whose p))) (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now)))
                       (list (act "Withdraw Approval" (lambda () (withdraw! id))))
                       '())))
           (apply column #:gap 8 #:align 'stretch (map (lambda (its) (definition-line p (car its) (cdr its))) (own-part-patches p)))
@@ -153,6 +161,7 @@
     [(off) "off"]
     [(stopped) "turned off by Rackmac, because it failed too often"]
     [(not-allowed) "not allowed yet"]
+    [(not-on) "not on yet"]
     [(failed) "could not be loaded"]
     [else "off in safe mode"]))
 
@@ -162,6 +171,32 @@
                           (part-manifest-main manifest)))
   (void (open-file! (build-path folder main)))
   (void (open-shell!)))
+
+;; ---- how often to ask -------------------------------------------------------------------------------
+
+;; What a part can do is asked about when it first does it (docs/TRUST.md §17). How often is kept by the kernel, where no part can change it.
+(define level-choices '(each once tell never))
+(define level-titles '("Ask each time" "Ask once for each part" "Only tell me" "Never ask"))
+(define level-lines
+  '((all "Everything that reaches outside Rackmac" "What your parts do with the documents you use them in is never asked.")
+    (files "Files elsewhere" "Files and folders outside your notes and the documents you have open.")
+    (network "The network" "Connecting to another computer, and opening links.")
+    (programs "Other programs" "Starting a program, which can do all that you can.")
+    (secrets "What may be secret" "What you copy in any program, and environment variables, which can have passwords and keys.")
+    (full "Full access" "A part that Rackmac cannot hold to anything.")
+    (others "Parts that are not your own" "From somebody else, from the assistant, or changed by another program. The stricter of this and the above holds.")))
+(define (levels-as-set) (map (lambda (line) (level-now (first line))) level-lines))
+(define (permissions-section levels)
+  (apply section "When Parts Ask You"
+         (note "This helps you to know what a part does. It is no wall against one that is written to harm you: turn on only what you trust.")
+         (for/list ([line (in-list level-lines)] [level (in-list levels)])
+           (define own? (not (memq (first line) '(all others))))      ; can be as the first line says
+           (define titles (if own? (cons "As above" level-titles) level-titles))
+           (define choices (if own? (cons #f level-choices) level-choices))
+           (row #:gap 16 #:align 'center
+                (column #:grow 1 #:gap 2 #:align 'stretch (text (second line)) (note (third line)))
+                (choice titles #:name (format "When to ask: ~a" (second line)) #:selection (signal (index-of choices level))
+                        #:on-change (lambda (i) ((doing (lambda () (set-level! (first line) (list-ref choices i)))))))))))
 
 ;; ---- who provides what --------------------------------------------------------------------------------
 

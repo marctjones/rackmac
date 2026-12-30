@@ -230,6 +230,7 @@
 ;; Runs the program with these arguments. folder: a grant for the one it starts in. Gives its exit code, what it wrote, and what it wrote as
 ;; errors. When its time is over it is ended, and what it started.
 (define (program-run g arguments #:input [input #""] #:in [folder #f] #:within-ms [ms 60000])
+  (request-of 'program-run g 'program)
   (check-own-thread 'program-run)
   (define path (check-program 'program-run g arguments folder))
   (unless (bytes? input) (raise-argument-error 'program-run "bytes?" input))

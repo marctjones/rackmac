@@ -60,9 +60,10 @@
   ;; Whose code a part is, and what the person is asked about when it is used (docs/TRUST.md §17).
   [claim-part! (->* (path-string?) (#:elsewhere? boolean?) void?)]       ; it is the person's own: Rackmac has just made it for them
   [disown-part! (-> symbol? void?)]
-  [own-now? (-> symbol? boolean?)]
+  [part-standing (-> path-string? (or/c 'own 'changed 'other))]          ; whose it is; 'changed: their own, with files that something else than Rackmac has written since
   [own-file-written! (-> path? path? bytes? void?)]                      ; the part's folder, and what Rackmac has just saved in a file of it for the person
   [permission-of (-> known-request? (or/c #f permission/c))]
+  [loaded-hash (-> owner? (or/c #f string?))]                            ; of the files that a part of the person's was loaded from
   [asked-now? (-> symbol? boolean?)]                                     ; whether a question about what the part uses is before the person
   [permissions-of (-> symbol? (listof known-request?))]                  ; what it was allowed for good when it used it
   [forget-permissions! (-> symbol? void?)]

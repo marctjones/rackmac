@@ -47,7 +47,7 @@
     (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id (part-manifest-compartment manifest)))
   (when (and approval (not (equal? (approval-hash approval) (part-source-hash written))))
     (raise-refused "~a has changed since it was approved" id))
-  (define own? (and approval (current-home) (not (eq? from 'shipped)) (own-part-in (home-kernel-file) written path) #t))
+  (define own? (and approval (current-home) (not (eq? from 'shipped)) (let ([its (own-part-in (home-kernel-file) written path)]) (and its (owned-known? its written)))))
   (define asked (all-requests written own?))
   ;; A shipped part came with Rackmac, in a folder that no part can write, so its manifest is its approval.
   (define approved (cond [approval (approval-grants approval)]
@@ -81,6 +81,7 @@
     (unless (eq? from 'shipped) (forget-for-now! id))
     (define started (call-starting id again (lambda () (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
     (spend! id)
+    (when (and (current-home) (not (eq? from 'shipped))) (tell-of-load! id given own?))
     (part written c started)))
 
 ;; For the package that people install: compiles these parts, which are folders in `shipped`, and keeps them there, so that no start on the person's machine

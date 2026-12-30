@@ -6,7 +6,7 @@
 ;; is run again when the person allowed it. Without a program that can ask (ask-with!), what was approved when the part was loaded stands.
 (require racket/list racket/match
          "ambient.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "live.rkt" "places.rkt" "register.rkt" "service.rkt")
-(provide permit! permission-of permission-at-load asks-at-load? level-for allow-for-now! forget-for-now! spend! declare-reach! ask-with! near-with!
+(provide tell-of-load! permit! permit-part! permission-of permission-at-load asks-at-load? level-for allow-for-now! forget-for-now! spend! declare-reach! ask-with! near-with!
          (struct-out permission-question) take-question-of! ask-again-after! call-starting asked-now?)
 
 ;; ---- which there are --------------------------------------------------------------------------------
@@ -89,6 +89,12 @@
          [(each) (not (hash-ref (unbox answers) (list part request 'next) #f))]
          [else #f])))
 
+;; Says what a part that was loaded may do by being there, where the person wants to be told and not asked.
+(define (tell-of-load! part requests own?)
+  (for ([q (in-list requests)])
+    (define permission (permission-at-load q))
+    (when (and permission (eq? 'tell (level-for permission own?))) (tell-once part q))))
+
 ;; ---- asking ------------------------------------------------------------------------------------------
 
 ;; For the window. part: its id. own?: whether it is the person's own. how: 'command, 'start or 'work, of which the first two are done again when the person
@@ -102,7 +108,7 @@
 (define (near-with! f) (only-kernel 'near-with!) (set-box! near f))
 (define (near? path)
   (with-handlers ([exn:fail? (lambda (_) #f)])
-    (for/or ([p (in-list (call-in-kernel (unbox near)))]) (below? path p))))
+    (call-in-kernel (lambda () (for/or ([p (in-list ((unbox near)))]) (below? path p))))))
 
 ;; Questions that the person has before them: (part . request) -> what to call with the answer.
 (define open-questions (box (hash)))
@@ -110,8 +116,9 @@
 
 (define (ask! q on-answer)
   (define key (cons (permission-question-part q) (permission-question-request q)))
-  (define first? #f)
-  (swap! open-questions (lambda (h) (set! first? (not (hash-has-key? h key))) (hash-update h key (lambda (all) (append all (list on-answer))) '())))
+  (define mine (box-immutable on-answer))       ; one of its own, also when the same is asked twice
+  (swap! open-questions (lambda (h) (hash-update h key (lambda (all) (append all (list mine))) '())))
+  (define first? (eq? mine (first (hash-ref (unbox open-questions) key (lambda () (list #f))))))
   (define once (make-semaphore 1))
   (define (answer! v)
     (when (semaphore-try-wait? once)
@@ -119,7 +126,7 @@
       (when (and v (eq? (permission-question-level q) 'once))
         (change-file! (lambda (f) (kernel-file-allow f (allowed (car key) (cdr key) (and (string? v) v))))))
       (swap! open-questions (lambda (h) (hash-remove h key)))
-      (for ([tell (in-list waiting)]) (tell v))))
+      (for ([tell (in-list waiting)]) ((unbox tell) v))))
   (when first?
     (call-in-kernel
      (lambda ()
@@ -157,7 +164,13 @@
   (if (and (memq (car request) '(file folder)) (near? (written-path (cadr (grant-request g))))) #f (ask)))
 (define (grant-own? g) (for/or ([o (in-list (loaded-owners))]) (and (eq? (owner-id o) (grant-holder g)) (its-own? o))))
 
-(define (allow-or-ask part request permission own?)
+;; For what the window's program does for a part on its word, such as opening a link. again: does it, when the person has allowed it after this was refused.
+(define (permit-part! o request again)
+  (only-kernel 'permit-part!)
+  (when (and (held? o) (not (eq? (owner-from o) 'shipped)) (unbox asker) (current-home))
+    (void (allow-or-ask (owner-id o) request (permission-of request) (its-own? o) again))))
+
+(define (allow-or-ask part request permission own? [do-it #f])
   (define f (home-kernel-file))
   (define level (level-for permission own? f))
   (define kept (and (eq? level 'once) (allowed-for-good f part request)))
@@ -191,16 +204,18 @@
              [(list #f) (refuse exn:fail:kernel:refused)]
              [(list v) (and (string? v) v)])]
           [else
-           (case how
+           (if do-it
+               (ask! q (lambda (v) (when v (do-it))))
+               (case how
              [(start) (ask-again-after! q again)]
              [(command) (swap! after-runs (lambda (h) (if (hash-has-key? h run) h (hash-set h run q))))]
-             [else (ask-again-after! q void)])
+             [else (ask-again-after! q void)]))
            (raise (exn:fail:kernel:refused:asking (format "~a needs your permission first: ~a" part (request-short request)) (current-continuation-marks)))])])]))
 (define (tell-once part request)
   (define key (cons part request))
   (unless (hash-has-key? (unbox told) key)
     (swap! told (lambda (h) (hash-set h key #t)))
-    (report! (report 'info kernel-owner part (format "~a: ~a" part (request-short request)) 'permission))))
+    (report! (report 'info kernel-owner part (request-short request) 'permission))))
 
 ;; What it did, in a few words.
 (define (request-short q)
@@ -211,5 +226,6 @@
     [(list 'program name) (format "run the program ~a" name)]
     [(list 'environment name) (format "read the environment variable ~a" name)]
     ['(clipboard-read) "read the clipboard"]
+    ['(full) "do all that you can on this computer"]
     ['(open-with-system) "open something in another program"]
     [_ (format "~s" q)]))

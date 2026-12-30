@@ -1,7 +1,7 @@
 #lang racket/base
 ;; For the program that has the window: the libraries it offers to parts, and a part's code on the window's thread
 ;; (docs/ELEMENTS.md, docs/KERNEL.md §9.7).
-(require racket/contract/base "private/ambient.rkt" "private/compartment.rkt" "private/grant.rkt" "private/invoker.rkt" "private/libraries.rkt" (only-in "private/permission.rkt" ask-with! declare-reach! near-with! permission-question? permission-question-part permission-question-own? permission-question-request permission-question-permission permission-question-how permission-question-level) (only-in "private/part.rkt" every-name-for-parts file-that-defines names-for-parts))
+(require racket/contract/base "private/ambient.rkt" "private/compartment.rkt" "private/grant.rkt" "private/invoker.rkt" "private/libraries.rkt" (only-in "private/permission.rkt" ask-with! declare-reach! near-with! permit-part! permission-question? permission-question-part permission-question-own? permission-question-request permission-question-permission permission-question-how permission-question-level) (only-in "private/part.rkt" every-name-for-parts file-that-defines names-for-parts))
 (provide
  (contract-out
   [offer-library! (->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)]
@@ -22,6 +22,7 @@
   [near-with! (-> (-> (listof path?)) void?)]        ; gives the folders and files that no question is asked about
   ;; That a command or a service of the program's reaches outside without asking the person itself.
   [declare-reach! (-> symbol? symbol? (or/c 'files 'network 'programs 'secrets 'full) void?)]
+  [permit-part! (-> owner? known-request? (-> any) void?)]      ; before the program does something for a part on its word; raises when the person has to be asked, and does it when they allow it
   [permission-question? (-> any/c boolean?)]
   [permission-question-part (-> permission-question? symbol?)]
   [permission-question-own? (-> permission-question? boolean?)]

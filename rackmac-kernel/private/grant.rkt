@@ -65,7 +65,8 @@
 (define (found-program name)
   (define ending (if (eq? (system-type) 'windows) ".exe" ""))
   (define places (cons name (if (eq? (system-type) 'windows) '() (for/list ([folder (in-list '("/opt/homebrew/bin" "/usr/local/bin"))]) (build-path folder name)))))
-  (define p (for/or ([place (in-list places)]) (find-executable-path (if (path? place) place (string-append place ending)))))
+  ;; as the kernel, since a door may ask on a part's thread, which may not look for files
+  (define p (call-in-kernel (lambda () (for/or ([place (in-list places)]) (find-executable-path (if (path? place) place (string-append place ending)))))))
   (and p (path->string (simplify-path (path->complete-path p) #f))))
 
 ;; What a manifest's `provides` asks for, or #f.

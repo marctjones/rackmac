@@ -34,6 +34,7 @@
   [exn:fail:kernel? (-> any/c boolean?)]
   [exn:fail:kernel:unknown? (-> any/c boolean?)]
   [exn:fail:kernel:refused? (-> any/c boolean?)]
+  [exn:fail:kernel:refused:asking? (-> any/c boolean?)]        ; the person is asked whether the part may, and has not answered yet
   [exn:fail:kernel:owner? (-> any/c boolean?)]
   [exn:fail:kernel:owner-owner (-> exn:fail:kernel:owner? owner?)]
   [exn:fail:kernel:owner-cause (-> exn:fail:kernel:owner? any/c)]

@@ -5,23 +5,25 @@
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-dirs? app-paths)
          "../rackmac-kernel/main.rkt" "error-place.rkt" "files.rkt" "recovery.rkt" "settings.rkt" "start.rkt")
 
-(define state/c (or/c 'on 'changed 'off 'stopped 'not-allowed 'failed 'safe-mode))
+(define state/c (or/c 'on 'changed 'off 'stopped 'not-allowed 'not-on 'failed 'safe-mode))
 (provide
  (contract-out
   [every-part string?]                                             ; what a part can do that was given nothing, for the person
   [folders (-> app-dirs?)]
   [parts-folder (-> path?)]
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
-  ;; failed too often; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
+  ;; failed too often; 'not-on is not loaded yet, and is on at the next start; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
   ;; place: the file and the line where that was, or #f.
   ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f.
   ;; patches: when it is Rackmac's own with definitions that the person changed (own-definitions.rkt), each with what Rackmac's own says now, or #f when that is gone.
+  ;; whose: 'own, 'changed when another program than Rackmac has changed the files of the person's own, or 'other.
   [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [place (or/c #f (cons/c path? exact-positive-integer?))] [copy (or/c #f 'current 'older)]
-                    [patches (listof (cons/c patch? (or/c #f part-definition?)))])]
+                    [patches (listof (cons/c patch? (or/c #f part-definition?)))] [whose (or/c 'own 'changed 'other)])]
   [own-parts (-> (listof own-part?))]
   [shipped-parts (-> (listof symbol?))]                            ; Rackmac's own, also those that a copy is used for
   [part-of-file (-> path-string? (or/c #f path?))]                 ; the folder of the person's part that the file is in
   [approval-for (-> path-string? (or/c #f approval?))]             ; of what the part's files say now
+  [change-own-files! (-> path? (-> any) any)]
   [stray-approvals (-> (listof approval?))]                        ; of parts that are in the folder no more
   [withdraw! (-> symbol? void?)]
   ;; A service that a part of the person's offers. offers: the ids of those parts. chosen: the one that provides it, or #f for Rackmac's own.
@@ -34,7 +36,7 @@
   [go-back! (-> symbol? (listof refused-call?))]))                 ; to Rackmac's own; gives the changes that no longer fit
 
 (define known/c request?)
-(struct own-part (id path state requests problem place copy patches) #:transparent)
+(struct own-part (id path state requests problem place copy patches whose) #:transparent)
 (struct replaceable (service doc offers chosen trial?) #:transparent)
 
 (define every-part
@@ -51,10 +53,9 @@
 (define (copy? o) (and (persons? o) (memq (owner-id o) (shipped-parts)) #t))
 
 (define (own-parts)
-  (define approvals (approvals-now))
-  (for/list ([path (in-list (parts-in (parts-folder)))]) (standing path approvals)))
+  (for/list ([path (in-list (parts-in (parts-folder)))]) (standing path)))
 
-(define (standing path approvals)
+(define (standing path)
   (define owner (loaded-from path))
   (define-values (manifest hash)
     (with-handlers ([exn:fail? (lambda (e) (values (exn-message e) #f))]) (read-part-manifest path)))
@@ -63,16 +64,17 @@
   (cond
     [(string? manifest)
      (define id (cond [owner (owner-id owner)] [patched (car patched)] [else (string->symbol (path->string (file-name-from-path path)))]))
-     (own-part id path (cond [owner 'changed] [(and patched (part-off? id)) 'off] [else 'failed]) (if owner (owner-requests owner) '()) manifest #f #f patches)]
+     (own-part id path (cond [owner 'changed] [(and patched (part-off? id)) 'off] [else 'failed]) (if owner (owner-requests owner) '()) manifest #f #f patches 'other)]
     [else
      (define id (part-manifest-id manifest))
-     (define approval (findf (lambda (a) (equal? (approval-hash a) hash)) approvals))
+     (define approval (approval-for path))
+     (define question (and (not owner) (part-question path)))
      (define state
-       (cond [owner (if approval 'on 'changed)]
+       (cond [owner (if (equal? (loaded-hash owner) hash) 'on 'changed)]
              [(safe-mode?) 'safe-mode]
              [(part-off? id) 'off]
              [(or (turned-off? id) (let ([r (last-problem owner id path)]) (and r (eq? (report-detail r) 'turned-off)))) 'stopped]
-             [approval 'failed]
+             [(not question) (cond [(asked-now? id) 'not-allowed] [(last-problem owner id path) 'failed] [else 'not-on])]
              [else 'not-allowed]))
      (define problem (last-problem owner id path))
      (own-part id path state
@@ -82,7 +84,8 @@
                (and problem (report-message problem))
                (and problem (report-place problem))
                (copy-standing manifest)
-               patches)]))
+               patches
+               (part-standing path))]))
 
 (define (copy-standing manifest)
   (define copied (part-manifest-copy-of manifest))
@@ -110,9 +113,12 @@
 
 ;; ---- approvals --------------------------------------------------------------------------------------
 
-(define (approval-for path)
-  (define-values (_manifest hash) (read-part-manifest path))
-  (findf (lambda (a) (equal? (approval-hash a) hash)) (approvals-now)))
+(define approval-for approval-of)
+;; Changes files of the person's part for them. It stays their own when it was, and is when Rackmac makes it.
+(define (change-own-files! folder change)
+  (define theirs? (or (not (file-exists? (build-path folder "part.rktd"))) (eq? 'own (part-standing folder))))
+  (begin0 (change)
+          (when (and theirs? (file-exists? (build-path folder "part.rktd"))) (claim-part! folder))))
 
 (define (stray-approvals)
   (define here (map own-part-id (own-parts)))
@@ -121,6 +127,7 @@
 ;; The part is ended, and asks again before it is loaded the next time.
 (define (withdraw! id)
   (for ([a (in-list (approvals-now))] #:when (eq? (approval-part a) id)) (withdraw-approval! a))
+  (disown-part! id)
   (for ([o (in-list (loaded-owners))] #:when (and (eq? (owner-id o) id) (eq? (owner-from o) 'person)))
     (cond [(copy? o) (void (turn-off-part! id))   ; which has Rackmac's own back first
                      (turn-on-part! id)]

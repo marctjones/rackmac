@@ -4,7 +4,7 @@
 (require racket/list racket/match
          "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "live.rkt" "owning.rkt" "part.rkt" "permission.rkt" "provide.rkt" "registry.rkt" "service.rkt")
 (provide (struct-out question) part-question source-question request-words answer-question! program-from-before
-         approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! approval-of forget-permissions! permissions-of own-now? level-now set-level!)
+         approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! approval-of forget-permissions! permissions-of level-now set-level!)
 
 ;; part: its id. hash: of the content that is asked about. requests: what it asks for. before: which of these were approved for
 ;; other content of a part with this id, so that a prompt can show what is new. whose: 'own for the person's own, where only what is restricted and is used by
@@ -50,6 +50,7 @@
   (define written (and own? (read-part-source path)))
   (when (and own? (not (equal? (part-source-hash written) (question-hash q)))) (raise-refused "the files of ~a have changed since you were asked" id))
   (when own? (claim-part! path #:elsewhere? mine? #:written written))
+  (when (eq? (question-whose q) 'changed) (unless own? (disown-part! id)))      ; it is somebody else's now
   (define left-out (remove* (map asked-for approved) (question-requests q)))
   (define a (make-approval (question-hash q) id (if own? (remove* left-out (all-requests written #t)) approved)))
   (define (earlier? old) (eq? (approval-part old) id))
@@ -65,12 +66,12 @@
 
 ;; ---- what the Parts window shows and changes ----
 
-(define (own-now? id) (and (kernel-file-own (home-kernel-file) id) #t))
 ;; What the part was allowed for good when it used it, as requests.
 (define (permissions-of id) (map allowed-request (kernel-file-allowed (home-kernel-file) id)))
 (define (forget-permissions! id)
   (only-kernel 'forget-permissions!)
   (forget-for-now! id)
+  (spend! id)
   (change-file! (lambda (f) (kernel-file-forget f id))))
 ;; name: `all`, a permission, or `others`. #f for a permission that is as `all` says.
 (define (level-now name) (kernel-file-level (home-kernel-file) name))
