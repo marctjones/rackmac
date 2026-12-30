@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What reads a file format or asks a language model is loaded when that is first needed, and not when Rackmac starts (#1077, late.rkt).
-(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" "support.rkt" (only-in "../printing.rkt"))
+(require "isolated.rkt" rackunit racket/path racket/runtime-path (only-in "../docx.rkt" new-docx) "../files.rkt" (only-in "../late.rkt" late-used load-late-soon!) "support.rkt" (only-in "../printing.rkt"))
 (define-runtime-path root "../..")
 
 (define libraries '("rackmac-docx/main.rkt" "rackmac-odf/main.rkt" "rackmac-rtf/main.rkt" "rackmac-iwork/main.rkt" "rackmac-old-office/doc.rkt" "rackmac-docling/main.rkt"
@@ -18,6 +18,19 @@
   (open-file! (put! "table.csv" "Name,Price\nTea,3.50\n"))
   (until "the table" (lambda () (member "rackmac-sheets/main.rkt" (loaded))))
   (check-false (member "rackmac-docx/main.rkt" (loaded))))
+
+(test-case "what a run used can be loaded before it is called for, and that does not count as use"
+  (define sheets (filter (lambda (n) (regexp-match? #rx"sheets-work" n)) (late-used)))
+  (check-pred pair? sheets)
+  (define before (late-used))
+  (thread-wait (load-late-soon! (append '("no such module" "(submod)") before)))
+  (check-equal? (late-used) before)
+  ;; one that nobody called for: the same name with the other library
+  (define pdf (path->string (simple-form-path (build-path root "rackmac-shell/pdf-program.rkt"))))
+  (check-false (member "rackmac-pdf/main.rkt" (loaded)))
+  (thread-wait (load-late-soon! (list (format "~s ~s" (string->path pdf) '|late ../rackmac-pdf/main.rkt|))))
+  (check-not-false (member "rackmac-pdf/main.rkt" (loaded)))
+  (check-equal? (late-used) before))
 
 (test-case "a note loads what makes slides when it is a deck"
   (open-file! (put! "plain.md" "---\ntitle: Tea\n---\n\n# Tea\n\n---\n\nGreen\n"))
