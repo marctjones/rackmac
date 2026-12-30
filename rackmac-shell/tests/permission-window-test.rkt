@@ -2,7 +2,7 @@
 ;; What the person sees when a part uses what is restricted (docs/TRUST.md §17): the question, the bar for work that goes on by itself, and how often they are asked.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" window-close!)
-         (only-in "../../rally/rally/test.rkt" click! find find-all test-files-calls)
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/window.rkt" permit-part!)
          "../approvals.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt" "../permission-window.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -49,7 +49,7 @@
 (test-case "closing the question allows nothing"
   (forget-permissions! 'fetch)
   (try! 'fetch)
-  (window-close! (asked!))
+  (headless-close-box! (asked!))
   (turns)
   (check-equal? (permissions-of 'fetch) '())
   (check-false (asked-now? 'fetch)))
@@ -120,7 +120,6 @@
   (define opened #f)
   (define (go!) (set! opened #t))
   (check-exn exn:fail:kernel:refused:asking? (lambda () (permit-part! (owner-named 'later) '(open-with-system) go!)))
-  (when (not (permission-window)) (until "the bar" (lambda () (says? shell #rx"is waiting for your permission"))) (press-button shell "Answer\u2026"))
   (check-true (says? (asked!) #rx"can be sent there"))
   (press-button (permission-window) "Allow")
   (until "it" (lambda () opened))

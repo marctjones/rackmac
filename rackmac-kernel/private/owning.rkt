@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Whose code a part is (docs/TRUST.md §17). A part is the person's own when it was made in Rackmac, or when they said that it is; then what it asks for that is not restricted
 ;; is given unasked, also when it has changed. A file of it that something else than Rackmac wrote makes it someone else's, until they say that it is theirs.
-(require racket/list racket/path
+(require racket/file racket/list racket/path
          "grant.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "part.rkt" "unasked.rkt")
 (provide own-part-in owned-known? part-standing claim-part! disown-part! own-file-written! all-requests standing-approval)
 
@@ -11,15 +11,19 @@
   (define its (kernel-file-own f (part-manifest-id (part-source-manifest written))))
   (and its (equal? (owned-part-folder its) (folder-name path)) its))
 ;; Whether its files are as Rackmac last knew them, but for those that are gone, or the person said that they change them elsewhere too.
-(define (owned-known? its written) 
-  (or (owned-part-elsewhere? its) (for/and ([f (in-list (part-source-files written))]) (and (member f (owned-part-files its)) #t))))
+(define (owned-known? its written) (known? its (part-source-files written)))
+(define (known? its files) (or (owned-part-elsewhere? its) (for/and ([f (in-list files)]) (and (member f (owned-part-files its)) #t))))
 
 ;; 'own, 'changed when something else than Rackmac has written the files of what is the person's own, or 'other.
 (define (part-standing path)
   (define full (simplify-path (path->complete-path path)))
-  (define written (read-part-source full))
-  (define its (own-part-in (home-kernel-file) written full))
-  (cond [(not its) 'other] [(owned-known? its written) 'own] [else 'changed]))
+  (define its (findf (lambda (o) (equal? (owned-part-folder o) (folder-name full))) (all-owned (home-kernel-file))))
+  (cond [(not its) 'other] [(known? its (files-now full)) 'own] [else 'changed]))
+;; Of the part's folder as they are, also when no part can be read from them.
+(define (files-now folder)
+  (for/list ([p (in-list (if (directory-exists? folder) (directory-list folder #:build? #t) (list folder)))]
+             #:when (and (file-exists? p) (or (path-has-extension? p #".rkt") (equal? (folder-name p) "part.rktd"))))
+    (list (folder-name p) (content->hash (file->bytes p)))))
 
 ;; Says that the part in the folder is the person's own, with its files as they are now. elsewhere?: they also change it outside Rackmac.
 (define (claim-part! path #:elsewhere? [elsewhere? #f] #:written [written (read-part-source path)])

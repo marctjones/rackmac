@@ -97,8 +97,8 @@
 
 ;; ---- asking ------------------------------------------------------------------------------------------
 
-;; For the window. part: its id. own?: whether it is the person's own. how: 'command, 'start or 'work, of which the first two are done again when the person
-;; allows it. level: 'each or 'once.
+;; For the window. part: its id. own?: whether it is the person's own. how: 'command, 'start or 'act, for one thing that the person had it do, which are done when
+;; the person allows it; or 'work. level: 'each or 'once.
 (struct permission-question (part own? request permission how level) #:transparent)
 ;; Given the question, and a procedure that takes the answer once: #f, #t, or the path of the program, as a string, when that was asked for by name.
 (define asker (box #f))
@@ -191,10 +191,10 @@
        [else
         (define again (hash-ref (unbox starting) part #f))
         (define run (current-run-id))
-        (define how (cond [(not (visit-now)) 'work] [again 'start] [run 'command] [else 'work]))
+        (define how (cond [do-it 'act] [(not (visit-now)) 'work] [again 'start] [run 'command] [else 'work]))
         (define q (permission-question part own? request permission how (if (eq? level 'each) 'each 'once)))
         (cond
-          [(not (visit-now))
+          [(and (not do-it) (not (visit-now)))
            (define reply (make-channel))
            (define me (current-thread))
            (ask! q (lambda (v)

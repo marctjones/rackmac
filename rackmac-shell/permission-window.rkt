@@ -97,6 +97,7 @@
                                (text (case (permission-question-how q)
                                        [(command) "The command has stopped, and what it had changed is put back. It runs again when you allow this."]
                                        [(start) "The part is not on yet. It is turned on when you allow this."]
+                                       [(act) "It is done when you allow this."]
                                        [else "Only this part of its work waits for your answer."])
                                      #:font 'caption #:foreground 'text-2 #:wrap? #t)
                                (text (string-append (if (eq? 'each (permission-question-level q)) "You are asked this each time. " "You are asked this once for this part. ")

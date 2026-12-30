@@ -28,7 +28,7 @@
   [permission-question-own? (-> permission-question? boolean?)]
   [permission-question-request (-> permission-question? known-request?)]
   [permission-question-permission (-> permission-question? symbol?)]
-  [permission-question-how (-> permission-question? (or/c 'command 'start 'work))]
+  [permission-question-how (-> permission-question? (or/c 'command 'start 'act 'work))]
   [permission-question-level (-> permission-question? (or/c 'each 'once))]))
 (define (handed-over? v) (in-place? v))
 (define (handed-over-ended? v) (and (in-place? v) (in-place-ended? v)))
