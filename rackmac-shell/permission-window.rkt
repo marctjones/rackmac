@@ -37,7 +37,9 @@
            (for*/list ([r (in-hash-values (workspace-documents (current-workspace)))] [source (in-value (document-record-source r))] #:when (path? source)) source))))
 
 ;; What does on a part's word what the person is asked about when a part does it itself.
-(for ([its '((command open-link network) (command open-listed-file programs) (command show-in-folder programs) (service assistant network))])
+(for ([its '((command open-link network) (command open-listed-file programs) (command show-in-folder programs)
+                ;; they put what was copied in any program into the document, where the part can read it (#1063)
+                (command paste-as-markdown secrets) (command paste-formatted secrets) (command paste-with-formatting secrets) (service assistant network))])
   (declare-reach! (first its) (second its) (third its)))
 
 (define (answered! a answer)

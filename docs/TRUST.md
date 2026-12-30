@@ -408,7 +408,7 @@ Taking a name that is somebody else's, and standing in for a service, are writte
 
 - **When a door is used** (`permit!` in `private/permission.rkt`). In a command, the command ends, what it had changed is put back, and it is run again when the person allows it. So nothing waits, and the window goes on. Work on a thread
   of the part's own waits for the answer; Stop ends the wait. While a part starts, it is not loaded, and is loaded when the person allows it.
-- **When the part is loaded**, for what acts by being there: `full`, and going round a command, a service or a function that reaches outside. Going round a function of a part is asked as whatever that part may do. That closes the way round
+- **When the part is loaded**, for what acts by being there: `full`, and using or going round a command, a service or a function that reaches outside, or that pastes what was copied. Going round a function of a part is asked as whatever that part may do. That closes the way round
   through a change to one of Rackmac's own parts: a changed copy, a patch and a wrap run as the person's part and not as Rackmac's own, and none of them gets access that was not asked for.
 
 The question is in a window of its own. It comes to the front for what the person has just begun. For work that goes on by itself a bar in the main window says that a part is waiting, and takes no keyboard.

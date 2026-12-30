@@ -115,6 +115,15 @@
   (check-false (asking-window))
   (check-equal? (part-standing folder) 'own))
 
+(test-case "having Rackmac do what is restricted is asked as if the part did it itself, before it is on"
+  (define folder (make-own-command! "Paster"))
+  (change-own-files! folder (lambda () (display-lines-to-file '("#lang rackmac/part" "(define-command (paster ctx) \"Pastes.\" (run-named-command 'paste-as-markdown ctx))") (build-path folder "main.rkt") #:exists 'truncate)))
+  (define q (part-question folder))
+  (check-true (question? q))
+  (check-equal? (question-requests q) '((call (command paste-as-markdown))))
+  (check-equal? (permission-of '(call (command open-link))) 'network)
+  (check-false (permission-of '(call (command undo)))))
+
 (test-case "a link that a part has opened is asked about as if it opened it itself, and Rackmac's own is not"
   (define (owner-named id) (findf (lambda (o) (eq? (owner-id o) id)) (loaded-owners)))
   (define opened #f)
