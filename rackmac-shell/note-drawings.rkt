@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Draws the charts and the diagrams of a note (note-blocks.rkt), in its window and in what it is exported to.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/draw.rkt" draw-label! fill-path! fill-rect! fill-rounded-rect! font gfx? path stroke-line! stroke-rounded-rect! text-size)
+         (only-in "../rally/rally/draw.rkt" call-with-transform draw-label! fill-path! fill-rect! fill-rounded-rect! font gfx? path stroke-line! stroke-rounded-rect! text-size)
          "../rackmac-markdown/flowchart.rkt" "late.rkt")
 (require-late "../rackmac-sheets/chart.rkt" chart?)
 (require-late "chart-paint.rkt" paint-chart!)
@@ -20,25 +20,25 @@
 ;; ---- diagrams ---------------------------------------------------------------------------------------
 
 (define words-size 13)
-(define (words-font scale) (font #:size (* scale words-size)))
+(define words-font (font #:size words-size))
 (define-values (paper ink line-color box-fill box-line) (values "#ffffff" "#202020" "#5a5a5a" "#eaf1fb" "#4472c4"))
 (define (lines-of s) (string-split s "\n" #:trim? #f))
-(define ((size-in f) s)
+(define (size-in s)
   (for/fold ([w 0] [h 0]) ([l (in-list (lines-of s))])
-    (define-values (its high) (text-size (if (string=? l "") " " l) f))
+    (define-values (its high) (text-size (if (string=? l "") " " l) words-font))
     (values (max w its) (+ h high))))
 
-(define (diagram-drawing f) (lay-out-flowchart f (size-in (words-font 1))))
+(define (diagram-drawing f) (lay-out-flowchart f size-in))
 (define (diagram-scale d most) (min 1 (/ (max 1 most) (drawing-w d))))      ; a wide one is made smaller, and none larger
 
-(define (centred! g s x y f)
-  (define-values (_w h) ((size-in f) s))
+(define (centred! g s x y)
+  (define-values (_w h) (size-in s))
   (for/fold ([y (- y (/ h 2))] #:result (void)) ([l (in-list (lines-of s))])
-    (define-values (w high) (text-size (if (string=? l "") " " l) f))
-    (draw-label! g l (- x (/ w 2)) y f ink)
+    (define-values (w high) (text-size (if (string=? l "") " " l) words-font))
+    (draw-label! g l (- x (/ w 2)) y words-font ink)
     (+ y high)))
 
-(define (draw-node! g p f)
+(define (draw-node! g p)
   (define n (placed-node p))
   (define-values (x y w h) (values (placed-x p) (placed-y p) (placed-w p) (placed-h p)))
   (define-values (left top) (values (- x (/ w 2)) (- y (/ h 2))))
@@ -53,7 +53,7 @@
     [(circle stadium) (rounded! (/ (min w h) 2))]
     [(round) (rounded! 8)]
     [else (rounded! 1)])
-  (centred! g (node-words n) x y f))
+  (centred! g (node-words n) x y))
 
 (define (draw-route! g r)
   (define e (route-edge r))
@@ -76,27 +76,20 @@
   (define (side s) (list 'line (+ (car tip) (* -9 dx) (* s 4 dy)) (+ (cdr tip) (* -9 dy) (* s -4 dx))))
   (fill-path! g line-color (path (list (list 'move (car tip) (cdr tip)) (side 1) (side -1) '(close))) 0 0))
 ;; In the middle of its line, on paper so that the line does not cross them.
-(define (draw-words! g r f)
+(define (draw-words! g r)
   (define s (edge-words (route-edge r)))
   (when s
     (define points (route-points r))
     (define i (quotient (sub1 (length points)) 2))
     (define-values (a b) (values (list-ref points i) (list-ref points (add1 i))))
     (define-values (x y) (values (/ (+ (car a) (car b)) 2) (/ (+ (cdr a) (cdr b)) 2)))
-    (define-values (w h) ((size-in f) s))
+    (define-values (w h) (size-in s))
     (fill-rect! g paper (- x (/ w 2) 3) (- y (/ h 2)) (+ w 6) h)
-    (centred! g s x y f)))
+    (centred! g s x y)))
 
-;; Rally draws nothing at another size, so the places are made smaller, and the words are drawn in a smaller font.
-(define (scaled d k)
-  (struct-copy drawing d
-               [nodes (for/list ([p (in-list (drawing-nodes d))]) (placed (placed-node p) (* k (placed-x p)) (* k (placed-y p)) (* k (placed-w p)) (* k (placed-h p))))]
-               [routes (for/list ([r (in-list (drawing-routes d))])
-                         (route (route-edge r) (for/list ([p (in-list (route-points r))]) (cons (* k (car p)) (* k (cdr p))))))]))
-(define (draw-diagram! g whole w)
-  (define k (diagram-scale whole w))
-  (define d (if (= k 1) whole (scaled whole k)))
-  (define f (words-font k))
-  (for ([r (in-list (drawing-routes d))]) (draw-route! g r))
-  (for ([p (in-list (drawing-nodes d))]) (draw-node! g p f))
-  (for ([r (in-list (drawing-routes d))]) (draw-words! g r f)))
+(define (draw-diagram! g d w)
+  (call-with-transform g 0 0 #:scale (diagram-scale d w)
+    (lambda ()
+      (for ([r (in-list (drawing-routes d))]) (draw-route! g r))
+      (for ([p (in-list (drawing-nodes d))]) (draw-node! g p))
+      (for ([r (in-list (drawing-routes d))]) (draw-words! g r)))))

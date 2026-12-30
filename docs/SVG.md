@@ -42,11 +42,10 @@ A color that nobody knows is as if it were not said, so the one around it or bla
 `rackmac-svg/` reads a file into plain steps (`drawing.rkt`), in Racket alone: `tree.rkt` the elements, `css.rkt` and `style.rkt` how they look, `values.rkt` numbers and colours, `steps.rkt` paths and shapes, `outline.rkt` lines and the rule
 evenodd as outlines to fill, `bounds.rkt` the box round what is drawn, `effects.rkt` filters as steps, `reader.rkt` the rest. `rackmac-shell/svg-paint.rkt` draws the steps with Rally at the size asked for, and keeps what it made for that size.
 
-Rally fills paths by the nonzero rule, cuts to rectangles, and has level text (rally #491). So lines and evenodd are worked out as outlines, which stay sharp. **Clips of other shapes, masks, radial gradients, turned text and turned pictures are worked out
-as pixels** in `svg-pixels.rkt`, for the screen's own pixels, again at each size. When Rally has them, that file can go. **Shadows, blur and blend modes** are done to pixels too, in `svg-effects.rkt`: Rally can blur an
-element but not a part of a drawing (#1003). What is only seen blurred is made with fewer pixels, which nobody can see.
+Lines and the rule evenodd are worked out as outlines, which stay sharp. Clips of other shapes, masks, gradients, turned text and turned pictures are Rally's own calls. **Shadows, blur and blend modes** are done
+to pixels, in `svg-effects.rkt`, for the screen's own pixels, again at each size: Rally can blur an element but not a part of a drawing (#1003). What is only seen blurred is made with fewer pixels, which nobody can see.
 
-A drawing with more than 60,000 steps, where a mask, a radial gradient or an effect counts for as many as 20,000 by how large it is, would hold the window up, so it is drawn once in the background, 3,000 pixels wide or high, and shown as a picture. It is soft when zoomed far in. Of very many masks the later ones are rougher, and layers more than 20 deep in one another are drawn as one. Effects are worked out in fewer pixels the more steps they have, and when there have been very many, the shapes that are left are drawn without theirs. A filter that lights all of a thing is left out; one that only adds a shine loses the shine.
+A drawing with more than 60,000 steps, where a mask counts for as many as 2,200 and an effect for 20,000 and more by how large it is, would hold the window up, so it is drawn once in the background, 3,000 pixels wide or high, and shown as a picture. It is soft when zoomed far in. Layers more than 20 deep in one another are drawn as one. Effects are worked out in fewer pixels the more steps they have, and when there have been very many, the shapes that are left are drawn without theirs. A filter that lights all of a thing is left out; one that only adds a shine loses the shine.
 
 ## 5. Changing one
 

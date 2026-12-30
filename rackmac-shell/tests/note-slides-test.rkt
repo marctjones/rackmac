@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/rally/editor.rkt" selection-single sel-range-head selection-main)
          (only-in "../../rally/rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
-         (only-in "../../rally/rally/test.rkt" click! find headless-window-key! window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" click! find headless-kept-awake headless-window-key! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../full-screen.rkt" (only-in "../printing.rkt") (only-in "../note-decks.rkt" deck-edit) "../window.rkt" "../workspace.rkt"
          (only-in "../../rackmac-pptx/main.rkt" open-presentation presentation-count))
 
@@ -70,6 +70,7 @@
   (define (place) (signal-peek (show-at its)))
   (define (comes-to its) (until (format "slide and step ~a" its) (lambda () (equal? (list (place) (step)) its))))
   (comes-to '(0 0))
+  (check-equal? (headless-kept-awake) '(("Showing slides" display)) "the display does not go dark during a talk")
   (headless-window-key! w 'right)
   (comes-to '(0 1))
   (headless-window-key! w 'right)
@@ -80,6 +81,7 @@
   (comes-to '(0 2))
   (headless-window-key! w 'escape)
   (until "the show to be over" (lambda () (not (running-show))))
+  (check-equal? (headless-kept-awake) '())
   (check-equal? (faults) '()))
 
 (define (written name) (let ([path (file name)]) (until name (lambda () (file-exists? path))) (file->bytes path)))

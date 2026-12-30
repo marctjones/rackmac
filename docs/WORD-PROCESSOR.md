@@ -4,6 +4,8 @@ _Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `eeaba22`). What is dec
 [FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is tested or measured yet** (section 6).
 Where this differs from [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md), which was written before documents and undo left the core, this document holds._
 
+What of this is Rally's and what is Rackmac's, and what each costs: [WORD-PROCESSING-IN-RALLY.md](WORD-PROCESSING-IN-RALLY.md).
+
 ## 1. What it is
 
 A `.docx` opens as a formatted text and is edited as one. Reading well comes first, then the ordinary editing. It is shown on its pages,

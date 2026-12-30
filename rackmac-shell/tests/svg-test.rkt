@@ -112,7 +112,33 @@
   (define turned (at "<image href='" two "' width='40' height='40' transform='translate(60 10) rotate(90)'/>"))
   (check-color turned 40 20 red)
   (check-color turned 40 40 blue)
-  (check-color turned 70 20 white))
+  (check-color turned 70 20 white)
+  (define slanted (at "<image href='" two "' width='40' height='40' transform='translate(50 5) rotate(30)'/>"))
+  (define shades (remove-duplicates (for/list ([x (in-range 20 85 1/2)]) (second (slanted x 12)))))
+  (check-true (for/or ([v shades]) (< 30 v 225)) "its edges are smooth"))
+
+(test-case "an oval gradient that is slanted and starts beside its middle, there and back"
+  (define look (at "<radialGradient id='g' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='20' fx='-10' fy='0' gradientTransform='translate(50 50) skewX(45)' spreadMethod='reflect'>" stops
+                   "</radialGradient><rect width='100' height='100' fill='url(#g)'/>"))
+  (check-color look 40 50 red)
+  (check-color look 69.8 50 blue)
+  (check-color look 30.2 50 blue)
+  (check-color look 69.8 69.8 blue)      ; straight below the middle, and moved by as much to the right
+  (check-color look 85 50 '(128 0 128)))     ; half of the way back
+
+(test-case "masks in one another, and more deeply than layers go"
+  (define (inside n) (format "<g mask='url(#m)'>~a</g>" (if (zero? n) "<rect width='100' height='100' fill='red'/>" (inside (sub1 n)))))
+  (for ([deep '(3 30)])
+    (define look (at "<mask id='m'><circle cx='50' cy='50' r='30' fill='white'/></mask>" (inside deep)))
+    (check-color look 50 50 red)
+    (check-color look 25 25 white)))
+
+(test-case "a picture that is turned is cut to its place too"
+  (define look (at "<image href='" two "' width='40' height='20' preserveAspectRatio='xMidYMid slice' transform='translate(60 10) rotate(90)'/>"))
+  (check-color look 50 20 red)
+  (check-color look 50 40 blue)
+  (check-color look 35 30 white)
+  (check-color look 65 30 white))
 
 ;; Pictures that say they are far too large, or are cut off.
 (test-case "a picture in it that cannot be read is said"
@@ -199,7 +225,7 @@
 
 (test-case "one with very much in it opens too, its words as well"
   (define view (open-file! (put! "busy.svg" (svg "<radialGradient id='g'>" stops "</radialGradient><text y='90' font-size='40'>HHHH</text>"
-                                                  (string-append* (make-list 80 "<rect width='100' height='40' fill='url(#g)'/>"))))))
+                                                  (string-append* (make-list 8 "<rect width='100' height='40' fill='url(#g)' style='mix-blend-mode:multiply'/>"))))))
   (define shown (second (computed view 'picture-shown)))
   (check-true (shown-picture? shown))
   (check-false (shown-picture-drawing shown))
