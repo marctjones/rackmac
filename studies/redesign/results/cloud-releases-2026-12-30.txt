@@ -40,6 +40,16 @@ What the tables don't have, measured apart:
   Both together (run 52823500008): 1404 for the ten, 1214 without in the same run. All taken back. A thread that is busy does slow the window: a call into a part takes 0.55 ms beside one and 1.6
   beside three, and 0.05 with none. But what the opening leaves to do is the same amount, and another order moves the delay to another letter.
   The scene looks every 3 ms whether the letter is there, which takes time from the window too, so these figures are somewhat high.
+  Then less work beside the letters, on Rally 0.74. What the opening leaves to do, each by itself on the Linux machine here: ten photos 215 ms, the look 37, spelling 30 with no checker, notes 8,
+  numbers 4, seven others 1 to 4. The first letter has some fifty questions to parts, and each waits for a turn of whatever is busy. On a Mac most of that is the spelling check of the whole file,
+  one call into the system for each line. GitHub's Mac, fifteen openings each, in turn, milliseconds, means (medians):
+                                                                      first ten letters   first letter   second
+    the photos read in the window's turns       (run 52832542548)     566 (518)           271            52
+    on a processor of their own                                       429 (431)           194            36
+    the spelling check goes on                  (run 52837712974)     725 (490)           316 (244)      111
+    it rests while somebody types, up to 1 s                          470 (456)           191 (206)      45
+  Only within a run can they be compared. Without the rest 7 of 15 openings had 780 to 1185 ms for the ten letters, with it none had more than 619.
+  The look takes 24 ms instead of 37: it found the breaks with a regular expression and asked the rope for each line. What it gives is the same, for four files.
 - After that a Mac is as quick as Linux here: 900 letters of the long Word file, median 22 ms and none over 100; plain text median 22.5, slowest 58.
 - Tried: the window shows a letter before the kernel has recorded it. Slower, 20.6 ms for 14.8 in the Word file and 11.6 for 9.8 in plain text (three runs each). Not taken.
 
