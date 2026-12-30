@@ -291,7 +291,12 @@
              (if ended (car ended) (watch))])))
   (worker-kill! w)
   (void (sync/timeout 2 reading))
-  (values (words) (or why (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory."))))
+  (define status (if why 0 (subprocess-status (worker-subprocess w))))
+  (define printed (words))
+  (values printed (or why
+                      (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory.")
+                      ;; a language says itself what went wrong, unless it did not even start
+                      (and (exact-integer? status) (not (zero? status)) (string=? printed "") (format "It ended with the code ~a and printed nothing." status)))))
 
 ;; Writes to `kept` what comes from the two ports, in the order that it comes, until both have ended or it is more than is read. What was printed goes before
 ;; what was printed as errors when both are there, and each begins on a line of its own. news: a semaphore to post for each piece.
