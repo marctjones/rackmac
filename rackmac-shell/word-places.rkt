@@ -32,7 +32,7 @@
 
 ;; The definitions and sections of the files that were read. A question about a document, such as whether a command is of use, has a tenth of a second, and one that is
 ;; stopped would leave nothing for the next: so nothing is read here later.
-(define noted (make-weak-hasheq))
+(define noted (make-ephemeron-hasheq))
 (define (note-file! bytes d) (hash-set! noted bytes (list (docx-definitions d) (sections-of d) (if (docx-adds-spaces? d) 'both 'larger))))
 (define (noted-of bytes) (hash-ref noted bytes (lambda () (error "rackmac: this .docx file was not read with read-docx"))))
 (define (definitions-of bytes) (first (noted-of bytes)))

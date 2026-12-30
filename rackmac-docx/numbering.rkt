@@ -137,7 +137,7 @@
 
 ;; A part's root parsed once: roots are immutable, and a document projected again after each edit
 ;; (projection.rkt's cache) passes the same ones.
-(define parses (make-weak-hasheq))
+(define parses (make-ephemeron-hasheq))
 (define (parsed root parse) (if root (hash-ref! parses root (lambda () (parse root))) (parse root)))
 
 ;; Counts the numbered paragraphs of one text, which are given in order. -> two procedures:

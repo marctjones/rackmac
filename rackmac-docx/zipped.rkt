@@ -13,7 +13,8 @@
   [remember-packed! (-> bytes? packed? void?)]))       ; that the first are what the second unpacks to, for as long as somebody has them
 
 (struct packed (file from to method crc size))
-(define origins (make-weak-hasheq))
+;; Ephemerons, as the packed bytes are in the whole file, and somebody who keeps something by that file may have the unpacked ones in it: each would hold the other.
+(define origins (make-ephemeron-hasheq))
 (define (remember-packed! content its) (hash-set! origins content its))
 (define (packed-origin content) (hash-ref origins content #f))
 

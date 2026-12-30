@@ -217,7 +217,7 @@
 
 ;; What the command would do is found in the document as it would be saved, so that a mark never says anything else than the command. Those of the last documents that were
 ;; asked about are kept, as the marks and the panel ask for the same ones.
-(define known-old (make-weak-hasheq))
+(define known-old (make-ephemeron-hasheq))
 (define old-references-in
   (kernels-own
    (lambda (document)
