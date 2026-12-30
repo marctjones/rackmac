@@ -73,7 +73,7 @@
     (set! now (offers (make-semaphore 1) 0))
     (connection-opened!
      (parameterize ([current-custodian home])
-       (open-door (lambda () (filter values (list (its-window)))) #:name application-name #:directory (doors-folder) #:ask ask-about-client #:operations operations #:without '("act"))))))
+       (open-door (lambda () (filter values (list (its-window)))) #:name application-name #:directory (doors-folder) #:ask ask-about-client #:operations operations #:window-access 'read)))))
 
 ;; Stop, and Escape, take back what an offer asks.
 (also-stops! (lambda () (unless (sync/timeout 0 (semaphore-peek-evt (offers-free now))) (close-review!))))

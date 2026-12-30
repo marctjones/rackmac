@@ -20,6 +20,6 @@
    about-parts))
 
 (define (serve! #:directory [directory (doors-folder)] #:in [in (current-input-port)] #:out [out (current-output-port)])
-  (serve-door application-name #:directory directory #:tools claude-code-tools #:without '("act") #:server "rackmac" #:version app-version #:instructions instructions #:in in #:out out))
+  (serve-door application-name #:directory directory #:tools claude-code-tools #:window-access 'read #:server "rackmac" #:version app-version #:instructions instructions #:in in #:out out))
 
 (module+ main (serve!))
