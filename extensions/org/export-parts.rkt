@@ -1,18 +1,18 @@
 #lang rackmac/part
 ;; What every export of an Org file goes by, whatever it writes (export.rkt, latex.rkt): the options, the macros, which headings and results go along, what a table is without the marks
 ;; that are for Org itself, and which footnotes were met. Nothing is run. It knows nothing of Rackmac.
-(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "include.rkt")
+(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "include.rkt" "citations.rkt")
 (provide (struct-out exported) (struct-out job) (struct-out part) begin-export left-out outline-of with-text option on? asked? keyword-words title-place title-parts
-         hidden-results no-result! exports-of element-lines fixed-lines export-kind drawer-shown? caption-of only-dates? only-picture item-tag table-shape inline-code note-number link-address picture-file)
+         in-note? hidden-results no-result! exports-of element-lines fixed-lines export-kind drawer-shown? caption-of only-dates? only-picture item-tag table-shape inline-code note-number link-address picture-file)
 
 ;; text: what was written. title: what `#+TITLE:` says, or #f. pictures: the files that are shown. missing: what could not go along, each a few words such as "2 results of code that is not run here".
 (struct exported (text title missing) #:transparent)
 
 ;; What the writing of one file goes by. for: 'markdown, 'latex, or 'pages for what becomes a Word file or a web page, where a reader never sees the marks. options: of `#+OPTIONS:`, name -> words.
 ;; notes: a box of the labels of the footnotes met so far, the latest first. left: a box of what is left out. header: what the header of a block of code says.
-;; code: the lines of a block, with those of other blocks that it takes into it.
-(struct job (s d tree for options character notes left header code))
-(define (with-text j s d) (job s d (org-text-tree d) (job-for j) (job-options j) (job-character j) (job-notes j) (job-left j) (job-header j) (job-code j)))
+;; code: the lines of a block, with those of other blocks that it takes into it. sources: how the file cites (citations.rkt).
+(struct job (s d tree for options character notes left header code sources))
+(define (with-text j s d) (job s d (org-text-tree d) (job-for j) (job-options j) (job-character j) (job-notes j) (job-left j) (job-header j) (job-code j) (job-sources j)))
 (define (option j name usual) (hash-ref (job-options j) name usual))
 (define (on? j name) (not (equal? (option j name "t") "nil")))
 (define (asked? j name) (not (equal? (option j name "nil") "nil")))
@@ -27,8 +27,15 @@
   (define references (references-of s (nodes-of tree 'src-block) header))
   (define (code n) (let-values ([(lines _unknown) (references (block-lines s n) n 'export)]) lines))
   (define title (keyword-words s "title"))
-  (values (job s d tree for (options-of s) character (box '()) (box '()) header code) (and title (not (string=? title "")) title) not-there))
-(define (left-out j not-there) (append (remove-duplicates not-there) (counted (reverse (unbox (job-left j))))))
+  (define cites (sources-of s for file))
+  (define (job-with cites) (job s d tree for (options-of s) character (box '()) (box '()) header code cites))
+  (values (job-with (with-cited cites (cited-keys (job-with cites)))) (and title (not (string=? title "")) title) not-there))
+(define (cited-keys j)                 ; in what goes along, and in all footnotes
+  (define-values (first-ones parts) (outline-of j))
+  (define (under p) (append (title-parts (part-heading p)) (part-elements p) (append* (map under (part-parts p)))))
+  (define all (append first-ones (append* (map under parts)) (nodes-of (job-tree j) 'footnote-definition)))
+  (for*/list ([n (in-list all)] [r (in-list (nodes-of n 'citation-reference))]) (first (node-facts r))))
+(define (left-out j not-there) (append (remove-duplicates not-there) (unbox (sources-missing (job-sources j))) (counted (reverse (unbox (job-left j))))))
 (define (counted all)
   (for/list ([w (in-list (remove-duplicates all))])
     (define n (count (lambda (x) (equal? x w)) all))
@@ -143,6 +150,10 @@
   (define m (regexp-match-positions #px"^[ \t]*[-+*][ \t]+(?:\\[@[^]]*\\][ \t]*)?(?>(?:\\[[ Xx-]\\][ \t]+)?)(.*)[ \t]+::(?:[ \t]+|\r?$)" line))
   (and m (cons (+ (node-begin i) (car (second m))) (+ (node-begin i) (cdr (second m))))))
 (define number-rx #px"^(?:[<>]?[-+^.0-9]*[0-9][-+^.0-9eEdDx()%:]*|[<>]?[-+]?0[xX][0-9a-fA-F.]+|nan|[-+u]?inf)$")
+;; Does n stand in a footnote?
+(define (in-note? j n)
+  (define (holds? x) (and (<= (node-begin x) (node-begin n)) (< (node-begin n) (node-end x))))
+  (ormap (lambda (type) (ormap holds? (nodes-of (job-tree j) type))) '(footnote-definition footnote-reference)))
 ;; its: the label, or for a note without one the node of its mark. A note that is written at its mark is known by its label, too.
 (define (note-number j label n)
   (define all (unbox (job-notes j)))

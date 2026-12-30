@@ -42,11 +42,15 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 **Export**, in the menu File, makes a Word file, a web page, a Markdown file or a document for LaTeX; the Org file stays as it is. Export as PDF and Print are Rackmac's own and print the text as it shows. What goes along is as in Emacs: nothing under `:noexport:` or `COMMENT`, only
 what has the tag `export` if anything has, no properties, planned days or `LOGBOOK`, and of a block of code what `:exports` says. Of `#+OPTIONS:` it follows `title`, `author`, `date`, `email`, `todo`, `tags`, `pri`, `tasks`, `stat`, `arch`, `d`, `p`, `c`, `prop`, `^`, `-`,
 `*`, `<`, `f`, `|`, `:`, `e` and `\n`. Macros of the file are filled in. No code is run, so a result that is not in the file yet is missing, and you are told. Otherwise than in Emacs the first three have no table of contents and no numbers at headings, and a formula of LaTeX is only its text there.
-What is written for HTML alone goes only into the Markdown file. Bibliographies and `\to` and other names that only Org has are not filled in.
+What is written for HTML alone goes only into the Markdown file. `\to` and other names that only Org has are not filled in.
 Files that `#+INCLUDE:` names go along, whole, as a block, or the part after `::` or of `:lines`, when they are in the folder of the Org file or in one of your folders of notes. One that cannot be read is said when the export is done.
 
 For LaTeX the file is what Emacs writes, nearly word for word: contents and numbers, references to headings, tables and pictures by their names, footnotes, and what `#+LATEX_CLASS:`, `_CLASS_OPTIONS`, `_HEADER`, `_COMPILER`, `#+ATTR_LATEX:`, `#+LATEX:` and `@@latex:…@@` say. Of `#+OPTIONS:` it follows `toc`, `num`, `H` and `tex` too.
 Rackmac does not make the PDF file of it: run `pdflatex` or another program for LaTeX on it. Code stands in `verbatim`, without colors, and lines have no numbers (`-n`).
+
+**Sources:** `[cite:@key]` and its forms, and `#+PRINT_BIBLIOGRAPHY:`, are filled in from the files that `#+BIBLIOGRAPHY:` names: `.bib` files of BibTeX and BibLaTeX, or `.json` files of CSL, as Zotero writes them, in the folder of the Org file or in one of your folders of notes.
+Without more, a citation is written as "(see Knuth 1984, p. 5)" and the list by name, after the Chicago Manual. `#+CITE_EXPORT: basic numeric` numbers the sources and `basic author-year note` puts citations into footnotes. The words between, such as "and", are English. A key that is in no file is told.
+For LaTeX, `#+CITE_EXPORT:` with `natbib`, `biblatex` or `bibtex`, and a style after it, writes the commands of that package instead. Styles in CSL files (`csl`) are not read: you get authors and years, and are told. Rackmac does not complete keys while you type, and a click on a citation leads nowhere.
 
 **Code:** Run Code Block, in the menu Format, runs the block at the caret and puts its result below it under `#+RESULTS:`, as Emacs writes it. Rackmac shows the code and asks before it runs it for the first time, and again when a character of it changed.
 
@@ -75,6 +79,7 @@ Nothing is run. Comments that lead back to the Org file (`:comments`) are not wr
 | `agenda-panel.rkt` | The panel Org Agenda and its commands |
 | `export-parts.rkt`, `export.rkt` | What goes along in every export, and an Org file as Markdown, from which Word files and web pages are made |
 | `latex.rkt`, `latex-words.rkt` | An Org file as a document for LaTeX, and how characters, names and addresses stand in it |
+| `citations.rkt`, `bibliography.rkt` | What citations and the list of sources say, and the files that the sources are in |
 | `exports.rkt` | The commands that export |
 | `code.rkt` | What is in a block of code, what its header says, and where its result stands |
 | `languages.rkt`, `printed-tables.rkt` | What each language needs around a block and for its values, and the table that what is printed makes |

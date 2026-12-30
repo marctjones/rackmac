@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; An Org file as Markdown, for somebody without Org, and from that as a Word file or a web page (exports.rkt). What goes along and what stays out is as in Emacs's own export, by
 ;; `#+OPTIONS:`, the tags `noexport` and `export`, and `:exports` of a block. Nothing is run. The files that `#+INCLUDE:` names it is given (include.rkt). It knows nothing of Rackmac.
-(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "export-parts.rkt")
+(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "export-parts.rkt" "citations.rkt")
 (provide (struct-out exported) org->markdown)
 
 ;; character: name -> string or #f. for: 'markdown or 'pages. file: what gives the files that this one includes (include.rkt).
@@ -85,7 +85,9 @@
            [else '()])]
     [(keyword)
      (define-values (key words) (apply values (node-facts n)))
-     (if (raw? j (string-downcase key)) (list (list words)) '())]
+     (cond [(raw? j (string-downcase key)) (list (list words))]
+           [(string-ci=? key "print_bibliography") (map (lambda (p) (list (at-start (pieces-words j p #f)))) (list-pieces (job-sources j)))]
+           [else '()])]
     [(planning) (if (asked? j "p") (list (list (escaped (string-trim (substring s (node-begin n) (node-end n)))))) '())]
     [(clock) (if (asked? j "c") (list (list (escaped (string-trim (substring s (node-begin n) (node-end n)))))) '())]
     [(property-drawer) (if (asked? j "prop") (list (fenced (for/list ([p (in-list kids)]) (string-append (first (node-facts p)) ": " (second (node-facts p)))) "")) '())]
@@ -190,7 +192,8 @@
        (define its (list-ref met done))
        (define n (cdr its))
        (define there
-         (cond [(node? n) (list (list (inlines j (node-inside n) (node-inside-end n) (node-children n))))]
+         (cond [(and (node? n) (eq? (node-type n) 'citation)) (list (list (string-append (ended (pieces-words j (citation-pieces (job-sources j) (read-citation (job-s j) n)) #f n)))))]
+               [(node? n) (list (list (inlines j (node-inside n) (node-inside-end n) (node-children n))))]
                [else (define d (hash-ref definitions n #f)) (if d (blocks j (node-children d)) '())]))
        ;; In a note of Rackmac a footnote is one paragraph
        (define lines (cond [(eq? (job-for j) 'markdown) (apart there)]
@@ -212,7 +215,7 @@
       (define its (object j n end cell? linked?))
       (values (list* (if (string=? its "") "" (substring s end (node-end n))) its (words j (substring s at (node-begin n)) cell? lines?) parts) (node-end n))))
   (define all (string-append* (reverse (if from (cons (words j (substring s at to) cell? lines?) parts) parts))))
-  (define closed (regexp-replace* #px"(?<!\\\\)(\\[\\^[0-9]+\\])(?=[(:]|\\[(?!\\^))" all "\\1\\\\"))       ; or the mark of a footnote would be the words of a link
+  (define closed (regexp-replace* #px"(?<!\\\\)(\\[\\^[0-9]+\\])(?=[(:]|\\[(?!\\^))" (notes-placed all) "\\1\\\\"))       ; or the mark of a footnote would be the words of a link
   (if lines? closed (regexp-replace* #px"[ \t]*\r?\n[ \t]*" closed "\n")))
 
 (define (words j text cell? _lines?)
@@ -277,7 +280,23 @@
     [(inline-src-block inline-babel-call)
      (define code (inline-code j raw end))
      (if code (code-words code cell?) "")]
-    [else (plainly)]))                 ; a macro that nobody knows, a citation
+    [(citation) (citation-words j n cell?)]
+    [else (plainly)]))                 ; a macro that nobody knows
+(define (citation-words j n cell?)
+  (define s (job-s j))
+  (define its (read-citation s n))
+  (define way (if (string=? (cited-name its) "") (sources-way (job-sources j)) (cited-name its)))
+  (cond [(and (string=? way "note") (not (in-note? j n))) (as-note (format "[^~a]" (note-number j #f n)))]
+        [else (pieces-words j (citation-pieces (job-sources j) its) cell? n)]))
+;; What citations.rkt gives, with the marks of Markdown
+(define (pieces-words j pieces cell? [n #f])
+  (string-append*
+   (for/list ([p (in-list (joined-pieces (job-s j) pieces))])
+     (cond [(string? p) (words j p cell? #f)]
+           [else (case (first p)
+                   [(emphasis) (string-append "*" (words j (second p) cell? #f) "*")]
+                   [(address) (string-append "<" (regexp-replace* #px"[<>\\s]" (second p) "") ">")]
+                   [else (string-replace (inlines j (second p) (third p) (node-children (or (fourth p) n)) #:cell? cell?) "\n" " ")])]))))
 (define (escaped-mark c) (if (string=? c "_") "\\_" c))
 
 (define (entity-words j n raw cell?)

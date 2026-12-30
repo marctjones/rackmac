@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; An Org file as LaTeX, as Emacs writes it: numbered headings, a table of contents, tables and pictures that float when they have a caption. Nothing is run, and LaTeX is not started.
 ;; What goes along is said in export-parts.rkt. It knows nothing of Rackmac.
-(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "export-parts.rkt" "latex-words.rkt")
+(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "export-parts.rkt" "latex-words.rkt" "citations.rkt")
 (provide org->latex)
 
 ;; character: name -> string or #f. file: what gives the files that this one includes.
@@ -36,11 +36,22 @@
    (if (regexp-match? #px":environment[ \t]+tabularx" s) '("\\usepackage{tabularx}") '())
    (if (regexp-match? #px"(?i:[.]svg\\])" s) '("\\usepackage{svg}") '())
    '("\\usepackage{hyperref}")
+   (citation-packages j)
    (map (lambda (l) (regexp-replace #px"^(\\\\usepackage\\[[^]]*)AUTO([^]]*\\]\\{babel\\})" l (string-append "\\1" language "\\2"))) (append (lines-said s "latex_header") (lines-said s "latex_header_extra")))
    (if (or author email) (list (string-append "\\author{" (string-join (filter values (list (and author (words-of j author)) (and email (string-append "\\thanks{" (words-of j email) "}")))) "") "}")) '())
    (list (string-append "\\date{" (cond [(not (on? j "date")) ""] [(said "date") => (lambda (w) (words-of j w))] [else "\\today"]) "}")
          (string-append "\\title{" (if title (words-of j title) "") (if (and title subtitle) (string-append "\\\\\\medskip\n\\large " (words-of j subtitle)) "") "}"))
    (if (null? fields) '() (append (list "\\hypersetup{") (for/list ([f (in-list fields)] [i (in-naturals 1)]) (string-append f (if (= i (length fields)) "}" ",")))))))
+(define (citation-packages j)
+  (define c (job-sources j))
+  (define look (sources-look c))
+  (define used? (regexp-match? #px"\\[cite|(?i:#\\+print_bibliography:)" (job-s j)))
+  (define (own? name) (regexp-match? (pregexp (string-append "\\\\usepackage(?:\\[[^]]*\\])?\\{" name "\\}")) (job-s j)))
+  (define styles (cond [(not look) ""] [(regexp-match? #rx"=" look) (string-append "[" look "]")] [(regexp-match #px"^(.*)/(.*)$" look) => (lambda (m) (string-append "[bibstyle=" (second m) ",citestyle=" (third m) "]"))] [else (string-append "[style=" look "]")]))
+  (case (and used? (sources-engine c))
+    [(natbib) (if (own? "natbib") '() '("\\usepackage{natbib}"))]
+    [(biblatex) (append (if (own? "biblatex") '() (list (string-append "\\usepackage" styles "{biblatex}"))) (for/list ([f (in-list (sources-files c))]) (string-append "\\addbibresource{" f "}")))]
+    [else '()]))
 (define languages
   (hash "en" "english" "de" "ngerman" "fr" "french" "es" "spanish" "it" "italian" "nl" "dutch" "pt" "portuguese" "sv" "swedish" "da" "danish" "nb" "norsk" "no" "norsk" "nn" "nynorsk" "fi" "finnish" "pl" "polish"
         "cs" "czech" "sk" "slovak" "hu" "magyar" "ro" "romanian" "ru" "russian" "uk" "ukrainian" "el" "greek" "tr" "turkish" "ca" "catalan" "eo" "esperanto" "et" "estonian" "is" "icelandic" "sl" "slovene" "hr" "croatian"))
@@ -103,7 +114,7 @@
 (define (plain-heading j h) (define-values (at to) (title-place j h)) (if at (plain-title j (substring (job-s j) at to)) ""))
 ;; Without marks, links and footnotes: for the fields of a PDF file and the table of contents
 (define (plain-title j text)
-  (plain->latex (regexp-replace* #px"(?<!\\p{L}|\\p{N})([*/_=~+])(\\S(?:[^\n]*?\\S)?)\\1(?!\\p{L}|\\p{N})" (regexp-replace* #px"\\[\\[[^]]*\\](?:\\[([^]]*)\\])?\\]|\\[fn:[^]]*\\]" text "\\1") "\\2")))
+  (plain->latex (regexp-replace* #px"(?<!\\p{L}|\\p{N})([*/_=~+])(\\S(?:[^\n]*?\\S)?)\\1(?!\\p{L}|\\p{N})" (regexp-replace* #px"\\[\\[[^]]*\\](?:\\[([^]]*)\\])?\\]|\\[(?:fn|cite)[^]:]*:[^]]*\\]" text "\\1") "\\2")))
 
 ;; ------------------------------------------------------------------------------------------------ blocks
 
@@ -146,6 +157,7 @@
        [("latex") (list (list words))]
        [("toc") (cond [(regexp-match #px"^headlines(?:[ \t]+([0-9]+))?" words) => (lambda (m) (list (append (if (second m) (list (string-append "\\setcounter{tocdepth}{" (second m) "}")) '()) (list "\\tableofcontents"))))]
                       [(string=? words "tables") (list (list "\\listoftables"))] [(string=? words "listings") (list (list "\\listoffigures"))] [else '()])]
+       [("print_bibliography") (bibliography j words)]
        [else '()])]
     [(planning) (if (asked? j "p") (time-line) '())]
     [(clock) (if (asked? j "c") (time-line) '())]
@@ -331,7 +343,8 @@
       (define its (object j n end cell? marks? linked?))
       (values (list* (if (string=? its "") "" (substring s end (node-end n))) its (plain at (node-begin n)) parts) (node-end n))))
   (define all (string-append* (reverse (if from (cons (plain at to) parts) parts))))
-  (if lines? all (regexp-replace* #px"[ \t]*\r?\n[ \t]*" all "\n")))
+  (define noted (notes-placed all))
+  (if lines? noted (regexp-replace* #px"[ \t]*\r?\n[ \t]*" noted "\n")))
 
 (define (words j from to)
   (define s (job-s j))
@@ -382,6 +395,7 @@
     [(radio-target) (string-append "\\label{at:" (number->string (node-begin n)) "}" (within))]
     [(export-snippet) (if (string-ci=? (first (node-facts n)) "latex") (regexp-replace #px"@@$" (regexp-replace #px"^@@[^:]+:" raw "") "") "")]
     [(inline-src-block inline-babel-call) (let ([its (inline-code j raw end)]) (if its (code its) ""))]
+    [(citation) (citation j n marks?)]
     [else (plainly)]))
 
 (define (formula j raw plainly)
@@ -393,6 +407,75 @@
         [(not (on? j "tex")) (plainly)]
         [dollars (string-append "\\(" (second dollars) "\\)")]
         [else raw]))
+
+;; ---- citations
+
+(define (citation j n marks?)
+  (define c (job-sources j))
+  (define its (read-citation (job-s j) n))
+  (define way (if (string=? (cited-name its) "") (sources-way c) (cited-name its)))
+  (cond [(not (eq? (sources-engine c) 'text)) (citation-command j c its n)]
+        [(and (equal? way "note") (not marks?) (not (in-note? j n))) (as-note (string-append "\\footnote{" (ended (pieces-words j (citation-pieces c its) n)) "}"))]
+        [else (pieces-words j (citation-pieces c its) n)]))
+(define (range-words j place n) (string-replace (inlines j (car place) (cdr place) (node-children n) #:marks? #t) "\n" " "))
+(define (pieces-words j pieces [n #f])
+  (string-append*
+   (for/list ([p (in-list (joined-pieces (job-s j) pieces))])
+     (cond [(string? p) (plain->latex p)]
+           [else (case (first p) [(emphasis) (string-append "\\emph{" (plain->latex (second p)) "}")] [(address) (string-append "\\url{" (address->latex (second p)) "}")] [else (range-words j (cons (second p) (third p)) (or (fourth p) n))])]))))
+
+;; As the package has it. A command that takes several sources has only one place for words before them and one after, but for those of biblatex that end in "s"; else each gets its own.
+(define (citation-command j c its n)
+  (define references (cited-references its))
+  (define keys (string-join (map reference-key references) ","))
+  (define-values (bare? caps? full?) (values (cited-bare? its) (cited-caps? its) (cited-full? its)))
+  (define biblatex? (eq? (sources-engine c) 'biblatex))
+  (define base
+    (case (cited-name its)
+      [("author") (if (eq? biblatex? full?) "citeauthor" "citeauthor*")]
+      [("noauthor") (if biblatex? (if bare? "cite*" "autocite*") (if bare? "citeyear" "citeyearpar"))]
+      [("text") (if biblatex? "textcite" (string-append (if bare? "citealt" "citet") (if full? "*" "")))]
+      [("locators") (cond [biblatex? (if bare? "notecite" "pnotecite")] [else (string-append (if bare? "citealp" "citep") (if full? "*" ""))])]
+      [else (if biblatex? (if bare? "cite" "autocite") (string-append (if bare? "citealp" "citep") (if full? "*" "")))]))
+  (define (words place node) (and place (range-words j place (or node n))))
+  (define (both a b between) (cond [(and a b) (string-append a between b)] [else (or a b)]))
+  (define (argument w) (string-append "[" (if (and w (regexp-match? #px"[][]" w)) (string-append "{" w "}") (or w "")) "]"))
+  (define (arguments before after) (string-append (if before (argument before) "") (if (or before after) (argument after) "")))
+  (define (command name) (string-append "\\" (if caps? (string-append (string-upcase (substring name 0 1)) (substring name 1)) name)))
+  (define-values (first-words last-words) (values (words (cited-prefix its) #f) (words (cited-suffix its) #f)))
+  (define (before r) (words (reference-prefix r) (reference-node r)))
+  (define (after r) (words (reference-suffix r) (reference-node r)))
+  (define (one name r before after) (string-append name (arguments before after) "{" (reference-key r) "}"))
+  (define own-words? (ormap (lambda (r) (or (reference-prefix r) (reference-suffix r))) references))
+  (cond
+    [(string=? (cited-name its) "nocite") (string-append "\\nocite{" keys "}")]
+    [(eq? (sources-engine c) 'bibtex)
+     (define (cite keys before after) (string-append (if before (string-append before " ") "") "\\cite" (arguments #f after) "{" keys "}"))
+     (if own-words?
+         (string-join (for/list ([r (in-list references)] [i (in-naturals 1)]) (cite (reference-key r) (if (= i 1) (both first-words (before r) " ") (before r)) (if (= i (length references)) (both (after r) last-words ", ") (after r)))) "; ")
+         (cite keys first-words last-words))]
+    [(null? (rest references)) (define r (first references)) (one (command base) r (both first-words (before r) " ") (both (after r) last-words ", "))]
+    [(not own-words?) (string-append (command base) (arguments first-words last-words) "{" keys "}")]
+    [(and biblatex? (member base '("autocite" "cite" "textcite")))
+     (define (round w) (string-append "(" (or w "") ")"))
+     (string-append (command base) "s" (if (or first-words last-words) (string-append (round first-words) (round last-words)) "") (string-append* (for/list ([r (in-list references)]) (string-append (argument (before r)) (argument (after r)) "{" (reference-key r) "}"))))]
+    [else
+     (define citep? (regexp-match? #px"^citep" base))
+     (define name (command (if citep? (string-replace base "citep" "citealp") base)))
+     (define end (sub1 (length references)))
+     (define all (string-join (for/list ([r (in-list references)] [i (in-naturals)]) (one name r (if (= i 0) (both first-words (before r) " ") (before r)) (if (= i end) (both (after r) last-words ", ") (after r)))) "; "))
+     (if citep? (string-append "\\citetext{" all "}") all)]))
+
+(define (bibliography j words)
+  (define c (job-sources j))
+  (define style (or (sources-look c) (if (eq? (sources-engine c) 'natbib) "plainnat" "plain")))
+  (define files (string-join (map (lambda (f) (regexp-replace #px"(?i:[.]bib)$" f "")) (sources-files c)) ","))
+  (case (sources-engine c)
+    [(natbib bibtex) (list (list (string-append "\\bibliographystyle{" style "}") (string-append "\\bibliography{" files "}")))]
+    [(biblatex)
+     (define options (for*/list ([o (in-list (regexp-match* #px":([-a-z]+)[ \t]+(\"[^\"]*\"|\\S+)" words #:match-select rest))] [w (in-list (if (member (first o) '("keyword" "notkeyword")) (string-split (second o) ",") (list (string-trim (second o) "\""))))]) (string-append (first o) "=" w)))
+     (list (list (string-append "\\printbibliography" (if (null? options) "" (string-append "[" (string-join options ",") "]")))))]
+    [else (for/list ([p (in-list (list-pieces c))]) (list (string-append "\\noindent " (pieces-words j p))))]))
 
 ;; ---- links
 
