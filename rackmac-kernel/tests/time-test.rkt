@@ -90,9 +90,9 @@
     (define ms (ms-of (lambda () (run-hook 'time-passes))))
     (define new (length (reports-about 'patient)))
     (cons ms (for/list ([r (in-list (reports-about 'patient))] [_ (in-range (- new before))] #:when (eq? 'error (report-level r))) (report-message r))))
-  (define worked (beside-busy-threads (lambda () (said-of (lambda () (work 60))))))
+  (define worked (beside-busy-threads (lambda () (said-of (lambda () (work 60)))) 2))   ; beside four, a slow computer gave it 30 ms of work in the 1000 it may last
   (check-equal? (cdr worked) '())
-  (check-true (> (car worked) 150) "it took longer than it may work")
+  (check-true (> (car worked) 100) "it took longer than it may work")
   (check-equal? (cdr (beside-busy-threads (lambda () (said-of (lambda () (work +inf.0)))) 1)) '("stopped after 100 ms"))   ; beside four, a slow computer gave it 92 ms of work in the 1000 it may last
   (define waited (said-of (lambda () (semaphore-wait (make-semaphore)))))
   (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (cadr waited))
