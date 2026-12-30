@@ -2,11 +2,10 @@
 ;; Keys (docs/SERVICES.md §7.3; rackmac #892, #942): which keys are bound where the person is, and hearing them in a pane.
 ;;
 ;; A single key is the kernel's `key-binding` entry. Keys in a row are a `key-sequence`, and a `key-preset` is a named set
-;; of both, chosen by the setting keys.preset:
+;; of both, chosen by the setting keys.preset (key-presets.rkt):
 ;;
 ;;   (register! 'key-binding (key-chord "Mod+Shift+L") (invocation-template 'sort-lines '()))
 ;;   (register! 'key-sequence (list (key-chord "Mod+K") (key-chord "S")) (invocation-template 'sort-lines '()))
-;;   (register! 'key-preset 'mine (list (cons '("Mod+K" "U") (invocation-template 'undo '()))))
 ;;
 ;; An entry wins over the preset's line for the same keys, and what the person gave a command (own-keys.rkt) over both. What each key does is said by the service 'keys, a part
 ;; (rackmac-parts/keys), as data and before any key is pressed (entries.rkt). So a part can give keys other ways to work, such as
@@ -15,14 +14,16 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" computed set-property! shortcut->string signal signal-observe! signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/element.rkt" menu-label-text shortcut-matches?)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "own-keys.rkt" "registry-changes.rkt" "stop.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
+         "../rackmac-kernel/main.rkt" "entries.rkt" "key-presets.rkt" "own-keys.rkt" "registry-changes.rkt" "stop.rkt" "workspace.rkt" (only-in "../rackmac-elements/owners.rkt" while-attached!))
 
 (define sequence/c (non-empty-listof key-chord?))
 (provide
+ chord->shortcut
  (contract-out
   [bindings (-> scope-chain? (hash/c sequence/c invocation-template? #:immutable #t))]
+  [bound-keys (-> scope-chain? (hash/c symbol? (listof sequence/c) #:immutable #t))]     ; the one to show first is first
   [bound-chords (-> scope-chain? (hash/c symbol? (listof key-chord?) #:immutable #t))]
-  [chord->shortcut (-> key-chord? list?)]
+  [keys-shown (-> sequence/c string?)]                   ; as a menu writes them
   ;; Each name of the keys that were pressed, as an event has them, such as Mod+Plus and Mod+Shift+=, the best to read first. Asked while the event is heard.
   [pressed->chords (-> any/c list? (listof key-chord?))]
   [follow-keys! (->* (any/c (-> workspace? (or/c #f view-id?))) (#:also (hash/c list? procedure? #:immutable #t)) any/c)]
@@ -33,31 +34,23 @@
   #:access (lambda (r e) (access-to-run r (list (invocation-template-command (entry-value e))) (entry-owner e)))
   #:taken 'leave-out
   #:doc "What keys in a row do, in a scope.")
-(define-registry-kind key-preset
-  #:key symbol? #:value (listof (cons/c (non-empty-listof string?) invocation-template?))
-  #:access (lambda (r e) (access-to-run r (map (lambda (line) (invocation-template-command (cdr line))) (entry-value e)) (entry-owner e)))
-  #:doc "A named set of key bindings.")
-
-(register! 'setting 'keys.preset (make-setting-spec 'keys.preset symbol? 'rackmac #:doc "Which set of key bindings is used."))
-
-(define (one key command) (cons (list key) (invocation-template command '())))
-(register! 'key-preset 'rackmac
-           (list (one "Mod+Z" 'undo) (one "Mod+Shift+Z" 'redo) (one "Mod+S" 'save) (one "Mod+Alt+U" 'show-markdown-source)))
-
 ;; ---- which keys are bound here ----------------------------------------------------------------------
 
-;; keys -> what they run: the preset's lines, and over them the entries that apply, a narrower scope last so that it wins.
+;; keys -> what they run: the preset's lines, and over them the entries that apply, a narrower scope last so that it wins. Where the preset goes with a key
+;; profile, such as Emacs's, its lines are over the single keys that commands came with, and of those the profile's own keys are left out.
 (define (bindings chain)
-  (define preset (resolve 'key-preset (setting-ref 'keys.preset chain) chain))
-  (define from-preset
-    (for/fold ([table (hash)]) ([line (in-list (if preset (entry-value preset) '()))])
-      (hash-set table (map key-chord (car line)) (cdr line))))
-  (define entries
-    (append (for/list ([e (in-list (resolve-every 'key-binding chain))]) (cons (list (entry-key e)) (entry-value e)))
-            (for/list ([e (in-list (resolve-every 'key-sequence chain))]) (cons (entry-key e) (entry-value e)))))
+  (define name (setting-ref 'keys.preset chain))
+  (define (entered kind keys-of) (for/list ([e (in-list (resolve-every kind chain))]) (cons (keys-of e) (entry-value e))))
+  (define (over table lines) (for/fold ([table table]) ([l (in-list lines)]) (hash-set table (car l) (cdr l))))
+  (define (narrower-last lines) (reverse (remove-duplicates lines #:key car)))
+  (define (lines-here name) (filter (lambda (l) (resolve 'command (invocation-template-command (cdr l)) chain)) (preset-lines name)))
+  (define single (entered 'key-binding (lambda (e) (list (entry-key e)))))
+  (define in-a-row (entered 'key-sequence entry-key))
   (define all
-    (for/fold ([table from-preset]) ([line (in-list (reverse (remove-duplicates entries #:key car)))])
-      (hash-set table (car line) (cdr line))))
+    (if (with-profile? name)
+        (over (for/hash ([(keys runs) (in-hash (over (over (hash) (lines-here 'rackmac)) (narrower-last single)))] #:unless (used-by-profile? (car keys))) (values keys runs))
+              (append (lines-here name) (narrower-last in-a-row)))
+        (over (over (hash) (lines-here name)) (narrower-last (append single in-a-row)))))
   (for/hash ([(keys bound) (in-hash (with-own-keys all chain))] #:unless (ormap stop-chord? keys)) (values keys bound)))
 
 ;; Of two commands that the person gave one key, the one for fewer documents has it, as with entries.
@@ -71,30 +64,22 @@
              ([line (in-list (sort lines > #:key car))] [chord (in-list (cddr line))])
     (hash-set table (list chord) (invocation-template (cadr line) '()))))
 
-;; command -> the single chords bound to it here, without arguments: what a menu can show.
+;; command -> what is bound to it here, without arguments: each the chords in a row. Those of the preset's lines come first, as it has them, and the others by name.
+(define (bound-keys chain)
+  (define preset (setting-ref 'keys.preset chain))
+  (define lines (if (with-profile? preset) (map car (preset-lines preset)) '()))
+  (define (before? a b)
+    (define (place keys) (or (index-of lines keys) (length lines)))
+    (define (words keys) (format "~s" (map key-chord->string keys)))
+    (if (= (place a) (place b)) (string<? (words a) (words b)) (< (place a) (place b))))
+  (for/hasheq ([(name all) (in-hash (for/fold ([all (hasheq)]) ([(keys bound) (in-hash (bindings chain))] #:when (null? (invocation-template-arguments bound)))
+                                      (hash-update all (invocation-template-command bound) (lambda (so-far) (cons keys so-far)) '())))])
+    (values name (sort all before?))))
+;; Only the single chords, which a menu's item is given. Keys in a row it has from the key profile (key-presets.rkt).
 (define (bound-chords chain)
-  (for/fold ([chords (hasheq)]) ([(keys bound) (in-hash (bindings chain))]
-                                 #:when (and (null? (cdr keys)) (null? (invocation-template-arguments bound))))
-    (hash-update chords (invocation-template-command bound)
-                 (lambda (so-far) (sort (cons (car keys) so-far) string<? #:key key-chord->string))
-                 '())))
-
-;; A chord as Rally writes it. Shift with a digit or sign is written as that: Rally hears it whatever the keyboard's
-;; layout makes Shift type there.
-(define (chord->shortcut chord)
-  (define name (key-chord-key chord))
-  (define key
-    (case name
-      [("Space") #\space]
-      [("Plus") #\+]
-      [("PageUp") 'page-up]
-      [("PageDown") 'page-down]
-      [else (if (= (string-length name) 1)
-                (char-downcase (string-ref name 0))
-                (string->symbol (string-downcase name)))]))
-  (append (for/list ([m (in-list (key-chord-modifiers chord))])
-            (case m [("Mod") 'meta] [("Ctrl") 'control] [("Alt") 'alt] [("Shift") 'shift]))
-          (list key)))
+  (for*/hasheq ([(name all) (in-hash (bound-keys chain))] [single (in-value (filter (lambda (keys) (null? (cdr keys))) all))] #:when (pair? single))
+    (values name (map car single))))
+(define (keys-shown keys) (shortcut->string (keys->shortcut keys)))
 
 ;; Every key that can be written, with every set of modifiers: those that Rally would hear in what was pressed.
 (define (pressed->chords key mods)
@@ -167,14 +152,18 @@
     (apply run-in-focus! (view-in (signal-peek workspace-signal)) (invocation-template-command runs) #:source 'key
            #:subject (signal-peek subject-signal) (invocation-template-arguments runs))))
 
-;; What the pane hears: a keymap of the service's, and what its rows run.
-(struct heard (keymap table) #:transparent)
+;; What the pane hears: a keymap of the service's, what its rows run, and the keys in a row that Rally hears. Those are all of them while a key profile is in use:
+;; its own rows, such as Ctrl+X H in a text, begin with the same keys, and only Rally knows all that go on from there.
+(struct heard (keymap table rows) #:transparent)
 (define (key-table view-in now also)
   (define keymap (heard-keymap now))
   (define (pressed step) (lambda () (press! view-in step (heard-table now))))
   (define other (hash-ref keymap 'other #f))
   (define plain (if other (for/hash ([shortcut (in-list plain-keys)]) (values shortcut (pressed other))) also))
-  (for/fold ([table plain]) ([(name step) (in-hash keymap)] #:unless (eq? name 'other))
+  (define with-rows
+    (for/fold ([table plain]) ([names (in-list (heard-rows now))])
+      (hash-set table (keys->shortcut (map key-chord names)) (pressed (key-step #f names #f)))))
+  (for/fold ([table with-rows]) ([(name step) (in-hash keymap)] #:unless (eq? name 'other))
     (hash-set table (chord->shortcut (key-chord name)) (pressed step))))
 
 ;; Gives a pane the keys bound where it is, and keeps them up to date. A key the pane binds is heard before what the pane
@@ -188,7 +177,10 @@
                 (define b (cdr (signal-ref here)))
                 (define state (standing-state (signal-ref now-at)))
                 (define w (signal-peek workspace-signal))
-                (heard ((service-ref 'keys (chain-at w (view-in w))) state (bound-rows b)) (bound-table b)))
+                (define chain (chain-at w (view-in w)))
+                (define-values (by-rally rows)
+                  (if (with-profile? (setting-ref 'keys.preset chain)) (partition (lambda (row) (pair? (rest (key-row-keys row)))) (bound-rows b)) (values '() (bound-rows b))))
+                (heard ((service-ref 'keys chain) state rows) (bound-table b) (map key-row-keys by-rally)))
               #:equal? equal?))
   (define (show! now) (set-property! pane 'keys (key-table view-in now also)))
   (show! (signal-peek next))

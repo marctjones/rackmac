@@ -142,8 +142,8 @@ The document changes as the answer comes: notes, Word documents, code and other 
 
 ## If you come from Emacs
 
-- M-x is Find a Command, and C-g is Stop, or Escape.
+- M-x is Find a Command, and C-g is Stop, or Escape. With Emacs's shortcuts on, Ctrl+G does what Escape does.
 - A mode is a kind of document, and a package is a part. What Does This Do? in the Tools menu takes the place of describe-key and describe-function.
 - New Command and Load This Part take the place of the init file and eval-buffer, Run This Definition that of eval-defun, and Racket Console that of ielm. A part can go round a command or a function of another, as advice does.
 - Org files open with the part org. It is not in the app: copy the folder `extensions/org` of Rackmac's source into the folder `parts` of Rackmac's own folder, start Rackmac again and allow it. On a Mac that is `~/Library/Application Support/Rackmac/parts`.
-- The keys are those of Office and the system. Change Shortcut gives a command others.
+- The keys are those of Office and the system. Shortcuts in Settings changes them to Emacs's: Ctrl+X Ctrl+S saves, Ctrl+K cuts to the end of the line, Alt+X is Find a Command. Menus and Keyboard Shortcuts show the ones in use.

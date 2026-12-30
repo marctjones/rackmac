@@ -2,7 +2,7 @@
 ;; Find a Command: every command that can be run where the person is, and what no command does: the documents' own actions, cut, copy and paste, and
 ;; each panel. Found by typing. The menu of a command's row adds it to the toolbar (toolbar-choice.rkt).
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/rally/main.rkt" action? action-keys action-title call-soon shortcut->string signal-peek)
+         (only-in "../rally/rally/main.rkt" action? action-keys-now action-title call-soon shortcut->string signal-peek)
          (only-in "../rally/rally/element.rkt" action-offered? menu-label-text)
          "../rackmac-kernel/main.rkt" "asker.rkt" "entries.rkt" "keys.rkt" "menus.rkt" "picker.rkt" "toolbar-choice.rkt" "workspace.rkt")
 (provide find-command add-to-toolbar
@@ -76,7 +76,7 @@
   (define subject (signal-peek subject-signal))
   (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'palette #:subject subject))
   (define chain (context-scope ctx))
-  (define chords (bound-chords chain))
+  (define all-keys (bound-keys chain))
   (define applies? (commands-apply ctx))
   (define limit (limits-at ctx))
   (for*/list ([e (in-list (remove-duplicates (resolve-every 'command chain) #:key entry-key))]
@@ -86,9 +86,9 @@
               [its-limit (in-value (limit (command-name c)))]
               ;; one that this kind of file has no place for is there all the same, and says so
               #:when (or its-limit (applies? c)))
-    (define keys (hash-ref chords (command-name c) '()))
+    (define keys (hash-ref all-keys (command-name c) '()))
     (choice (command-name c) (menu-label-text (command-title c))
-            (if its-limit (command-limit-note its-limit) (and (pair? keys) (shortcut->string (chord->shortcut (first keys)))))
+            (if its-limit (command-limit-note its-limit) (and (pair? keys) (keys-shown (first keys))))
             (if its-limit (command-limit-why its-limit) (command-help c))
             (lambda () (run-in-focus! view (command-name c) #:source 'palette #:subject subject)))))
 
@@ -104,4 +104,4 @@
 
 (define (action-choices)
   (for/list ([a (in-list (more-actions))] #:when (and (action? a) (action-offered? a)))
-    (choice #f (menu-label-text (action-title a)) (let ([keys (action-keys a)]) (and (pair? keys) (shortcut->string (first keys)))) #f a)))
+    (choice #f (menu-label-text (action-title a)) (let ([keys (action-keys-now a)]) (and (pair? keys) (shortcut->string (first keys)))) #f a)))

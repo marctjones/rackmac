@@ -21,7 +21,7 @@
   '(left right up down page-up page-down word-back word-forward row-start row-end text-start text-end select-all
     caret-above caret-below select-next-match select-all-matches one-selection))
 (define deletions
-  (hasheq 'delete-back 'back 'delete-forward 'forward 'delete-word-back 'word-back 'delete-word-forward 'word-forward 'delete-to-row-start 'row-start))
+  (hasheq 'delete-back 'back 'delete-forward 'forward 'delete-word-back 'word-back 'delete-word-forward 'word-forward 'delete-to-row-start 'row-start 'cut-to-line-end 'line-end))
 
 ;; ---- the text views ---------------------------------------------------------------------------------
 
@@ -42,7 +42,7 @@
   #:doc "Where the caret goes, such as down or row-end, by the name that Rally gives it.")
 (define-presentation-type deleted-part
   #:contract (lambda (v) (memq v (hash-values deletions))) #:noun "part of a text beside the caret" #:parent #f #:examples '(back word-forward)
-  #:doc "What is deleted beside the caret: back, forward, word-back, word-forward or row-start.")
+  #:doc "What is deleted beside the caret: back, forward, word-back, word-forward, row-start or line-end.")
 
 (define (in-a-text? ctx) (and (context-view ctx) (text? (context-value ctx))))
 (define (selection-in ctx) (let ([v (view-of (context-workspace ctx) (context-view ctx))]) (or (and v (view-state-selection v)) (selection-single 0 0))))

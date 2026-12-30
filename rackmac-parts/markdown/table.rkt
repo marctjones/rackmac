@@ -155,7 +155,7 @@
   (define marks (computed (lambda () (append (marks-of el (signal-ref state)) (found-of el (signal-ref state) (if sources (or (signal-ref sources) '()) '()))))))
   (put! el 'state state)
   (define inner
-    (text-view state #:name "Table" #:read-only? read-only? #:context-menu (lambda () (menu-of-round round)) #:keymap (keymap-for el) #:decorations marks
+    (text-view state #:name "Table" #:read-only? read-only? #:context-menu (lambda () (menu-of-round round)) #:keymap (computed (lambda () (keymap-for el))) #:decorations marks
                #:font (text-round-font round) #:line-spacing (text-round-line-spacing round)
                #:on-change (lambda (after _edit) (typed! el after))
                #:on-selection (lambda (_from _to) (selected! el))))
@@ -402,7 +402,7 @@
     (cond [(not cell) #f]
           [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after #:make? #t) #t]
           [else (view-move s (text-table-cell-to (text-table-cell-ref t (add1 (text-table-cell-row cell)) (text-table-cell-column cell))) 'before)]))
-  (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic)))
+  (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic paste-earlier)))
                   (values key (if (memq command '(text-end page-down)) (or-past command) command))))
   (for/fold ([keys usual]) ([k (in-list (list (cons 'up (or-leave 'up 'before)) (cons 'left (or-leave 'left 'before)) (cons 'down (or-leave 'down 'after))
                                               (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons '(shift enter) (lambda (c) (view-replace c "<br>")))

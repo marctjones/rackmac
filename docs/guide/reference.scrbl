@@ -130,6 +130,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{command-limit} "the name of a command of the part's own" @racket[make-command-limit] "nothing")
        (list @tt{key-binding} @racket[key-chord] @racket[invocation-template] "for a command of somebody else's, the grant to call it")
        (list @tt{key-sequence} @elem{a list of @racket[key-chord]s} @racket[invocation-template] "the same")
+       (list @tt{key-preset} "a symbol" @elem{a list of pairs of keys, as strings, and an @racket[invocation-template]: a set of keys that the setting @tt{keys.preset} chooses, such as @tt{emacs}} "that of the commands")
        (list @tt{setting} "a symbol, the setting's own" @racket[make-setting-spec] "nothing")
        (list @tt{mode} "a symbol, the mode's own" @racket[mode-spec] "nothing")
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@racket[make-text-kind] or @racket[make-document-kind]} "nothing")

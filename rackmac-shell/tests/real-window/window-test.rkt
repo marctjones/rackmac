@@ -42,6 +42,9 @@
 (test-case "what is typed is there, is saved, is taken back and brought back, and goes over the clipboard"
   (check-equal? (play (new-person) 'edit) 0))
 
+(test-case "Emacs's shortcuts, chosen in Settings, are heard in the text and in the menus"
+  (check-equal? (play (new-person) 'emacs-keys) 0))
+
 (test-case "the menus and the toolbar do what they say"
   (check-equal? (play (new-person) 'menus) 0))
 

@@ -688,6 +688,16 @@ restricted, with a question for the rest. REDESIGN.md §12, question 2. Entry 40
 
 **Where.** The thread "Make Rackmac changeable live, with less ceremony", 2026-12-29, 23:52 and 23:55 UTC.
 
+## 47. Emacs's shortcuts can be chosen, and are off until then (2026-12-30)
+
+**Decision.** Settings > Shortcuts has the system's usual shortcuts, which stay the default, and those of Emacs.
+
+**What it means.** Rally's key profile for Emacs says what the keys do in texts, fields and menus, and Rackmac's set of keys named `emacs` (`rackmac-shell/key-presets.rkt`) adds its commands. Which commands have which keys is Claude's choice.
+
+**Replaces or amends.** The owner's rule of 2026-10-10, that no preset with Emacs's keys ships. Names, titles and help stay free of Emacs's words, but for the name of the setting's choice.
+
+**Where.** A decision card in the thread that moves Rackmac to new versions of Rally, answered 2026-12-30 at 09:22 UTC: "Offer it, off by default".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

@@ -60,7 +60,7 @@
     [(panel) (let ([p (value-of t)]) (if p (panel-title p) (symbol->string key)))]
     [(menu) (let ([m (value-of t)]) (if m (menu-label-text (menu-title-label m)) (symbol->string key)))]
     [else (if (symbol? key) (symbol->string key) (format "~s" key))]))
-(define (keys-title keys) (string-join (for/list ([k (in-list keys)]) (shortcut->string (chord->shortcut k))) " "))
+(define keys-title keys-shown)
 ;; As they are typed, so that a key can be found on a Mac too, where it is shown with signs.
 (define (keys-typed keys) (string-join (for/list ([k (in-list keys)]) (string-replace (key-chord->string k) "Mod" (if (eq? (system-type) 'macosx) "Cmd" "Ctrl"))) " "))
 
@@ -126,7 +126,7 @@
                  (lines-of (lambda (e) (format "gives it the key ~a" (keys-title (list (entry-key e))))) (filter runs-it? (registry-entries 'key-binding)))
                  (lines-of (lambda (e) (format "gives it the keys ~a" (keys-title (entry-key e)))) (filter runs-it? (registry-entries 'key-sequence)))
                  (for*/list ([e (in-list (registry-entries 'key-preset))] [l (in-list (entry-value e))] #:when (eq? key (invocation-template-command (cdr l))))
-                   ((line-of (lambda (_) (format "gives it the key ~a" (keys-title (map key-chord (car l)))))) e))
+                   ((line-of (lambda (_) (format "gives it the key ~a, in the set of keys named ~a" (keys-title (map key-chord (car l))) (entry-key e)))) e))
                  (lines-of (lambda (e) (format "puts it in the menu ~a" (menu-words (menu-item-menu (entry-value e)))))
                            (filter (lambda (e) (eq? key (menu-item-what (entry-value e)))) (registry-entries 'menu-item)))
                  (lines-of (lambda (_) "puts it in the toolbar") (filter (lambda (e) (eq? key (toolbar-item-what (entry-value e)))) (registry-entries 'toolbar-item))))]
