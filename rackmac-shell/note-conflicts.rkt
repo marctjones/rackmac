@@ -97,11 +97,11 @@
     (refresh!)
     (when done? (change-workspace! (message-change (make-message (format "\u201C~a\u201D is one note again. The copy is in the trash." (name-of note)))))))
   (define (one d answer n)
-    (define answer-at (index-where words-of (lambda (w) (eq? (car w) (signal-peek answer)))))
     (define (side title lines) (column #:grow 1 #:gap 2 #:align 'stretch (text title #:font 'caption #:foreground 'text-2) (text (shown-lines lines) #:wrap? #t)))
     (column #:gap 6 #:align 'stretch
             (row #:gap 16 #:align 'start (side "In the note" (difference-ours d)) (side "In the copy" (difference-theirs d)))
-            (radio-group #:name (format "Difference ~a" n) #:selection answer-at #:on-change (lambda (i) (signal-set! answer (car (list-ref words-of i)))) (map cdr words-of))))
+            (radio-group (map car words-of) #:label (lambda (which) (cdr (assq which words-of))) #:name (format "Difference ~a" n)
+                         #:selected (signal-peek answer) #:on-change (lambda (which) (signal-set! answer which)))))
   (define window
     (open-window
      (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch

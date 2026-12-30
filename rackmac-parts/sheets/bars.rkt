@@ -19,16 +19,17 @@
 (define most-keys 3)
 ;; names: of the columns that can be chosen. first: which one is chosen at first. sort!: is given a list of (place-among-the-names . down?).
 (define (sort-bar names first-one sort! close!)
-  (define columns (for/list ([i (in-range most-keys)]) (signal (if (zero? i) (add1 first-one) 0))))      ; 0: none
-  (define ways (for/list ([_ (in-range most-keys)]) (signal 0)))
+  (define columns (for/list ([i (in-range most-keys)]) (signal (and (zero? i) first-one))))      ; places among the names, #f: none
+  (define ways (for/list ([_ (in-range most-keys)]) (signal #f)))                               ; whether it goes down
   (define (chosen)
-    (remove-duplicates (for/list ([c (in-list columns)] [w (in-list ways)] #:unless (zero? (signal-peek c))) (cons (sub1 (signal-peek c)) (= 1 (signal-peek w)))) #:key car))
+    (remove-duplicates (for/list ([c (in-list columns)] [w (in-list ways)] #:when (signal-peek c)) (cons (signal-peek c) (signal-peek w))) #:key car))
   (apply bar "Sort" close!
          (append
           (append* (for/list ([c (in-list columns)] [w (in-list ways)] [i (in-naturals)])
                      (list (text (if (zero? i) "Sort by" "then by"))
-                           (choice (cons "(none)" names) #:selection c #:on-change (lambda (n) (signal-set! c n)) #:name (format "Column ~a" (add1 i)))
-                           (choice '("A to Z" "Z to A") #:selection w #:on-change (lambda (n) (signal-set! w n)) #:name (format "Order ~a" (add1 i))))))
+                           (choice (cons #f (range (length names))) #:label (lambda (at) (if at (list-ref names at) "(none)")) #:selected c #:on-change (lambda (at) (signal-set! c at))
+                                   #:name (format "Column ~a" (add1 i)))
+                           (choice '(#f #t) #:label (lambda (down?) (if down? "Z to A" "A to Z")) #:selected w #:on-change (lambda (down?) (signal-set! w down?)) #:name (format "Order ~a" (add1 i))))))
           (list (button "Sort" #:action (lambda () (define keys (chosen)) (unless (null? keys) (sort! keys) (close!))))))))
 
 ;; ---- the filter -------------------------------------------------------------------------------------
@@ -49,10 +50,10 @@
     (define asks? (signal (not (memq (picked-test p) '(empty not-empty)))))
     (row #:gap 6 #:align 'center
          (text (if (zero? i) "Show rows where" "and"))
-         (choice names #:selection (picked-column p) #:name (format "Column ~a" (add1 i)) #:on-change (lambda (n) (with i (lambda (p) (picked n (picked-test p) (picked-words p))))))
-         (choice (map cdr tests) #:selection (index-where tests (lambda (t) (eq? (car t) (picked-test p)))) #:name (format "Condition ~a" (add1 i))
-                 #:on-change (lambda (n)
-                               (define test (car (list-ref tests n)))
+         (choice (range (length names)) #:label (lambda (at) (list-ref names at)) #:selected (picked-column p) #:name (format "Column ~a" (add1 i))
+                 #:on-change (lambda (n) (with i (lambda (p) (picked n (picked-test p) (picked-words p))))))
+         (choice (map car tests) #:label (lambda (t) (cdr (assq t tests))) #:selected (picked-test p) #:name (format "Condition ~a" (add1 i))
+                 #:on-change (lambda (test)
                                (signal-set! asks? (not (memq test '(empty not-empty))))
                                (with i (lambda (p) (picked (picked-column p) test (picked-words p))))))
          (text-field (picked-words p) #:name (format "Value ~a" (add1 i)) #:placeholder "Value" #:width 140 #:enabled? asks?
@@ -101,11 +102,11 @@
 
 (define separators '(("Space" . " ") ("Comma" . ",") ("Semicolon" . ";") ("Hyphen" . "-") ("Slash" . "/")))
 (define (split-bar name split! close!)
-  (define which (signal 0))
+  (define which (signal (car separators)))
   (bar "Split Column" close!
        (text (format "Split ~a at each" name))
-       (choice (map car separators) #:selection which #:on-change (lambda (n) (signal-set! which n)) #:name "Separator")
-       (button "Split" #:action (lambda () (split! (cdr (list-ref separators (signal-peek which)))) (close!)))))
+       (choice separators #:label car #:selected which #:on-change (lambda (s) (signal-set! which s)) #:name "Separator")
+       (button "Split" #:action (lambda () (split! (cdr (signal-peek which))) (close!)))))
 
 ;; ---- the kind of a column ----------------------------------------------------------------------------
 
@@ -114,5 +115,5 @@
 (define (kind-bar name now set-kind! close!)
   (bar "Kind of Column" close!
        (text (format "Sort and filter ~a as" name))
-       (choice (map cdr kinds) #:selection (index-where kinds (lambda (k) (eq? (car k) now))) #:on-change (lambda (n) (set-kind! (car (list-ref kinds n)))) #:name "Kind")
+       (choice (map car kinds) #:label (lambda (k) (cdr (assq k kinds))) #:selected now #:on-change set-kind! #:name "Kind")
        (text "The file stays as it is." #:foreground 'text-2)))

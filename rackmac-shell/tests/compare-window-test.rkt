@@ -2,7 +2,7 @@
 ;; Compare Two Documents (rackmac #904) in its window, without one on the screen: both sides, their marks, scrolling together and going from one difference to the next.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/set racket/string
          (only-in "../../rally/rally/main.rkt" column window-closed? window-content)
-         (only-in "../../rally/rally/test.rkt" click! find find-all headless-frame! headless-picture make-headless window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-frame! window-picture make-headless window-run-frame!)
          (only-in "../../rally/rally/draw.rkt" picture-pixels rect-x rect-y)
          (only-in "../../rally/rally/element.rkt" element-descendants property)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-to text-view text-view-document text-view-position-rect text-view-scroll-to! text-view?)
@@ -31,7 +31,7 @@
   (define copy (text-view (text-view-document el) #:grow 1 #:gutter (property el 'gutter) #:decorations (property el 'decorations) #:wrap? #f #:font (property el 'font)))
   (define hl (make-headless (column copy) #:width 500 #:height 300))
   (headless-frame! hl)
-  (define-values (wide _high pixels) (picture-pixels (headless-picture hl)))
+  (define-values (wide _high pixels) (picture-pixels (window-picture hl)))
   (define-values (right top) (values (floor (inexact->exact (rect-x (text-view-position-rect copy 0)))) (row-at copy 0)))
   (for/list ([i lines])
     (define y (inexact->exact (floor (+ top (* i (line-height copy))))))

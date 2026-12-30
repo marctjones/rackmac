@@ -1,8 +1,9 @@
 #lang racket/base
 ;; What a screen reader says of the place of the caret in a .docx document, besides the text (rackmac-shell/heard.rkt, rackmac-parts/wordprocessor/heard.rkt).
-(require "isolated.rkt" "support.rkt" rackunit racket/string
+(require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/rally/editor.rkt" selection-cursor selection-single)
-         (only-in "../../rally/rally/test.rkt" find-all handle-element window-run-frame!)
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-live accessibility-node-children accessibility-node-name accessibility-root find-all handle-element window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../parts.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes)
          (only-in "../../rally/rally/element.rkt" element-bounds element-semantics rect-h semantics-extras) "../workspace.rkt")
 
@@ -14,11 +15,16 @@
 (define (go! view at) (update-view! view #:selection (selection-cursor at)) (frame!))
 ;; Words that are said again have a space at their end.
 (define (heard? words) (frame!) (pair? (find-all shell #:role 'label #:name (regexp (string-append "^" (regexp-quote words) "\u00A0?$")))))
-;; On macOS it is said a moment later.
+;; What the whole window has a screen reader say, Rally's own words too.
+(define (all-heard)
+  (frame!)
+  (let heard ([nodes (list (accessibility-root (window-content shell)))])
+    (append* (for/list ([n (in-list nodes)]) (append (if (and (accessibility-node-live n) (accessibility-node-name n)) (list (accessibility-node-name n)) (list)) (heard (accessibility-node-children n)))))))
+(define (headings-heard) (filter (lambda (s) (string-contains? s "Heading")) (all-heard)))
 (define (is-heard! words) (until words (lambda () (heard? words))))
 ;; It is found out in the background, so the caret comes from the first line until it is.
 (define (hears! view at words)
-  (until words (lambda () (go! view 0) (go! view at) (when (eq? (system-type) 'macosx) (sleep 0.7)) (heard? words))))
+  (until words (lambda () (go! view 0) (go! view at) (heard? words))))
 
 (define (p . inside) (string-append "<w:p>" (string-append* inside) "</w:p>"))
 (define (r s) (string-append "<w:r><w:t xml:space=\"preserve\">" s "</w:t></w:r>"))
@@ -41,13 +47,12 @@
   (on! "Regards" 'wordprocessor-bullets)
   (hears! view (place view "Regards") "Bullet")
   (go! view (place view "The office"))
-  (is-heard! "Heading 1. 1 comment")
+  (is-heard! "1 comment")
+  (check-equal? (headings-heard) '("Heading 1") "Rally says it, and nobody else")
   (go! view (place view "closes"))
   (is-heard! "Comment by Author: Is this so?")
-  ;; the same kind of line again is said again
-  (go! view (place view "at noon"))
   (go! view (place view "To all"))
-  (is-heard! "Heading 1")
+  (check-equal? (headings-heard) '("Heading 1"))
   (go! view (place view "Second"))
   (is-heard! "2.")
   (go! view (place view "Pay"))

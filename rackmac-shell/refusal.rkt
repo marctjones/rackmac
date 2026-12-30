@@ -3,21 +3,12 @@
 ;; question that takes its place, so that what somebody is typing at that moment allows nothing; Escape refuses too. A screen reader says the button's
 ;; name and then the question's words, which it would otherwise pass over.
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" call-soon element? window-close! window-closed? window-to-front! window?)
+         (only-in "../rally/rally/main.rkt" call-soon element?)
          (only-in "../rally/rally/element.rkt" element-root-of root-add-key-hook! root-focus! root-remove-key-hook! set-property! while-attached!))
 (provide
  (contract-out
   ;; page: what the window shows, with button, which refuses, in it. words: the elements that say what is asked, in the order to read them. Gives page.
-  [refuses-first (-> element? element? (listof element?) (-> any) element?)]
-  ;; Closes such a window, and the one that it was asked over has the keyboard again. On macOS no window has it when Rally closes the one that had.
-  [close-over! (-> window? (or/c #f window?) void?)]
-  [keyboard-back! (-> (or/c #f window?) void?)]))      ; for #:on-close, which is called before the window is gone
-
-(define (close-over! w below)
-  (window-close! w)
-  (to-front! below))
-(define (keyboard-back! below) (call-soon (lambda () (to-front! below))))
-(define (to-front! w) (when (and w (not (window-closed? w))) (window-to-front! w)))
+  [refuses-first (-> element? element? (listof element?) (-> any) element?)]))
 
 (define (refuses-first page button words refuse!)
   (set-property! button 'described-by words)

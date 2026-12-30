@@ -138,9 +138,9 @@
 ;; ---- controls -------------------------------------------------------------------------------------
 
 (provide button? button-text button-type button-style-names icon-button? icon-button-style-names
-         checkbox? checkbox-style-names switch? switch-style-names radio-group? radio-group-selection radio-button-style-names
+         checkbox? checkbox-style-names switch? switch-style-names radio-group? radio-group-selected radio-button-style-names
          text? text-span? text-span-text text-span-style text-span-action text-content/c text-content-string
-         choice? choice-open? choice-selection combo-box? combo-box-open? combo-box-text-field has-the-words?
+         choice? choice-open? choice-selected combo-box? combo-box-open? combo-box-text-field has-the-words?
          number-field? number-field-text-field number->text text->number step-number
          slider? slider-type slider-value slider-style-names stepper? stepper-type stepper-style-names
          progress? progress-type progress-style-names toolbar? toolbar-separator toolbar-style-names
@@ -246,7 +246,7 @@
 (provide theme? theme/c theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font
          theme-metric theme-metrics theme-style-names theme-text-style theme-type theme-value
          default-theme default-axes default-metrics default-text-styles default-control-themes
-         dark-theme light-theme fluent-theme high-contrast-theme effect-names motion-durations semantic-roles type-sizes
+         dark-theme light-theme rally-theme high-contrast-theme effect-names motion-durations semantic-roles type-sizes
          transition? transition-duration transition-easing transition-of easing/c spring mixable? interpolate
          cubic-bezier cubic-bezier? cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2)
 (provide-owned make-theme theme-refine theme-set-control transition ease)

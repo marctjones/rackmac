@@ -56,15 +56,15 @@
   (define wrong (signal-map (lambda (all) (count values all)) problems))
   (define changed (signal-map (lambda (names) (count (lambda (a b) (not (string=? a b))) olds names)) news))
 
-  (define which (signal 0))
+  (define which (signal (first changes)))
   (define-values (a b) (values (signal "") (signal "")))
-  (define (asks part) (signal-map (lambda (i) (part (list-ref changes i))) which))
+  (define (asks part) (signal-map part which))
   (define (field words part)
     (text-field words #:name (signal-map (lambda (label) (or label "")) (asks part)) #:placeholder (signal-map (lambda (label) (or label "")) (asks part))
                 #:visible? (signal-map (lambda (label) (and label #t)) (asks part)) #:width 150
                 #:on-change (lambda (typed) (signal-set! words typed)) #:on-enter (lambda (_) (change-all!))))
   (define (change-all!)
-    (signal-set! news ((change-make (list-ref changes (signal-peek which))) (signal-peek news) (signal-peek a) (signal-peek b) days)))
+    (signal-set! news ((change-make (signal-peek which)) (signal-peek news) (signal-peek a) (signal-peek b) days)))
   (define (rename!)
     (signal-set! there (for/hash ([f (in-list (remove-duplicates folders))]) (values f (names-there f))))      ; it may have changed meanwhile
     (when (zero? (signal-peek wrong))
@@ -84,7 +84,7 @@
 
   (column #:align 'stretch
           (row #:padding 20 #:gap 8 #:align 'center
-               (choice (map change-title changes) #:name "Change" #:selection which #:on-change (lambda (i) (signal-set! which i)))
+               (choice changes #:label change-title #:name "Change" #:selected which #:on-change (lambda (c) (signal-set! which c)))
                (field a change-first)
                (field b change-second)
                (button "Change All" #:action change-all!))

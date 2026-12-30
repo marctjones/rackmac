@@ -168,8 +168,8 @@
     (column #:gap 4 #:align 'stretch
             (row #:gap 6 #:align 'center
                  (column #:grow 1 #:align 'stretch (typed (line-name l) (format "Field ~a" number) "such as client"))
-                 (choice (map cdr kinds) #:name (format "Kind of field ~a" number) #:selection (index-where kinds (lambda (k) (eq? (car k) (signal-peek (line-kind l)))))
-                         #:on-change (lambda (i) (signal-set! (line-kind l) (car (list-ref kinds i)))))
+                 (choice (map car kinds) #:label (lambda (k) (cdr (assq k kinds))) #:name (format "Kind of field ~a" number) #:selected (signal-peek (line-kind l))
+                         #:on-change (lambda (k) (signal-set! (line-kind l) k)))
                  (button "Remove" #:name (format "Remove field ~a" number) #:style-class 'subtle #:action (lambda () (signal-set! fields (remq l (signal-peek fields))))))
             (signal-view (line-kind l) (lambda (kind) (if (eq? kind 'choices) (typed (line-choices l) (format "Choices of field ~a" number) "planned, active, done") (column))))))
   (column #:grow 1 #:gap 8 #:align 'stretch

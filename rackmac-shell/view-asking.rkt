@@ -59,8 +59,8 @@
     (answer-view! its '() this (lambda (a) (if (string? a) (signal-set! answer a) (give! its)))))
 
   (define (one-of name options get put)
-    (choice (map cdr options) #:name name #:selection (signal-map (lambda (f) (index-where options (lambda (o) (equal? (car o) (get f))))) now)
-            #:on-change (lambda (i) (choose! (put (signal-peek now) (car (list-ref options i)))))))
+    (choice (map car options) #:label (lambda (v) (cdr (assoc v options))) #:name name #:selected (signal-map get now)
+            #:on-change (lambda (v) (choose! (put (signal-peek now) v)))))
   (define (typed name hint get put)
     (text-field (signal-map get now) #:name name #:placeholder hint #:on-edit (lambda (s) (choose! (put (signal-peek now) s))) #:on-enter (lambda (_) (accept!))))
   (define (label s) (text s #:foreground 'text-2))

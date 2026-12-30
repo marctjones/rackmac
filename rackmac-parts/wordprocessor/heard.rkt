@@ -1,26 +1,20 @@
 #lang rackmac/part
-;; What a screen reader says of a place in a document besides its text: that a paragraph is a heading, its number, and the comments, tracked changes and notes.
-;; Entering a paragraph says what it is and how many of those it has, and entering one of them says it.
+;; What a screen reader says of a place in a document besides its text: a paragraph's number, and the comments, tracked changes and notes.
+;; That one is a heading Rally says. Entering a paragraph says its number and how many of those it has, and entering one of them says it.
 (require racket/list racket/string rackmac/docx rackmac/text "comment-data.rkt" "format.rkt" "look.rkt" "paragraphs.rkt")
 (provide what-is-heard heard-at)
 
-;; text: that it was read from. lines: where a paragraph starts -> what it is. marks: in no order.
+;; text: that it was read from. lines: where a paragraph starts -> its number, or "Bullet". marks: in no order.
 (struct heard (text lines marks))
 ;; what: comment, change or note. words: what is said of it.
 (struct mark (from to what words))
 
 (define (what-is-heard document)
-  (define-values (text all) (values (document-text document) (property-set->list (document-properties document))))
-  (define (starts from to) (for/list ([line (in-range (rope-offset->line text from) (add1 (rope-offset->line text (max from (sub1 to)))))]) (rope-line->offset text line)))
-  (define with-headings
-    (for*/fold ([lines (hasheqv)]) ([p (in-list all)] #:when (eq? (third p) 'heading) [at (in-list (starts (first p) (second p)))])
-      (hash-set lines at (format "Heading ~a" (fourth p)))))
+  (define all (property-set->list (document-properties document)))
   (define lines
-    (for/fold ([lines with-headings]) ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
-      (define at (paragraph-start document (breaks-of document (first n))))
-      (define label (if (regexp-match? #px"[[:alnum:]]" (second n)) (second n) "Bullet"))
-      (hash-set lines at (let ([is (hash-ref lines at #f)]) (if is (string-append is ", " label) label)))))
-  (heard text lines (append (comments document) (changes all) (notes-in document all))))
+    (for/fold ([lines (hasheqv)]) ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
+      (hash-set lines (paragraph-start document (breaks-of document (first n))) (if (regexp-match? #px"[[:alnum:]]" (second n)) (second n) "Bullet"))))
+  (heard (document-text document) lines (append (comments document) (changes all) (notes-in document all))))
 
 (define (comments document)
   (define all (comments-of document))

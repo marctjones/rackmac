@@ -191,12 +191,12 @@
          (note "This helps you to know what a part does. It is no wall against one that is written to harm you: turn on only what you trust.")
          (for/list ([line (in-list level-lines)] [level (in-list levels)])
            (define own? (not (memq (first line) '(all others))))      ; can be as the first line says
-           (define titles (if own? (cons "As above" level-titles) level-titles))
-           (define choices (if own? (cons #f level-choices) level-choices))
+           (define titles (for/hasheq ([c (in-list level-choices)] [t (in-list level-titles)]) (values c t)))
            (row #:gap 16 #:align 'center
                 (column #:grow 1 #:gap 2 #:align 'stretch (text (second line)) (note (third line)))
-                (choice titles #:name (format "When to ask: ~a" (second line)) #:selection (signal (index-of choices level))
-                        #:on-change (lambda (i) ((doing (lambda () (set-level! (first line) (list-ref choices i)))))))))))
+                (choice (if own? (cons #f level-choices) level-choices) #:label (lambda (c) (hash-ref titles c "As above"))
+                        #:name (format "When to ask: ~a" (second line)) #:selected (signal level)
+                        #:on-change (lambda (c) ((doing (lambda () (set-level! (first line) c))))))))))
 
 ;; ---- who provides what --------------------------------------------------------------------------------
 
@@ -206,14 +206,13 @@
       (apply section "In Place of Rackmac's Own" (map provider-line services))))
 (define (provider-line r)
   (define service (replaceable-service r))
-  (define options (cons #f (replaceable-offers r)))
   (column #:gap 6 #:align 'stretch
           (row #:gap 16 #:align 'center
                (column #:grow 1 #:gap 2 #:align 'stretch (text (string-titlecase (symbol->string service))) (note (replaceable-doc r)))
-               (choice (for/list ([o (in-list options)]) (if o (symbol->string o) "Rackmac's own"))
+               (choice (cons #f (replaceable-offers r)) #:label (lambda (o) (if o (symbol->string o) "Rackmac's own"))
                        #:name (format "Which part is used for: ~a" service)
-                       #:selection (signal (index-of options (replaceable-chosen r)))
-                       #:on-change (lambda (i) ((doing (lambda () (choose! service (list-ref options i))))))))
+                       #:selected (signal (replaceable-chosen r))
+                       #:on-change (lambda (o) ((doing (lambda () (choose! service o)))))))
           (and (replaceable-trial? r)
                (column #:gap 6 #:align 'stretch
                        (note "On trial. Rackmac keeps what was there before until you keep the new one.")

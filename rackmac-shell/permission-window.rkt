@@ -4,7 +4,7 @@
 ;; person has just begun the window comes to the front; for work that goes on by itself a bar in the main window says that there is a question, and takes no keyboard.
 (require racket/contract/base racket/list racket/match racket/path
          (only-in "../rally/rally/main.rkt" action ask-choice button call-soon choose-file column computed element? open-window row scroll-area signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view
-                  text window-closed? window-to-front! window?)
+                  text window-close! window-closed? window-to-front! window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" ask-with! near-with! declare-reach! permission-question-part permission-question-own? permission-question-request
                                                permission-question-permission permission-question-how permission-question-level)
@@ -48,7 +48,7 @@
 (define (answered! a answer)
   (when (memq a (signal-peek waiting))
     (signal-set! waiting (remq a (signal-peek waiting)))
-    (when (and (null? (signal-peek waiting)) (permission-window)) (close-over! window (main-window)))
+    (when (and (null? (signal-peek waiting)) (permission-window)) (window-close! window))
     (with-handlers ([exn:fail? (lambda (e) (ask-choice #f (format "\u201c~a\u201d could not go on." (permission-question-part (asked-q a))) '("OK") void #:detail (exn-message e) #:default 0))])
       (void ((asked-answer! a) answer)))))
 
@@ -59,12 +59,10 @@
      (set! window
            (open-window (hear-stop! (signal-view #:grow 1 (signal-map (lambda (all) (and (pair? all) (first all))) waiting) (lambda (a) (if a (page a) (column)))))
                         #:title "Allow This?" #:width 460 #:height 340 #:min-width 380 #:min-height 240 #:menu-bar? #f #:follow-appearance window-theme
-                        ;; Over the main window, and in the middle of it.
+                        ;; Over the main window, in the middle of it, which has the keyboard again when this one is gone.
                         #:owner (let ([w (main-window)]) (and w (not (window-closed? w)) w))
                         ;; Closing it allows nothing.
-                        #:on-close (lambda ()
-                                     (keyboard-back! (main-window))
-                                     (for ([a (in-list (signal-peek waiting))]) (answered! a #f)))))
+                        #:on-close (lambda () (for ([a (in-list (signal-peek waiting))]) (answered! a #f)))))
      (window-to-front! window)]))
 
 ;; ---- the question -------------------------------------------------------------------------------------

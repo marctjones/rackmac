@@ -65,7 +65,7 @@
        (define its (if (eq? kind 'yes-or-no) '("yes" "no") kind))
        ;; what the note has stays one that can be kept, also when it is none of them
        (define all (if (member initial its) its (cons initial its)))
-       (choice (map (lambda (s) (if (string=? s "") "None" s)) all) #:name name #:selection (index-of all initial) #:on-change (lambda (i) (type! q (list-ref all i))))]))
+       (choice all #:label (lambda (s) (if (string=? s "") "None" s)) #:name name #:selected initial #:on-change (lambda (s) (type! q s)))]))
   (column #:grow 1 #:gap 8 #:align 'stretch
           (scroll-area #:grow 1
                        (apply column #:gap 6 #:align 'stretch

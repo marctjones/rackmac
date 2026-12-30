@@ -70,8 +70,8 @@
                (text-field words #:name "Find a Setting" #:placeholder "Find a setting" #:grow 1
                            #:on-change (lambda (typed) (signal-set! words typed)))
                (signal-view places (lambda (all)
-                                     (choice (map cdr all) #:name "Settings For" #:selection (signal-map (lambda (p) (index-where all (lambda (o) (equal? (car o) p)))) place)
-                                             #:on-change (lambda (i) (signal-set! place (car (list-ref all i))))))))
+                                     (choice (map car all) #:label (lambda (p) (cdr (assoc p all))) #:name "Settings For" #:selected place
+                                             #:on-change (lambda (p) (signal-set! place p))))))
           (list-view #:source lines #:name "Shown Settings" #:selection 'many #:height 140 #:empty "No setting has these words.")
           (scroll-area #:grow 1 (signal-view found (lambda (now) (settings-found (cdr now) (car now)))))
           (row #:padding 20 (button "Use the Usual Settings" #:action use-usual!))))
@@ -158,7 +158,5 @@
                    #:on-change (lambda (n) (choose! (exact-round n))))]
     [(memq (first its) '(choice choice-of))
      (define all (choices-of its))
-     (define options (map car all))
-     (choice (map cdr all) #:name label #:selection (signal-map (lambda (v) (index-of options v)) now)
-             #:on-change (lambda (i) (choose! (list-ref options i))))]
+     (choice (map car all) #:label (lambda (v) (cdr (assoc v all))) #:name label #:selected now #:on-change choose!)]
     [else (button (second its) #:name (string-append label ": " (second its)) #:action (lambda () ((third its) shown)))]))

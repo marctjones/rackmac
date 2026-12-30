@@ -96,8 +96,7 @@
                          (text "Runs in:")
                          (signal-view options
                                       (lambda (its)
-                                        (choice (map place-title its) #:name "Where it runs" #:selection (signal-map (lambda (p) (index-of its p)) place)
-                                                #:on-change (lambda (i) (when i (go-to! (list-ref its i))))))))
+                                        (choice its #:label place-title #:name "Where it runs" #:selected place #:on-change go-to!))))
                     (text (signal-map place-help place) #:font 'caption #:foreground 'text-2 #:wrap? #t))
             typed-in
             (row #:padding 12 #:gap 8 #:align 'center

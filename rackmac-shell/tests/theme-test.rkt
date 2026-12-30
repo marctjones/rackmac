@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The setting for the theme, beside Appearance: every open window has the chosen one at once.
 (require "isolated.rkt" (except-in "support.rkt" type!) rackunit
-         (only-in "../../rally/rally/main.rkt" find-theme-family fluent-theme theme-color window-close! window-content)
+         (only-in "../../rally/rally/main.rkt" find-theme-family rally-theme theme-color window-close! window-content)
          (only-in "../../rally/rally/element.rkt" element-theme)
          (only-in "../../rally/rally/test.rkt" click! find find-all type! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../settings.rkt" "../settings-window.rkt" "../window.rkt")
@@ -13,7 +13,7 @@
 (define (picture name) (find window #:role 'radio-button #:name name))
 (define (choose! name) (click! (picture name)) (turns))
 (define (accents) (for/list ([w (in-list (list shell window))]) (theme-color (element-theme (window-content w)) 'accent)))
-(define (accent-of id scheme) (theme-color (fluent-theme #:family (find-theme-family id) #:scheme scheme) 'accent))
+(define (accent-of id scheme) (theme-color (rally-theme #:family (find-theme-family id) #:scheme scheme) 'accent))
 (define (both id scheme) (let ([its (accent-of id scheme)]) (list its its)))
 (define (shows-back?) (window-run-frame! window) (pair? (find-all window #:role 'button #:name "Back to Usual: Theme")))
 
