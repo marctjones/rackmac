@@ -11,8 +11,8 @@
 (define order
   '("awake" "text" "line-marks" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "presented" "document-files" "scope" "registry"
     "data-reader" "settings" "service" "key-chord" "grant" "resolve" "strikes" "library-roots" "space" "context" "run-log" "narrow" "trace"
-    "invoker" "live" "line-begin" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
-    "place-worker" "pool" "task" "part-doors" "whole-file" "kernel-file" "running" "doors" "libraries" "part-forms" "part" "unasked" "question" "trying" "loader" "start"))
+    "invoker" "compartment" "live" "line-begin" "register" "workspace" "home" "places" "whole-file" "kernel-file" "kernel-file-now" "permission" "part-kind" "provide" "person-settings" "kinds" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
+    "place-worker" "pool" "task" "part-doors" "running" "doors" "libraries" "part-forms" "part" "unasked" "owning" "question" "trying" "loader" "start"))
 (define libraries
   (list->set
    '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
@@ -72,14 +72,17 @@
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
-;; (file name count): the five boxes (the run log's, the registry's, the invoker's log, the calls that the watcher looks at, what the program puts round calls from parts), the one in each kept cell, and those of
+;; (file name count): the six boxes (what tells the toolkit's own values, the run log's, the registry's, the invoker's log, the calls that the watcher looks at, what the program puts round calls from parts), the one in each kept cell, those of
+;; what the person answered about restricted permissions and is being asked (permission.rkt), how the program asks them, and what belongs to a part of the person's own (grant.rkt), and those of
 ;; following a command (which to follow, what is followed, and what was seen of it), each with its one update. The clock of a call is written by the thread of that call alone.
 (define mutation-allowed
   '(("ambient" box 1) ("ambient" unbox 2) ("ambient" set-box! 2)
     ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
-    ("compartment" box 1) ("compartment" unbox 2) ("compartment" box-cas! 2)
+    ("compartment" box 2) ("compartment" unbox 3) ("compartment" box-cas! 2) ("compartment" set-box! 1)
     ("invoker" box 1) ("invoker" unbox 1) ("invoker" set-box! 1)
     ("live" box 2) ("live" unbox 6) ("live" box-cas! 2) ("live" #:mutable 3)
+    ("grant" box 1) ("grant" unbox 1) ("grant" set-box! 1)
+    ("permission" box 8) ("permission" unbox 17) ("permission" box-cas! 1) ("permission" set-box! 2)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("run-log" box 1) ("run-log" unbox 4) ("run-log" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)

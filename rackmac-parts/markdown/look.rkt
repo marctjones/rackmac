@@ -265,9 +265,15 @@
 ;; Where a section says itself which words are states, as in `## Hiring {workflow="OPEN | | HIRED |"}`: the start of each heading's line -> its state, or #f (rackmac #812).
 ;; Nothing for any other note, whose headings the parser has read by the words of the note.
 (define (section-states text blocks)
-  (if (and (pair? blocks) (regexp-match? #rx"(?m:^[ >]*#.*{[^\n]*workflow)" text))
+  (if (and (pair? blocks) (has-word? text "workflow") (regexp-match? #rx"(?m:^[ >]*#.*{[^\n]*workflow)" text))
       (for/hash ([i (in-list (outline-items text))] #:when (eq? (item-line-form (outline-item-item i)) 'heading)) (values (outline-item-pos i) (item-line-keyword (outline-item-item i))))
       (hash)))
+
+;; Asked for each letter that is typed in a note. A regular expression has the whole of a long note made into bytes first, which takes ten times as long.
+(define (has-word? text word)
+  (define-values (n first-letter) (values (string-length word) (string-ref word 0)))
+  (for/or ([c (in-string text)] [i (in-range (add1 (- (string-length text) n)))])
+    (and (char=? c first-letter) (string=? (substring text i (+ i n)) word))))
 
 ;; The words of a block of code whose first line names a language that Rackmac knows: (list from to style) each.
 (define (code-colours text b)

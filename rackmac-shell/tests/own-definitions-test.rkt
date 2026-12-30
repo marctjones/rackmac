@@ -49,7 +49,7 @@
   (define p (car (first (own-part-patches its))))
   (define file (build-path (own-part-path its) (patch-file p)))
   (check-equal? (path-shown (last (open-views))) file)
-  (check-equal? (list (own-part-state its) (used 'text)) '(not-allowed (shipped)) "nothing of it runs yet")
+  (check-equal? (list (own-part-state its) (used 'text)) '(not-on (shipped)) "nothing of it runs yet")
   (check-equal? (sort (map path->string (directory-list (own-part-path its))) string<?) (sort (list "part.rktd" (patch-file p)) string<?))
   (check-equal? (change-definition! 'text "main.rkt" (patch-name p)) file "there is one, which is opened again")
   (define words (file->string file))

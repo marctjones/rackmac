@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-pdf/main.rkt" program) "../../rackmac-pdf/tests/stand-in.rkt"
-         "../approvals.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../own-command.rkt" "../parts.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../printing.rkt") (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
+         "../approvals.rkt" "../permission-window.rkt" "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../own-command.rkt" "../parts.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../printing.rkt") (only-in "../settings.rkt" set-setting!) (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (define seen #f)
 (define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
@@ -193,7 +193,7 @@
   (until-says #rx"^Page 1 of 1$")
   ;; its links come after its pixels, so a click before that does nothing
   (define (went) (list (drop (test-files-calls system) before) (drop (messages) messages-before)))
-  (until "what the click did" (lambda () (frame!) (click! (last (find-all shell #:name "Page 1 of 1"))) (frame!) (or (pair? asked) (not (equal? (went) '(() ()))))))
+  (until "what the click did" (lambda () (frame!) (click! (last (find-all shell #:name "Page 1 of 1"))) (frame!) (or (pair? asked) (permission-window) (not (equal? (went) '(() ()))))))
   (define questions asked)
   (begin0 (append (went) (list questions)) (close-all!)))
 (test-case "a link to an address opens in the browser when it is clicked, and asks first where its words name another; a link to a file does not open"
@@ -218,7 +218,14 @@
   (click! (find (asking-window) #:role 'button #:name "Allow and Turn On"))
   (until "the copy" (lambda () (turns) (equal? (used) '(person))))
   (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "file:///etc/passwd")) (list '() (list (regexp #rx"^This link stays shut")) '()))
+  ;; a copy is not Rackmac's own, so what it has opened is asked about first (docs/TRUST.md §17)
+  (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(() () ()))
+  (until "the question" permission-window)
+  (click! (find (permission-window) #:role 'button #:name "Don\u2019t Allow"))
+  (turns)
+  (set-level! 'network 'never) (set-level! 'others 'never)
   (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(((open-url "https://example.com/")) () ()))
+  (set-level! 'network #f) (set-level! 'others #f)
   (define view (apply opened "copied.pdf" book))
   (until-says at-page-1)
   (check-equal? (run! view 'pdf-go-to-page "3") 'done)

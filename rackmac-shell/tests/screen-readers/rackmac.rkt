@@ -5,7 +5,7 @@
 (module+ main
   (require "../real-window/only-on-github.rkt" (only-in "../real-window/person.rkt" person) racket/list racket/match racket/runtime-path racket/string
            (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data) (only-in "../../../rally/rally/main.rkt" call-now)
-           "../../parts.rkt" (only-in "../../window.rkt" open-shell!) "../real-window/documents.rkt" "../real-window/hands.rkt" "steps.rkt")
+           "../../parts.rkt" (only-in "../../window.rkt" open-shell!) "../real-window/asker.rkt" "../real-window/documents.rkt" "../real-window/hands.rkt" "steps.rkt")
   (define-runtime-path main.rkt "../../main.rkt")
   (define-values (reader heard out document) (apply values (vector->list (current-command-line-arguments))))
   (define its (hash-ref steps (string->symbol document)))
@@ -88,6 +88,7 @@
     (if (equal? reader "voiceover")
         (system-events! "set frontmost of (first process whose unix id is " (number->string (getpid)) ") to true")
         (front! (call-now open-shell!)))
+    (when (equal? document "permission") (call-now make-asker!))
     (quiet! 3 20)
     (write! (format "\n==== ~a\nIt opens" (car its)) (drop (said) before))
     (for ([step (in-list (cdr its))])

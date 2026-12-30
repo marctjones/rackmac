@@ -4,10 +4,10 @@
 ;; handed out here, counted and with a budget. The first line of defence is not here but in the part language, which
 ;; names only what is harmless (part/language.rkt). This stops mistakes and ordinary bad behaviour, not an attacker.
 (require (only-in racket/port open-output-nowhere) (only-in racket/string string-prefix?)
-         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt" "space.rkt" "strikes.rkt")
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "narrow.rkt" "service.rkt" "space.rkt" "strikes.rkt")
 (provide make-compartment compartment? compartment-owner compartment-space
          call-in-compartment call-on-account start-work
-         in-place? in-place-ended? hand-over call-window call-view)
+         in-place? in-place-ended? hand-over call-window call-view in-window-call? may-run-in-place? call-in-place call-placed rallys-values-in!)
 
 ;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
 ;; starts with, made once.
@@ -15,16 +15,18 @@
 (define (compartment-space c) (car (kept-value (compartment-kept c))))
 (define (compartment-parameterization c) (cdr (kept-value (compartment-kept c))))
 
-;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted (grant.rkt).
-(define (make-compartment id source space limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()])
+;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted. asks?, own?: as make-grants has them (grant.rkt).
+(define (make-compartment id source space limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()] #:asks? [asks? #f] #:own? [own? #f])
   (define custodian (make-custodian kernel-custodian))
   (custodian-limit-memory custodian (limits-memory limits) custodian)
-  (define (enter thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject))
-  (define o (owner id from source custodian limits (make-grants asked approved id custodian) enter (make-semaphore)))
+  (define enter (entrance (lambda (thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject)) (lambda () settings)))
+  (define o (owner id from source custodian limits (make-grants asked approved id custodian #:asks? asks? #:own? own?) enter (make-semaphore)))
   (define settings (call-in-kernel (lambda () (if (holds? o '(full)) (open-settings o space) (part-settings o space)))))
   (define c (compartment o (keep-for o (cons space (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))))
   (watch-memory o)
   c)
+;; What a part's owner has for `enter` (ambient.rkt). settings: gives those that its code runs with, for a call in place.
+(struct entrance (call settings) #:property prop:procedure 0)
 ;; A part can reach its limit when nobody has called it, by what a thread of its own does or by what it keeps.
 (define (watch-memory o)
   (define until-shut-down (make-custodian-box (owner-custodian o) #t))
@@ -247,6 +249,38 @@
     (report! (report 'error o subject (format "~a was turned off: ~a" (owner-id o) why) 'turned-off))
     ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
     (void (call-in-kernel (lambda () (thread (lambda () (unload! o) (bring-in-place-of! o))))))))
+
+;; For what goes round a function that deals with elements or signals (live.rkt). Whether the code that runs was called in place, on the thread that called it.
+(define (in-window-call?) (and (window-call-now) #t))
+(define (may-run-in-place? o) (and (held? o) (not (owner-ended? o)) (view-grant o) #t))
+;; Runs the thunk as the part, in place, with the limits of a callback.
+(define (call-in-place o subject thunk)
+  (if (eq? o (current-owner))
+      (thunk)
+      (enter-in-place ((entrance-settings (owner-enter o))) subject (limits-callback-ms (owner-limits o)) thunk)))
+;; Calls proc, which is o's, in place, with what the part that runs gives it, and gives back what it gave. Both ways a value is made fit to cross, as everywhere, but a
+;; procedure in it runs in place too, as the part whose it is.
+(define (call-placed proc o subject keywords keyword-values args)
+  (define caller (current-owner))
+  (cond
+    [(eq? o caller) (keyword-apply proc keywords keyword-values args)]
+    [else
+     (define (given v) (narrow (cross-in-place v) o))
+     (define their-values (map given keyword-values))
+     (define their-args (map given args))
+     (define results
+       (call-in-place o subject (lambda () (call-with-values (lambda () (keyword-apply proc keywords their-values their-args)) (lambda vs (map cross-in-place vs))))))
+     (apply values (if (held? caller) (for/list ([v (in-list results)]) (narrow v caller)) results))]))
+(define (cross-in-place v)
+  (define s (current-settings))
+  (define o (current-owner))
+  (define rallys? (unbox rallys-values))
+  (if (and s (held? o))
+      (crossing v o (lambda (p) (if (or (in-place? p) (rallys? p)) p (make-in-place s p rallys?))))
+      v))
+;; What tells the values that are procedures too and are Rally's own, such as an action. The kernel knows nothing of Rally, so the elements give it (rackmac-elements/handed.rkt).
+(define rallys-values (box (lambda (_) #f)))
+(define (rallys-values-in! f) (set-box! rallys-values f))
 
 ;; ---- stuck calls ----
 

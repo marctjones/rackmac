@@ -5,7 +5,7 @@
          racket/match
          "ambient.rkt" "errors.rkt" "grant.rkt" "scope.rkt" "registry.rkt" "invoker.rkt" "service.rkt")
 (provide (for-syntax site-of) registered-value
-         register! register!* unregister! (struct-out left-out) define-registry-kind make-registry-kind own-name? entry-wraps wrapped-value
+         register! register!* register-in-place! unregister! (struct-out left-out) define-registry-kind make-registry-kind own-name? entry-wraps wrapped-value
          add-owner! unload-owner! loaded-owners owner-entries may-manage?)
 
 ;; ---- registering ----------------------------------------------------------------------------------
@@ -52,6 +52,13 @@
                              kind key (if (car added) "removed" "left out") (owner-id (entry-owner (left-out-for l))))
                      l)))
   (car added))
+
+;; Registers it in the place of what the same owner had under that kind, key and scope, so that a form at the top of a part can be run again while the part goes on.
+;; old?: tells which of the owner's entries of that kind and scope are meant, when it is not those with the same key.
+(define (register-in-place! kind key value #:scope [scope everywhere] #:old [old? (lambda (e) (equal? (entry-key e) key))])
+  (define gone (filter (lambda (e) (and (eq? (entry-kind e) kind) (equal? (entry-scope e) scope) (old? e))) (owner-entries (current-owner))))
+  (for ([e (in-list gone)]) (unregister! (entry-id e)))
+  (void (register!* kind key value #:scope scope)))
 
 ;; ---- names that are someone's ---------------------------------------------------------------------
 

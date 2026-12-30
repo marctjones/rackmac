@@ -1,13 +1,18 @@
 #lang racket/base
 ;; What a part's program plainly needs and its manifest does not ask for (docs/REDESIGN.md §3.10), so that whoever writes a part need not write it twice. The
-;; program is read as data: nothing of it runs. It gives nothing: the person is asked about what the manifest says, as always. What the program needs in a way that only
+;; program is read as data: nothing of it runs. What the program needs in a way that only
 ;; shows while it runs is not found, and (full) and the taking of a name are never worked out.
 (require racket/list racket/match
-         "command.rkt" "grant.rkt" "libraries.rkt" "live.rkt" "part.rkt" "part-forms.rkt" "registry.rkt")
-(provide unasked-requests)
+         "command.rkt" "grant.rkt" "libraries.rkt" "live.rkt" "part.rkt" "part-forms.rkt" (only-in "register.rkt" define-registry-kind register!) "registry.rkt")
+(provide unasked-requests unasked-in declare-form-needs!)
 
-(define (unasked-requests path)
-  (define written (read-part-source path))
+;; Forms of the program that has the window, which register something for a part: the name of each, with the request that the part needs for it.
+(define-registry-kind short-form
+  #:key symbol? #:value known-request? #:access 'kernel #:doc "A form that registers something for a part, and what the part has to have been given for that.")
+(define (declare-form-needs! name request) (void (register! 'short-form name request)))
+
+(define (unasked-requests path) (unasked-in (read-part-source path)))
+(define (unasked-in written)
   (define manifest (part-source-manifest written))
   (cond
     [(or (pair? (part-manifest-patches manifest)) (ordinary-part? written)) '()]
@@ -47,4 +52,5 @@
                  (define e (newest-entry (current-registry) 'kind kind))
                  (define access (and e (registry-kind-access (entry-value e))))
                  (if (known-request? access) (list access) '())]
+                [(list* (? symbol? name) _ _) (let ([e (newest-entry (current-registry) 'short-form name)]) (if e (list (entry-value e)) '()))]
                 [_ '()]))))

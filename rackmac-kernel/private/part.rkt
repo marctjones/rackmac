@@ -4,7 +4,7 @@
 (require racket/file racket/list racket/match racket/path
          "data-reader.rkt" "grant.rkt" "home.rkt" "libraries.rkt" (only-in "line-begin.rkt" module-begin-with-lines tried-with-lines) (only-in "line-marks.rkt" mark-lines) "live.rkt" "part-forms.rkt" "space.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
-         (struct-out part-source) read-part-source (struct-out patch) patches-of module-definitions
+         (struct-out part-source) read-part-source content->hash (struct-out patch) patches-of module-definitions
          part-libraries names-for-parts every-name-for-parts file-that-defines part-space shared-space compile-part compile-module declare-part! start-of kept-part keep-part! compile-tried
          ordinary-part? ordinary-space start-of-ordinary)
 
@@ -71,8 +71,8 @@
 
 ;; modules: file name -> bytes. hash: SHA-256 of the manifest and the modules, in hex; approvals are for this content.
 ;; new: of a shipped part with changed definitions, module -> name -> (cons file bytes); its modules are then the shipped ones as they are now. on: the hash
-;; of those, or #f.
-(struct part-source (manifest modules hash new on))
+;; of those, or #f. files: ((name sha-256) ...) of what is in the person's folder, by name: whether something else than Rackmac changed one is told by it.
+(struct part-source (manifest modules hash new on files))
 
 (define largest-module (* 1024 1024))
 ;; The size is asked first: read-bytes makes room for all it is allowed, and a megabyte for each small file costs collections.
@@ -99,9 +99,10 @@
        (define id (string->symbol (string-downcase (path->string (path-replace-extension name #"")))))
        (values #"" (parse-part-manifest `(part 1 (id ,id) (main ,name))) (hash name (read-file path)))]))
   (define its-hash (content-hash (cons (cons "part.rktd" manifest-bytes) (sort (hash->list modules) string<? #:key car))))
+  (define files (for/list ([f (in-list (sort (cons (cons "part.rktd" manifest-bytes) (hash->list modules)) string<? #:key car))]) (list (car f) (content->hash (cdr f)))))
   (cond
-    [(pair? (part-manifest-patches manifest)) (patched manifest modules its-hash)]
-    [(hash-has-key? modules (part-manifest-main manifest)) (part-source manifest modules its-hash #hash() #f)]
+    [(pair? (part-manifest-patches manifest)) (patched manifest modules its-hash files)]
+    [(hash-has-key? modules (part-manifest-main manifest)) (part-source manifest modules its-hash #hash() #f files)]
     [else (bad 'main "the part has no file ~a" (part-manifest-main manifest))]))
 (define (read-manifest folder)
   (define written (read-file (build-path folder "part.rktd")))
@@ -114,7 +115,7 @@
 ;; Of the shipped part as it is now, with the person's definitions in place of its own: a copy of it, which takes its place. What the person allowed is
 ;; their files, and what the part asks for: so an update of the shipped part reaches this one, and is asked about only when it asks for more.
 ;; When it changed one of these definitions too, none is put in its place: the person has to see both.
-(define (patched manifest files files-hash)
+(define (patched manifest files files-hash hashes)
   (define id (part-manifest-id manifest))
   (define folder (shipped-part-folder id))
   (unless folder (bad 'patches "~a is not a part of Rackmac's own" id))
@@ -135,7 +136,8 @@
   (define its (part-source-manifest shipped))
   (define whole (struct-copy part-manifest its [copy-of (part-source-hash shipped)] [patches (part-manifest-patches manifest)]))
   (part-source whole modules (content-hash (list (cons "patches" (string->bytes/utf-8 files-hash)) (cons "requests" (string->bytes/utf-8 (format "~s" (requests-of whole))))))
-               new (part-source-hash shipped)))
+               new (part-source-hash shipped) hashes))
+(define (content->hash content) (hex (sha256-bytes content)))
 (define (shipped-part-folder id)
   (define h (current-home))
   (define folder (and h (build-path (home-shipped h) (symbol->string id))))

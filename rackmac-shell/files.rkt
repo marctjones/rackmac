@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope->bytes rope->string rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" (only-in "entries.rkt" kind-words kind-words? kind-words-name kind-words-several kind-words-new kind-words-order) "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "before-saving.rkt" (only-in "entries.rkt" kind-words kind-words? kind-words-name kind-words-several kind-words-new kind-words-order) "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
 (provide
  application-name
  (contract-out
@@ -127,6 +127,13 @@
     [else
      (write-whole-file! path content)
      (tell! "The part that saves files did not save \u201C~a\u201D, so Rackmac did." path)]))
+;; The person saved a file of a part of theirs here, so the part stays their own (docs/TRUST.md §17).
+(define parts-folder (simple-form-path (build-path (app-dirs-config (app-paths application-name)) "parts")))
+(define (note-own-code! path made)
+  (define folder (path-only (simple-form-path path)))
+  (define-values (above name _dir?) (split-path folder))
+  (when (and (path? above) (equal? (path->directory-path above) (path->directory-path parts-folder)))
+    (own-file-written! (build-path above name) path made)))
 (define (has-content? path content)
   (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
     (and (= (file-size path) (bytes-length content)) (equal? (file->bytes path) content))))
@@ -294,6 +301,7 @@
   ;; until saving them is tested (#900). When it cannot be kept, nothing is saved.
   (when (and before (document-kind-keeps-file? kind) (not (equal? made (car before)))) (keep-original! path (car before)))
   (save-file! path made)
+  (note-own-code! path made)
   (when keeps? (saved! path before made)))
 ;; A file is read by its name, here and in other programs. So a document that gets another file gets one whose name says what will be in it: a .docx document
 ;; saved as Report or Report.pdf would be opened by nothing, and a table of a .csv file saved as Prices.xlsx is damaged to Excel. Nor is it written over
@@ -463,11 +471,19 @@
   (document (computed (lambda () (view-record (signal-ref shown-signal) view)) #:equal? eq?)      ; the copy of unsaved work has what waits too
             #:read (lambda (path) (read-content view path))
             #:write write-record! #:same? same-content?
-            #:ready? (lambda () (finish-typing! view) (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
+            #:ready? (lambda () (ready-to-save! view) #t)
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f #f)]))
             #:show! (lambda (c) (show-content! view c))
             #:add-ending? (lambda (typed) (not (and (eq? (document-record-kind (view-record (current-workspace) view)) 'text) (whole-name? typed))))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
+;; What is saved is what the window has: a command on another thread may just have changed it, and what parts change right before belongs to it too.
+(define (ready-to-save! view)
+  (finish-typing! view)
+  (show-latest!)
+  (define record (view-record (current-workspace) view))
+  (when (and record (utf-8-files? (kind-named (document-record-kind record))) (not (read-only-document? record)))
+    (change-before-saving! view)
+    (show-latest!)))
 ;; A name that a plain text has without an ending: Makefile, .gitignore, LICENSE and others in capitals. Any other gets the document's, so "Report" becomes Report.txt.
 (define (whole-name? typed)
   (or (regexp-match? #px"^([.].+|[A-Z][A-Z_-]+)$" typed)

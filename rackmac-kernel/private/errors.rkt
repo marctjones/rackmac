@@ -2,12 +2,14 @@
 ;; The kernel's exceptions (docs/KERNEL.md §2 rule 5). Cancel and Stop are values, never one of these.
 (require (only-in "line-marks.rkt" line-reached))
 (provide (struct-out exn:fail:kernel) (struct-out exn:fail:kernel:unknown)
-         (struct-out exn:fail:kernel:refused) (struct-out exn:fail:kernel:owner)
+         (struct-out exn:fail:kernel:refused) (struct-out exn:fail:kernel:refused:asking) (struct-out exn:fail:kernel:owner)
          raise-unknown raise-refused error-line)
 
 (struct exn:fail:kernel exn:fail ())
 (struct exn:fail:kernel:unknown exn:fail:kernel ())    ; no such entry
 (struct exn:fail:kernel:refused exn:fail:kernel ())    ; a filter or the trust layer refused
+;; The person is asked first, and what was refused is done again when they allow it (permission.rkt).
+(struct exn:fail:kernel:refused:asking exn:fail:kernel:refused ())
 ;; An owner's code failed: who, and what it raised (or #f when it was ended from outside). The invoker has already
 ;; reported it, so whoever catches it does not report it again.
 (struct exn:fail:kernel:owner exn:fail:kernel (owner cause))

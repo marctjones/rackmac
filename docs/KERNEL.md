@@ -987,10 +987,10 @@ minor collection first. It is not known whether the large one is then avoided or
 |---|---|---|
 | `set-kernel-home!` | `#:file #:shipped #:kept-in #:never #:safe?` | S: once, before any part is loaded: the kernel's file, the folder of the shipped parts, that of the kept forms, what is never given, and safe mode |
 | `load-parts!` | `(->* ((listof path-string?)) (#:person ... #:installed ...) (values (listof part?) (listof question?)))` | S: the shipped parts in the order given, then the others that are approved. Gives a question for each that is not |
-| `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
-| `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
+| `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved, or it is the person's own and nothing of it is asked at loading |
+| `question-part`, `-path`, `-hash`, `-requests`, `-before`, `-whose` | | S: `whose` is `'own`, `'changed` or `'other` (TRUST.md §17). `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
 | `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
-| `answer-question!` | `(-> question? (listof approved-request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved, and a program that it asks for by name only with its path |
+| `answer-question!` | `(->* (question? (listof ...)) (#:mine? boolean?) approval?)` | S: writes the approval, in place of earlier ones of that part, or with `#:mine?` that the part is the person's own. Only what the part asks for can be approved. A program that it asks for by name without its path is asked about when it is used |
 | `request-by-name?` | `(-> request? boolean?)` | It asks for a program that the person has to point to |
 | `program-from-before` | `(-> symbol? request? (or/c #f string?))` | S: the one that the person chose before for this part |
 | `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |
@@ -999,6 +999,10 @@ minor collection first. It is not known whether the large one is then avoided or
 | `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
 | `patches-of` | `(-> path-string? (or/c #f (cons/c symbol? (listof (cons/c patch? (or/c #f part-definition?))))))` | S: of a folder with changed definitions, the shipped part and each change with what the shipped part says now. Also when it cannot be loaded |
 | `module-definitions` | `(-> path-string? (listof part-definition?))` | The definitions in a part's module: name, place, text and hash. Only read |
+| `approval-of` | `(-> path-string? (or/c #f approval?))` | S: with which the part can be loaded as its files are now |
+| `claim-part!`, `disown-part!`, `part-standing`, `own-file-written!` | | S: whose a part is |
+| `level-now`, `set-level!`, `permissions-of`, `forget-permissions!`, `asked-now?` | | S: how often to ask, and what was allowed for good |
+| `ask-with!`, `near-with!`, `declare-reach!`, `permit-part!` (`window.rkt`) | | S: how the window asks, what is near, and what it does on a part's word |
 | `safe-mode?` | `(-> boolean?)` | S |
 
 - **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
@@ -1030,6 +1034,7 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 | `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name: the part's space knows it (`private/space.rkt`). The names a part can write are in `part/language.rkt` |
 | `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
 | `call-window` | `(->* ((-> any)) (#:within (-> (-> any) any)) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread. `#:within` goes round it in place of what `run-outside-in!` was given |
+| `rallys-values-in!` | `(-> (-> procedure? any/c) void?)` | Tells the procedures that are the toolkit's own values, such as an action, which parts give each other as they are |
 | `run-outside-in!` | `(-> (-> (-> any) any) void?)` | What goes round the kernel's and the program's code whenever a part has called it. The window's toolkit may keep whose code runs too, and here it is told that it is not the part's |
 | `names-for-parts` | `(-> (hash/c symbol? (listof symbol?)))` | The names that a part can write and that are not Racket's, by library (What Does This Do?, #619) |
 | `every-name-for-parts` | the same | With Racket's own names, for what is offered while a part is written (#681) |
@@ -1062,6 +1067,8 @@ A part’s code runs as that part, with the grants it was given. The kernel does
 - **A definition of a name that is there takes its place** for all that were given the function before (`private/live.rkt`). `live-changes` lists what was changed, with what the part had when it was loaded, and
   `take-back-change!` has that again. What an expression registered is listed too, and goes when it is taken back.
 - **Going round a function.** A `wrap` under the key `(function . "part/file.rkt/name")` is asked about as `(wrap (function "part/file.rkt/name"))`. The oldest wrap is innermost, and one that fails as it is put round is left out.
+  On the window's thread the function and its wraps run in place, each as its own part and with a callback's limits, when all of them were given `(view elements)`; what crosses between them is cut down and made fit as everywhere, and a
+  procedure in it runs in place as the part whose it is. Elsewhere, or when one has no such grant, each runs on a nested thread.
 
 ## 10. Time (`time.rkt`)
 

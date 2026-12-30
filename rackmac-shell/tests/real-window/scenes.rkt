@@ -1,19 +1,19 @@
 #lang racket/base
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
-(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root)
+(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path racket/string (only-in compiler/find-exe find-exe)
+         (only-in "../../../rally/rally/main.rkt" call-now focus! quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root window-to-front!)
          (only-in "../../../rally/rally/documents.rkt" document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
          (only-in "../../../rally/rally/editor.rkt" decoration-set->list decoration-set? selection-cursor state-rich-text text-table-at text-table-cell-from text-table-cell-ref text-table-cell-to
                   text-view-completions text-view-document text-view-range-rects text-view?)
          (only-in "../../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants element-type element-type-name) (only-in "../../../rally/rally/draw.rkt" fill-rect! rect-h rect-w rect-x rect-y render-picture write-picture)
-         (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
+         (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes find handle-element
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
-         "../../../rackmac-kernel/main.rkt" "../../../rackmac-llm/main.rkt" "../../assistant.rkt" "../../files.rkt" (only-in "../../full-screen.rkt" full-screen-windows full-screens) "../../parts.rkt" "../../settings.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
+         "../../../rackmac-kernel/main.rkt" "../../../rackmac-llm/main.rkt" "../../assistant.rkt" "../../files.rkt" (only-in "../../full-screen.rkt" full-screen-windows full-screens) "../../parts.rkt" "../../parts-window.rkt" "../../permission-window.rkt" "../../settings.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
          (only-in "../../../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list rope->string) (only-in "../../../rackmac-kernel/private/part-kind.rkt" kind-value-data)
-         (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-string) (only-in "../../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets) "documents.rkt" "hands.rkt" "screen.rkt")
+         (only-in "../../../rackmac-docx/main.rkt" docx->text open-docx word-text-string) (only-in "../../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets) "asker.rkt" "documents.rkt" "hands.rkt" "screen.rkt")
 (provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
 
 (define pictures (string->path (or (getenv "RACKMAC_TEST_PICTURES") (error "RACKMAC_TEST_PICTURES names no folder"))))
@@ -76,9 +76,9 @@
   (define (look nodes) (for/or ([n (in-list nodes)]) (if (fits? n) n (look (accessibility-node-children n)))))
   (for/or ([top (in-list (append (reverse (root-overlays root)) (list (root-element root))))]) (look (accessibility-nodes top))))
 ;; Clicks in the middle of it, once it is there.
-(define (click-on! role name #:clicks [clicks 1])
-  (define at (until (format "~a ~a" role name) (lambda () (let ([n (shown role name)]) (and n (accessibility-node-bounds n))))))
-  (click! shell (+ (rect-x at) (/ (rect-w at) 2)) (+ (rect-y at) (/ (rect-h at) 2)) #:clicks clicks))
+(define (click-on! role name #:clicks [clicks 1] #:in [w shell])
+  (define at (until (format "~a ~a" role name) (lambda () (let ([n (shown role name #:in w)]) (and n (accessibility-node-bounds n))))))
+  (click! w (+ (rect-x at) (/ (rect-w at) 2)) (+ (rect-y at) (/ (rect-h at) 2)) #:clicks clicks))
 
 (define (file-of view) (document-set-ref files view))
 (define (text-in view) (rope->string (document-text (document-record-value (view-record (current-workspace) view)))))
@@ -422,6 +422,83 @@
   (key! 'enter)
   (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
   (check "the file has the text" (equal? (file->string path) "**Word**")))
+
+;; A command of the person's own reads a file that is elsewhere (docs/TRUST.md, section 17). Only the keyboard answers the question; how often to ask is
+;; chosen with the mouse.
+(scene permission
+  (define-values (_path view) (open-text! "Permission.md" ""))
+  (call-now make-asker!)
+  (define (with-keyboard w) (let ([el (root-focused (window-root w))]) (and el (accessibility-node-name (first (accessibility-nodes el))))))
+  (define (fetch!)
+    (until "the window to have the keyboard" (lambda () (window-active? shell)))
+    (key! "p" #:mods '(command shift))
+    (sleep 0.5)
+    (type! "fetch it")
+    (sleep 0.5)
+    (key! 'enter))
+  (define (asked!)
+    (define w (until "the question" permission-window))
+    (until "the question to have the keyboard" (lambda () (and (window-active? w) (equal? (with-keyboard w) "Don\u2019t Allow"))))
+    (sleep 0.3)
+    w)
+  (define (over!) (until "the question to be gone" (lambda () (not (permission-window)))))
+  (define (allowed) (call-now (lambda () (length (permissions-of 'fetch-it)))))
+  (fetch!)
+  (asked!)
+  (look! "permission")
+  (key! 'enter)
+  (over!)
+  (check "Return on the button that refuses allows nothing" (zero? (allowed)))
+  (fetch!)
+  (asked!)
+  (key! 'escape)
+  (over!)
+  (check "Escape allows nothing" (zero? (allowed)))
+  (text-is! view "")
+  (fetch!)
+  (define w (asked!))
+  (key! 'tab)
+  (until "Allow to have the keyboard" (lambda () (equal? (with-keyboard w) "Allow")))
+  (key! 'enter)
+  (over!)
+  (text-is! view "from elsewhere")
+  (check "it is kept" (= 1 (allowed)))
+  (define (undone!)
+    (until "the window to have the keyboard" (lambda () (window-active? shell)))
+    (key! "z" #:mods '(command))
+    (text-is! view ""))
+  (undone!)
+  (fetch!)
+  (text-is! view "from elsewhere")
+  (check "once is enough" (not (call-now permission-window)))
+  (undone!)
+  ;; how often, in Tools > Parts
+  (define parts (call-now open-parts-window!))
+  (until "the Parts window to have the keyboard" (lambda () (window-active? parts)))
+  (sleep 0.3)
+  (front! parts)
+  (define (level! which level)
+    (define name (regexp (string-append "^When to ask: " which)))
+    (call-now (lambda () (focus! (handle-element (find parts #:name name)))))      ; which brings it into view
+    (sleep 0.5)
+    (click-on! 'combo-box name #:in parts)
+    (sleep 0.5)
+    (look! (string-append "levels-" (string-downcase (car (string-split level)))))
+    (click-on! 'list-box-option (regexp (string-append "^" level)) #:in parts))
+  (level! "Files elsewhere" "Ask each time")
+  (until "each time" (lambda () (eq? 'each (level-now 'files))))
+  (call-now (lambda () (window-to-front! shell)))
+  (fetch!)
+  (asked!)
+  (key! 'escape)
+  (over!)
+  (call-now (lambda () (window-to-front! parts)))
+  (level! "Files elsewhere" "Never ask")
+  (until "never" (lambda () (eq? 'never (level-now 'files))))
+  (call-now (lambda () (forget-permissions! 'fetch-it) (window-to-front! shell)))
+  (fetch!)
+  (text-is! view "from elsewhere")
+  (check "nothing is asked" (not (call-now permission-window))))
 
 ;; The system's own checker marks a word that it does not know, and has another for it. Not "teh", which macOS lets pass (rally #528).
 ;; The names of the program are offered while it is typed, and Return takes the choice (rackmac #681).

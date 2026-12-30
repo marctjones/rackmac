@@ -5,25 +5,19 @@
 ;;
 ;; Running one of these forms again in a part that goes on running takes the place of what it registered before.
 (require (for-syntax racket/base) racket/list racket/string
-         (only-in "../private/ambient.rkt" current-owner owner-grants owner-id)
+         (only-in "../private/ambient.rkt" current-owner owner-id) (only-in "../private/grant.rkt" owner-grant)
          (only-in "../private/context.rkt" invocation? invocation-template-command) (only-in "../private/document-services.rkt" document-handle-type)
-         (only-in "../private/register.rkt" owner-entries unregister!) (only-in "../private/live.rkt" function-key) "../private/part-doors.rkt" (only-in "../private/registry.rkt" entry-doc entry-id entry-key entry-kind entry-scope entry-value)
+         (only-in "../private/register.rkt" owner-entries register-in-place! unregister!) (only-in "../private/live.rkt" function-key own-grant) "../private/part-doors.rkt" (only-in "../private/registry.rkt" entry-doc entry-id entry-key entry-kind entry-scope entry-value)
          (only-in "../private/documents.rkt" snapshot-value snapshot-version) "text.rkt")
 (provide define-command bind-key! wrap-command! wrap-function! granted
          in-text? whole-text selected-text caret-position replace-text! replace-selection! insert-text!)
 
 ;; ---- registering ------------------------------------------------------------------------------------
 
-;; Registers it in the place of what the part had there. doc: with the key of a command, what tells it from one that the part bound itself.
-(define (put! kind key value scope #:old [old? (lambda (e) (equal? (entry-key e) key))])
-  (define gone (filter (lambda (e) (and (eq? (entry-kind e) kind) (equal? (entry-scope e) scope) (old? e))) (owner-entries (current-owner))))
-  (for ([e (in-list gone)]) (unregister! (entry-id e)))
-  (void (register! kind key value #:scope scope)))
-
 (define (bind-key! key name #:scope [scope everywhere])
   (unless (string? key) (raise-argument-error 'bind-key! "string?" 0 key name))
   (unless (symbol? name) (raise-argument-error 'bind-key! "symbol?" 1 key name))
-  (put! 'key-binding (key-chord key) (invocation-template name '()) scope))
+  (register-in-place! 'key-binding (key-chord key) (invocation-template name '()) #:scope scope))
 
 ;; Calls around with what the command or function does, and then what that was called with: (lambda (next context argument ...) ...).
 (define (wrap-command! name around)
@@ -37,16 +31,18 @@
   (put-round! 'wrap-function! (cons 'function (function-key part file name)) around))
 (define (put-round! who key around)
   (unless (procedure? around) (raise-argument-error who "procedure?" around))
-  (put! 'wrap key
+  (register-in-place! 'wrap key
         (lambda (next)
           (make-keyword-procedure (lambda (names values . arguments) (keyword-apply around names values next arguments))
-                                  (lambda arguments (apply around next arguments))))
-        everywhere))
+                                  (lambda arguments (apply around next arguments))))))
 
 ;; The part's own grant for what its manifest asks for.
+;; A part of the person's own is given any that is for a door, and they are asked when it is used.
 (define (granted request)
-  (hash-ref (owner-grants (current-owner)) request
-            (lambda () (raise-user-error (format "The part ~a was not given ~s. Load it again to be asked for it." (owner-id (current-owner)) request)))))
+  (define o (current-owner))
+  (or (owner-grant o request)
+      (own-grant o request)
+      (raise-user-error (format "The part ~a was not given ~s. Load it again to be asked for it." (owner-id o) request))))
 
 ;; ---- a command --------------------------------------------------------------------------------------
 
@@ -100,10 +96,10 @@
                               [else #f])])
       (define result (apply proc ctx values))
       (if (or (invocation? result) (and (pair? result) (list? result) (andmap invocation? result))) result (void))))
-  (put! 'command name
+  (register-in-place! 'command name
         (make-command name run #:title its-title #:help (or help (string-append its-title "."))
                       #:arguments (append arguments (list (make-argument 'document document-handle-type #:optional? #t))) #:applies applies #:repeatable? repeatable?)
-        scope)
+        #:scope scope)
   (define (its-key? e) (and (eq? (entry-doc e) of-the-command) (eq? (invocation-template-command (entry-value e)) name)))
   (for ([e (in-list (owner-entries (current-owner)))] #:when (and (eq? (entry-kind e) 'key-binding) (its-key? e))) (unregister! (entry-id e)))
   (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope scope #:doc of-the-command)))

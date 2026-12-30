@@ -91,6 +91,22 @@ Where ours differ on purpose:
 - A list that goes on at another number does so in every format. The heads of a table that has several rows of them are one row, since Markdown has only one.
 - Tags show as `:a:b:`.
 
+**LaTeX** was compared with the same Emacs (`org-export-as` to `latex`) on the files here and random ones, and what came out was run through `pdflatex`. Where ours differ on purpose:
+
+- A sign that `pdflatex` has in its usual type stands as itself, such as `é` or `§`, and not as a command.
+- Without `#+AUTHOR:` there is none. Emacs writes your name on the computer. Nothing says when or with what the file was made.
+- Rows of a table that hold only a rule make no table. In Emacs they make one without columns, at which LaTeX stops.
+- A box in a numbered list is the mark of its item, `\item[{$\square$}]`. Emacs leaves the brackets out there.
+- A picture within a line stays in the line. A footnote in words that are underlined or struck out stands behind them, since LaTeX stops at one inside.
+- Labels are `sec:1`, `tab:name` and `fig:name`, the same at each export. The words that `<<<name>>>` made a link stay words.
+- `-n` and `+n` write no numbers, and code has no colors.
+
+**Citations** were compared with the same Emacs and its processors `basic`, `natbib`, `biblatex` and `bibtex`: each style and variant after `cite/`, and words before and after. What ours writes was run through those three. Where ours differ on purpose:
+
+- `basic` of Emacs writes names and titles as they stand in the file, with "Smith, Ann and Jones, Bob" in the text and braces and commands of LaTeX left in. Ours has "Smith and Jones 2020", and "2020a" and "2020b" where it takes that to tell two apart.
+- With several sources in one citation, `natbib` and `bibtex` of Emacs leave out the words around each of them, and with one source all three leave out the words that are for the whole. Ours keeps them all.
+- `natbib` gets the style `plainnat` when none is named, since LaTeX makes no list without one. Files keep the names that they have in the Org file; Emacs writes whole paths.
+
 **Included files** were compared with the same Emacs (`org-export-expand-include-keyword`) on 25 files: whole files, headings and names after `::`, `:lines`, `:minlevel`, `:only-contents` and blocks. What Emacs does, and ours too: the highest heading of the file goes one level below the one that
 the line is under; of `:lines "5-10"` line 10 is not in it; the footnotes of each file are its own, and those that a part of a file names go to the end. Where ours differ on purpose:
 
@@ -104,6 +120,14 @@ lines or more are an example block and fewer have `: ` before them; a table for 
 
 - Empty lines at the end of what is printed are left out, and a dictionary stays as Python writes it, where Emacs makes a table of its pieces.
 - `:results output list` makes a list. What comes from the header and is not known stops the block instead of being passed over.
+
+**Other languages** were compared with the same Emacs on some 230 blocks: shells, JavaScript, Ruby, Perl and R, with a value, with output, with `:var`, and 130 texts that a shell printed. What Emacs does, and ours too: what a shell or R prints is cut into a table, at tabs when every line has one,
+otherwise at commas when every line after the first one without a tab has one, otherwise at white space. So one line of words stays a line, and `a b` above `c,d` is cut at the comma. Numbers lose what they do not need: `007` is `7` and `1.50` is `1.5`. `:results output` keeps everything as printed. A flat list from Perl is a column.
+Where ours differ on purpose:
+
+- A text that JavaScript returns stays whole, where Emacs gives its first word. A hash of Ruby stays as Ruby writes it. `|` in what is printed stays in its cell.
+- Empty lines at the end are left out. What a shell prints as errors is told and not put into the file.
+- `sh` gets a table as lines with tabs, also in a file that is written; only `bash` gets an array.
 
 **Code to files** was compared with the same Emacs (`org-babel-tangle`) on four files with 50 blocks. What Emacs does, and ours too: an empty line stands between the blocks of one file, and empty lines round a block are left out; what stands before `<<name>>` stands before each line of its code;
 a block that is named counts before those with `:noweb-ref`; blocks under a heading that is commented out are not written. Where ours differ on purpose:

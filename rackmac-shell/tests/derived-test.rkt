@@ -21,6 +21,9 @@
   (until "the length to go" (lambda () (not (computed-of view 'length))))
   (close-all!))
 
+(test-case "what takes long waits until the person has stopped typing, but no more than half a second longer than it has to"
+  (check-equal? (map pause-after '(0 10 100 200 900)) '(0 40 400 500 900)))
+
 (test-case "a result that comes late is shown where its text is now, until the next one comes"
   (define-values (started go) (values (make-semaphore) (make-semaphore)))
   ;; hides the last three characters

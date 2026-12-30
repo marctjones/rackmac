@@ -24,8 +24,7 @@ Each section begins with something to do and shows the whole program. The progra
  @item{Choose @menu{Tools > New Command…}. Rackmac asks what the command is called. Type @tt{Capitals} and press Return.}
  @item{A new tab opens with a program in it. It works already. Choose @menu{Tools > Load This Part}, or press
        @keys["Cmd+Shift+R" "Ctrl+Shift+R"].}
- @item{A window asks whether to turn on the part “capitals”. Press @menu{Allow and Turn On}. A message says:
-       @italic{Your part “capitals” is on.}}
+ @item{A message says: @italic{Your part “capitals” is on.}}
  @item{Open a document, select a few words, press @keys["Cmd+Shift+P" "Ctrl+Shift+P"] to find a command, type @tt{Capitals}
        and press Return.}]
 
@@ -55,11 +54,11 @@ In the tab with the program, replace @tt{(string-upcase (selected-text ctx))} wi
 @verbatim{(string-append "“" (selected-text ctx) "”")}
 
 Leave the caret there and choose @menu{Tools > Run This Definition}, or press @keys["Cmd+Alt+Return" "Ctrl+Alt+Enter"]. The same command puts
-quotation marks round the words now. Nothing was loaded again and nothing was asked: you ran it yourself, in a part that you had allowed already
+quotation marks round the words now. Nothing was loaded again and nothing was asked: you ran it yourself, in a part of your own
 (@secref{live}).
 
-To keep the change, press @keys["Cmd+Shift+R" "Ctrl+Shift+R"]. That saves the part and loads it, and the window asks once more, because the part is not the one
-you allowed before.
+To keep the change, press @keys["Cmd+Shift+R" "Ctrl+Shift+R"]. That saves the part and loads it. What you write in Rackmac is your own, so nothing is asked.
+A part that somebody gave you, or whose files another program has changed, is asked about before any of it runs (@secref{permissions}).
 
 @tt{#lang rackmac/part} has to be the first line of the file, written exactly like this.
 
@@ -130,6 +129,20 @@ not as a hundred changes. If the command fails halfway or you stop it, what it h
 @bold{What a command can reach.} It is given the document you are in, and that is all it can read or change. To see the other open
 documents, a part has to ask (@secref{access}).
 
+@subsection[#:tag "before-saving"]{Changing a text before it is saved}
+
+@program["studies/small-extensions/rackmac/trim-on-save/main.rkt"]
+
+This part takes away the blanks at the ends of lines whenever you save. The procedure is given the words of the text and gives those to save. What it changed is a step of its own for Undo, and the caret stays
+where it was. It works for notes, programs and other files that are plain text. If the procedure fails, the text is saved as it was.
+
+@subsection[#:tag "mark-pattern"]{Showing a word in another look}
+
+@program["studies/small-extensions/rackmac/mark-todo/main.rkt"]
+
+This part shows each TODO in bold, in the color that Rackmac uses for warnings. A pattern is a string or a regular expression. Next to @tt{#:color} and @tt{#:weight} there are @tt{#:background},
+@tt{#:slant}, @tt{#:underline} and @tt{#:strike}.
+
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "access"]{Asking for access}
 
@@ -139,18 +152,18 @@ documents, a part has to ask (@secref{access}).
  @item{Beside @tt{main.rkt}, in the same folder, is a file @tt{part.rktd}. Open it with @menu{File > Open…} and put in what
        is shown here. Save it. The folder is in the list at @secref{where}. You can leave this step out: @menu{Load This Part} sees the request in the program, and adds it to
        @tt{part.rktd} for you.}
- @item{Go back to the program and load it. The window now says: @italic{This one also asks to:} read the file, with the file's place.}]
+ @item{Go back to the program and load it. The first time you use the command, a window asks whether it may read the file. Press @menu{Allow}, and the command does its work.}]
 
 @program["docs/guide/parts/signature/part.rktd"]
 @program["docs/guide/parts/signature/main.rkt"]
 
 A part can reach nothing outside Rackmac that it did not ask for: no file, no other program, no web page. It asks in
-@tt{part.rktd}, and you see the list, in plain words, before any of the part runs. You get what was allowed by writing the same request again:
+@tt{part.rktd}, and you are asked, in plain words, when the part first uses it. You get it in the program by writing the same request again:
 
 @verbatim{(granted '(file "~/Documents/signature.txt" read))}
 
 @menu{Load This Part} adds to @tt{part.rktd} what it finds in the program: each @tt{granted}, each command of others that the part runs or gives a key, and what the part steps in for.
-It does not add @tt{(full)}, or the taking of a name that is somebody else's. You are asked about all of it either way.
+It does not add @tt{(full)}, or the taking of a name that is somebody else's. Whoever you give the part to sees all of that before it runs.
 
 The value you get is called a @deftech{grant}. @tt{file-read} takes the grant and not the name of a file. That is why the
 part can read this file and no other.
@@ -346,8 +359,7 @@ The first argument, @tt{next}, does what was done before, and the others are wha
 program in one of Rackmac's own parts: the part, the file, and the name. Rackmac loads its own part once more, in a form that can be changed, when yours is the first that steps in there.
 What your part steps in for ends when it is turned off.
 
-A function that deals with the controls of the window runs on the window's own thread, and yours runs beside it. So step in where words and values are worked out, and not where
-something is drawn.
+This works for a function that makes controls of the window too, when your part has @tt{(require rackmac/elements)}. Yours then runs on the window's own thread, so it has to be quick.
 
 @subsection[#:tag "copy"]{Changing a copy of a whole part}
 
@@ -447,6 +459,27 @@ Below stand the functions in which the time went, also those inside your part. A
 looking at the command a thousand times a second.
 
 @; ------------------------------------------------------------------------------------------------
+@section[#:tag "permissions"]{What you are asked, and how often}
+
+A part works with the documents you use it in, and that is never asked. You are asked when it first does one of these:
+
+@itemlist[
+ @item{read or change a file that is neither in a folder of notes nor open;}
+ @item{connect to another computer, or open a link;}
+ @item{start another program;}
+ @item{read the clipboard or an environment variable, which can have passwords in them;}
+ @item{be turned on with full access.}]
+
+A command that has to ask stops, and what it had changed is put back. It runs again when you press @menu{Allow}. Work that goes on by itself waits, and a bar at the top of the window says so.
+
+Choose @menu{Tools > Parts…} and look under @menu{When Parts Ask You} to say how often: each time, once for each part, only tell me, or never. You can choose for everything, and for each kind. Parts that are not your own have a line too, which starts as
+@menu{Ask each time}. With each part you see what you allowed it, and @menu{Ask Again} forgets that.
+
+A part is your own when you made it here. When another program changes its files, you are asked before it is turned on. If that was you, in another editor, tick @menu{This is my own part}, and you are not asked about that part again.
+
+These questions help you to know what a part does. They do not hold back a part that is written to harm you, so turn on only what you trust.
+
+@; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}
 
 Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem. @menu{Go to Line} opens its program where that was.
@@ -456,6 +489,7 @@ Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it i
        (list "on" "Nothing.")
        (list "on, and its files have changed since" "Load Again takes the files as they are now.")
        (list "not allowed yet" "Turn On… asks you.")
+       (list "not on yet" "Turn On loads it.")
        (list "could not be loaded" "Read the last problem. The version from before, if there was one, is still on.")
        (list "turned off by Rackmac, because it failed too often" "Change it and load it again.")
        (list "off in safe mode" "Help > Restart Normally."))]

@@ -74,4 +74,4 @@
 (test-case "one that is not what was compiled is compiled, and kept in the person's folder"
   (write-part! (at "installed" "greeter") "Goodbye ")
   (check-equal? (greeting) "Goodbye ANN")
-  (check-equal? (map path->string (directory-list (at "kept"))) '("greeter.live.zo" "greeter.zo" "rounder.live.zo")))
+  (check-equal? (map path->string (directory-list (at "kept"))) '("greeter.zo" "rounder.live.zo") "the one whose functions can be gone round came with the package"))

@@ -3,7 +3,7 @@
 ;; queue, as the arguments of its loop; it never runs anyone's code, so it always answers. The loop thread runs one job
 ;; at a time and holds nothing the next one needs, so Stop may kill it and start another.
 (require racket/async-channel racket/match racket/treelist
-         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "provide.rkt" "resolve.rkt" "run-log.rkt" "service.rkt"
+         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "permission.rkt" "provide.rkt" "resolve.rkt" "run-log.rkt" "service.rkt"
          "registry.rkt" "trace.rkt")
 (provide invoke run-command run-command-evt stop! start-kernel!)
 
@@ -101,10 +101,18 @@
                  (match outcome
                    [(ended r follow-ups)
                     (record-run! r)
+                    (ask-what-it-lacked! first-run void)
                     (cond [(null? follow-ups) (answer! j 'done)] [else (queue-follow-ups j follow-ups answers)])]
-                   [(cons 'raise e) (fail j first-run e)]
+                   [(cons 'raise e)
+                    (fail j first-run e)
+                    (ask-what-it-lacked! first-run (lambda () (post! (list 'job (invocation-job inv answers #f)))))]
                    [other (answer! j other)])]))
             answer))
+
+;; A command that used what the person has to allow first (permission.rkt): they are asked now that it has ended, and it is run again when it had failed for that.
+(define (ask-what-it-lacked! first-run again)
+  (define q (take-question-of! first-run))
+  (when q (ask-again-after! q again)))
 
 ;; The command's answer comes when its last follow-up has ended.
 (define (queue-follow-ups j invocations answers)
@@ -145,7 +153,8 @@
   (undo-run! first-run)
   (cond
     [(job-answer j) (answer! j (cons 'raise e))]
-    [(exn:fail:kernel:owner? e) (void)]   ; the invoker reported it
+    [(exn:fail:kernel:owner? e) (void)]            ; the invoker reported it
+    [(exn:fail:kernel:refused:asking? e) (void)]   ; the question says it
     [else (report! (report (if (exn:fail:kernel:refused? e) 'refused 'error) (current-owner) (job-name j)
                            (if (exn? e) (exn-message e) (format "~s" e)) e))]))
 

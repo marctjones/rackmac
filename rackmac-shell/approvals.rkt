@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/path
          (only-in "../rally/rally/main.rkt" ask-choice button checkbox choose-file column computed open-window row scroll-area signal signal-map signal-peek signal-ref signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "error-place.rkt" "look.rkt" "parts.rkt" "stop.rkt")
+         "../rackmac-kernel/main.rkt" "error-place.rkt" "look.rkt" "parts.rkt" "permission-window.rkt" "refusal.rkt" "stop.rkt")
 (provide
  (contract-out
   ;; on-allowed: called with the id of each that was allowed and is on
@@ -27,7 +27,8 @@
     (ask-choice owner "The part could not be turned on." (if place (list "OK" (place-button place)) '("OK"))
                 (lambda (answer) (when (eqv? answer 1) (show-error-place! place)))
                 #:detail (exn-message e) #:default 0))
-  (with-handlers ([exn:fail? tell])
+  (with-handlers ([exn:fail:kernel:refused:asking? void]      ; the question about it is there (permission-window.rkt)
+                  [exn:fail? tell])
     (when (safe-mode?) (raise-user-error "In safe mode only Rackmac's own parts are on. Restart Rackmac to use yours."))
     (define q (part-question path))
     (cond
@@ -46,18 +47,20 @@
       (signal-set! problem #f)
       (if (null? more) (window-close! window) (signal-set! left more)))
     ;; Approved for what the person left ticked, and loaded with that. When it cannot do without the rest, that was no answer: it is asked again.
-    (define (allow! q allowed)
+    (define (allow! q allowed mine?)
       (define failed
-        (with-handlers ([exn:fail? values])
-          (define approval (answer-question! q allowed))
+        (with-handlers ([exn:fail:kernel:refused:asking? (lambda (_) #f)] [exn:fail? values])
+          (define approval (answer-question! q allowed #:mine? mine?))
           (with-handlers ([exn:fail? (lambda (e)
-                                       (unless (= (length allowed) (length (question-requests q))) (withdraw-approval! approval))
+                                       (unless (or (exn:fail:kernel:refused:asking? e) (= (length allowed) (length (question-requests q))))
+                                         (unless (eq? (question-whose q) 'own) (disown-part! (question-part q)))
+                                         (withdraw-approval! approval))
                                        (raise e))])
             (load! (question-path q) approval))
           #f))
       (cond [failed (signal-set! problem failed)]
             [else (next!)
-                  (void (on-allowed (question-part q)))]))
+                  (unless (asked-now? (question-part q)) (void (on-allowed (question-part q))))]))
     (define known (map approval-part (approvals-now)))
     (define window
       (open-window (hear-stop! (signal-view #:grow 1 left (lambda (qs) (page (first qs) (and (memq (question-part (first qs)) known) #t) problem allow! next!))))
@@ -66,14 +69,7 @@
     (set! asking window)
     (window-to-front! window)))
 
-;; The program of that name on this computer, as a string, or #f. An application on a Mac is not told of the places where Homebrew and others put theirs.
-(define (found-program name)
-  (define ending (if (eq? (system-type) 'windows) ".exe" ""))
-  (define p (for/or ([place (in-list (list* name (if (eq? (system-type) 'windows) '() (for/list ([folder '("/opt/homebrew/bin" "/usr/local/bin")]) (build-path folder name)))))])
-              (find-executable-path (if (path? place) place (string-append place ending)))))
-  (and p (as-written p)))
-(define (as-written p) (path->string (simplify-path (path->complete-path p) #f)))
-
+(define mine-words "This is my own part. Do not ask again when its files change, also when I change them in another program.")
 ;; known?: whether other contents of the part were allowed before.
 (define (page q known? problem allow! next!)
   (define requests (question-requests q))
@@ -95,14 +91,26 @@
                      (signal-set! programs (hash-set (signal-peek programs) r (as-written (first paths))))
                      (allow-one! r #t)))))
   (define (approved r) (if (request-by-name? r) (list 'program (second r) (hash-ref (signal-peek programs) r)) r))
+  (define mine? (signal (eq? (question-whose q) 'own)))
   (define asks
-    (cond [(null? requests) "This one asks for nothing more."]
+    (cond [(eq? (question-whose q) 'own) "It asks to:"]
+          [(null? requests) "This one asks for nothing more."]
           [(and known? (null? new)) "This one asks for nothing new. It can also:"]
           [else "This one also asks to:"]))
-  (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
-          (text (format "Turn on the part \u201c~a\u201d?" (question-part q)) #:style-class 'heading)
+  (define heading (text (format "Turn on the part \u201c~a\u201d?" (question-part q)) #:style-class 'heading))
+  (define said
+    (text (string-append (cond [(eq? (question-whose q) 'own) "It is your own, and does something that you are asked about before it is on. "]
+                               [(eq? (question-whose q) 'changed) "It is your own, and another program than Rackmac has changed its files. "]
+                               [known? "It has changed since you allowed it. "]
+                               [else "It was not made here. "])
+                         (if (eq? (question-whose q) 'own) "" every-part) " " asks)
+          #:wrap? #t))
+  (define refusing (button "Not Now" #:action next!))
+  (refuses-first
+   (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
+          heading
           (text (path->string (question-path q)) #:font 'caption #:foreground 'text-2 #:wrap? #t)
-          (text (string-append (if known? "It has changed since you allowed it. " "") every-part " " asks) #:wrap? #t)
+          said
           (scroll-area #:grow 1
                        (apply column #:gap 8 #:align 'stretch
                               (for/list ([r (in-list requests)])
@@ -121,6 +129,10 @@
                                      (text words #:wrap? #t #:grow 1)
                                      (and (request-by-name? r) (button "Choose\u2026" #:name (format "Choose the program ~a" (second r)) #:action (lambda () (choose-program! r))))))))
           (and (pair? requests) (text "Take the tick off what you do not want to allow. The part may then not do all that it says." #:font 'caption #:foreground 'text-2 #:wrap? #t))
+          (and (not (eq? (question-whose q) 'own))
+               (row #:gap 8 #:align 'start
+                    (checkbox "" #:name mine-words #:checked? mine? #:on-change (lambda (on?) (signal-set! mine? on?)))
+                    (text mine-words #:wrap? #t #:grow 1)))
           (signal-view problem
                        (lambda (e)
                          (define place (and e (error-place (question-path q) e)))
@@ -128,5 +140,6 @@
                               (text (if e (string-append "It could not be turned on. " (exn-message e)) "") #:wrap? #t #:grow 1)
                               (and place (button (place-button place) #:action (lambda () (show-error-place! place)))))))
           (row #:gap 8 (column #:grow 1)
-               (button "Not Now" #:action next!)
-               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed))))))))
+               refusing
+               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed)) (signal-peek mine?))))))
+   refusing (list heading said) next!))

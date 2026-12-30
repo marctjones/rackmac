@@ -26,6 +26,8 @@
                  "~a kept failing and was stopped. If something is missing now, start Rackmac again."
                  "~a kept failing and was turned off. Tools > Parts turns it on again.")
              part)]
+    ;; the subject is the part, and the message what it does that the person wants to be told of (docs/TRUST.md §17)
+    [(eq? (report-detail r) 'permission) (format "The part \u201C~a\u201D uses what you want to be told of: ~a" (part-name subject) (report-message r))]
     [(eq? (report-detail r) 'set-aside) (format "~a kept failing, so another does its work until the next start." part)]
     ;; the subject is the part's folder, or the service that a part was to provide, or the file with what was allowed
     [(eq? (report-level r) 'load-failed)

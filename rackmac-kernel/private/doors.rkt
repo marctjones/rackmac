@@ -6,7 +6,7 @@
 ;; The work is the kernel's: it runs outside the part's guard, and Stop ends it. What it opens belongs to the grant's custodian,
 ;; so it is closed when the grant is taken back or its part ends.
 (require racket/async-channel racket/file racket/lazy-require racket/list racket/match racket/port racket/tcp
-         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "running.rkt" "whole-file.rkt")
+         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "permission.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "running.rkt" "whole-file.rkt")
 (provide file-read file-write! file-facts file-trash! file-delete! folder-list folder-file folder-subfolder folder-make! folder-rename!
          network-connect program-run program-start program? program-next-evt program-write! program-close-input! program-stop! environment-read clipboard-text open-with-system
          file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
@@ -66,6 +66,7 @@
 ;; The bytes of the file. One larger than half of what the part may hold is refused before it is read.
 (define (file-read g)
   (request-of 'file-read g 'file)
+  (permit! g)
   (define o (current-owner))
   (outside 'file-read
            (lambda ()
@@ -79,12 +80,14 @@
 (define (file-write! g content)
   (request-of 'file-write! g 'file)
   (check-writable 'file-write! g)
+  (permit! g)
   (unless (bytes? content) (raise-argument-error 'file-write! "bytes?" content))
   (outside 'file-write! (lambda () (write-whole-file! (grant-place g) content))))
 
 ;; Its size in bytes and when it was changed, in seconds, or #f when there is no such file.
 (define (file-facts g)
   (request-of 'file-facts g 'file)
+  (permit! g)
   (outside 'file-facts
            (lambda ()
              (define p (grant-place g))
@@ -105,17 +108,20 @@
 (define (file-trash! g)
   (request-of 'file-trash! g 'file)
   (check-writable 'file-trash! g)
+  (permit! g)
   (outside 'file-trash! (lambda () ((host-door 'trash) (existing-file 'file-trash! g))))
   (void))
 ;; For good.
 (define (file-delete! g)
   (request-of 'file-delete! g 'file)
   (check-writable 'file-delete! g)
+  (permit! g)
   (outside 'file-delete! (lambda () (delete-file (existing-file 'file-delete! g)))))
 
 ;; What is in the folder, by name: (list (cons "notes.md" 'file) (cons "old" 'folder)).
 (define (folder-list g)
   (request-of 'folder-list g 'folder)
+  (permit! g)
   (outside 'folder-list
            (lambda ()
              (define p (grant-place g))
@@ -137,6 +143,7 @@
 (define (folder-make! g)
   (request-of 'folder-make! g 'folder)
   (check-writable 'folder-make! g)
+  (permit! g)
   (outside 'folder-make! (lambda () (make-directory* (grant-place g)))))
 
 ;; Gives a file in the folder another name, or another place in it. A name that is taken is refused, except that capitals may be
@@ -144,6 +151,7 @@
 (define (folder-rename! g from to)
   (request-of 'folder-rename! g 'folder)
   (check-writable 'folder-rename! g)
+  (permit! g)
   (define-values (old new) (values (folder-file g from) (folder-file g to)))
   (outside 'folder-rename!
            (lambda ()
@@ -163,6 +171,7 @@
 (define (network-connect g #:tls? [tls? #t])
   (match-define (list _ host port) (request-of 'network-connect g 'network))
   (check-own-thread 'network-connect)
+  (permit! g)
   (define (connect)
     (if tls? (ssl-connect host port (ssl-secure-client-context)) (tcp-connect host port)))
   (outside 'network-connect
@@ -191,9 +200,10 @@
 ;; What both ways to run a program ask first. Gives the program's path.
 (define (check-program who g arguments folder)
   (request-of who g 'program)
-  (define path (grant-program g))
   (unless (and (list? arguments) (andmap string? arguments)) (raise-argument-error who "(listof string?)" arguments))
-  (when folder (request-of who folder 'folder))
+  (when folder (request-of who folder 'folder) (permit! folder))
+  (define chosen (permit! g))
+  (define path (or (grant-program g) (and chosen (written-path chosen)) (raise-refused "~a: it was not said which program ~a is" who (cadr (grant-request g)))))
   ;; Windows hands these to its shell, which reads the arguments again.
   (when (and (eq? (system-type) 'windows) (regexp-match? #rx"[.](?i:bat|cmd)$" (path->string path)))
     (raise-refused "~a: ~a is a script of the Windows shell" who path))
@@ -221,10 +231,11 @@
 ;; Runs the program with these arguments. folder: a grant for the one it starts in. Gives its exit code, what it wrote, and what it wrote as
 ;; errors. When its time is over it is ended, and what it started.
 (define (program-run g arguments #:input [input #""] #:in [folder #f] #:within-ms [ms 60000])
+  (request-of 'program-run g 'program)
+  (check-own-thread 'program-run)
   (define path (check-program 'program-run g arguments folder))
   (unless (bytes? input) (raise-argument-error 'program-run "bytes?" input))
   (unless (and (real? ms) (positive? ms)) (raise-argument-error 'program-run "a positive number of milliseconds" ms))
-  (check-own-thread 'program-run)
   (outside 'program-run
            (lambda ()
              (with-means g
@@ -339,6 +350,7 @@
 ;; The variable's value, or #f.
 (define (environment-read g)
   (define name (cadr (request-of 'environment-read g 'environment)))
+  (permit! g)
   (outside 'environment-read (lambda () (getenv name))))
 
 ;; ---- the clipboard and other programs ------------------------------------------------------------
@@ -349,6 +361,7 @@
 (define (clipboard-text g)
   (request-of 'clipboard-text g 'clipboard-read)
   (check-own-thread 'clipboard-text)
+  (permit! g)
   (outside 'clipboard-text
            (lambda ()
              (define answer (make-async-channel))
@@ -360,6 +373,7 @@
 ;; what: a link to the web or a mail address, as a string, or a grant for a file. Never a path: a link to a file is refused.
 (define (open-with-system g what)
   (request-of 'open-with-system g 'open-with-system)
+  (permit! g)
   (cond
     [(grant? what)
      (request-of 'open-with-system what 'file)

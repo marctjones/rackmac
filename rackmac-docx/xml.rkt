@@ -181,9 +181,14 @@
   (define s (symbol->string name))
   (cond [(string=? s "xmlns") ""] [(string-prefix? s "xmlns:") (substring s 6)] [else #f]))
 (define (declaration prefix) (string->symbol (if (string=? prefix "") "xmlns" (string-append "xmlns:" prefix))))
+;; Kept, since a document has a few hundred names and tens of thousands of elements, and is written every few seconds while it is typed in.
+(define names (make-weak-hasheq))
 (define (split-name name)              ; -> prefix, local name
-  (define m (regexp-match #rx"^([^:]*):(.*)$" (symbol->string name)))
-  (if m (values (second m) (third m)) (values "" (symbol->string name))))
+  (define (split)
+    (define m (regexp-match #rx"^([^:]*):(.*)$" (symbol->string name)))
+    (if m (cons (second m) (third m)) (cons "" (symbol->string name))))
+  (define its (or (hash-ref names name #f) (let ([made (split)]) (hash-set! names name made) made)))
+  (values (car its) (cdr its)))
 (define (join-name prefix local) (string->symbol (if (string=? prefix "") local (string-append prefix ":" local))))
 (define (declarations e) (for*/list ([a (in-list (x-attrs e))] [prefix (in-value (declared-prefix (car a)))] #:when prefix) (cons prefix (cdr a))))
 ;; The attributes whose value is a list of prefixes.
@@ -306,23 +311,23 @@
   (get-output-string out))
 
 (define (xdoc->bytes d)
-  (define out (open-output-string))
+  (define out (open-output-bytes))
   (when (xdoc-decl d)
     (write-string "<?xml " out) (write-string (xdoc-decl d) out) (write-string "?>" out)
     (write-string (xdoc-gap d) out))
   (for ([m (in-list (xdoc-before d))]) (write-node m out))
   (write-node (with-declarations (xdoc-root d)) out)
   (for ([m (in-list (xdoc-after d))]) (write-node m out))
-  (define s (get-output-string out))
+  (define made (get-output-bytes out))       ; in UTF-8
   (case (xdoc-encoding d)
-    [(utf-8-bom) (bytes-append #"\357\273\277" (string->bytes/utf-8 s))]
+    [(utf-8-bom) (bytes-append #"\357\273\277" made)]
     [(utf-16le utf-16be)
      (define big? (eq? (xdoc-encoding d) 'utf-16be))
      (define conv (bytes-open-converter "UTF-8" (if big? "UTF-16BE" "UTF-16LE")))
-     (define-values (body used status) (bytes-convert conv (string->bytes/utf-8 s)))
+     (define-values (body used status) (bytes-convert conv made))
      (bytes-close-converter conv)
      (bytes-append (if big? #"\376\377" #"\377\376") body)]
-    [else (string->bytes/utf-8 s)]))
+    [else made]))
 
 ;; ---- small accessors -----------------------------------------------------------------------
 

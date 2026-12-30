@@ -17,12 +17,14 @@
   (display-lines-to-file (list manifest) (build-path (own-folder id) "part.rktd") #:exists 'truncate)
   (display-lines-to-file (cons "#lang rackmac/part" lines) (build-path (own-folder id) "main.rkt") #:exists 'truncate)
   (open-file! (build-path (own-folder id) "main.rkt")))
-(define (load-it! view id)
+(define (load-it! view id #:asks? [asks? #t])
+  (define (on-again?) (let ([o (findf (lambda (o) (eq? (owner-id o) id)) (loaded-owners))]) (and o (not (eq? o before)))))
   (define before (findf (lambda (o) (eq? (owner-id o) id)) (loaded-owners)))
   (check-equal? (run! view 'load-this-part) 'done)
-  (until "the question" asking-window)
-  (press-button (asking-window) "Allow and Turn On")
-  (until "it to be on" (lambda () (let ([o (findf (lambda (o) (eq? (owner-id o) id)) (loaded-owners))]) (and o (not (eq? o before)))))))
+  (until "it to be on, or a question" (lambda () (or (asking-window) (on-again?))))
+  (check-equal? (and (asking-window) #t) asks? "only what was not made here is asked about")
+  (when asks? (press-button (asking-window) "Allow and Turn On"))
+  (until "it to be on" on-again?))
 (define (edit! view old new)
   (define at (caar (regexp-match-positions (regexp-quote old) (text-in view))))
   (check-equal? (run! view 'edit-text (list (list at (+ at (string-length old)) new))) 'done)
@@ -39,7 +41,7 @@
   (until "its program" (lambda () (= 2 (length (open-views)))))
   (define program (last (open-views)))
   (check-exn #rx"not on" (lambda () (update-view! program #:selection (selection-cursor (string-length (text-in program)))) (update-view! program #:selection (selection-cursor (- (string-length (text-in program)) 3))) (run! program 'run-this-definition)))
-  (load-it! program 'shout)
+  (load-it! program 'shout #:asks? #f)
   (check-equal? (after 'shout) "dear JO")
   (edit! program "(string-upcase (selected-text ctx))" "(string-append (selected-text ctx) \"!\")")
   (run-definition! program)
@@ -81,6 +83,27 @@
   (check-equal? (pasted) "X?dear jo")
   (withdraw! 'loud)
   (check-equal? (pasted) "xdear jo"))
+
+(test-case "a part goes round a function that makes elements, and each one's procedures run as that part"
+  (define program
+    (part! 'above "(part 1 (id above))"
+           "(require rackmac/elements)"
+           "(define pressed (signal 0))"
+           "(wrap-function! 'panels \"main.rkt\" 'rows-of"
+           "  (lambda (next request)"
+           "    (column (button \"Above\" #:action (lambda () (signal-update! pressed add1)))"
+           "            (text (signal-map (lambda (n) (format \"pressed ~a\" n)) pressed))"
+           "            (next request))))"))
+  (load-it! program 'above)
+  (check-equal? (run! #f 'show-panel 'outline) 'done)
+  (turns)
+  (check-true (says? shell "pressed 0"))
+  (press-button shell "Above")
+  (check-true (says? shell "pressed 1"))
+  (check-equal? (for/list ([r (in-list (recent-reports 50))] #:when (and (memq (report-level r) '(error slow)) (memq (owner-id (report-owner r)) '(above panels)))) (report-message r)) '())
+  (withdraw! 'above)
+  (turns)
+  (check-false (says? shell "pressed 1")))
 
 (test-case "only the person has a definition run"
   (define program (first (filter (lambda (v) (equal? (path-shown v) (build-path (own-folder 'shout) "main.rkt"))) (open-views))))

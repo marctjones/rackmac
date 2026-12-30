@@ -13,7 +13,7 @@ From the repository, on your own settings:
 
 A file may follow, and `--safe` before it starts Rackmac with only its own parts. This is a notes editor: Markdown as source or
 formatted, in tabs with a folder panel; Find, undo, saving and recovery after a crash; Find a Command, which has every command; and commands and
-parts of your own, approved and loaded while it runs.
+parts of your own, loaded while it runs.
 
 Once after cloning, and again after a pull that moves `rally/`, get and build what it needs (Racket 9.3 and Rust's `cargo`):
 
