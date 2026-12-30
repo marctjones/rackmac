@@ -291,9 +291,36 @@ SWIFT
   (define libraries (filter (lambda (line) (regexp-match? #rx"lib[^ /]*[.]dylib" line)) its))
   (say "~a lines of ~a are of Rackmac, ~a of them of libraries" (length its) (length (file->lines asked)) (length libraries))
   (check-pred pair? (filter (lambda (line) (regexp-match? #rx"Rackmac[.]app/.*librally_" line)) libraries))
-  ;; its own, or the system's: neither in the folder it was started in, nor in Racket's
-  (check-equal? (filter (lambda (line) (not (regexp-match? #rx"Rackmac[.]app/|/usr/lib/|/System/" line))) libraries) '())
+  ;; its own, or the system's. A name alone is looked for in the folder it was started in, which the next one is about, and in two more that macOS adds
+  (check-equal? (filter (lambda (line) (and (regexp-match? #rx" /[^ ]*lib[^ /]*[.]dylib" line) (not (regexp-match? #rx"Rackmac[.]app/|/usr/lib/|/System/| /usr/local/lib/[^/]*$| /[^/]*$" line)))) libraries) '())
   (check-equal? (append (with "rackmac-package") (with (path->string (simple-form-path repository)))) '()))
+
+;; Started from a terminal, or by Claude Code in the folder of a project, it is in a folder where somebody else may have put a library with a name that is asked for. The one here
+;; says that it was loaded. Racket alone, which goes by the current folder, shows that the library works.
+(test-case "it loads no library from the folder it is started in"
+  (define folder (make-temporary-directory "planted-~a"))
+  (define loaded (build-path folder "loaded.txt"))
+  (define source (build-path folder "planted.c"))
+  (display-to-file (format "#include <stdio.h>\n__attribute__((constructor)) static void f(void) { FILE *o = fopen(~s, \"a\"); if (o) { fputs(\"loaded \", o); fclose(o); } }\n" (path->string loaded)) source)
+  (make-directory* (build-path folder "@loader_path"))
+  (for ([name (in-list '("libobj.dylib" "libobjc.dylib" "libicucore.dylib" "libcrypto.3.dylib" "@loader_path/libcrypto.3.dylib"))])
+    (run! "cc" "-dynamiclib" "-o" (path->string (build-path folder name)) (path->string source)))
+  (define (start-here! program . arguments) (parameterize ([current-directory folder]) (let-values ([(ok? said) (apply run program arguments)]) (say "~a ~a: ~a" program (if ok? "ended well" "failed") said))))
+  (start-here! "racket" "-l" "racket/base" "-l" "ffi/unsafe/objc")
+  (check-true (file-exists? loaded) "the library works")
+  (delete-directory/files loaded #:must-exist? #f)
+  (define script (build-path folder "script.rkt"))
+  (display-lines-to-file '("#lang racket/base" "(require ffi/unsafe/objc racket/file)" "(printf \"~a letters\" (string-length (file->string \"planted.c\")))") script)
+  (start-here! (path->string program) "--racket" "script.rkt")
+  (start-here! (path->string program) "--mcp")       ; its input is at its end
+  (define-values (process out in _errors) (parameterize ([current-directory folder]) (subprocess #f #f 'stdout program)))
+  (close-output-port in)
+  (define reader (thread (lambda () (copy-port out (current-output-port)))))
+  (until "the window" (lambda () (let-values ([(ok? said) (run "osascript" "-e" "tell application \"System Events\" to tell process \"Rackmac\" to return name of window 1")]) ok?)) #:seconds 120)
+  (sleep 3)
+  (quit!)
+  (sync/timeout 5 reader)
+  (check-false (file-exists? loaded) "a library of that folder was loaded"))
 
 ;; The assistant and the connection for Claude Code (rackmac #969), in the application as a person has it. The model is a server of the test's on this machine, which speaks
 ;; as Ollama does: so the settings, the request, the panel, the marks and the queue are all the application's own.
