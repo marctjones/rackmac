@@ -94,8 +94,8 @@
 ;; What counts is the time that the call's thread worked, and not that of other threads and programs that had the processor meanwhile, so that a
 ;; busy computer ends no call (#941). One that waits works no time at all, so it ends when `longest` has passed, by a clock that stands still while
 ;; the computer sleeps.
-;; A collection of memory stops everything and is rarely the doing of the one who is called, so its time is left out. At least
-;; half of what passes counts: nobody gets more than twice the time.
+;; A collection of memory stops everything and is rarely the doing of the one who is called, so none of its time is work: one in a large program takes several times what a
+;; callback has (#1023). Of what passes at least half counts, so one that does nothing but fill the memory ends when `longest` has passed twice.
 (struct clock (ms longest state) #:authentic)   ; state: a box of a tally
 ;; thread: whose work counts, #f before there is one. passed, worked, collected: until it last rested or went on. since: the readings of then, or #f
 ;; while it rests.
@@ -112,10 +112,9 @@
                      (+ (tally-collected t) (- (reading-collections r) (reading-collections since)))
                      r)]
         [else t]))
-(define (without-collections ms t) (max (/ ms 2) (- ms (tally-collected t))))
-(define (passed-in t) (without-collections (tally-passed t) t))
+(define (passed-in t) (max (/ (tally-passed t) 2) (- (tally-passed t) (tally-collected t))))
 ;; A thread's time is the whole program's while it runs, so with places at work it can be more than what passed.
-(define (worked-in t) (min (passed-in t) (without-collections (tally-worked t) t)))
+(define (worked-in t) (min (passed-in t) (max 0 (- (tally-worked t) (tally-collected t)))))
 
 (define waiting-times 10)         ; how many times as long as it may work a call may take, when it waits
 (define longest-wait-ms 10000)    ; and never longer than this, but for one that may work longer

@@ -859,7 +859,7 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
 3. **What goes in is cut down to what the part may see** (`narrow`, `private/narrow.rkt`). Without `(documents read)` a context, an invocation, a run or a workspace holds the one document of the
    run and its views, and nothing of the others or their messages.
 4. **The caller's clock rests** while another owner's code runs. So nobody pays for another's slowness, and no deadline ends another's work half-way.
-   Collections of memory are left out of a part's time too, up to half of what passes: one of 132 ms was measured in a key, and a listener has 100.
+   Collections of memory are no part's work: one of 400 ms was measured in a program with 200 MB in use, and a listener has 100. Of the time that passes, by which a call that waits is ended, they are left out up to half.
    So is the time in which other threads or programs had the processor: only what the call's own thread worked counts, so a busy computer ends no call.
    A call that waits, as for a lock, works no time, and is ended when it has taken ten times as long as it may work, but no longer than 10 s, or its own limit when that is more:
    a listener that waits for ever is ended after 1 s. The time that the computer sleeps does not count (`private/awake.rkt`), nor does it for a service's deadline or `program-run`.
@@ -910,7 +910,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.r
   manifest. Its modules are the `.rkt` files in the folder itself, and one requires another by its file name.
 - **`private/compartment.rkt`** is what it runs in. A failure, a missed deadline and the memory limit are reported and counted: the third missed deadline, or the memory limit, turns the part off.
 - **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
-  that expands to itself never ends, and neither does reading a number of a hundred million digits.
+  that expands to itself never ends, and neither does reading a number of a hundred million digits. Compiling may take the limit for loading, and that once more for each 100 kB of source.
 - **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket. It names no
   place on disk, except that of a part whose lines are marked. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
   A shipped part is looked for first in the folder `compiled` beside the shipped parts, where the package that people install has them (`compile-shipped!`, #1074).
@@ -966,7 +966,7 @@ minor collection first. It is not known whether the large one is then avoided or
 
 - **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
   another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
-- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
+- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`: its settings and data, and the whole of an installed application, whose compiled files run as Rackmac's own code.
 - **A program by its name.** Git and Python are elsewhere on each computer, so a manifest can ask for `(program "git")`. The person points to the program, and what is approved is
   `(program "git" "/opt/homebrew/bin/git")`; the grant still goes by the request as the part wrote it. Without a path nothing is given. A part cannot write the path itself, and an update of the part offers the one from before.
 - **A program that keeps running** (`program-start`) belongs to its grant. It ends with the grant, with the part, with the run that started it when that is stopped, and with `(stop-programs!)`, which

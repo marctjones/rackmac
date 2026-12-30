@@ -16,9 +16,15 @@
 (define (as-part part thunk)
   (define o (or (findf (lambda (o) (eq? (owner-id o) part)) (loaded-owners)) (error 'part-names "~a is not running" part)))
   (call-with-values (lambda () ((owner-enter o) (lambda () (call-with-values thunk list)) longest-ms 'test)) (lambda (all . _) (apply values all))))
+(define (where-it-finds part)
+  (define both (box #f))      ; past what makes a value fit to cross, as below
+  (as-part part (lambda () (set-box! both (cons (current-namespace) (current-module-name-resolver)))))
+  (values (car (unbox both)) (cdr (unbox both))))
 (define (part-name part file name)
-  ;; as the kernel: a procedure with keywords is exported as a macro, and to expand that Racket reads files that the part may not
-  (define v (parameterize ([current-namespace (as-part part current-namespace)]) (dynamic-require (list 'quote (string->symbol file)) name)))
+  ;; as the kernel: a procedure with keywords is exported as a macro, and to expand that Racket reads files that the part may not. Where the part finds its modules is the
+  ;; part's: compiled for the package it is in the program's own namespace, and its resolver alone knows by what name (rackmac-kernel/private/space.rkt)
+  (define-values (namespace resolver) (where-it-finds part))
+  (define v (parameterize ([current-namespace namespace] [current-module-name-resolver resolver]) (dynamic-require (list 'quote (string->symbol file)) name)))
   (if (procedure? v)
       ;; on this thread, which is the window's, as Rally calls what a part gave it
       (make-keyword-procedure

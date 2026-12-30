@@ -7,7 +7,7 @@
                   quit-application! signal-peek window-close! window?)
          (only-in "../rally/rally/documents.rkt" document-close! document-set-ids document-set-leave! document-set-ref)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
-         "../rackmac-kernel/main.rkt" (only-in "workspace.rkt" finish-typing! show-latest!) "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "workspace.rkt" finish-typing! show-latest!) "files.rkt" "menus.rkt" "parts.rkt" (only-in "program.rkt" application-folder program-and-arguments) "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
 (provide restart-in-safe-mode restart-normally
          (contract-out
           ;; On the interface thread, as everything that sets a signal. Gives what is to be asked about the person's parts.
@@ -28,7 +28,7 @@
   (keep-settings! application-name)
   (define questions
     (start-parts! #:file (build-path (app-dirs-config dirs) "kernel.rktd") #:kept-in (build-path (app-dirs-cache dirs) "parts")
-                  #:person (parts-in (parts-folder)) #:never (list (app-dirs-config dirs) (app-dirs-data dirs))
+                  #:person (parts-in (parts-folder)) #:never (list* (app-dirs-config dirs) (app-dirs-data dirs) (cond [(application-folder) => list] [else '()]))     ; its compiled files run as Rackmac's own code
                   #:safe? (or asked? unfinished?)))
   (load-settings!)
   (discard-old-copies!)
