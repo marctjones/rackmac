@@ -244,7 +244,8 @@
 (define most-pixels 40000000)      ; four bytes each while it is read
 ;; A document gives a size in fractions of a pixel, and a picture has whole ones.
 (define (whole-up v) (max 1 (exact-ceiling v)))
-;; As the kernel, since a large photo takes more memory for a moment than a part has.
+;; As the kernel, since a large photo takes more memory for a moment than a part has. A photo is read on a processor of its own: it takes some 20 ms that nothing
+;; interrupts, and the letters typed right after a document with ten of them was opened waited for all ten (#1085).
 (define picture-shown
   (kernels-own
    (lambda (bytes its-width its-height scale)
@@ -253,8 +254,10 @@
        (cond
          [(looks-like-drawing? bytes) (let ([shown (read-shown bytes)]) (render-picture width height #:scale scale (lambda (g) (draw-shown! g shown 0 0 width height))))]
          [else
-          (define its (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
-          (and its (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g its 0 0 width height))))])))))
+          (written-elsewhere 'read-picture
+                             (lambda ()
+                               (define its (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
+                               (and its (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g its 0 0 width height))))))])))))
 ;; What cannot be drawn keeps its name in the text.
 (define drawing-shown
   (kernels-own
