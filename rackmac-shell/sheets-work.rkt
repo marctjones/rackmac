@@ -69,7 +69,7 @@
 (define workbook->bytes
   (kernels-own (lambda (w)
                  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this .xlsx file. The one on the disk is as it was.")])
-                   (workbook-bytes w)))))
+                   (written-elsewhere 'write-workbook (lambda () (workbook-bytes w)))))))
 (define (empty-workbook) (open-workbook (empty-workbook-bytes)))
 
 ;; ---- charts and pictures ----------------------------------------------------------------------------

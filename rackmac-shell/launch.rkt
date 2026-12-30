@@ -7,7 +7,7 @@
                   quit-application! signal-peek window-close! window?)
          (only-in "../rally/rally/documents.rkt" document-close! document-set-ids document-set-leave! document-set-ref)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
-         "../rackmac-kernel/main.rkt" (only-in "workspace.rkt" finish-typing! show-latest!) "files.rkt" "menus.rkt" "parts.rkt" (only-in "program.rkt" application-folder program-and-arguments) "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "workspace.rkt" finish-typing! show-latest!) "files.rkt" "late.rkt" "menus.rkt" "parts.rkt" (only-in "program.rkt" application-folder program-and-arguments) "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
 (provide restart-in-safe-mode restart-normally
          (contract-out
           ;; On the interface thread, as everything that sets a signal. Gives what is to be asked about the person's parts.
@@ -37,8 +37,17 @@
   questions)
 
 (define settled 2000)   ; ms after the window opened: what a part draws has been drawn by then
+;; What reads the formats that the last run used is loaded now, so that the first file of one opens as fast as the next.
+(define (used-file) (build-path (app-dirs-cache (folders)) "used.rktd"))
+(define (used-before)
+  (define names (with-handlers ([exn:fail? (lambda (_) '())]) (file->value (used-file))))
+  (if (and (list? names) (andmap string? names)) names '()))
+(define (keep-used!)
+  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: what was used is not kept: ~a" (exn-message e)))])
+    (make-parent-directory* (used-file))
+    (write-to-file (late-used) (used-file) #:exists 'truncate/replace)))
 (define (started! window)
-  (void (call-after settled finished!))
+  (void (call-after settled (lambda () (finished!) (void (load-late-soon! (used-before))))))
   (when unfinished?
     (ask-choice window "Rackmac is in safe mode." '("OK") void #:default 0
                 #:detail "The last start did not finish, so your own parts are off for now. Tools > Parts shows them, and Help > Restart Normally turns them on again."))
@@ -63,6 +72,7 @@
 
 (define (ended!)
   (finished!)
+  (keep-used!)
   (finish-keeping!)      ; what was saved as it closed
   (drop-copies-from-before!)
   (when next-run

@@ -54,15 +54,22 @@
   (define question
     (case language
       [("ruby") '("-e" "print RbConfig.ruby")] [("javascript") '("-p" "process.execPath")] [("perl") '("-e" "print $^X")] [else '("-c" "import sys; print(sys.executable)")]))
-  (define-values (sp out in errors) (apply subprocess #f #f #f program question))
+  (define its (said-by program question))
+  (and its (not (string=? its "")) (absolute-path? its) (file-exists? its) (let ([p (followed (string->path its))]) (and (not (script? p)) p))))
+(define (said-by program arguments)    ; or #f after five seconds
+  (define-values (sp out in errors) (apply subprocess #f #f #f program arguments))
   (close-output-port in)
   (close-input-port errors)
   (define reading (let ([said (make-channel)]) (thread (lambda () (channel-put said (port->string out)))) said))
   (define said (sync/timeout 5 reading))
   (subprocess-kill sp #t)
   (close-input-port out)
-  (define its (and said (string-trim said)))
-  (and its (not (string=? its "")) (absolute-path? its) (file-exists? its) (let ([p (followed (string->path its))]) (and (not (script? p)) p))))
+  (and said (string-trim said)))
+;; Where a Ruby has the packages that belong to it: Homebrew's are outside its own folder. Those in the person's home folder are left out, and Ruby is told to look only here (GEM_PATH),
+;; since it stops when it may not read a folder that it looks in.
+(define gems (make-hash))              ; program -> folders, asked once
+(define (gems-of exe)
+  (hash-ref! gems exe (lambda () (filter directory-exists? (map string->path (filter absolute-path? (string-split (or (said-by exe '("-e" "puts Gem.default_path - [Gem.user_dir]")) "") #px"[\r\n]+")))))))
 ;; What a program below this folder reads: all of it, but for the system's own, of which it is given the parts that are the language's.
 (define (files-of folder name)
   (if (member (path->string (path->directory-path folder)) '("/usr/" "/usr/local/"))
@@ -100,7 +107,7 @@
               [else (list name)])
         language))
      (define folder (and exe (if (and windows? (not (regexp-match? #rx"(?i:bin).$" (path->string (path-only exe))))) (path-only exe) (up (path-only exe) 1))))
-     (if exe (values exe before (append (files-of folder name) (there own) (homebrew-of exe))) (values #f #f #f))]
+     (if exe (values exe before (append (files-of folder name) (there own) (if (string=? language "ruby") (gems-of exe) '()) (homebrew-of exe))) (values #f #f #f))]
     [else
      (define windows? (eq? (system-type) 'windows))
      (define found
@@ -203,6 +210,7 @@
                                          #:environment (cond [scratch (r-environment its-home scratch (in-folder "start.R"))]
                                                              ;; node does not start when it may not read the system's settings of OpenSSL
                                                              [(and (string=? language "javascript") (not (eq? (system-type) 'windows))) '(("OPENSSL_CONF" . "/dev/null"))]
+                                                             [(string=? language "ruby") (list (cons "GEM_PATH" (string-join (map path->string (gems-of exe)) (if (eq? (system-type) 'windows) ";" ":"))))]
                                                              [else '()])
                                          #:memory-limit most-megabytes))
               folder))]))
@@ -283,7 +291,12 @@
              (if ended (car ended) (watch))])))
   (worker-kill! w)
   (void (sync/timeout 2 reading))
-  (values (words) (or why (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory."))))
+  (define status (if why 0 (subprocess-status (worker-subprocess w))))
+  (define printed (words))
+  (values printed (or why
+                      (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory.")
+                      ;; a language says itself what went wrong, unless it did not even start
+                      (and (exact-integer? status) (not (zero? status)) (string=? printed "") (format "It ended with the code ~a and printed nothing." status)))))
 
 ;; Writes to `kept` what comes from the two ports, in the order that it comes, until both have ended or it is more than is read. What was printed goes before
 ;; what was printed as errors when both are there, and each begins on a line of its own. news: a semaphore to post for each piece.

@@ -4,11 +4,11 @@
          "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt" (only-in "../rackmac-odf/main.rkt" empty-odf-bytes) (only-in "../rackmac-odf/slides-edit.rkt" open-odf-slides)
          "../rackmac-pptx/main.rkt" (only-in "../rackmac-pptx/file.rkt" open-presentation) (only-in "../rackmac-pptx/edit.rkt" file-layout-name file-layout-part) "../rackmac-pptx/paint.rkt" (only-in "../rackmac-pptx/things.rkt" new-thing/c)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" (prefix-in its: "slide-files.rkt") "slide-paint.rkt" "slide-reading.rkt")
-(provide file-layout-part file-layout-name slide-title slide-id slide-attrs slide-frames frame? frame-id frame-kind frame-attrs frame-content
+(provide slide-file->bytes file-layout-part file-layout-name slide-title slide-id slide-attrs slide-frames frame? frame-id frame-kind frame-attrs frame-content
          movable? movable-place movable-resize? movable-ratio? movable-degrees paragraph-look-stretches paragraph-look-align
          paint-words! paint-slide! slide-picture-names slide-link-at shape-words-extent slide-paint-change? slide-thing-to-add?
          bytes->slide-file slide-file-held slide-file-restriction empty-slide-file read-slides or-why frame-box-list movable-box-list with-slide-box with-slide-picture table-cell-frames frame-font-size
-         (rename-out [its:slide-file? slide-file?] [its:slide-file-count slide-file-count] [its:slide-file->bytes slide-file->bytes] [its:slide-file-names slide-file-names] [its:slide-file-layouts slide-file-layouts]
+         (rename-out [its:slide-file? slide-file?] [its:slide-file-count slide-file-count] [its:slide-file-names slide-file-names] [its:slide-file-layouts slide-file-layouts]
              [its:slide-file-difference slide-file-difference] [its:slide-file-apply slide-file-apply] [its:slide-file-frame slide-file-frame] [its:slide-file-movable slide-file-movable]
              [its:slide-file-words slide-file-words] [its:new-layout-after layout-after]
              [its:with-words with-slide-words] [its:with-notes with-slide-notes] [its:with-look with-slide-look] [its:with-paint with-slide-paint] [its:with-link with-slide-link] [its:with-thing with-slide-thing]
@@ -24,6 +24,7 @@
                                (log-warning "rackmac: a presentation was not read: ~a" (exn-message e))
                                (if (eq? format 'odp) "This file cannot be read. It is damaged." "This file cannot be read. It is damaged, or it is not a .pptx file."))])
     ((if (eq? format 'odp) open-odf-slides open-presentation) bytes)))
+(define slide-file->bytes (kernels-own (lambda (p) (written-elsewhere 'write-presentation (lambda () (its:slide-file->bytes p))))))
 (define (slide-file-held p) (its:slide-file-held p))
 (define (slide-file-restriction p) (let ([asks (its:slide-file-asks p)]) (and (pair? asks) (list (string->immutable-string (string-join asks)) #t))))
 (define (empty-slide-file [format 'pptx]) (if (eq? format 'odp) (open-odf-slides (empty-odf-bytes 'slides)) (open-presentation (empty-presentation-bytes))))

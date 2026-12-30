@@ -57,3 +57,8 @@
   (define made (file->string (file "Book.md")))
   (check-regexp-match #rx"^# Book\n\n## One\n\nSee !\\[\\]\\(parts/../red.png\\).\n\n```python\nx = 1\n```\n" made)
   (told? #rx"gone.org., which is not there"))
+(test-case "with its sources, from a file of BibTeX beside it"
+  (void (put! "refs.bib" "@book{k, author={Knuth, Donald}, title={The Book}, year=1984}\n"))
+  (define essay (open-file! (put! "Essay.org" "#+bibliography: refs.bib\nSee [cite:@k p. 5].\n\n#+print_bibliography:\n")))
+  (choosing (file "Essay.md") (run! essay 'org-export-markdown) (until "the file" (lambda () (file-exists? (file "Essay.md")))))
+  (check-equal? (file->string (file "Essay.md")) "See (Knuth 1984, p. 5).\n\nKnuth, Donald. 1984. *The Book*.\n"))

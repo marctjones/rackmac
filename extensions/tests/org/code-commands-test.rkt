@@ -54,7 +54,17 @@
   (update-view! moved #:selection (selection-cursor 20))
   (answering "Don\u2019t Run" (run! moved 'org-run-code) (turns 20))
   (check-equal? (list (length asked) (length shell-ran)) '(1 2) "the same text in another folder is asked for again")
-  (check-equal? (length ran) before "nothing of it went to the sandbox"))
+  (check-equal? (length ran) before "nothing of it went to the sandbox")
+  ;; What the person chose for programs in Settings
+  (dynamic-wind
+   (lambda () (set-level! 'programs 'each))
+   (lambda ()
+     (answering "Don\u2019t Run" (run! other 'org-run-code) (turns 20))
+     (check-equal? (list (length asked) (length shell-ran)) '(1 2) "each time, also what was allowed before")
+     (set-level! 'programs 'never)
+     (answering "Don\u2019t Run" (run! moved 'org-run-code) (turns 20))
+     (check-equal? (list (length asked) (length shell-ran)) '(1 2) "never asking is for parts, not for what a file says"))
+   (lambda () (set-level! 'programs #f))))
 (test-case "outside a block nothing runs"
   (caret-in! "After")
   (check-exn #rx"no code to run" (lambda () (run! view 'org-run-code)))
