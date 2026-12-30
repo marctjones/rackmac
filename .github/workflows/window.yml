@@ -362,7 +362,7 @@ jobs:
     timeout-minutes: 60
     # with the window's runs on that system, so that there is one at a time
     concurrency:
-      group: window-${{ inputs.what == 'typing-macos' && 'macos' || inputs.what == 'typing-linux' && 'linux' || 'windows' }}
+      group: first-letters-${{ inputs.what }}
       cancel-in-progress: false
     env:
       RALLY: ${{ inputs.rally }}
