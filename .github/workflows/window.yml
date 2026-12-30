@@ -401,9 +401,9 @@ jobs:
         run: |
           on_a_display() { if [ "${{ inputs.what }}" = typing-linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'openbox & exec "$@"' sh "$@"; else "$@"; fi; }
           export RACKMAC_TEST_PICTURES="$PWD/typed"
-          for i in 1 2 3 4 5; do for how in elsewhere; do
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do for how in goes-on rests; do
             export WHICH=$how
-            WRAP_LOG="$PWD/typed/wrap-$i.log" RACKMAC_FIRST_LETTERS=plain RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/long.docx" on_a_display racket rackmac-shell/tests/real-window/wrap.rkt typing 2>&1 | tee -a typed/first.log || true
+            RACKMAC_FIRST_LETTERS=plain RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/long.docx" on_a_display racket rackmac-shell/tests/real-window/rackmac.rkt typing 2>&1 | tee -a typed/first.log || true
           done; done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
