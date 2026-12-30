@@ -75,7 +75,9 @@ What can be improved, in order of gain:
 
 ## 3. The steps
 
-In order of gain for the work. Steps 1 to 5a are done.
+In order of gain for the work. Steps 1 to 8 are done or settled; step 9 is Rally's.
+
+What stays after step 8 does not grow: the code of a format that was used, and up to 32 MB of the last Word file or deck until something else is opened.
 
 | | Step | Gain | How sure | Risk | For extension writers |
 |---|---|---|---|---|---|
@@ -85,9 +87,9 @@ In order of gain for the work. Steps 1 to 5a are done.
 | 4 | **Done.** Saving takes over the parts of a file that nobody changed as they stand, packed | a long Word file is saved in 0.9 s, before 2.5 (with the profiler running), since its photographs are also unpacked and in memory once; packing a deck of 19 MB 0.06 s, before 0.7 | measured | a part whose sum in the file is wrong is still packed anew when it was read; every format's round trips are tested | nothing changes |
 | 5 | **Done.** The crash-recovery copy of a long Word file, and its saving: on another processor core, and the file is read once in place of up to three times | the copy takes 0.25 to 0.3 s, before 0.7, and a third of the memory | measured | what is kept between two copies takes memory | nothing changes |
 | 5a | **Done.** The first file of a format opened later since steps 1 to 3: 0.6 s for a Markdown note, 0.6 to 0.7 s for a sheet or a deck, and nothing for a Word file. The formats that the last run used are loaded 2 s after the window opened | those 0.6 s, for who waits a moment before opening a file | measured, eight machines | memory comes back for the formats that are used | nothing changes |
-| 6 | More of the same as step 2: the spreadsheet functions that notes use, spelling, the door for Claude Code, copies as .docx | 10 to 15 MB, 0.1 s | estimate from the size of the files | as step 2 | nothing changes |
-| 7 | Registering commands, menus and keys: some 0.25 s at a start, mostly checks and contracts | 0.1 s | estimate | small | nothing changes |
-| 8 | Close what a closed document leaves: pictures, layouts, undo | not known | to be measured after 0.54 | small | nothing changes |
+| 6 | **Looked at, and not worth it.** More of the same as step 2: the spreadsheet functions that notes use, spelling, the door for Claude Code, copies as .docx | 0.2 to 0.6 MB of code each, not the 10 to 15 MB together that the size of the files let expect | measured, by leaving each out | | |
+| 7 | **Done.** Registering commands, menus and keys: some 2,100 entries at a start. Each check of an entry went from the part to the kernel and back, on threads of its own; now two checks go together, and none is made twice | the built-in parts start in 0.31 s, before 0.42 | measured, six starts each | every check is still made, by the same owner | nothing changes; an extension that registers much starts sooner too |
+| 8 | **Done.** What a closed document leaves. Each Word file that was opened and closed left 12 MB for good, through tables that could never let go | 12 MB for each Word file | measured: 434 MB after each further file, before it grew by 12 each time | a test opens, closes and looks whether the file is gone | nothing changes |
 | 9 | The package keeps its code files beside the program (rally #652), so that code is not in memory twice | tens of MB | Rally's estimate | the package looks different inside | nothing changes |
 
 ### One step that would need Marc's word
@@ -131,5 +133,5 @@ Racket has no such picture, so its modules are loaded one by one at every start.
 
 ## 7. How it was measured
 
-`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) has the averages. [Typing](../studies/redesign/results/cloud-typing-2026-12-30.txt) has where a letter's time goes. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
+`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) has the averages. [Typing](../studies/redesign/results/cloud-typing-2026-12-30.txt) has where a letter's time goes. [The parts at the start and closed documents](../studies/redesign/results/cloud-parts-and-closed-documents-2026-12-30.txt) has steps 6 to 8. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
 [Rally 0.54](../studies/redesign/results/cloud-rally-0.47-to-0.54-2026-12-29.txt) and [the comparison](../studies/redesign/results/cloud-libreoffice-2026-12-29.txt) have the figures. The split by owner is from loading one layer after another in one process.

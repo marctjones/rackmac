@@ -25,10 +25,14 @@
   (define (complain what v expected)
     (raise-arguments-error 'register! (format "the ~a does not satisfy the kind's contract" what)
                            "kind" kind "registered by" (owner-id owner) "expected" (unquoted-printing-string (format "~a" (contract-name expected))) what v))
-  (unless (contract-first-order-passes? (registry-kind-key/c spec) key) (complain "key" key (registry-kind-key/c spec)))
-  (unless (contract-first-order-passes? (registry-kind-value/c spec) value) (complain "value" value (registry-kind-value/c spec)))
-  ;; What the contract cannot check now (a procedure's results) it checks at each call, blaming the owner.
-  (define guarded (contract (registry-kind-value/c spec) value (owner-id owner) 'kernel key site))
+  (define key/c (registry-kind-key/c spec))
+  (define value/c (registry-kind-value/c spec))
+  (case (first-failed key/c key value/c value)
+    [(key) (complain "key" key key/c)]
+    [(value) (complain "value" value value/c)]
+    [else (void)])
+  ;; What the contract cannot check now (a procedure's results) it checks at each call, blaming the owner. A predicate has checked it all.
+  (define guarded (if (owned? value/c) value (contract value/c value (owner-id owner) 'kernel key site)))
   (define ready (own guarded owner (registry-kind-role spec)))
   (define added
     (registry-swap!
@@ -59,6 +63,18 @@
   (define gone (filter (lambda (e) (and (eq? (entry-kind e) kind) (equal? (entry-scope e) scope) (old? e))) (owner-entries (current-owner))))
   (for ([e (in-list gone)]) (unregister! (entry-id e)))
   (void (register!* kind key value #:scope scope)))
+
+;; Which of the two does not satisfy its contract: 'key, 'value or #f. A predicate is its kind's owner's, and each call of one from a part
+;; is a crossing, with threads of its own. So two predicates of one owner are asked in one crossing.
+(define (first-failed key/c key value/c value)
+  (define (check key value)
+    (cond
+      [(not (contract-first-order-passes? key/c key)) 'key]
+      [(not (contract-first-order-passes? value/c value)) 'value]
+      [else #f]))
+  (if (and (owned? key/c) (owned? value/c) (eq? (owned-owner key/c) (owned-owner value/c)))
+      ((own check (owned-owner key/c) 'callback) key value)
+      (check key value)))
 
 ;; ---- names that are someone's ---------------------------------------------------------------------
 

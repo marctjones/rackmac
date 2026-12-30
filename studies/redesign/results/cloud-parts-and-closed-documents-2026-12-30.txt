@@ -1,0 +1,18 @@
+The last steps of docs/OPTIMIZATION.md that are Rackmac's own (6, 7, 8), 30 December 2026.
+One cloud machine, Linux, 4 processors, from source, without a screen.
+
+Step 7, registering. Milliseconds from bench/start.rkt's phases, six starts each, on Rally 0.60:
+                     modules        the built-in parts      all
+  before             1423 to 1475   405 to 471, median 424  1881 to 1955
+  after              1342 to 1499   303 to 341, median 315  1678 to 1875
+  after, first pass  1376 to 1516   300 to 392, median 307  1713 to 1946
+Where it went before (clocks in a copy, one start): 2081 registrations, 278 ms: checking the key 55, checking the value 60, the contract, which checked the value again 62,
+the kind's own preparing 36, who may 33, owning procedures 18, the registry itself 4. A predicate called from a part is a call into the kernel, on a thread of its own with another
+that watches it: 0.027 ms, where the predicate alone takes 0.0002.
+
+Step 6, loading more only when needed. The compiled code that a start would not read without it, of 53 MB:
+  the door for Claude Code 566 KB, functions of sheets 343 KB, code apart from its text 314 KB, copies of notes 181 KB.
+
+Step 8, closed documents (rackmac-shell/bench/memory.rkt), heap after opening and closing one more Word file each time:
+  after the fix   433, 434, 434, 434 MB; before it, 12 MB more each time.
+  The first file of a kind, closed again and something else opened: a note 20 MB, a Word file 57 (26 of it code), a sheet 30, a deck 38. None of it grows.
