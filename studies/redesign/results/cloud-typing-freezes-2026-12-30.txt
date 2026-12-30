@@ -22,7 +22,13 @@ Rackmac a5500997 on Rally 0.67 and the same on 0.68, in turn. No assistive techn
 Earlier the same day 0.67 did have them in such runs: in long.txt at 34 and 68 s (330 and 374 ms), and in long.docx at 33 and 72 s (457 and 431 ms)
 in one run and none in another. So one run without them on 0.68 does not show that they are gone when somebody types for minutes without a pause.
 
-Why they come: the memory in use stays level while somebody types (320 to 330 MB in long.txt, 410 to 450 in long.docx), but what is held from the system
+Later the same day, long.txt again, 48 letters, with 0.68 as merged (00a6d8c6) too, begun 0.4 to 3 s after the last input. 0.68 is not free of the
+freeze at the start of typing: the full collection waits for a pause, and somebody can begin to type just when it has begun. A letter of 278 to 283 ms
+came in 3 of 19 runs on 0.68, all three in one series, and one of 120 ms without a full collection. On 0.67 it was 4 of 10 runs, 216 to 422 ms. The
+runs above, in which 0.68 had none in three, were too few to tell. long.docx, 0.68 as merged: median 22.3, 22.4 and 21.6 ms, slowest 43; and 768
+letters without a pause: median 23.3, slowest 55, no full collection while typing.
+
+Why they come without a pause: the memory in use stays level while somebody types (320 to 330 MB in long.txt, 410 to 450 in long.docx), but what is held from the system
 grows by about 16 MB a second up to three times what it was, 920 to 1,035 MB, and there Rally no longer puts the collection off.
 
 What makes the garbage, for a letter on 0.67, without a window: 2.6 MB in long.txt, spread thinly. In long.docx about 7 MB before the frame, nearly all in
