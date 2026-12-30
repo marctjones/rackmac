@@ -8,7 +8,7 @@
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" ask-with! near-with! declare-reach! permission-question-part permission-question-own? permission-question-request
                                                permission-question-permission permission-question-how permission-question-level)
-         (only-in "folders.rkt" all-notes-folders) "look.rkt" "stop.rkt" "workspace.rkt")
+         (only-in "folders.rkt" all-notes-folders) "look.rkt" "refusal.rkt" "stop.rkt" "workspace.rkt")
 (provide
  (contract-out
   [permission-window (-> (or/c #f window?))]                          ; while it is open
@@ -88,26 +88,34 @@
     (if by-name?
         (signal-map (lambda (its) (if its (request-words (list 'program (second request) its)) (string-append (request-words request) ". It was not found on this computer: choose it"))) program)
         (request-words request)))
-  (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
-          (text (format (if (permission-question-own? q) "Your part \u201c~a\u201d wants to do this:" "The part \u201c~a\u201d, which is not your own, wants to do this:") part) #:style-class 'heading #:wrap? #t)
-          (scroll-area #:grow 1
-                       (column #:gap 12 #:align 'stretch
-                               (row #:gap 8 #:align 'start
-                                    (text wants #:wrap? #t #:grow 1)
-                                    (and by-name? (button "Choose\u2026" #:name (format "Choose the program ~a" (second request)) #:action choose!)))
-                               (text (risk (permission-question-permission q)) #:wrap? #t)
-                               (text (case (permission-question-how q)
-                                       [(command) "The command has stopped, and what it had changed is put back. It runs again when you allow this."]
-                                       [(start) "The part is not on yet. It is turned on when you allow this."]
-                                       [(act) "It is done when you allow this."]
-                                       [else "Only this part of its work waits for your answer."])
-                                     #:font 'caption #:foreground 'text-2 #:wrap? #t)
-                               (text (string-append (if (eq? 'each (permission-question-level q)) "You are asked this each time. " "You are asked this once for this part. ")
-                                                    "Tools > Parts has what you allowed, and how often you are asked.")
-                                     #:font 'caption #:foreground 'text-2 #:wrap? #t)))
-          (row #:gap 8 (column #:grow 1)
-               (button "Don\u2019t Allow" #:action (lambda () (answered! a #f)))
-               (button "Allow" #:action allow!))))
+  (define (refuse!) (answered! a #f))
+  (define (small words) (text words #:font 'caption #:foreground 'text-2 #:wrap? #t))
+  (define heading
+    (text (format (if (permission-question-own? q) "Your part \u201c~a\u201d wants to do this:" "The part \u201c~a\u201d, which is not your own, wants to do this:") part)
+          #:style-class 'heading #:wrap? #t))
+  (define its-words (text wants #:wrap? #t #:grow 1))
+  (define what-can-happen (text (risk (permission-question-permission q)) #:wrap? #t))
+  (define then
+    (small (case (permission-question-how q)
+             [(command) "The command has stopped, and what it had changed is put back. It runs again when you allow this."]
+             [(start) "The part is not on yet. It is turned on when you allow this."]
+             [(act) "It is done when you allow this."]
+             [else "Only this part of its work waits for your answer."])))
+  (define how-often
+    (small (string-append (if (eq? 'each (permission-question-level q)) "You are asked this each time. " "You are asked this once for this part. ")
+                          "Tools > Parts has what you allowed, and how often you are asked.")))
+  (define refusing (button "Don\u2019t Allow" #:action refuse!))
+  (refuses-first
+   (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
+           heading
+           (scroll-area #:grow 1
+                        (column #:gap 12 #:align 'stretch
+                                (row #:gap 8 #:align 'start
+                                     its-words
+                                     (and by-name? (button "Choose\u2026" #:name (format "Choose the program ~a" (second request)) #:action choose!)))
+                                what-can-happen then how-often))
+           (row #:gap 8 (column #:grow 1) refusing (button "Allow" #:action allow!)))
+   refusing (list heading its-words what-can-happen then how-often) refuse!))
 
 ;; ---- the bar -----------------------------------------------------------------------------------------
 

@@ -176,6 +176,8 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{paper-slides} "a symbol" @elem{a procedure of a document's record that gives its slides, as @tt{read-slides} of @tt{rackmac/slides} does, or @tt{#f}: Print and Export as PDF make a page of each} @tt{(documents read)})
        (list @tt{words-to-read} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record that gives all that it says as one string, or @tt{#f} while it cannot be read. The assistant reads the document so. Without one it reads what @tt{searched-places} gives.} @tt{(documents read)})
        (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
+       (list @tt{before-saving} "a symbol" "a procedure that is given the words of a text that is about to be saved, and gives those to save" @tt{(documents change)})
+       (list @tt{marked-pattern} "a symbol" @elem{what @racket[mark-pattern!] makes} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{paper-sections} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[paper-section], for a document with parts that are printed on paper of their own. Without one, or with an empty list, all is on that of @tt{text-pages}} @tt{(documents read)})
        (list @tt{edge-decorations} "a symbol" @elem{a procedure of the document in a @racket[page-edge] that gives a list of decorations: how headers and footers look} @tt{(documents read)})
@@ -252,6 +254,18 @@ It needs the grant @tt{(wrap (function "part/file.rkt/name"))}.}
 (wrap-command! 'hello (lambda (next ctx . arguments) (apply next ctx arguments)))
 (wrap-function! 'text "main.rkt" 'replace (lambda (next . arguments) (apply next arguments)))
 (grant-request (granted '(clipboard-read)))
+}|
+
+@defproc[(before-saving! [name symbol?] [change (-> string? string?)] [#:scope scope scope? everywhere]) void?]{Has @tt{change} called with the words of each text that is about to be saved, and saves
+what it gives. For files that are plain text. It needs the grant @tt{(documents change)}.}
+@defproc[(mark-pattern! [name symbol?] [pattern (or/c regexp? string?)] [#:color color (or/c #f symbol?) #f] [#:background background (or/c #f symbol?) #f]
+[#:weight weight (or/c #f 'bold 'normal) #f] [#:slant slant (or/c #f 'italic 'normal) #f] [#:underline underline (or/c #f 'line 'wavy) #f] [#:strike strike (or/c #f 'line) #f]
+[#:scope scope scope? everywhere]) void?]{Shows what the pattern finds in a text in another look. A color is the name of one of the theme's, such as @tt{danger}. It needs the grant
+@tt{(documents read)}.}
+
+@example[#:libraries '(rackmac/shell) #:needs '((documents change) (documents read))]|{
+(before-saving! 'one-blank (lambda (words) (regexp-replace* #rx"  +" words " ")))
+(mark-pattern! 'todo "TODO" #:color 'danger #:weight 'bold)
 }|
 
 @bold{Settings and kinds of document}

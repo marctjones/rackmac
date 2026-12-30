@@ -62,7 +62,7 @@
   (define live? (or changeable? (not (eq? from 'shipped))))   ; its definitions can be changed while it runs, and an error names its line
   (define ours? (and (current-home) (eq? from 'shipped) (not live?)))
   (define kept (and (not ordinary?)
-                    (or (and ours? (kept-part (compiled-folder (home-shipped (current-home))) written libraries))
+                    (or (and (eq? from 'shipped) (current-home) (kept-part (compiled-folder (home-shipped (current-home))) written libraries #:live? live?))
                         (and folder (kept-part folder written libraries #:live? live?)))))
   (define space (or (and kept ours? (shared-space written libraries))
                     ((if ordinary? ordinary-space part-space) libraries)))
@@ -90,12 +90,13 @@
   (add1 (/ (for/sum ([content (in-hash-values (part-source-modules written))]) (bytes-length content)) 100000.0)))
 
 ;; For the package that people install: compiles these parts, which are folders in `shipped`, and keeps them there, so that no start on the person's machine
-;; has to. Nothing of them runs.
+;; has to. Nothing of them runs. Each is kept a second time as a part whose functions can be gone round (live.rkt), so that nobody waits when a part of theirs first does that (#1080).
 (define (compile-shipped! shipped paths)
   (for ([path (in-list paths)])
     (define written (read-part-source path))
     (define libraries (part-libraries written (requests-of (part-source-manifest written))))
-    (keep-part! (compiled-folder shipped) written libraries (compile-part written (part-space libraries)))))
+    (for ([live? '(#f #t)])
+      (keep-part! (compiled-folder shipped) written libraries (compile-part written (part-space libraries) #:live? live?) #:live? live?))))
 (define (compiled-folder shipped) (build-path shipped "compiled"))
 
 ;; What an owner may do goes by its id, so nobody else's part takes the name of a shipped one, or of one from another place that is loaded.

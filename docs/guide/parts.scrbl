@@ -129,6 +129,20 @@ not as a hundred changes. If the command fails halfway or you stop it, what it h
 @bold{What a command can reach.} It is given the document you are in, and that is all it can read or change. To see the other open
 documents, a part has to ask (@secref{access}).
 
+@subsection[#:tag "before-saving"]{Changing a text before it is saved}
+
+@program["studies/small-extensions/rackmac/trim-on-save/main.rkt"]
+
+This part takes away the blanks at the ends of lines whenever you save. The procedure is given the words of the text and gives those to save. What it changed is a step of its own for Undo, and the caret stays
+where it was. It works for notes, programs and other files that are plain text. If the procedure fails, the text is saved as it was.
+
+@subsection[#:tag "mark-pattern"]{Showing a word in another look}
+
+@program["studies/small-extensions/rackmac/mark-todo/main.rkt"]
+
+This part shows each TODO in bold, in the color that Rackmac uses for warnings. A pattern is a string or a regular expression. Next to @tt{#:color} and @tt{#:weight} there are @tt{#:background},
+@tt{#:slant}, @tt{#:underline} and @tt{#:strike}.
+
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "access"]{Asking for access}
 
@@ -345,8 +359,7 @@ The first argument, @tt{next}, does what was done before, and the others are wha
 program in one of Rackmac's own parts: the part, the file, and the name. Rackmac loads its own part once more, in a form that can be changed, when yours is the first that steps in there.
 What your part steps in for ends when it is turned off.
 
-A function that deals with the controls of the window runs on the window's own thread, and yours runs beside it. So step in where words and values are worked out, and not where
-something is drawn.
+This works for a function that makes controls of the window too, when your part has @tt{(require rackmac/elements)}. Yours then runs on the window's own thread, so it has to be quick.
 
 @subsection[#:tag "copy"]{Changing a copy of a whole part}
 

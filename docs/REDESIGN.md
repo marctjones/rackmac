@@ -448,11 +448,14 @@ Only the person can choose it. The Parts window lists what was changed so, compa
 file and Load This Part.
 
 The same procedures are where another part's wrap of a function goes. Rackmac's own parts are compiled closed and share the program's namespace, for speed and memory. When a part that the person allowed goes round a function
-of one, that one part is loaded in the changeable form, at the start or when the person's part is turned on. A wrap runs as its own part, beside the thread that called, so a function that touches elements or signals of the
-window cannot be gone round yet.
+of one, that one part is loaded in the changeable form, at the start or when the person's part is turned on. Each of the package's own parts is kept
+compiled in both forms, so that this does not wait for a compiler; from a checkout the first time takes some seconds. A wrap runs as its own part, beside the thread that called. On the window's thread, where elements
+and signals have to be used, it runs in place as every callback of a part does, with a callback's limits, and so does the function that it goes round, as its own part. What the two give each other runs as the part whose
+it is. The part that goes round has to have `(view elements)` for that.
 
 **Fewer words.** `define-command` makes a command at the top of a module, with its help and its key, and `start` can be left out. `selected-text`, `replace-selection!` and the like work on the document that the command was handed,
-so they reach no more than the longer forms (`rackmac-kernel/part/short.rkt`). Load This Part adds to the manifest what the program plainly needs (`private/unasked.rkt`). The person is asked about that as about all of it.
+so they reach no more than the longer forms (`rackmac-kernel/part/short.rkt`). `before-saving!` changes a text that is about to be saved, and `mark-pattern!` shows what a pattern finds in another look
+(`rackmac-shell/small-forms.rkt`). Load This Part adds to the manifest what the program plainly needs (`private/unasked.rkt`). The person is asked about that as about all of it.
 
 **What is not built.** Features whose code is still in the shell and not in a part cannot be changed so ([#1045](https://github.com/marctjones/rackmac/issues/1045)), and neither can the kernel.
 

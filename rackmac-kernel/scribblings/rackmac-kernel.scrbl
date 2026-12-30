@@ -606,6 +606,15 @@ Takes out an entry. A part may take out only its own.
 (registry-lookup 'key-binding (key-chord "Mod+E"))
 ]}
 
+@defproc[(register-in-place! [kind symbol?] [key any/c] [value any/c] [#:scope scope scope? 'global]) void?]{
+Registers an entry in the place of the one that the same owner has under that kind, key and scope. So a form that is run again, as a definition that was changed is, leaves one entry.
+
+@examples[#:eval ev
+(register-in-place! 'key-binding (key-chord "Mod+Shift+E") (invocation-template 'shout '("?")))
+(register-in-place! 'key-binding (key-chord "Mod+Shift+E") (invocation-template 'shout '("! ")))
+(length (registry-entries 'key-binding (key-chord "Mod+Shift+E")))
+]}
+
 @defproc[(entry-id? [v any/c]) boolean?]{
 Whether a value is the id of an entry, as @racket[register!] gives.
 
@@ -2094,6 +2103,14 @@ there that it is not the part's. @racket[around] runs the thunk that it is given
 (run-outside-in! (lambda (thunk) (thunk)))
 ]}
 
+@defproc[(rallys-values-in! [own? (-> procedure? any/c)]) void?]{
+Tells which procedures are values of the window's toolkit, such as an action. When a part goes round a function of another part on the window's thread, what they give each other
+runs as the part whose it is, and these are given as they are.
+
+@examples[#:eval ev
+(rallys-values-in! (lambda (_) #f))
+]}
+
 @defproc[(kernels-own [proc procedure?]) procedure?]{
 For what the program gives a part to call: a procedure that does the same, and runs as the kernel and not as the part that calls it.
 
@@ -2107,6 +2124,14 @@ value. For one that the program keeps inside a value of its own.
 
 @examples[#:eval ev
 ((parts-own add1) 1)
+]}
+
+@defproc[(declare-form-needs! [form symbol?] [request request?]) void?]{
+For a form of the program's own that registers something for a part: what the part has to have been given for it. The command that loads a part being written then puts that into the
+part's manifest when the part uses the form.
+
+@examples[#:eval ev
+(declare-form-needs! 'tidy-before-saving! '(documents change))
 ]}
 
 @deftogether[(

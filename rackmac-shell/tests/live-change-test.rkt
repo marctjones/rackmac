@@ -84,6 +84,27 @@
   (withdraw! 'loud)
   (check-equal? (pasted) "xdear jo"))
 
+(test-case "a part goes round a function that makes elements, and each one's procedures run as that part"
+  (define program
+    (part! 'above "(part 1 (id above))"
+           "(require rackmac/elements)"
+           "(define pressed (signal 0))"
+           "(wrap-function! 'panels \"main.rkt\" 'rows-of"
+           "  (lambda (next request)"
+           "    (column (button \"Above\" #:action (lambda () (signal-update! pressed add1)))"
+           "            (text (signal-map (lambda (n) (format \"pressed ~a\" n)) pressed))"
+           "            (next request))))"))
+  (load-it! program 'above)
+  (check-equal? (run! #f 'show-panel 'outline) 'done)
+  (turns)
+  (check-true (says? shell "pressed 0"))
+  (press-button shell "Above")
+  (check-true (says? shell "pressed 1"))
+  (check-equal? (for/list ([r (in-list (recent-reports 50))] #:when (and (memq (report-level r) '(error slow)) (memq (owner-id (report-owner r)) '(above panels)))) (report-message r)) '())
+  (withdraw! 'above)
+  (turns)
+  (check-false (says? shell "pressed 1")))
+
 (test-case "only the person has a definition run"
   (define program (first (filter (lambda (v) (equal? (path-shown v) (build-path (own-folder 'shout) "main.rkt"))) (open-views))))
   (check-exn #rx"Only you" (lambda () (run! program 'run-this-definition #:source 'script))))

@@ -6,7 +6,7 @@
 set -u
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "This changes macOS's privacy settings, so it runs on GitHub's machines only."; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
-out=$1; shift; [ $# -gt 0 ] || set -- note word sheet slides pdf settings picture
+out=$1; shift; [ $# -gt 0 ] || set -- note word sheet slides pdf settings permission picture
 work=$(mktemp -d); export RACKMAC_TEST_PERSON=$work/person; mkdir "$RACKMAC_TEST_PERSON"; trap 'kill $(jobs -p) 2>/dev/null' EXIT
 sw_vers; csrutil status
 

@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/path
          (only-in "../rally/rally/main.rkt" ask-choice button checkbox choose-file column computed open-window row scroll-area signal signal-map signal-peek signal-ref signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "error-place.rkt" "look.rkt" "parts.rkt" "permission-window.rkt" "stop.rkt")
+         "../rackmac-kernel/main.rkt" "error-place.rkt" "look.rkt" "parts.rkt" "permission-window.rkt" "refusal.rkt" "stop.rkt")
 (provide
  (contract-out
   ;; on-allowed: called with the id of each that was allowed and is on
@@ -97,15 +97,20 @@
           [(null? requests) "This one asks for nothing more."]
           [(and known? (null? new)) "This one asks for nothing new. It can also:"]
           [else "This one also asks to:"]))
-  (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
-          (text (format "Turn on the part \u201c~a\u201d?" (question-part q)) #:style-class 'heading)
+  (define heading (text (format "Turn on the part \u201c~a\u201d?" (question-part q)) #:style-class 'heading))
+  (define said
+    (text (string-append (cond [(eq? (question-whose q) 'own) "It is your own, and does something that you are asked about before it is on. "]
+                               [(eq? (question-whose q) 'changed) "It is your own, and another program than Rackmac has changed its files. "]
+                               [known? "It has changed since you allowed it. "]
+                               [else "It was not made here. "])
+                         (if (eq? (question-whose q) 'own) "" every-part) " " asks)
+          #:wrap? #t))
+  (define refusing (button "Not Now" #:action next!))
+  (refuses-first
+   (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
+          heading
           (text (path->string (question-path q)) #:font 'caption #:foreground 'text-2 #:wrap? #t)
-          (text (string-append (cond [(eq? (question-whose q) 'own) "It is your own, and does something that you are asked about before it is on. "]
-                                     [(eq? (question-whose q) 'changed) "It is your own, and another program than Rackmac has changed its files. "]
-                                     [known? "It has changed since you allowed it. "]
-                                     [else "It was not made here. "])
-                               (if (eq? (question-whose q) 'own) "" every-part) " " asks)
-                #:wrap? #t)
+          said
           (scroll-area #:grow 1
                        (apply column #:gap 8 #:align 'stretch
                               (for/list ([r (in-list requests)])
@@ -135,5 +140,6 @@
                               (text (if e (string-append "It could not be turned on. " (exn-message e)) "") #:wrap? #t #:grow 1)
                               (and place (button (place-button place) #:action (lambda () (show-error-place! place)))))))
           (row #:gap 8 (column #:grow 1)
-               (button "Not Now" #:action next!)
-               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed)) (signal-peek mine?)))))))
+               refusing
+               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed)) (signal-peek mine?))))))
+   refusing (list heading said) next!))

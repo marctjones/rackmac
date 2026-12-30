@@ -39,6 +39,9 @@
    'settings
    `("Garden Open Day.md"
      ("Settings" (command ",")) ("On" tab) ("On" tab) ("On" tab) ("On" tab) ("On" tab))
+   'permission       ; with the command of real-window/asker.rkt
+   `("Garden Open Day.md"
+     ("The question" (command shift "p") "fetch it" enter) ("On" tab) ("Back" tab) ("Refused" escape))
    'picture
    `("Orders.svg"
      ("On" tab) ("On" tab) ("On" tab))))
