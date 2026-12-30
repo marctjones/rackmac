@@ -83,6 +83,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 ## Read a PDF file
 
 - Open it as you open a note, or drop it on the window. Find, Copy and the outline work as in a note. **Go to Page** takes a number, or a name such as iv.
+- **View > Read as Text** opens the words of all pages in a tab of their own, to go through them by letters and lines. It is the way to read a PDF file with a screen reader.
 - **Turn Page Right** and **Turn Page Left** in the View menu turn a page that was scanned sideways. The file does not change.
 - **Print** prints it all, and **Print Pages** only the pages you name, such as 2, 5-8.
 - To mark words, select them and choose **Review > Highlight**. **Review > Add Note** puts a note at the words, or, when nothing is selected, where you clicked last. Your name goes into the file only when you gave one in Settings.
@@ -128,7 +129,8 @@ The document changes as the answer comes: notes, Word documents, code and other 
 - When you run a command from Find a Command or the toolbar, its shortcut is said once at the bottom of the window. Remind me of shortcuts in Settings turns that off.
 - **Add to Toolbar** gives any command a button.
 - **Record Actions** in the Tools menu records what you type and do, and Play Recording does it again.
-- **New Command** in the Tools menu is for people who program: it writes a small program that you can change while Rackmac runs.
+- **New Command** in the Tools menu is for people who program: it writes a small program. **Load This Part** (Shift+Cmd+R) turns it on. After that, change it and press Option+Cmd+Return, **Run This Definition**: the command does the new thing at once, and nothing is asked again.
+- **Parts** in the Tools menu lists what you changed so. **Compare** shows the change and **Take Back** undoes it. Load the part to keep it.
 - **Claude Code Connection** in the Tools menu lets Claude Code read what is open in Rackmac and offer you new parts. It is off until you turn it on, and you see and allow each part first.
 
 ## When something is stuck
@@ -141,5 +143,6 @@ The document changes as the answer comes: notes, Word documents, code and other 
 
 - M-x is Find a Command, and C-g is Stop, or Escape.
 - A mode is a kind of document, and a package is a part. What Does This Do? in the Tools menu takes the place of describe-key and describe-function.
-- New Command and Load This Part take the place of the init file and eval-buffer, and Racket Console that of ielm.
+- New Command and Load This Part take the place of the init file and eval-buffer, Run This Definition that of eval-defun, and Racket Console that of ielm. A part can go round a command or a function of another, as advice does.
+- Org files open with the part org. It is not in the app: copy the folder `extensions/org` of Rackmac's source into the folder `parts` of Rackmac's own folder, start Rackmac again and allow it. On a Mac that is `~/Library/Application Support/Rackmac/parts`.
 - The keys are those of Office and the system. Change Shortcut gives a command others.
