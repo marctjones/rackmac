@@ -6,7 +6,7 @@
          (only-in "../rally/rally/main.rkt" call-soon signal-peek)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change-edits text-change)
-         "workspace.rkt")
+         "typing-first.rkt" "workspace.rkt")
 (provide
  (contract-out
   ;; edits: from, to and what goes there, in the text that the view shows. command: takes them and a version of the document, as edit-text does. then:
@@ -37,6 +37,7 @@
 (define (next-id!) (set! last-id (add1 last-id)) last-id)
 
 (define (send-edits! view command edits [then void] #:later [later void])
+  (typed!)
   (define waited? (positive? (hash-count turns)))
   (define record (view-record (signal-peek shown-signal) view))
   (define id (next-id!))

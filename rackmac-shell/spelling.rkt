@@ -3,6 +3,7 @@
 ;;
 ;;   (misspellings-in ctx)   the misspelled words in the document of a context, and
 ;;   (misspellings-of record)   those in one by its record; none when it is not prose
+;;   (misspellings-in-background record)   the same for a `derived` value: it rests while the person types
 ;;   (misspellings text)     those in a text by itself, in the system's own language
 ;;
 ;;   (misspelled-at ctx)     the one that the caret is in or at, or that is selected, in the document of a context, or #f
@@ -15,7 +16,7 @@
 (require racket/contract/base racket/list racket/match racket/string
          (only-in "../rally/rally/platform/spelling.rkt" check-spelling current-spelling-backend learn-word! spelling-languages system-spelling-backend misspelling-end misspelling-kind misspelling-start misspelling-suggestions)
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main)
-         "../rackmac-kernel/main.rkt" "workspace.rkt" (only-in "../rackmac-kernel/part/text.rkt" document? document-text rope-length rope-line->offset rope-line-end rope-offset->line rope-ref-string))
+         "../rackmac-kernel/main.rkt" "typing-first.rkt" "workspace.rkt" (only-in "../rackmac-kernel/part/text.rkt" document? document-text rope-length rope-line->offset rope-line-end rope-offset->line rope-ref-string))
 (provide learn-word
          (contract-out
           ;; letters: the stretches that its letters are in, (from . to) each, in order: more than one where deleted text stands between them.
@@ -30,6 +31,7 @@
           [misspellings-in (-> context? (listof misspelled?))]   ; in the whole document of a context
           [correction-type presentation-type?]
           [misspellings-of (-> document-record? (listof misspelled?))]
+          [misspellings-in-background (-> document-record? (listof misspelled?))]
           [misspellings (-> string? (listof misspelled?))]
           [spelling-problem (-> (or/c #f string?))]))
 
@@ -92,7 +94,14 @@
 (define (misspellings text) (all-in (prose 0 text '())))
 ;; A document is asked for some pages at a time, since a part that says what is prose has two milliseconds for an answer.
 (define asked-at-once 20000)
-(define (misspellings-of record)
+(define longest-rest 1000)      ; milliseconds, of one check: whoever goes on typing sees the marks too
+(define (misspellings-of record) (misspellings-in-all record void))
+;; The same for a check that nobody waits for, on a thread in the background: it rests while the person types.
+(define (misspellings-in-background record)
+  (define left longest-rest)
+  (misspellings-in-all record (lambda () (when (positive? left) (set! left (- left (let-typing-go-first left)))))))
+;; rest!: called before each piece that has to be checked.
+(define (misspellings-in-all record rest!)
   (define text (and (entry-for record) (document? (document-record-value record)) (text-of record)))
   (define end (if text (rope-length text) 0))
   (let loop ([from 0] [found '()])
@@ -101,16 +110,16 @@
       [else
        (define to (line-end text (min end (+ from asked-at-once))))
        (define its (prose-in record from to))
-       (if its (loop (add1 to) (cons (all-in its) found)) '())])))
+       (if its (loop (add1 to) (cons (all-in its rest!) found)) '())])))
 (define (misspellings-in ctx) (if (context-record ctx) (misspellings-of (context-record ctx)) '()))
 
-(define (all-in its)
+(define (all-in its [rest! void])
   (append*
    (for/list ([p (in-list (pieces its))])
      (match-define (list from to tag) p)
      (define language (dictionary-for tag))
      (define-values (words place) (without-gone (prose-text its) from to))
-     (for*/list ([m (in-list (if (eq? language 'none) '() (checked words language)))]
+     (for*/list ([m (in-list (if (eq? language 'none) '() (checked words language rest!)))]
                  [word (in-value (substring words (first m) (second m)))]
                  #:unless (right? word))
        (define letters (stretches (for/list ([i (in-range (first m) (second m))]) (+ (prose-start its) (place i)))))
@@ -140,12 +149,13 @@
     (semaphore-post first-asked)
     (void (sync (thread-dead-evt loader)))))
 
-(define (checked piece language)
+(define (checked piece language rest!)
   (define key (cons language piece))
   (cond
     [(or (spelling-problem) (string=? (string-trim piece) "")) '()]
     [(hash-ref (unbox kept) key #f)]
     [else
+     (rest!)
      (load-checker!)
      (define found
        (with-handlers ([exn:fail:unsupported? (lambda (e) (cond [language '()] [else (set-box! problem (string->immutable-string (exn-message e))) #f]))])
