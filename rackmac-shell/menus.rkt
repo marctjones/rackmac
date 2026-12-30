@@ -18,8 +18,8 @@
 ;;
 ;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? bar-menu button? call-soon edit-menu
-                  menu-bar menu-separator set-menu-bar! set-property! signal signal? signal-map signal-observe! signal-peek signal-view submenu toolbar)
+         (only-in "../rally/rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? bar-menu button? call-soon computed edit-menu
+                  menu-bar menu-separator set-menu-bar! set-property! signal signal? signal-map signal-observe! signal-peek signal-ref signal-view submenu toolbar)
          (only-in "../rally/rally/transfer.rkt" as-text clip set-clipboard!)
          (only-in "../rally/rally/element.rkt" action-ready? element-descendants element-root-of element? root-edits root-perform!) "../rally/rally/draw.rkt"
          "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "toolbar-choice.rkt" "workspace.rkt")
@@ -217,15 +217,32 @@
     ;; a condition that fails has been reported by the kernel; its command does not apply
     (and (not (limit (command-name c)))
          (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))))))
-;; A signal of which commands apply, by name, as things are now: for all the items of one menu bar, toolbar or menu, so that a key asks each question once.
+;; Which commands apply as things are now: for all the items of one menu bar, toolbar or menu. Every letter that is typed asks this of every command in the menu bar and the
+;; toolbar, and nearly always each answers as before. So the answers are one signal's value, and what an item shows is worked out again only when one of them is another.
+;; names: name -> #t, of the items. one: asks about one name, as answers do.
+(struct applying-commands (names answers one))
 (define (applying-now #:target [target front-view] #:subject [subject subject-signal])
-  (signal-map #:equal? eq?
-              (lambda (w s _generation)      ; what is set is in the registry too, and a command can apply by it
-                (define view (target))
-                (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject s))
-                (define applies? (commands-apply ctx))
-                (lambda (name) (let ([found (resolve 'command name (context-scope ctx))]) (and found (applies? (entry-value found))))))
-              workspace-signal subject (registry-signal)))
+  (define names (make-hasheq))
+  ;; what is set is in the registry too, and a command can apply by it
+  (define (which) (which-apply (signal-ref settled-signal) (target) (signal-ref subject) (signal-ref (registry-signal))))
+  (applying-commands names
+                     (computed (lambda () (let ([applies? (which)]) (for/hasheq ([name (in-list (hash-keys names))]) (values name (applies? name))))))
+                     (lambda (name) ((which) name))))
+(define (applies-signal now name)
+  (hash-set! (applying-commands-names now) name #t)
+  ;; an item that came after the answers were given is asked about by itself
+  (signal-map (lambda (answers) (hash-ref answers name (lambda () ((applying-commands-one now) name)))) (applying-commands-answers now)))
+;; Name -> whether it applies, each asked once. The last one is kept, since the menu bar and the toolbar ask about the same place. Only the window's thread uses it.
+(define last-asked (list #f #f #f #f #f))
+(define (which-apply w view subject generation)
+  (define asked (list w view subject generation))
+  (unless (andmap eqv? asked (cdr last-asked)) (set! last-asked (cons (which-apply-at w view subject) asked)))
+  (car last-asked))
+(define (which-apply-at w view subject)
+  (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject subject))
+  (define applies? (commands-apply ctx))
+  (define answers (make-hasheq))
+  (lambda (name) (hash-ref! answers name (lambda () (let ([found (resolve 'command name (context-scope ctx))]) (and found (applies? (entry-value found))))))))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))
 ;; now: as applying-now gives it, for the same target and subject. target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.
@@ -233,7 +250,7 @@
   (define name (shown-name command))
   (action name (shown-title command)
           #:keys (map chord->shortcut (shown-chords command))
-          #:enabled? (signal-map (lambda (applies?) (applies? name)) now)
+          #:enabled? (applies-signal now name)
           ;; the standard editing commands of those names, which a focused field takes first
           #:edit (and (memq name '(undo redo)) name)
           #:icon icon
