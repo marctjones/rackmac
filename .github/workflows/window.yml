@@ -401,9 +401,10 @@ jobs:
         run: |
           on_a_display() { if [ "${{ inputs.what }}" = typing-linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'openbox & exec "$@"' sh "$@"; else "$@"; fi; }
           export RACKMAC_TEST_PICTURES="$PWD/typed"
-          for f in long.docx long.txt; do
-            RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/$f" on_a_display racket rackmac-shell/tests/real-window/rackmac.rkt typing 2>&1 | tee "typed/$f.log"
-          done
+          first() { for i in 1 2 3 4 5 6; do echo "== $1"; RACKMAC_FIRST_LETTERS=1 RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/long.docx" on_a_display racket rackmac-shell/tests/real-window/rackmac.rkt typing 2>&1 | grep -v "^    "; done; }
+          first new
+          git fetch -q --depth 1 origin b972a709bd0ec03b61ab9d25ba6537d671ad0510; git show FETCH_HEAD:rackmac-shell/workspace.rkt > rackmac-shell/workspace.rkt; raco make -j 3 rackmac-shell/main.rkt rackmac-shell/tests/real-window/rackmac.rkt
+          first old
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

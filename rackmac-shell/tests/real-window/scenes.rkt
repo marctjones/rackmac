@@ -225,7 +225,7 @@
     (define counts (for*/fold ([h (hash)]) ([place (in-list all)] [name (in-list (remove-duplicates (map name-of place)))]) (hash-update h name add1 0)))
     (for ([c (in-list (sort (hash->list counts) > #:key cdr))] #:when (> (* 10 (cdr c)) (length all))) (printf "    ~a of ~a in ~a\n" (cdr c) (length all) (car c))))
   (define (letter!)
-    (define-values (t text) (values (now) (its-text)))
+    (define-values (t text collected) (values (now) (its-text) (current-gc-milliseconds)))
     (set! places '())
     (tap! (string (string-ref letters (modulo next (string-length letters)))))
     (set! next (add1 next))
@@ -237,7 +237,7 @@
             [(> (- (now) t) 60000) (error 'typing "a letter did not come")]
             [else (sleep 0.001) (loop (if there? frame its-frame))]))
     (define took (- (now) t))
-    (when (> took 100) (printf "  ~a s: letter ~a took ~a ms\n" (seconds t) next (round (inexact->exact took))))
+    (when (> took 100) (printf "  ~a s: letter ~a took ~a ms, ~a of it for memory\n" (seconds t) next (round (inexact->exact took)) (- (current-gc-milliseconds) collected)))
     (cond [(= next 20) (kill-thread looking)] [(and (< next 20) (> took 150)) (say-places)])
     (sleep (/ (max 0 (- 100 took)) 1000.0))
     took)
@@ -246,6 +246,9 @@
     (define (at part) (real->decimal-string (list-ref in-order (inexact->exact (floor (* part (sub1 (length in-order)))))) 1))
     (printf "~a: ~a letters, median ~a ms, 9 of 10 within ~a, slowest ~a, ~a over 100 ms\n" what (length times) (at 1/2) (at 9/10) (at 1) (count (lambda (t) (> t 100)) times)))
   (printf "~a, typed at ~a s\n" (file-name-from-path path) (seconds (now)))
+  (when (getenv "RACKMAC_FIRST_LETTERS")      ; only those: to see how an opening is left behind, several times in a short while
+    (say "the first letters" (for/list ([_ (in-range 15)]) (letter!)))
+    (exit 0))
   (say "at once, and on without a pause" (for/list ([_ (in-range 900)]) (letter!)))
   (define pauses '(1 1.5 2 2.5 3 4 6 8))
   (define after
