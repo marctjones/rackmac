@@ -1,5 +1,5 @@
 """One run of one program with one file (or none), watched from outside. Prints one line of JSON.
-   python3 measure.py rackmac|libreoffice|emacs FILE|- HOME-FOLDER [--shots DIR] [--steps openin,idle,type,scroll,save] [--second FILE, for openin] [--label NAME]
+   python3 measure.py rackmac|libreoffice|emacs FILE|- HOME-FOLDER [--shots DIR] [--steps openin,idle,type,scroll,save,long] [--second FILE, for openin] [--label NAME]
 Needs DISPLAY with a window manager. The file is copied first, so that Save changes only the copy."""
 import ctypes, json, os, shutil, signal, subprocess, sys, time
 import numpy as np
@@ -70,7 +70,7 @@ try:
     # every change until the screen has been still for 6 s; the frames are kept small, to find when the page looked as it does at the end
     frames, a, end = [], base.copy(), now()+240000
     while now() < end:
-        t, box, n = wait_change(a, 4, 45000 if not frames else 4500)
+        t, box, n = wait_change(a, 4, 45000 if not frames else 2500 if "long" in steps else 4500)
         if t < 0: break
         frames.append((t-t0, a[::2, ::2].copy()))
     if not frames: raise SystemExit(json.dumps(dict(result, error="no window")))
@@ -126,6 +126,28 @@ try:
         if "xlsx" in kind: L.key(0xff0d, 0, 0)
         if "pptx" in kind: L.key(0xff1b, 0, 0); time.sleep(.3); L.key(0xff1b, 0, 0)
         time.sleep(1)
+    # many letters, to see how often one is late and by how much: without a pause for 50 s from as soon as the page is there, then ten after each of some pauses.
+    # A space is typed together with the letter after it, whose picture can be told from the caret's. Every letter's time is kept, with when it was typed
+    if "long" in steps:
+        L.move(cx, cy); L.button(1); time.sleep(.3); L.move(W-3, H-3); time.sleep(.3)
+        text = "the quick brown fox jumps over a lazy dog and then writes on "; i = 0; began = now(); result["late"] = []; c = cpu()
+        def letter(times):
+            global i
+            keys = text[i % len(text)]; i += 1
+            if keys == " ": keys += text[i % len(text)]; i += 1
+            when = now()-began; v = one(lambda: [L.key(0x20 if k == " " else ord(k), 0, 0) for k in keys], 3, 10000)
+            times.append(None if v is None else round(v, 1))
+            if v is None or v >= 100: result["late"].append([round(when/1000, 1), v and round(v)])
+            time.sleep(max(0, .11-(v or 0)/1000))
+        on, rested = [], []
+        while now()-began < 50000 and not (len(on) == 5 and not any(on)): letter(on)
+        result["on_ms"] = on
+        if any(on):
+            result["cpu_per_letter_ms"] = round((cpu()-c)/len(on), 1)
+            for pause in (1, 2, 3, 5, 8, 1.5, 2.5, 4): time.sleep(pause); [letter(rested) for _ in range(10)]
+            result["rested_ms"] = rested
+        else: result["error"] = "no letter appeared"
+        shot(kind+"-5-long")
     if "save" in steps and kind != "none" and "pdf" not in kind:
         def state(): return {n: (s.st_ino, s.st_size, s.st_mtime_ns) for n in os.listdir(work) if not n.startswith(".#") for s in [os.stat(os.path.join(work, n))]}
         before = state(); t = now()

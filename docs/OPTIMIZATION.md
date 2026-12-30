@@ -71,7 +71,7 @@ What can be improved, in order of gain:
 | **Done.** The copy of unsaved work makes less garbage | a sixth of the copy's | measured | Rackmac's |
 | **Done.** The look of a long note waits until the person stops | 10 ms a key | measured | Rackmac's |
 | **Done.** Menus and toolbar are asked once, after the letter | 1 to 3 ms | measured without a window | Rackmac's |
-| **Done.** The status line follows after the letter too | 0.3 to 0.5 ms | measured without a window | Rackmac's |
+| Tried and taken back: the status line follows after the letter too | 0.3 to 0.5 ms | measured without a window; on a busy machine the window stopped hearing keys in 7 of 16 runs of a test, for a reason not found yet | Rackmac's |
 | **Done.** What is worked out after a letter, such as a Word file's looks, is handed over together, and not at all when it comes out the same | the window's thread is busy 4 ms after a letter in a long Word file, and was 27 | measured without a window, one machine that was busy too | Rackmac's |
 | The round trip through the kernel | 1.4 to 2.6 ms, and not to be had | measured | Rackmac's: it lets any part see or refuse an edit, so it stays |
 

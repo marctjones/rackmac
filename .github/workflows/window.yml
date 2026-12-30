@@ -8,7 +8,7 @@
 # would (package-test.rkt), and keeps the image with the run's files. mcp-macos, mcp-linux and mcp-windows make the application for that system and
 # start it as Claude Code does (packaged-mcp-test.rkt), which opens no window. readers-macos, readers-linux and readers-windows have VoiceOver, Orca
 # or NVDA read Rackmac with a document of each kind, and keep what it said (rackmac-shell/tests/screen-readers, #967). org-macos and
-# org-windows run the tests of the Org extension there, which open no window (#1023). compare measures two versions of Rackmac, LibreOffice and Emacs in turn
+# org-windows run the tests of the Org extension there, which open no window (#1023). compare measures versions of Rackmac, LibreOffice and Emacs in turn
 # on several Linux machines (studies/office-comparison), only when Marc asks for a measurement; its figures are kept for two weeks. typing-macos, typing-linux and
 # typing-windows type into a long text and a long Word file there and say how long the letters took (the scene "typing"; rally #733), also only when Marc asks.
 #
@@ -24,9 +24,9 @@ on:
         type: choice
         options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, readers-macos, readers-linux, readers-windows, org-macos, org-windows, compare, typing-macos, typing-linux, typing-windows]
         required: true
-      before:
-        description: for compare, the earlier Rackmac
-        default: b2ae624af4c59e9a02e92f88065ca950312f401a   # 0.8.0
+      versions:
+        description: for compare, the earlier Rackmacs, a name and a commit for each
+        default: '[{"name":"0.3.0","commit":"bb5c395649be94b21603396ee1baf8f0813dede8"},{"name":"0.4.0","commit":"e8bdf226e26c0dd0c899fc0f9a005e6250f142ab"},{"name":"0.8.0","commit":"b2ae624af4c59e9a02e92f88065ca950312f401a"},{"name":"0.9.0-test5","commit":"8877a8224a4464194088b37bc47bb21575560549"}]'
       rally:
         description: for typing-, another commit of Rally's than Rackmac is on
         default: ''
@@ -233,16 +233,20 @@ jobs:
 
   compare-rackmac:
     if: inputs.what == 'compare'
-    name: Rackmac ${{ matrix.version }}, for the comparison
+    name: Rackmac ${{ matrix.version.name }}, for the comparison
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       matrix:
-        version: [before, now]
+        version: ${{ fromJSON(inputs.versions) }}
+        include:
+          - version: {name: now, commit: ''}
+    env:
+      NAME: ${{ matrix.version.name }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.version == 'before' && inputs.before || github.sha }}
+          ref: ${{ matrix.version.commit || github.sha }}
           submodules: true
       - uses: Bogdanp/setup-racket@v1.15
         with:
@@ -251,16 +255,23 @@ jobs:
           variant: CS
           distribution: full
           dest: /opt/racket
-      - run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+      # 0.3.0 was made on Racket's own windows and had no packager for Linux: it runs from its compiled files, with the machine's Racket
       - run: |
-          raco make -j 4 rackmac-shell/main.rkt tools/package/main.rkt
-          racket tools/package/main.rkt -o dist --no-installer
-          mv dist/Rackmac ${{ matrix.version }}
-          tar czf ${{ matrix.version }}.tgz ${{ matrix.version }}
+          if [ -d rally ]; then
+            raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+            raco make -j 4 rackmac-shell/main.rkt tools/package/main.rkt
+            racket tools/package/main.rkt -o dist --no-installer
+            mv dist/Rackmac "$NAME"
+          else
+            PLTCOLLECTS="$PWD:" raco make -j 4 main.rkt $(git ls-files 'rackmac/*.rkt' 'rackmac-markdown/*.rkt' | grep -v -e test -e /info.rkt -e smoke -e /library/)
+            mkdir -p "$NAME/bin"; cp -a main.rkt compiled rackmac rackmac-markdown assets "$NAME/"
+            printf '#!/bin/sh\nexec /opt/racket/bin/racket "$(dirname "$0")/../main.rkt" "$@"\n' > "$NAME/bin/cl.skpt.rackmac"; chmod +x "$NAME/bin/cl.skpt.rackmac"
+          fi
+          tar czf "$NAME.tgz" "$NAME"
       - uses: actions/upload-artifact@v7
         with:
-          name: compare-${{ matrix.version }}
-          path: ${{ matrix.version }}.tgz
+          name: compare-${{ matrix.version.name }}
+          path: ${{ matrix.version.name }}.tgz
           retention-days: 1
 
   # the newest Emacs that GNU has released, made as its instructions say, with a home folder in which it has compiled what it loads; and the files
@@ -309,7 +320,8 @@ jobs:
       fail-fast: false
       matrix:
         machine: [1, 2, 3, 4, 5, 6, 7, 8]
-    name: compare, machine ${{ matrix.machine }}
+        what: [all, typing]
+    name: compare ${{ matrix.what }}, machine ${{ matrix.machine }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -323,15 +335,23 @@ jobs:
           sudo apt-get install -y gcc libx11-dev libxext-dev libxtst6 libgtk-4-1 libgtk-3-0t64 libfontconfig1 libfreetype6 libgccjit0 libtree-sitter0 librsvg2-2 libgif7 libtiff6 libxpm4 xvfb openbox xdotool dbus-x11 \
             at-spi2-core libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw libreoffice-gtk3
           sudo pip install --break-system-packages numpy Pillow
-          for f in before now others; do tar xzf $f.tgz; done; sudo mv emacs /opt/emacs
+          mkdir programs; tar xzf others.tgz; for f in [0-9n]*.tgz; do tar xzf "$f" -C programs; done; sudo mv emacs /opt/emacs
+      # for the version that is not packaged
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: x64
+          variant: CS
+          distribution: full
+          dest: /opt/racket
       - run: |
-          export BEFORE=$PWD/before/bin/cl.skpt.rackmac NOW=$PWD/now/bin/cl.skpt.rackmac EMACS=/opt/emacs/bin/emacs WARM=$PWD/warm
-          bash studies/office-comparison/compare.sh files results ${{ inputs.rounds }}
+          export PROGRAMS=$PWD/programs VERSIONS="$(ls programs | tr '\n' ' ')" EMACS=/opt/emacs/bin/emacs WARM=$PWD/warm
+          bash studies/office-comparison/compare.sh files results ${{ inputs.rounds }} ${{ matrix.what }}
           cat results/machine.txt; cat results/runs.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: compared-${{ matrix.machine }}
+          name: compared-${{ matrix.what }}-${{ matrix.machine }}
           path: results
           retention-days: 14
 

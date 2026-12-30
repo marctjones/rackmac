@@ -84,7 +84,7 @@
                 ;; read for the hint of a row of keys, which a segment shows, and for the message
                 (pending-hint)
                 (signal-ref message-shown)
-                (segments (signal-ref settled-signal)))       ; after the letter that is typed, as the menus
+                (segments (signal-ref workspace-signal)))
               #:equal? equal?))
   ;; without the words, which change while a segment is there
   (define what
