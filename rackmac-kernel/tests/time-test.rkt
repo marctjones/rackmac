@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The loop, Stop with rollback, limits and tasks (#885, #886).
-(require rackunit racket/file racket/list "../main.rkt" (only-in ffi/unsafe get-ffi-obj _fun _uint64) (only-in "../part/text.rkt" text-change) "support.rkt")
+(require rackunit racket/file racket/list "../main.rkt" (only-in "../private/ambient.rkt" clock-go-on! clock-left clock-worked make-clock) (only-in ffi/unsafe get-ffi-obj _fun _uint64) (only-in "../part/text.rkt" text-change) "support.rkt")
 
 (define (add ctx s) (void (insert! (context-document ctx) 0 s)))
 
@@ -221,3 +221,13 @@
   (check-equal? (map (lambda (r) (list (owner-id (report-owner r)) (report-subject r) (report-detail r))) told) (list (list 'lazy 'peek late)))
   (unload o)
   (for-each delete-file (list late later)))
+
+;; One in a large program takes longer than a callback has, whoever happens to be called then (#1023).
+(test-case "a collection of memory is nobody's work, however long it takes"
+  (define c (make-clock 100))
+  (define kept (build-list 1000000 (lambda (i) (make-vector 3 i))))
+  (define before (current-gc-milliseconds))
+  (clock-go-on! c)
+  (let again () (collect-garbage) (when (< (- (current-gc-milliseconds) before) 400) (again)))
+  (check-true (> (clock-left c) 0) (format "it counts as ~a ms of work" (clock-worked c)))
+  (check-equal? (length kept) 1000000))

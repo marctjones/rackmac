@@ -57,7 +57,7 @@
   (define libraries (part-libraries written given))
   ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
   (define ordinary? (and (member '(full) given) (ordinary-part? written)))
-  (define load-ms (limits-load-ms limits))
+  (define load-ms (limits-load-ms limits))     ; for starting it, and for compiling the first of it
   (define live? (or changeable? (not (eq? from 'shipped))))   ; its definitions can be changed while it runs, and an error names its line
   (define ours? (and (current-home) (eq? from 'shipped) (not live?)))
   (define kept (and (not ordinary?)
@@ -74,10 +74,15 @@
       [ordinary? (void)]
       [kept (declare-part! kept (compartment-space c))]
       [else
-       (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:live? live?)) #:deadline-ms load-ms #:subject 'compile))
+       (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:live? live?)) #:deadline-ms (* load-ms (size-factor written)) #:subject 'compile))
        (when folder (keep-or-say! folder written libraries forms live?))])
     (define (start) ((if ordinary? (start-of-ordinary written path #:live? live?) (start-of written)) (owner-grants o)))
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
+
+;; Compiling takes as long as there is source, and the person allowed all of it, so it may take the limit once more for each 100 kB. A large part would not load on a slow computer
+;; otherwise (rackmac #1023, #1069), and a macro that never ends is still ended.
+(define (size-factor written)
+  (add1 (/ (for/sum ([content (in-hash-values (part-source-modules written))]) (bytes-length content)) 100000.0)))
 
 ;; For the package that people install: compiles these parts, which are folders in `shipped`, and keeps them there, so that no start on the person's machine
 ;; has to. Nothing of them runs.
