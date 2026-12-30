@@ -20,6 +20,19 @@
   (until "the table" (lambda () (member "rackmac-sheets/main.rkt" (loaded))))
   (check-false (member "rackmac-docx/main.rkt" (loaded))))
 
+(test-case "what a run used can be loaded before it is called for, and that does not count as use"
+  (define sheets (filter (lambda (n) (regexp-match? #rx"sheets-work" n)) (late-used)))
+  (check-pred pair? sheets)
+  (define before (late-used))
+  (thread-wait (load-late-soon! (append '("no such module" "(submod)") before)))
+  (check-equal? (late-used) before)
+  ;; one that nobody called for: the same name with the other library
+  (define pdf (path->string (simple-form-path (build-path root "rackmac-shell/pdf-program.rkt"))))
+  (check-false (member "rackmac-pdf/main.rkt" (loaded)))
+  (thread-wait (load-late-soon! (list (format "~s ~s" (string->path pdf) '|late ../rackmac-pdf/main.rkt|))))
+  (check-not-false (member "rackmac-pdf/main.rkt" (loaded)))
+  (check-equal? (late-used) before))
+
 (test-case "a note loads what makes slides when it is a deck"
   (open-file! (put! "plain.md" "---\ntitle: Tea\n---\n\n# Tea\n\n---\n\nGreen\n"))
   (turns)

@@ -12,8 +12,14 @@
 ;;
 ;; A module may load a library of the system's by its name, as openssl does. Racket goes on to a file of that name in the current folder when the system has none, and a
 ;; program is started from any folder, so meanwhile that is a folder where only the system writes.
-(require (for-syntax racket/base))
-(provide require-late)
+;;
+;; The first file of a format waits for its module, some half a second. So a run notes which modules were called for, and the next one loads those once
+;; its window is still (launch.rkt).
+(require (for-syntax racket/base) racket/contract/base)
+(provide require-late
+         (contract-out
+          [late-used (-> (listof string?))]                        ; the names of the modules that were called for in this run
+          [load-late-soon! (-> (listof string?) thread?)]))        ; loads those of these names that there are, one after the other. What cannot be loaded says so when it is called for
 
 (define-syntax (require-late stx)
   (syntax-case stx ()
@@ -28,7 +34,8 @@
              (require (only-in file its-name ...))
              (provide procedures)
              (define procedures (vector its-name ...)))
-           (define its (late-procedures (module-path-index-join '(submod "." within) (variable-reference->module-path-index (#%variable-reference)))))
+           (define its (late-procedures (module-path-index-join '(submod "." within) (variable-reference->module-path-index (#%variable-reference)))
+                                        (format "~s ~s" (variable-reference->module-source (#%variable-reference)) 'within)))
            (define name (late-procedure its at 'name)) ...))]))
 
 (define (late-procedure its at name)
@@ -38,14 +45,23 @@
 (define as-it-was (current-parameterization))
 (define here (variable-reference->empty-namespace (#%variable-reference)))
 ;; Gives a procedure that gives the vector. Of two threads that need it at once, both ask for the module, and the second finds it loaded.
-(define (late-procedures module)
+(define (late-procedures module name)       ; name: the same in every run
   (define loaded #f)
+  (define (load) (loaded-outside module))
+  (hash-set! all name load)
   (lambda ()
+    (hash-set! used name #t)
     (or loaded
-        (let ([result (loaded-outside module)])
+        (let ([result (load)])
           (when (exn? result) (raise result))
           (set! loaded result)
           result))))
+;; The name of a module -> what loads it, and those that were called for. A module of the program is there once, so nothing is ever taken out.
+(define all (make-hash))
+(define used (make-hash))
+(define (late-used) (sort (hash-keys used) string<?))
+(define (load-late-soon! names)
+  (thread (lambda () (for* ([name (in-list names)] [load (in-value (hash-ref all name #f))] #:when load) (load) (sleep 0.05)))))
 (define (loaded-outside module)
   (define result (box #f))
   (define (load) (namespace-call-with-registry-lock here (lambda () (dynamic-require module 'procedures))))

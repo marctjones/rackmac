@@ -36,13 +36,15 @@
                                (log-warning "rackmac: ~a was not read: ~a" (other-name (format-named format)) (exn-message e))
                                "This file cannot be read. It is damaged.")])
     ((other-read (format-named format)) bytes)))
-(define (docx->other-format bytes)
-  (define its (format-named (original-kind bytes)))
-  (with-handlers ([exn:fail:user? exn-message]
-                  [exn:fail? (lambda (e)
-                               (log-warning "rackmac: ~a was not written: ~a" (other-name its) (exn-message e))
-                               (format "This change cannot be saved in ~a. Undo it, or choose Open a Copy as .docx and save that." (other-name its)))])
-    ((other-write its) bytes)))
+(define docx->other-format
+  (kernels-own
+   (lambda (bytes)
+     (define its (format-named (original-kind bytes)))
+     (with-handlers ([exn:fail:user? exn-message]
+                     [exn:fail? (lambda (e)
+                                  (log-warning "rackmac: ~a was not written: ~a" (other-name its) (exn-message e))
+                                  (format "This change cannot be saved in ~a. Undo it, or choose Open a Copy as .docx and save that." (other-name its)))])
+       (written-elsewhere 'write-text-document (lambda () ((other-write its) bytes)))))))
 ;; Now, as Word writes it for a comment or a change: the time where the person is, though it ends as one of Greenwich would.
 (define (time-stamp)
   (define d (seconds->date (current-seconds)))
@@ -80,8 +82,17 @@
 (define (list-look bytes id level) (docx-list-look (definitions-of bytes) id level))
 (define (list-kind bytes id level) (docx-list-kind (definitions-of bytes) id level))
 (define (bullets-of bytes) (docx-bullets (definitions-of bytes)))
-(define (write-docx bytes text settings)
-  (told cannot-write exn-message (lambda () (docx->bytes (as-it-is (open-docx (or bytes (new-docx)) #:read-before? #t) text settings)))))
+(define write-docx
+  (kernels-own
+   (lambda (bytes text settings)
+     (written-elsewhere 'write-docx
+       (lambda () (told cannot-write exn-message (lambda () (docx->bytes (as-it-is (opened-to-write (or bytes (new-docx))) text settings)))))))))
+;; The file that a document was read from, for as long as somebody has these very bytes. A document that is typed in is written every few seconds, as a copy of the unsaved
+;; work, always from this file. Reading it each time made as much garbage as all the rest, and every quarter of a minute the program stood still while that was collected.
+(define opened (make-ephemeron-hasheq))
+(define (opened-to-write bytes)
+  (or (hash-ref opened bytes #f)
+      (let ([d (open-docx bytes #:read-before? #t)]) (hash-set! opened bytes d) d)))
 ;; The document with this text, and with the headers, footers and notes that the settings have, each only where it is another.
 (define (as-it-is d text settings)
   (define edges (or (for/first ([s (in-list settings)] #:when (and (eq? (third s) 'word-edges) (= (second s) (string-length text)))) (fourth s)) (hash)))
