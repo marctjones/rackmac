@@ -70,7 +70,8 @@
 ;; Replace a part in place, or append it when it is new. `data` may be bytes or an xdoc.
 (define (package-set p name data)
   (define bs (if (xdoc? data) (xdoc->bytes data) data))
-  (if (package-ref p name)
+  ;; By its name: package-ref would unpack what is replaced here.
+  (if (for/or ([pt (in-list (pkg-parts p))]) (string-ci=? (part-name pt) name))
       (pkg (for/list ([pt (in-list (pkg-parts p))])
              (if (string-ci=? (part-name pt) name) (part (part-name pt) bs) pt)))
       (pkg (append (pkg-parts p) (list (part name bs))))))
