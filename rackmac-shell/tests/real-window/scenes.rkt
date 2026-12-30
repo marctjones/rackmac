@@ -4,7 +4,7 @@
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path racket/string (only-in compiler/find-exe find-exe)
          (only-in "../../../rally/rally/main.rkt" call-now focus! quit-application! setting signal signal-peek signal-post! signal-set! window-active? window-content window-root window-to-front!)
          (only-in "../../../rally/rally/documents.rkt" document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved)
-         (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
+         (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt) (only-in "../../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          (only-in "../../../rally/rally/editor.rkt" decoration-set->list decoration-set? selection-cursor state-rich-text text-table-at text-table-cell-from text-table-cell-ref text-table-cell-to
                   text-view-completions text-view-document text-view-range-rects text-view?)
          (only-in "../../../rally/rally/element.rkt" element-absolute-bounds element-children element-descendants element-type element-type-name) (only-in "../../../rally/rally/draw.rkt" fill-rect! rect-h rect-w rect-x rect-y render-picture write-picture)
@@ -189,6 +189,60 @@
   (text-is! view (string-append both both)))
 
 ;; Emacs's shortcuts, chosen in Settings: in the text, in the menus and in a row, and typing beside them. On a Mac the menu bar is the system's, and Option types signs.
+;; A measurement, no test: how long each letter takes from the key's event to its frame, in the file that RACKMAC_TYPED_FILE names, and when Racket
+;; collected everything (rally #733). Racket stands still then, so a letter that meets it is late here too, but the way over the screen is not in it.
+(scene typing
+  (define from (string->path (getenv "RACKMAC_TYPED_FILE")))
+  (define path (build-path person "documents" (file-name-from-path from)))
+  (make-parent-directory* path)
+  (copy-file from path #t)
+  (define now current-inexact-monotonic-milliseconds)
+  (define start (now))
+  (define (seconds t) (real->decimal-string (/ (- t start) 1000.0) 1))
+  (define collections (make-log-receiver (current-logger) 'debug 'GC))
+  (void (thread (lambda ()
+                  (let loop ()
+                    (define said (vector-ref (sync collections) 1))
+                    (when (regexp-match? #rx"MAJ" said) (printf "  ~a s: ~a\n" (seconds (now)) said))
+                    (loop)))))
+  (the-shell!)
+  (define window shell)
+  (define view (call-now (lambda () (open-file! path))))
+  (until "the text to have the keyboard" (lambda () (text-view? (root-focused (window-root window)))))
+  (define (its-text) (document-text (document-record-value (view-record (current-workspace) view))))
+  (define letters "the quick brown fox jumps over a lazy dog and then writes on ")
+  (define next 0)
+  (define (letter!)
+    (define-values (t text) (values (now) (its-text)))
+    (tap! (string (string-ref letters (modulo next (string-length letters)))))
+    (set! next (add1 next))
+    ;; frame: the last one that was seen before the letter was in the text
+    (let loop ([frame (native-window-frame-times window)])
+      (define its-frame (native-window-frame-times window))
+      (define there? (not (eq? text (its-text))))
+      (cond [(and there? (not (eq? frame its-frame))) (void)]
+            [(> (- (now) t) 60000) (error 'typing "a letter did not come")]
+            [else (sleep 0.001) (loop (if there? frame its-frame))]))
+    (define took (- (now) t))
+    (when (> took 100) (printf "  ~a s: letter ~a took ~a ms\n" (seconds t) next (round (inexact->exact took))))
+    (sleep (/ (max 0 (- 100 took)) 1000.0))
+    took)
+  (define (say what times)
+    (define in-order (sort times <))
+    (define (at part) (real->decimal-string (list-ref in-order (inexact->exact (floor (* part (sub1 (length in-order)))))) 1))
+    (printf "~a: ~a letters, median ~a ms, 9 of 10 within ~a, slowest ~a, ~a over 100 ms\n" what (length times) (at 1/2) (at 9/10) (at 1) (count (lambda (t) (> t 100)) times)))
+  (printf "~a, typed at ~a s\n" (file-name-from-path path) (seconds (now)))
+  (say "at once, and on without a pause" (for/list ([_ (in-range 900)]) (letter!)))
+  (define pauses '(1 1.5 2 2.5 3 4 6 8))
+  (define after
+    (for*/list ([_ (in-range 3)] [pause (in-list pauses)])
+      (sleep pause)
+      (for/list ([_ (in-range 10)]) (letter!))))
+  (say (format "after pauses of ~a s" pauses) (append* after))
+  (say "the slowest after each pause" (for/list ([its (in-list after)]) (apply max its)))
+  (sleep 35)
+  (say "after a pause of 35 s" (for/list ([_ (in-range 10)]) (letter!))))
+
 (scene emacs-keys
   (define-values (path view) (open-text! "Emacs.md" "one\ntwo"))
   (call-now (lambda () (set-setting! 'keys.preset 'emacs)))

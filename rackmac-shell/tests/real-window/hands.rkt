@@ -5,6 +5,7 @@
 ;;   (key! "s" #:mods '(command shift))   a character as the US keyboard has it, or a name: 'enter 'escape 'tab 'backspace 'left 'right 'up
 ;;                                        'down 'home 'end 'f6. 'command is Control but on macOS, and 'control is Control everywhere.
 ;;   (type! "words")
+;;   (tap! "a")       as key!, without the moment after it, for whoever measures
 ;;   (click! w x y #:clicks 2 #:button 'right #:mods '(shift))   (drag! w x0 y0 x1 y1)   (wheel! w x y notches)   down is above 0
 ;;   (carry! title w x y)   drags from the middle of another program's window of this title; not on macOS, whose events here stay in this program
 ;;   (front! w)   puts away what covers it: a person starts Rackmac from the desktop, but GitHub's Windows starts it behind a console
@@ -16,6 +17,7 @@
   [front! (-> window? void?)]
   [key! (->* ((or/c name/c (and/c string? (lambda (s) (= (string-length s) 1))))) (#:mods mods/c) void?)]
   [type! (-> string? void?)]
+  [tap! (-> (and/c string? (lambda (s) (= (string-length s) 1))) void?)]
   [click! (->* (window? real? real?) (#:clicks exact-positive-integer? #:button (or/c 'left 'right) #:mods mods/c) void?)]
   [drag! (-> window? real? real? real? real? void?)]
   [carry! (-> string? window? real? real? void?)]
@@ -32,6 +34,7 @@
 (define (moment) (sleep 0.05))
 (define (key! k #:mods [mods '()]) (press k mods) (moment))
 (define (type! s) (text s) (moment))
+(define (tap! k) (press k '()) (void))
 (define (click! w x y #:clicks [clicks 1] #:button [which 'left] #:mods [mods '()])
   (point w x y)
   (moment)

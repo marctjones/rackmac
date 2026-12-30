@@ -9,7 +9,8 @@
 # start it as Claude Code does (packaged-mcp-test.rkt), which opens no window. readers-macos, readers-linux and readers-windows have VoiceOver, Orca
 # or NVDA read Rackmac with a document of each kind, and keep what it said (rackmac-shell/tests/screen-readers, #967). org-macos and
 # org-windows run the tests of the Org extension there, which open no window (#1023). compare measures two versions of Rackmac, LibreOffice and Emacs in turn
-# on several Linux machines (studies/office-comparison), only when Marc asks for a measurement; its figures are kept for two weeks.
+# on several Linux machines (studies/office-comparison), only when Marc asks for a measurement; its figures are kept for two weeks. typing-macos, typing-linux and
+# typing-windows type into a long text and a long Word file there and say how long the letters took (the scene "typing"; rally #733), also only when Marc asks.
 #
 # Only the standard machines, which cost a public repository nothing. The pictures and what was said are in the run's files, for a day.
 name: window
@@ -21,11 +22,14 @@ on:
     inputs:
       what:
         type: choice
-        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, readers-macos, readers-linux, readers-windows, org-macos, org-windows, compare]
+        options: [all, macos, linux, windows, mac-app, mcp-macos, mcp-linux, mcp-windows, readers-macos, readers-linux, readers-windows, org-macos, org-windows, compare, typing-macos, typing-linux, typing-windows]
         required: true
       before:
         description: for compare, the earlier Rackmac
         default: b2ae624af4c59e9a02e92f88065ca950312f401a   # 0.8.0
+      rally:
+        description: for typing-, another commit of Rally's than Rackmac is on
+        default: ''
       rounds:
         description: for compare, the rounds on each machine
         default: '2'
@@ -39,7 +43,7 @@ defaults:
 
 jobs:
   window:
-    if: inputs.what != 'mac-app' && inputs.what != 'compare' && !startsWith(inputs.what, 'mcp-') && !startsWith(inputs.what, 'readers-') && !startsWith(inputs.what, 'org-')
+    if: inputs.what != 'mac-app' && inputs.what != 'compare' && !startsWith(inputs.what, 'typing-') && !startsWith(inputs.what, 'mcp-') && !startsWith(inputs.what, 'readers-') && !startsWith(inputs.what, 'org-')
     strategy:
       fail-fast: false
       matrix:
@@ -329,6 +333,62 @@ jobs:
         with:
           name: compared-${{ matrix.machine }}
           path: results
+          retention-days: 14
+
+  typing:
+    if: startsWith(inputs.what, 'typing-')
+    name: ${{ inputs.what }}
+    runs-on: ${{ inputs.what == 'typing-macos' && 'macos-latest' || inputs.what == 'typing-linux' && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 60
+    # with the window's runs on that system, so that there is one at a time
+    concurrency:
+      group: window-${{ inputs.what == 'typing-macos' && 'macos' || inputs.what == 'typing-linux' && 'linux' || 'windows' }}
+      cancel-in-progress: false
+    env:
+      RALLY: ${{ inputs.rally }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Another Rally
+        if: inputs.rally != ''
+        run: git -C rally fetch --depth 1 origin "$RALLY" && git -C rally checkout "$RALLY"
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ inputs.what == 'typing-macos' && 'arm64' || 'x64' }}
+          variant: CS
+          distribution: full
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: The system's packages
+        if: inputs.what == 'typing-linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool dbus-x11
+      - name: Rally, with its libraries as people install them
+        run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
+      - name: Compile
+        run: raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt
+      - name: The files
+        run: |
+          pip install python-docx openpyxl python-pptx numpy Pillow
+          mkdir files typed
+          python studies/office-comparison/make_files.py files
+      - name: Type
+        run: |
+          on_a_display() { if [ "${{ inputs.what }}" = typing-linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'openbox & exec "$@"' sh "$@"; else "$@"; fi; }
+          export RACKMAC_TEST_PICTURES="$PWD/typed"
+          for f in long.docx long.txt; do
+            RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/$f" on_a_display racket rackmac-shell/tests/real-window/rackmac.rkt typing 2>&1 | tee "typed/$f.log"
+          done
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ inputs.what }}
+          path: typed
           retention-days: 14
 
   # somebody reads what is said, so this passes whenever the reader could be started
