@@ -1,0 +1,11 @@
+Rackmac's start and memory before and after permissions that ask at first use (docs/DECISIONS.md, entry 46), 2026-12-30
+Linux cloud machine with 4 processors, the packaged application, measured from outside by studies/office-comparison (run.sh, idle), nothing open, and no
+part of the person's own. "before" is 783506be, "after" is 5ba27d2a; both on the same Rally. Six runs of each, in turn, the first of a pair changing each time.
+
+                                      before                                      after
+Start to the window's content, ms     2471 2567 2657 2680 2736 2806 (median 2669)  2440 2619 2625 2710 2788 2816 (median 2668)
+Processor time until then, ms         2850-3200 (median 3055)                      2800-3180 (median 3040)
+Memory with nothing open, MB (PSS)    404-412 (median 408)                         405-427 (median 409)
+First start, empty home, ms, one run  3073                                         2984
+
+No difference that these runs can show. Not measured: a start with parts of the person's own, whose files are now read and compared at the start.
