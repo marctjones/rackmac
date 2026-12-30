@@ -46,7 +46,7 @@
      (define answer (post! id view (turn number command then)))
      (define outcome (and (not waited?) (ended id number answer frame)))
      (unless outcome (void (thread (lambda () (let ([its (ended id number answer #f)]) (tell-of-news! its) (call-soon (lambda () (later its))))))))
-     (show-latest!)
+     (show-latest! #:typed? #t)
      (or outcome 'running)]
     [else
      (when record (change-workspace! (message-change (make-message "The document has moved on, and this was not typed in it." #:level 'error))))

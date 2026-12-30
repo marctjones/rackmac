@@ -127,6 +127,21 @@
   (check-equal? (text-in view) "oned" "Undo took back what was typed before it")
   (close-all!))
 
+(test-case "a letter does not wait for the menus and the toolbar, which have the text soon after it"
+  (define view (open-text! "settled.txt" "one"))
+  (until "the menus to have the document" (lambda () (eq? (signal-peek settled-signal) (signal-peek workspace-signal))))
+  (define before (signal-peek settled-signal))
+  (caret! 3)
+  (define with-caret (signal-peek settled-signal))
+  (keys! "a")
+  (until "the letter to be made" (lambda () (equal? (text-in view) "onea")))
+  (until "the menus to have the letter" (lambda () (eq? (signal-peek settled-signal) (signal-peek workspace-signal))))
+  (check-not-eq? (signal-peek settled-signal) before)
+  (check-not-eq? (signal-peek settled-signal) with-caret)
+  (run! view 'undo)
+  (check-eq? (signal-peek settled-signal) (signal-peek workspace-signal) "a command is followed at once")
+  (close-all!))
+
 (test-case "Stop ends the command, and what was typed stays"
   (define view (open-text! "stopped.txt" "one"))
   (caret! 3)
