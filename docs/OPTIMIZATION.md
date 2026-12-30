@@ -63,11 +63,12 @@ What can be improved, in order of gain:
 
 | | Gain for a letter | How sure | Whose |
 |---|---|---|---|
-| The full collection waits until the person pauses | the letter of 0.4 to 0.5 s | what causes it is measured; a first trial helped in plain text and not in the Word file | Rally's |
-| GTK gets only the strips that changed | about 6 ms | measured by the Rally project, in a trial | Rally's |
-| The numbers of lists are not worked out for the whole text again | 4 ms in a Word file with 155 items | measured | Rally's |
+| **Done** in Rally 0.65 and 0.68, but for typing for minutes without a pause. The full collection waits until the person pauses | the letter of 0.3 to 0.5 s | [measured](../studies/redesign/results/cloud-typing-freezes-2026-12-30.txt) | Rally's |
+| **Done** in Rally 0.65. GTK gets only the strips that changed | about 6 ms | measured by the Rally project, in a trial | Rally's |
+| **Done** in Rally 0.68. The numbers of lists are not worked out for the whole text again | 4 ms in a Word file with 155 items | measured | Rally's |
 | The page is not laid out twice, for the caret and for the frame | 1 to 2 ms on pages | estimate; the Rally project expects little | Rally's |
 | **Done.** The crash-recovery copy and saving work on another processor core, and keep what they read | the slowest letters of a long Word file, 130 to 70 ms | measured | Rackmac's |
+| **Done.** The copy of unsaved work makes less garbage | a sixth of the copy's | measured | Rackmac's |
 | **Done.** The look of a long note waits until the person stops | 10 ms a key | measured | Rackmac's |
 | **Done.** Menus and toolbar are asked once, after the letter | 1 to 3 ms | measured without a window | Rackmac's |
 | The status line follows after the letter too | 0.3 to 0.5 ms | measured without a window | Rackmac's |

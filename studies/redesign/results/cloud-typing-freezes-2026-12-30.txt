@@ -1,0 +1,30 @@
+FREEZES WHILE TYPING, 2026-12-30
+
+The packaged app on one Linux machine in the cloud, keys sent by X, from a key to the picture. Racket's own log says when a full collection ran.
+Rackmac a5500997 on Rally 0.67 and the same on 0.68, in turn. No assistive technology.
+
+48 letters, begun 1 to 2 s after the file is there. Three rounds; milliseconds.
+
+                       median                 slowest letter
+  long.txt    0.67     13.9  14.5  14.2       311  422  373    each time the first letter
+              0.68     13.9  14.5  14.5        28   25   29
+  long.docx   0.67     30.0  27.7  29.7        48   45   41
+              0.68     23.4  21.9  25.1        44   40   47
+
+768 letters without a pause, about 100 s, one run each.
+
+                       median    slowest letter    full collections while typing
+  long.txt    0.67     14.1      35                0
+              0.68     15.8      56                0
+  long.docx   0.67     23.4      58                0
+              0.68     24.0      54                0
+
+Earlier the same day 0.67 did have them in such runs: in long.txt at 34 and 68 s (330 and 374 ms), and in long.docx at 33 and 72 s (457 and 431 ms)
+in one run and none in another. So one run without them on 0.68 does not show that they are gone when somebody types for minutes without a pause.
+
+Why they come: the memory in use stays level while somebody types (320 to 330 MB in long.txt, 410 to 450 in long.docx), but what is held from the system
+grows by about 16 MB a second up to three times what it was, 920 to 1,035 MB, and there Rally no longer puts the collection off.
+
+What makes the garbage, for a letter on 0.67, without a window: 2.6 MB in long.txt, spread thinly. In long.docx about 7 MB before the frame, nearly all in
+Rally's layout of pages: the list items of the whole text 3.4, whether a table's head is known 1.7, the lines on the desk 1.4, the paragraphs' looks 1.2.
+Rackmac's share is the copy of unsaved work, every 5 s: 128 MB for long.docx, and 107 since the pieces of a zip are put together once.
