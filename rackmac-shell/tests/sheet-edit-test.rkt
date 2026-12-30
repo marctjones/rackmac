@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/test.rkt" act! click! find find-all headless-close-box! press! root-focused [type! type-text!])
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
@@ -34,6 +34,7 @@
   (for ([_ (in-range (- c2 c))]) (press! shell '(shift right)))
   (frame!))
 (define (menu! view name) (check-not-eq? (run-in-focus! view name #:subject (signal-peek subject-signal)) 'failed (symbol->string name)) (frame!))
+(define (choose! name option) (act! (find shell #:role 'combo-box #:name name) 'set-value option) (frame!))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
 (define text "Name,Price,City\r\n\"Tea, green\",3.50,Oslo\r\nCup,12,Rome\r\nBun,2,Oslo\r\n")
@@ -194,6 +195,43 @@
   (check-regexp-match #rx#"^\357\273\277Name,Price,City\r\n" (file->bytes (file "shown.csv")))
   (menu! view 'sheet-clear-filter)
   (check-true (says? #rx"^Rome$"))
+  (close-all!))
+
+(test-case "sorting by several columns goes by those that are chosen, each its own way, also when two have one name"
+  (define-values (view grid) (opened "several.csv" "n,n\na,1\nb,2\na,3\n"))
+  (go! grid 1 0)
+  (menu! view 'sheet-sort)
+  (choose! "Order 1" "Z to A")
+  (act! (find shell #:role 'combo-box #:name "Column 2") 'expand) (frame!)
+  (check-equal? (length (find-all shell #:role 'list-box-option)) 3 "none, and both of one name")
+  (click! (last (find-all shell #:role 'list-box-option))) (frame!)
+  (choose! "Order 2" "Z to A")
+  (click! (find (find shell #:role 'group #:name "Sort") #:role 'button #:name "Sort")) (frame!)
+  (check-equal? (text-in view) "n,n\nb,2\na,3\na,1\n")
+  (close-all!))
+
+(test-case "a filter goes by the column and the condition that are chosen"
+  (define-values (view grid) (opened "condition.csv" text))
+  (go! grid 1 2)
+  (menu! view 'sheet-filter)
+  (choose! "Column 1" "B: Price")
+  (choose! "Condition 1" "is more than")
+  (click! (find shell #:name "Value 1"))
+  (type-text! shell "3")
+  (frame!)
+  (check-true (says? #rx"^2 of 3 rows$"))
+  (choose! "Condition 1" "is less than")
+  (check-true (says? #rx"^1 of 3 rows$"))
+  (menu! view 'sheet-clear-filter)
+  (close-all!))
+
+(test-case "a column is split at what is chosen"
+  (define-values (view grid) (opened "split.csv" "day\n1-2 a\n"))
+  (go! grid 1 0)
+  (menu! view 'sheet-split)
+  (choose! "Separator" "Hyphen")
+  (click! (find shell #:role 'button #:name "Split")) (frame!)
+  (check-regexp-match #rx"\n1,2 a\n" (text-in view))
   (close-all!))
 
 (test-case "copy, cut and paste"

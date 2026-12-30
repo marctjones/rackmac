@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" button-text window-close! window-root)
          (only-in "../../rally/rally/element.rkt" property set-property!)
-         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! root-focused accessibility-node-extras accessibility-node-name accessibility-nodes)
+         (only-in "../../rally/rally/test.rkt" act! click! find find-all headless-close-box! press! root-focused window-run-frame! accessibility-node-extras accessibility-node-name accessibility-nodes)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/window.rkt" permit-part!)
          "../approvals.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt" "../permission-window.rkt" "../refusal.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -119,6 +119,14 @@
   (press-button window "Ask Again: later")
   (check-equal? (permissions-of 'later) '())
   (check-equal? (length (find-all window #:name #rx"^When to ask: ")) 7)
+  (define (choose-level! level)
+    (window-run-frame! window)
+    (act! (find window #:role 'combo-box #:name "When to ask: Files elsewhere") 'set-value level)
+    (turns))
+  (choose-level! "Never ask")
+  (check-eq? (level-now 'files) 'never)
+  (choose-level! "As above")
+  (check-false (level-now 'files))
   (set-level! 'files 'never)
   (forget-permissions! 'fetch)
   (try! 'fetch)

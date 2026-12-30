@@ -2,7 +2,7 @@
 ;; Rename Several Files (rackmac #1017) in its window, without one on the screen: the names, what is wrong with them, the links in notes, and Undo Rename.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
          (only-in "../../rally/rally/main.rkt" window-closed?)
-         (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" act! click! find find-all window-run-frame!)
          (rename-in (only-in "../../rally/rally/test.rkt" press!) [press! press-key!])
          (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../folders.rkt" (except-in "../entries.rkt" panel) (only-in "../note-changes.rkt" kept-rename) "../panel.rkt" "../rename-several.rkt"
@@ -49,6 +49,18 @@
   (check-true (offered? "Draft A.pdf" "Plan.md"))
   (check-false (offered? "Draft A.pdf"))
   (check-false (offered? "Papers" "Plan.md")))
+
+(test-case "another change is chosen, with the fields that it asks for"
+  (start-again!)
+  (define w (open! "Draft A.pdf" "Plan.md"))
+  (check-true (says? w "With"))
+  (act! (find w #:role 'combo-box #:name "Change") 'set-value "Add before") (turns) (window-run-frame! w)
+  (check-false (says? w "With"))
+  (type-in! w "Words to add" "Old ")
+  (press! w "Change All")
+  (check-true (says? w "2 files get new names"))
+  (check-true (pair? (find-all w #:role 'text-input #:name "New name of Plan.md")))
+  (press! w "Cancel"))
 
 (test-case "words are replaced in all names; nothing happens before Rename, the links go with the files, and Undo takes all of it back"
   (start-again!)

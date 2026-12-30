@@ -847,6 +847,11 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.58 | Taken on 2026-12-30 with 0.60 | One change in a long list lays out and paints that row alone (rally #686) | Nothing |
 | 0.59 | Taken on 2026-12-30 with 0.60 | Keys pressed one after the other, wherever Rally takes keys, and one switch for the shortcuts of a program (rally #691) | Nothing yet. Rackmac hears rows of keys itself (`rackmac-shell/keys.rkt`) |
 | 0.60 | Taken on 2026-12-30 | A key in a long table no longer reads all of it (rally #694), and many cells that change at once are drawn fast again (rally #704). On macOS no library is taken from the folder that a program was started in | The packaged start no longer changes the process's folder itself, as Rally's does. It still loads Racket's module for Objective-C early, for files run with `--racket` |
+| 0.62 | Taken on 2026-12-30 with 0.66 | 130 names are stable. `choice` and `radio-group` work with values and not positions (rally #699), and a command that is off can say why (rally #697) | Rackmac's choosers give values. Nothing yet says why it is off |
+| 0.63 | Taken on 2026-12-30 with 0.66 | Names in a text become the things they stand for (rally #698) | Nothing |
+| 0.64 | Taken on 2026-12-30 with 0.66 | One declaration of a command for menus, things, scripts and assistants (rally #706) | Nothing. Rackmac's commands are the kernel's |
+| 0.65 | Taken on 2026-12-30 with 0.66 | No full collection in the middle of a word, and on Linux only what changed is drawn again (rally #712, #709) | Nothing |
+| 0.66 | Taken on 2026-12-30 | A screen reader hears that a line is a heading, VoiceOver reads the line before an announcement, and on macOS the keyboard goes on when a window closes (rally #717, #716, #723) | Rackmac no longer says headings, waits for VoiceOver (#1082) or brings the main window to the front after a question (#1083). The numbers of a Word file's paragraphs it still says itself (rally #727) |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 

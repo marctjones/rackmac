@@ -10,7 +10,7 @@
                        #:reveal! void #:open-file void #:open-url void #:cloud-only? (lambda (_) #f) #:watch (lambda (_folder _deliver!) void))))
 
 (require "isolated.rkt" 'stand-in "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" signal-peek) (only-in "../../rally/rally/test.rkt" click! find)
+         (only-in "../../rally/rally/main.rkt" signal-peek) (only-in "../../rally/rally/test.rkt" click! find find-all)
          "../files.rkt" "../note-conflicts.rkt" "../version-store.rkt" "../versions.rkt" "../workspace.rkt" (only-in "../folders.rkt") "../../rackmac-kernel/main.rkt")
 (define notes (build-path test-temp-dir "Synced"))
 (make-directory* notes)
@@ -66,3 +66,12 @@
   (run! view 'undo) (turns)
   (check-equal? (text-in view) ours)
   (close-all!))
+(test-case "what the person chooses instead of the suggestion stays"
+  (void (write! "Lease.md" ours) (write! copy theirs))
+  (run! #f 'refresh-notes)
+  (until "the copy to be found" (lambda () (equal? (waiting) (list copy))))
+  (define w (merge-window!))
+  (for ([n (in-range (length (find-all w #:role 'radio-group)))]) (click! (list-ref (find-all w #:role 'radio-button #:name "Keep the copy\u2019s") n)))
+  (turns)
+  (click! (find w #:role 'button #:name "Merge"))
+  (until "the copy's text" (lambda () (and (not (there? copy)) (equal? (now "Lease.md") theirs)))))
