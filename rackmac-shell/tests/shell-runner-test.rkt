@@ -25,10 +25,11 @@
 
 (test-case "the other languages compute in the sandbox, and reach no file and no other program"
   (define secret (path->string (build-path here "beside.txt")))
-  (define (sandboxed language text) (define done (make-channel)) (run-code language text #:on-end (lambda (printed why) (channel-put done (list printed why)))) (sync/timeout 55 done))
+  (define (sandboxed language text) (define done (make-channel)) (run-code language text #:on-end (lambda (printed why) (channel-put done (list printed why)))) (or (sync/timeout 90 done) '("" "no end")))
+  ;; On Windows node tries for ever to make the pipes to a program that it starts, which it may not make in the sandbox; so none are asked for here. In a block, the limit of time ends it.
   (for ([its (in-list
-              `(("javascript" ,(format "console.log(6 * 7);\nconst no = (what, go) => { try { go(); console.log('YES') } catch (e) { console.log('no ' + what) } };\nno('file', () => require('fs').readFileSync(~s));\nno('program', () => require('child_process').execFileSync(process.execPath, ['-v']))" secret))
-                ("ruby" ,(format "def no(what)\n  yield\n  puts 'YES'\nrescue SystemCallError\n  puts \"no #{what}\"\nend\nputs 6 * 7\nno('file') { File.read(~s) }\nno('program') { `/bin/ls` }" secret))
+              `(("javascript" ,(format "console.log(6 * 7);\nconst no = (what, go) => { try { go(); console.log('YES') } catch (e) { console.log('no ' + what) } };\nno('file', () => require('fs').readFileSync(~s));\nno('program', () => require('child_process').execFileSync(process.execPath, ['-v'], { stdio: 'ignore' }))" secret))
+                ("ruby" ,(format "def no(what)\n  yield\n  puts 'YES'\nrescue SystemCallError\n  puts \"no #{what}\"\nend\nputs 6 * 7\nrequire 'json'\nJSON.generate(Gem::Specification.count)\nno('file') { File.read(~s) }\nno('program') { `/bin/ls` }" secret))
                 ("perl" ,(format "print 6 * 7, \"\\n\";\nprint open(my $f, '<', ~s) ? \"YES\\n\" : \"no file\\n\";\nprint defined(my $pid = open(my $p, '-|', '/bin/ls')) ? \"YES\\n\" : \"no program\\n\";" secret))
                 ("r" ,(format "cat(6 * 7, '\\n', sep = '')\ncat(suppressWarnings(tryCatch({ readLines(~s); 'YES' }, error = function(e) 'no file')), '\\n', sep = '')\ncat(if (suppressWarnings(system('/bin/ls')) == 0) 'YES' else 'no program', '\\n', sep = '')" secret))))])
     (define r (sandboxed (first its) (second its)))

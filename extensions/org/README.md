@@ -54,7 +54,7 @@ For LaTeX, `#+CITE_EXPORT:` with `natbib`, `biblatex` or `bibtex`, and a style a
 
 **Code:** Run Code Block, in the menu Format, runs the block at the caret and puts its result below it under `#+RESULTS:`, as Emacs writes it. Rackmac shows the code and asks before it runs it for the first time, and again when a character of it changed.
 
-- **Python, JavaScript, Ruby, Perl, R and Racket** run apart from Rackmac: the code cannot reach your files, the network or other programs, and ends after a minute. So R cannot draw into a file, and packages in your home folder are not found.
+- **Python, JavaScript, Ruby, Perl, R and Racket** run apart from Rackmac: the code cannot reach your files, the network or other programs, and ends after a minute. So R cannot draw into a file, and packages in your home folder are not found. On Windows, JavaScript that starts a program waits until the minute is over, instead of failing at once.
 - **Shells** (`sh`, `bash`, `zsh`, and `shell` for your own) run with all your rights in the folder of the Org file, since a shell is there to work on files and start programs. The question says so, and a yes is for that text in that folder only; when Settings say to ask each time for other programs, it is asked at each run. Stop Code, in the same menu, ends it and all that it started; there is no limit of time.
   Also followed are `:dir`, `:mkdirp`, `:cmdline`, `:stdin`, `:prologue`, `:epilogue` and `:results file` with `:file`. What they ask for is in the text that you are shown.
 
