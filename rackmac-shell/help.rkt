@@ -15,7 +15,7 @@
 (define (keys-for system text)
   (if (eq? system 'macosx)
       text
-      (for/fold ([text text]) ([from (in-list '("Shift+Cmd+" "Option+Cmd+" "Cmd+" "Cmd-click"))] [to (in-list '("Ctrl+Shift+" "Ctrl+Alt+" "Ctrl+" "Ctrl-click"))])
+      (for/fold ([text text]) ([from (in-list '("Shift+Cmd+" "Option+Cmd+" "Cmd+" "Cmd-click" "Option+"))] [to (in-list '("Ctrl+Shift+" "Ctrl+Alt+" "Ctrl+" "Ctrl-click" "Alt+"))])
         (string-replace text from to))))
 
 (define (open-text! name file #:to-read? to-read?)

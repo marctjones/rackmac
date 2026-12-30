@@ -37,8 +37,8 @@
   (close-all!))
 
 (test-case "the keys are those of the system"
-  (define said "Shift+Cmd+P, Option+Cmd+U, Cmd+, and Cmd-click")
+  (define said "Shift+Cmd+P, Option+Cmd+U, Cmd+, Option+X and Cmd-click")
   (check-equal? (keys-for 'macosx said) said)
-  (check-equal? (keys-for 'windows said) "Ctrl+Shift+P, Ctrl+Alt+U, Ctrl+, and Ctrl-click")
+  (check-equal? (keys-for 'windows said) "Ctrl+Shift+P, Ctrl+Alt+U, Ctrl+, Alt+X and Ctrl-click")
   (for ([file (in-directory texts)])
     (check-false (regexp-match? #rx"Cmd|Option" (keys-for 'unix (file->string file))) (path->string file))))
