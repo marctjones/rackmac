@@ -44,7 +44,7 @@ The log has the names of the tools that were used, and no text.
 
 - `rackmac-shell/claude-code.rkt` has the command, the questions and what a program can ask for; `claude-code-bar.rkt` the bar; `mcp.rkt` the program that Claude Code starts, which loads no window.
 - `assistant-tool-list.rkt` has the tools of the assistant and of this connection as data. `assistant-tools.rkt` does what they say, so there is one way for a model to offer a part.
-- It is Rally's door (`rally/door`) with Rally's requests that read and those of Rackmac's own, and without the one that acts. `claude-code-tools.rkt` says what those are, for both sides.
+- It is Rally's door (`rally/door`) with Rackmac's own requests and, by `#:window-access 'read`, those of Rally's that read the window; the one that acts is not there. `claude-code-tools.rkt` says what those are, for both sides.
 - `rackmac-shell/tests/claude-code-test.rkt` comes in as a program would, and tries what must not work.
 
 ## Not built

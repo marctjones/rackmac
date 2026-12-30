@@ -858,6 +858,8 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.70 | Taken on 2026-12-30 | A full collection is put off from the first input on, waits for a pause of up to 30 s, and memory held no longer grows while somebody types (rally #733) | Nothing |
 | 0.71 | Taken on 2026-12-30 | A whole application from its parts, and a menu bar of its own for a window (rally #734) | Nothing. Rackmac's windows, files and menus are its own. What else could be taken from Rally, and what stays, is in [RALLY-USE.md](RALLY-USE.md) |
 | 0.72 | Taken on 2026-12-30 | A letter typed soon after something large was opened no longer waits for a collection of memory (rally #745) | Nothing |
+| 0.73 | Taken on 2026-12-30 with 0.74 | A step of resizing a large window takes about a third of the time, and tables, texts and lists scroll faster (rally #746, #747) | Nothing |
+| 0.74 | Taken on 2026-12-30 | A letter in a long formatted text shows sooner (rally #735). A door gives other programs its windows only when the program says so (rally #736). Full-text search and web page windows are packages of their own (rally #737) | The Claude Code connection says that its clients may read the window and not use it, as before. Rackmac uses neither of the two packages |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 
