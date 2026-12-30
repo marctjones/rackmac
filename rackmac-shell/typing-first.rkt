@@ -12,8 +12,6 @@
 (define pause 200)             ; milliseconds without a letter: longer than between two of them
 (define longest-wait 1000)     ; whoever goes on typing still sees it come
 (define (let-typing-go-first)
-  (unless (getenv "UNGROUPED") (wait-for-pause)))
-(define (wait-for-pause)
   (define end (+ (now) longest-wait))
   (let wait ()
     (define quiet-at (min end (+ last-typed pause)))

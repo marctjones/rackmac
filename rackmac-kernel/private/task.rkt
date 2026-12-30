@@ -14,6 +14,7 @@
 ;; its own, so that a long computation takes no turns from the loop's (measured: a keystroke's 99th percentile is 0.2 ms
 ;; beside one, against 1.0 ms when they share). A part's is an ordinary one: its custodian can be shut down at any time, and
 ;; under a running parallel thread that can stop Racket for good (#935, rally #396).
+;; All such tasks and the parts' own threads take one thread's turns together (ambient.rkt).
 ;; parallel?: #f for the kernel's own work that calls a part's code, which runs under that part's custodian.
 (define (spawn-task work #:name [name (or (object-name work) 'task)] #:parallel? [parallel? #t])
   (define w (current-workspace))
@@ -36,7 +37,7 @@
     (define worker
       (if (and parallel? (not (held? o)))
           (thread work #:pool 'own)
-          (parameterize ([current-thread-group (if (getenv "UNGROUPED") (current-thread-group) background)]) (thread work))))
+          (parameterize ([current-thread-group background]) (thread work))))
     (sync (thread-dead-evt worker)
           (semaphore-peek-evt (task-cancel t))
           (if r (active-run-stopped r) never-evt)

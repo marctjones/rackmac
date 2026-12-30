@@ -101,6 +101,16 @@
   (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (last (said-of (lambda () (sleep 60)))) "before it was turned off")
   (check-true (turned-off? 'patient)))
 
+(test-case "tasks on ordinary threads take one thread's turns together, however many there are"     ; or a letter waits for each of them (#1085)
+  (define (ms-beside how-many)
+    (define tasks (for/list ([_ how-many]) (spawn-task #:name 'busy #:parallel? #f (lambda (_w) (work +inf.0)))))
+    (sleep 0.05)
+    (begin0 (ms-of (lambda () (work 100)))
+            (for-each task-cancel! tasks)
+            (for ([t tasks]) (sync (task-done-evt t)))))
+  (define-values (one eight) (values (ms-beside 1) (ms-beside 8)))
+  (check-true (< eight (* 3 one)) (format "beside eight ~a ms, beside one ~a" eight one)))
+
 (test-case "time limits go by a clock that stands still while the computer sleeps"   ; a test cannot put it to sleep: it asks which clock is read
   (define passed (ms-of (lambda () (define start (awake-ms)) (sync (awake-alarm-evt 100)) (check-true (>= (- (awake-ms) start) 100)))))
   (check-true (<= 99 passed 5000))
