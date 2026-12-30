@@ -39,11 +39,14 @@ and Update Tables of Time counts again. In a table from Emacs it knows `:scope f
 
 **Capture** adds to `Inbox.org` in your first folder of notes, when you choose that in Settings.
 
-**Export**, in the menu File, makes a Word file, a web page or a Markdown file; the Org file stays as it is. Export as PDF and Print are Rackmac's own and print the text as it shows. What goes along is as in Emacs: nothing under `:noexport:` or `COMMENT`, only
+**Export**, in the menu File, makes a Word file, a web page, a Markdown file or a document for LaTeX; the Org file stays as it is. Export as PDF and Print are Rackmac's own and print the text as it shows. What goes along is as in Emacs: nothing under `:noexport:` or `COMMENT`, only
 what has the tag `export` if anything has, no properties, planned days or `LOGBOOK`, and of a block of code what `:exports` says. Of `#+OPTIONS:` it follows `title`, `author`, `date`, `email`, `todo`, `tags`, `pri`, `tasks`, `stat`, `arch`, `d`, `p`, `c`, `prop`, `^`, `-`,
-`*`, `<`, `f`, `|`, `:`, `e` and `\n`. Macros of the file are filled in. No code is run, so a result that is not in the file yet is missing, and you are told. Otherwise than in Emacs there is no table of contents, headings have no numbers, and a formula of LaTeX is only its text.
+`*`, `<`, `f`, `|`, `:`, `e` and `\n`. Macros of the file are filled in. No code is run, so a result that is not in the file yet is missing, and you are told. Otherwise than in Emacs the first three have no table of contents and no numbers at headings, and a formula of LaTeX is only its text there.
 What is written for HTML alone goes only into the Markdown file. Bibliographies and `\to` and other names that only Org has are not filled in.
 Files that `#+INCLUDE:` names go along, whole, as a block, or the part after `::` or of `:lines`, when they are in the folder of the Org file or in one of your folders of notes. One that cannot be read is said when the export is done.
+
+For LaTeX the file is what Emacs writes, nearly word for word: contents and numbers, references to headings, tables and pictures by their names, footnotes, and what `#+LATEX_CLASS:`, `_CLASS_OPTIONS`, `_HEADER`, `_COMPILER`, `#+ATTR_LATEX:`, `#+LATEX:` and `@@latex:…@@` say. Of `#+OPTIONS:` it follows `toc`, `num`, `H` and `tex` too.
+Rackmac does not make the PDF file of it: run `pdflatex` or another program for LaTeX on it. Code stands in `verbatim`, without colors, and lines have no numbers (`-n`).
 
 **Code:** Run Code Block, in the menu Format, runs the block at the caret and puts its result below it under `#+RESULTS:`, as Emacs writes it. Rackmac shows the code and asks before it runs it for the first time, and again when a character of it changed.
 
@@ -59,7 +62,7 @@ a cell of a table, is not run, and you are told why. With `:noweb`, `<<name>>` s
 Rackmac asks before it replaces a file that it did not write itself or that was changed since, and before it makes a hidden file or a program. Folders that are not there are made. Followed are `:shebang`, `:padline`, `:prologue`, `:epilogue`, `:var` for the languages above, and `:noweb`.
 Nothing is run. Comments that lead back to the Org file (`:comments`) are not written, and changes in the files are not brought back.
 
-**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; sessions, code in other languages, code within a line and `#+CALL:`; export to LaTeX, OpenDocument or slides; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
+**What it does not do:** algebra in a table's formulas; agenda views that are written in Emacs Lisp, habits, and a search for several views at once; sessions, code in other languages, code within a line and `#+CALL:`; export to OpenDocument or slides; in time spent, put right a time that ran on while you were away: change its `CLOCK:` line.
 
 | File | What it is |
 |---|---|
@@ -70,7 +73,9 @@ Nothing is run. Comments that lead back to the Org file (`:comments`) are not wr
 | `tasks.rkt` | Which tasks a file has for Today, what becomes of one there, and which dates it has |
 | `agenda.rkt`, `match.rkt` | What each day has, and what a search finds |
 | `agenda-panel.rkt` | The panel Org Agenda and its commands |
-| `export.rkt`, `exports.rkt` | An Org file as Markdown, and the commands that make a Word file, a web page or a Markdown file of it |
+| `export-parts.rkt`, `export.rkt` | What goes along in every export, and an Org file as Markdown, from which Word files and web pages are made |
+| `latex.rkt`, `latex-words.rkt` | An Org file as a document for LaTeX, and how characters, names and addresses stand in it |
+| `exports.rkt` | The commands that export |
 | `code.rkt` | What is in a block of code, what its header says, and where its result stands |
 | `languages.rkt`, `printed-tables.rkt` | What each language needs around a block and for its values, and the table that what is printed makes |
 | `running.rkt`, `code-commands.rkt` | Which code a block runs and how its result stands in the file, and the command that has Rackmac run it |

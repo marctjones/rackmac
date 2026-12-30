@@ -91,6 +91,16 @@ Where ours differ on purpose:
 - A list that goes on at another number does so in every format. The heads of a table that has several rows of them are one row, since Markdown has only one.
 - Tags show as `:a:b:`.
 
+**LaTeX** was compared with the same Emacs (`org-export-as` to `latex`) on the files here and random ones, and what came out was run through `pdflatex`. Where ours differ on purpose:
+
+- A sign that `pdflatex` has in its usual type stands as itself, such as `é` or `§`, and not as a command.
+- Without `#+AUTHOR:` there is none. Emacs writes your name on the computer. Nothing says when or with what the file was made.
+- Rows of a table that hold only a rule make no table. In Emacs they make one without columns, at which LaTeX stops.
+- A box in a numbered list is the mark of its item, `\item[{$\square$}]`. Emacs leaves the brackets out there.
+- A picture within a line stays in the line. A footnote in words that are underlined or struck out stands behind them, since LaTeX stops at one inside.
+- Labels are `sec:1`, `tab:name` and `fig:name`, the same at each export. The words that `<<<name>>>` made a link stay words.
+- `-n` and `+n` write no numbers, and code has no colors.
+
 **Included files** were compared with the same Emacs (`org-export-expand-include-keyword`) on 25 files: whole files, headings and names after `::`, `:lines`, `:minlevel`, `:only-contents` and blocks. What Emacs does, and ours too: the highest heading of the file goes one level below the one that
 the line is under; of `:lines "5-10"` line 10 is not in it; the footnotes of each file are its own, and those that a part of a file names go to the end. Where ours differ on purpose:
 

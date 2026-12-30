@@ -42,6 +42,13 @@
   (check-regexp-match #rx"^# The shed\n\n## TODO Paint :home:\n\nThe \\*\\*old\\*\\* !\\[\\]\\(red.png\\) shed, H<sub>2</sub>O.\\[\\^1\\]\n" (file->string (exported 'org-export-markdown "Shed.md")))
   (check-equal? (file->string (file "Shed.org")) words)
   (check-false (file-exists? (file "ran"))))
+(test-case "as a document for LaTeX"
+  (define tex (file->string (exported 'org-export-latex "Shed.tex")))
+  (check-regexp-match #rx"^[\\]documentclass\\[11pt\\]{article}\n" tex)
+  (check-regexp-match #rx"H[\\]textsubscript{2}O" tex)
+  (check-regexp-match #rx"[\\]includegraphics\\[[^]]*\\]{red.png}" tex)
+  (check-false (string-contains? tex "Secret"))
+  (check-regexp-match #rx"[\\]end{document}\n$" tex))
 (test-case "with the files that it includes, and what cannot be is said"
   (make-directory* (file "parts"))
   (void (put! "parts/one.org" "* One\nSee [[file:../red.png]].\n") (put! "tool.py" "x = 1\n"))
