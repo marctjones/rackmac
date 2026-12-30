@@ -2,7 +2,7 @@
 ;; Asking the person before a part uses what is restricted (docs/TRUST.md §17): files elsewhere, the network, other programs, what may be secret. The question says
 ;; which part, what it wants to do and what can go wrong. It is in a window of its own, where nothing of a part's can lie over it or look like it. For what the
 ;; person has just begun the window comes to the front; for work that goes on by itself a bar in the main window says that there is a question, and takes no keyboard.
-(require racket/contract/base racket/list racket/path
+(require racket/contract/base racket/list racket/match racket/path
          (only-in "../rally/rally/main.rkt" action ask-choice button call-soon choose-file column computed element? open-window row scroll-area signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view
                   text window-close! window-closed? window-to-front! window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
@@ -62,9 +62,13 @@
 
 ;; ---- the question -------------------------------------------------------------------------------------
 
-(define (risk permission)
+(define (risk permission request)
   (case permission
-    [(files) "This file or folder is outside your notes and the documents you have open. A fault in the part can damage what is there."]
+    [(files)
+     (string-append "This file or folder is outside your notes and the documents you have open. "
+                    (match request
+                      [(list (or 'file 'folder) _ 'read) "The part sees all that is in it, but cannot change it."]
+                      [_ "A fault in the part can damage what is there."]))]
     [(network) "What the part can see, such as the document you use it in, can be sent there."]
     [(programs) "Another program can do all that you can on this computer, and Rackmac does not hold it to anything."]
     [(secrets) "This can hold passwords, keys and other private things."]
@@ -94,7 +98,7 @@
     (text (format (if (permission-question-own? q) "Your part \u201c~a\u201d wants to do this:" "The part \u201c~a\u201d, which is not your own, wants to do this:") part)
           #:style-class 'heading #:wrap? #t))
   (define its-words (text wants #:wrap? #t #:grow 1))
-  (define what-can-happen (text (risk (permission-question-permission q)) #:wrap? #t))
+  (define what-can-happen (text (risk (permission-question-permission q) request) #:wrap? #t))
   (define then
     (small (case (permission-question-how q)
              [(command) "The command has stopped, and what it had changed is put back. It runs again when you allow this."]
