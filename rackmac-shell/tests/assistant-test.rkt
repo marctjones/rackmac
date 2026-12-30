@@ -149,7 +149,7 @@
   (answer-review! "Continue\u2026")
   (define w (until "the question for the part" asking-window))
   (window-run-frame! w)
-  (click! (find w #:role 'button #:name "Not Now"))
+  (click! (find w #:role 'button #:name (refusing "Not Now")))
   (settle!)
   (check-regexp-match #rx"is not on" (tool-result-text (given-back)))
   (check-equal? (command-help (entry-value (registry-lookup 'command 'greet))) "Greets."))
