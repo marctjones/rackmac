@@ -60,6 +60,9 @@
 (test-case "Find a Command runs one, and closing asks about unsaved text"
   (check-equal? (play (new-person) 'finding) 0))
 
+(test-case "a command that reads a file elsewhere asks first; Return and Escape refuse, Allow does it, and Tools > Parts says how often"
+  (check-equal? (play (new-person) 'permission) 0))
+
 (test-case "names are offered while a program is typed, and Return takes one"
   (check-equal? (play (new-person) 'names) 0))
 

@@ -1,8 +1,9 @@
 #lang racket/base
 ;; What the person sees when a part uses what is restricted (docs/TRUST.md §17): the question, the bar for work that goes on by itself, and how often they are asked.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" window-close!)
-         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box!)
+         (only-in "../../rally/rally/main.rkt" button-text window-close! window-root)
+         (only-in "../../rally/rally/element.rkt" property)
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! root-focused accessibility-node-name accessibility-nodes)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/window.rkt" permit-part!)
          "../approvals.rkt" "../files.rkt" "../own-command.rkt" "../parts.rkt" "../parts-window.rkt" "../permission-window.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -53,6 +54,32 @@
   (turns)
   (check-equal? (permissions-of 'fetch) '())
   (check-false (asked-now? 'fetch)))
+
+(test-case "the button that refuses has the keyboard, a screen reader says the question with it, and Escape refuses"
+  (define (with-keyboard window) (root-focused (window-root window)))
+  (define (refused! key)
+    (forget-permissions! 'fetch)
+    (try! 'fetch)
+    (define window (asked!))
+    (turns)
+    (check-equal? (button-text (with-keyboard window)) "Don\u2019t Allow")
+    (check-regexp-match #rx"^Your part .fetch. wants to do this:.*Read the file .*elsewhere[.]txt.*A fault in the part can damage"
+                        (string-append* (map (lambda (el) (accessibility-node-name (car (accessibility-nodes el)))) (property (with-keyboard window) 'described-by))))
+    (press! window key)
+    (turns)
+    (check-false (permission-window))
+    (check-equal? (permissions-of 'fetch) '()))
+  (for-each refused! '(escape enter))
+  (try! 'fetch)
+  (define window (asked!))
+  (turns)
+  (press! window 'tab)
+  (check-equal? (button-text (with-keyboard window)) "Allow")
+  (press! window 'enter)
+  (turns)
+  (check-false (permission-window))
+  (check-equal? (length (permissions-of 'fetch)) 1)
+  (run! note 'undo) (run! note 'undo))
 
 (test-case "a document that is open is not elsewhere"
   (define view (open-file! secret))
