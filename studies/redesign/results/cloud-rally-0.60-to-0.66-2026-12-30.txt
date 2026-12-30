@@ -1,0 +1,21 @@
+Rackmac on Rally 0.60 (develop 20394bb) and on 0.66 (just before f529e6b), 2026-12-30. One Linux machine in the cloud with 4 processors. Compared, with no limit.
+The second has Rackmac's own changes between the two as well. GitHub's runs and compiling were not on this machine; other machines of the cloud share its processor.
+
+The packaged application, started by studies/office-comparison/run.sh, the two in turn. Key: from a key to the changed pixels, the median of 48 letters in each run.
+
+                                        0.60                                  0.66
+Start without a file, content, ms       2124 2058 2260 2224 2098 2583         2887 2111 2166 2566 2307 2147
+  median                                2174                                  2237
+Memory of its own then (PSS), MB        423 410 413 403 407 422               423 439 437 425 426 434
+  median                                412                                   430
+Key in a note of 390 KB, ms             21.9 25.9 26.9                        12.7 14.3 15.1
+Key in a long .docx                     29.9 30.6 37.5                        22.2 24.2 27.2
+Key in a cell, .docx table of 500 rows  35.7 41.9 41.1                        25.9 27.8 28.1
+  the slowest letter of each run        623 633 544                           390 340 409
+Key in a cell of a large .xlsx          20.3 23.5 22.2                        10.2 11.7 9.5
+
+A letter is about 6 to 13 ms faster everywhere, in every round. Rally 0.65 draws again on Linux only what changed (rally #709), which fits; it was not tried apart from
+the rest. The start is the same within what the runs differ by. Memory after the start is about 18 MB higher, in nearly every run; with a long .docx open it is lower
+(592 to 555 MB). The machine was slower than the one of the 0.57 to 0.60 comparison, so only the two columns here can be compared.
+
+0.67 came out while this ran. It changes only what a screen reader is told of a list's item, and was not measured.

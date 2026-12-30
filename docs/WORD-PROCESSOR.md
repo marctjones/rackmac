@@ -106,7 +106,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   `text-notes`, for any kind of document. One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
   Charts are drawn as pictures too, and stay as they are in the file ([CHARTS.md](CHARTS.md)).
 - **A screen reader** hears of the paragraph that the caret comes to what it is besides its words: a heading and its level, its number or bullet, and how many comments, tracked changes and notes it has. In one of those it hears that one
-  (`rackmac-parts/wordprocessor/heard.rkt`, the registry kind `heard-at-caret`). That it is a heading Rally says.
+  (`rackmac-parts/wordprocessor/heard.rkt`, the registry kind `heard-at-caret`). That it is a heading, and its number or bullet, Rally says.
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
 - Step 4, first half: typing, Save, bold, italic, underline, strikethrough and alignment (`typing.rkt`, `format.rkt` in the part). A save reads the file again two to four times, on
   the thread that writes the copies of unsaved work too. For a long file that is to be measured.

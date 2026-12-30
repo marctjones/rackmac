@@ -851,7 +851,8 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.63 | Taken on 2026-12-30 with 0.66 | Names in a text become the things they stand for (rally #698) | Nothing |
 | 0.64 | Taken on 2026-12-30 with 0.66 | One declaration of a command for menus, things, scripts and assistants (rally #706) | Nothing. Rackmac's commands are the kernel's |
 | 0.65 | Taken on 2026-12-30 with 0.66 | No full collection in the middle of a word, and on Linux only what changed is drawn again (rally #712, #709) | Nothing |
-| 0.66 | Taken on 2026-12-30 | A screen reader hears that a line is a heading, VoiceOver reads the line before an announcement, and on macOS the keyboard goes on when a window closes (rally #717, #716, #723) | Rackmac no longer says headings, waits for VoiceOver (#1082) or brings the main window to the front after a question (#1083). The numbers of a Word file's paragraphs it still says itself (rally #727) |
+| 0.66 | Taken on 2026-12-30 | A screen reader hears that a line is a heading, VoiceOver reads the line before an announcement, and on macOS the keyboard goes on when a window closes (rally #717, #716, #723) | Rackmac no longer says headings, waits for VoiceOver (#1082) or brings the main window to the front after a question (#1083). The numbers of a Word file's paragraphs went with 0.67 |
+| 0.67 | Taken on 2026-12-30 | A screen reader hears the number or bullet that is shown before an item, also a program's own (rally #727) | A Word file's numbers and bullets are no longer said by Rackmac |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 

@@ -1,20 +1,17 @@
 #lang rackmac/part
-;; What a screen reader says of a place in a document besides its text: a paragraph's number, and the comments, tracked changes and notes.
-;; That one is a heading Rally says. Entering a paragraph says its number and how many of those it has, and entering one of them says it.
+;; What a screen reader says of a place in a document besides its text: the comments, tracked changes and notes. Rally says that a paragraph is a
+;; heading, and its number or bullet. Entering a paragraph says how many of those it has, and entering one of them says it.
 (require racket/list racket/string rackmac/docx rackmac/text "comment-data.rkt" "format.rkt" "look.rkt" "paragraphs.rkt")
 (provide what-is-heard heard-at)
 
-;; text: that it was read from. lines: where a paragraph starts -> its number, or "Bullet". marks: in no order.
-(struct heard (text lines marks))
+;; text: that it was read from. marks: in no order.
+(struct heard (text marks))
 ;; what: comment, change or note. words: what is said of it.
 (struct mark (from to what words))
 
 (define (what-is-heard document)
   (define all (property-set->list (document-properties document)))
-  (define lines
-    (for/fold ([lines (hasheqv)]) ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
-      (hash-set lines (paragraph-start document (breaks-of document (first n))) (if (regexp-match? #px"[[:alnum:]]" (second n)) (second n) "Bullet"))))
-  (heard (document-text document) lines (append (comments document) (changes all) (notes-in document all))))
+  (heard (document-text document) (append (comments document) (changes all) (notes-in document all))))
 
 (define (comments document)
   (define all (comments-of document))
@@ -47,8 +44,7 @@
      (define entered (if new-line? here (filter (lambda (m) (not (in? m before))) here)))
      (define (count what one many) (let ([n (count-of others what)]) (if (zero? n) '() (list (counted n one many)))))
      (string-join (append (if new-line?
-                              (append (let ([is (hash-ref (heard-lines its) start #f)]) (if is (list is) '()))
-                                      (count 'comment "comment" "comments") (count 'change "tracked change" "tracked changes") (count 'note "note" "notes"))
+                              (append (count 'comment "comment" "comments") (count 'change "tracked change" "tracked changes") (count 'note "note" "notes"))
                               '())
                           (map mark-words entered))
                   ". ")]))
