@@ -362,7 +362,7 @@ jobs:
     timeout-minutes: 60
     # with the window's runs on that system, so that there is one at a time
     concurrency:
-      group: first-letters-${{ inputs.what }}
+      group: window-${{ inputs.what == 'typing-macos' && 'macos' || inputs.what == 'typing-linux' && 'linux' || 'windows' }}
       cancel-in-progress: false
     env:
       RALLY: ${{ inputs.rally }}
@@ -401,10 +401,9 @@ jobs:
         run: |
           on_a_display() { if [ "${{ inputs.what }}" = typing-linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'openbox & exec "$@"' sh "$@"; else "$@"; fi; }
           export RACKMAC_TEST_PICTURES="$PWD/typed"
-          for i in 1 2 3 4 5 6 7 8 9 10; do for how in old new; do
-            if [ $how = old ]; then export UNGROUPED=1; else unset UNGROUPED; fi
-            RACKMAC_FIRST_LETTERS=plain RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/long.docx" on_a_display racket rackmac-shell/tests/real-window/rackmac.rkt typing 2>&1 | tee -a typed/first.log
-          done; done
+          for f in long.docx long.txt; do
+            RACKMAC_TEST_PERSON=$(mktemp -d) RACKMAC_TYPED_FILE="$PWD/files/$f" on_a_display racket rackmac-shell/tests/real-window/rackmac.rkt typing 2>&1 | tee "typed/$f.log"
+          done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

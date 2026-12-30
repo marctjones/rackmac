@@ -2,7 +2,7 @@
 ;; Who is running, for whom, and in which run (docs/KERNEL.md §2 rule 4, §9.1). Only kernel modules can set any of it: the
 ;; public modules export readers.
 (require (only-in "awake.rkt" awake-ms))
-(provide background (struct-out owner) (struct-out limits) default-limits kernel-custodian kernel-owner person-owner
+(provide (struct-out owner) (struct-out limits) default-limits kernel-custodian kernel-owner person-owner
          held? same-owner? owner-ended? owner-rank current-owner keep-for kept-value
          (struct-out active-run) current-run run-stopped-evt call-in-kernel
          (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop? call-abandoned?
@@ -148,7 +148,3 @@
   (lambda (thunk)
     (parameterize ([current-run run] [current-provenance from] [commit-depth depth] [filtering? filter?] [in-report? report?] [in-clock? clock?])
       (thunk))))
-
-;; Racket shares its processor between the threads and groups at one level, so all that works in the background on ordinary threads, a part's own threads and the
-;; tasks that call its code, together takes one thread's turns from the loop, however many there are (#1085).
-(define background (make-thread-group))

@@ -20,7 +20,9 @@ What to know:
   and how often one of them took long. 0.4.0 and 0.8.0 work without end on a long text, at 100% of a processor, while somebody types in it.
 - What is slower than in 0.8.0: the first sheet opened in the running program (2.1 s, was 1.7), since a format is loaded when it is first needed; and the first Word file a little (2.0 s, was 1.9). A deck is even.
 - What is slower than in test5: a start takes 0.4 s more processor time (2.6 s, was 2.3), though the window comes as soon. Memory after work in a sheet and a deck is some 85 MB higher
-  (654 and 938, was 568 and 854), and lower or the same in the other files. Nobody has looked for the causes.
+  (654 and 938, was 568 and 854), and lower or the same in the other files. Looked at afterwards on one machine: neither is more work or more memory in the end. Rally collects everything twice
+  after a start; in test5 one of the two came in the idle time that is measured by itself (2.25 s and 0.28 s there, against 2.62 s and none now). And what the work in a sheet or a deck leaves is
+  given back 20 to 30 s after it stops, later than in Rally 0.68, and these figures are taken after 2 s. Then a sheet has 558 MB (553 with Rally 0.68) and a deck 863 (902).
 - "no figures" are runs that ended without an answer from the program or the tool; they are left out.
 
 What the tables don't have, measured apart:
@@ -30,6 +32,14 @@ What the tables don't have, measured apart:
 - The first letters right after a long Word file opens are slow. GitHub's Mac, fourteen openings from source: the first letter took 268 to 623 ms in the twelve of one run, and 937 and 1,039 in two earlier runs;
   the second up to 469. A full collection of some 0.3 to 0.5 s comes just before, and the menus, the toolbar and the page are worked out for the first time. Tried: the menus wait until several results
   of the opening are in. No gain: 612 ms for the first ten letters on Linux, 597 without (six runs each); on the Mac 376 ms for the first letter, 385 without (six each). Taken back.
+  Tried after that on GitHub's Mac (run 52826712824), ten openings each, in turn. Milliseconds, means:
+                                                                      first ten letters   first letter   second   slowest
+    as it is                                                          1086                381            150      381
+    all background work on ordinary threads in one thread group       1310                357            343      389
+    the file's pictures wait while somebody types                     1194                464            198      464
+  Both together (run 52823500008): 1404 for the ten, 1214 without in the same run. All taken back. A thread that is busy does slow the window: a call into a part takes 0.55 ms beside one and 1.6
+  beside three, and 0.05 with none. But what the opening leaves to do is the same amount, and another order moves the delay to another letter.
+  The scene looks every 3 ms whether the letter is there, which takes time from the window too, so these figures are somewhat high.
 - After that a Mac is as quick as Linux here: 900 letters of the long Word file, median 22 ms and none over 100; plain text median 22.5, slowest 58.
 - Tried: the window shows a letter before the kernel has recorded it. Slower, 20.6 ms for 14.8 in the Word file and 11.6 for 9.8 in plain text (three runs each). Not taken.
 

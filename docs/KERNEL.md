@@ -916,7 +916,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. `rackmac-shell/start.r
   A shipped part is looked for first in the folder `compiled` beside the shipped parts, where the package that people install has them (`compile-shipped!`, #1074).
 - **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
   modules start.
-- **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads, and the tasks that call a part's code, together take one thread's turns from the loop (nested thread
+- **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
   groups), and each may use a quarter of the processor's time, after which it is suspended for a while. So a door that a part may
   call from such a thread must not hold a lock while it runs.
 - **`start` is given an immutable hash** from each request it was given to its grant. What it returns has crossed (§9.2), so a procedure among it runs as the part whoever calls it.
@@ -1175,8 +1175,7 @@ moved past what the person did meanwhile (§4.4).
 - A task runs as its owner. A thread of the kernel's watches it, and ends it when it is cancelled, when Stop ends its run and when its owner is unloaded.
 - **What is computed from a document** (its look, its outline, a word count) is computed by the part that owns the feature. The part does that work and runs it as that part, through the grants it was given. The result is kept in the record's `derived`, where it moves with each change until the next arrives. It goes when
   whoever registered it is unloaded. A part with `(documents read)` may register one. It runs on an ordinary thread and not a
-  parallel one, which cannot be ended safely (#935), so a long one takes turns from the loop. However many there are, together they take one thread's turns, or
-  a letter that is typed as a long document opens waits for each of them (#1085).
+  parallel one, which cannot be ended safely (#935), so a long one takes turns from the loop.
 
 ## 11. Invariants, each with its test
 

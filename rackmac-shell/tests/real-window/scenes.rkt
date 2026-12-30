@@ -215,20 +215,17 @@
   ;; For the first letters, which come while the opening still goes on: where the window's thread was in one that took long
   (define its-thread (call-now current-thread))
   (define places '())
-  (define only-first? (getenv "RACKMAC_FIRST_LETTERS"))
   (define looking
-    (thread (lambda () (let loop () (when (equal? only-first? "plain") (sync never-evt)) (sleep 0.005) (set! places (cons (continuation-mark-set->context (continuation-marks its-thread)) places)) (loop)))))
+    (thread (lambda () (let loop () (sleep 0.005) (set! places (cons (continuation-mark-set->context (continuation-marks its-thread)) places)) (loop)))))
   (define (say-places)
     (define (name-of c)
       (define at (cdr c))
       (format "~a ~a" (or (car c) "?") (if at (format "~a:~a" (if (path? (srcloc-source at)) (file-name-from-path (srcloc-source at)) (srcloc-source at)) (srcloc-line at)) "")))
     (define all places)
     (define counts (for*/fold ([h (hash)]) ([place (in-list all)] [name (in-list (remove-duplicates (map name-of place)))]) (hash-update h name add1 0)))
-    (for ([place (in-list (reverse all))]) (printf "    > ~a\n" (string-join (for/list ([c (in-list place)] [_ (in-range 60)] #:when (and (cdr c) (regexp-match? #rx"rackmac-(shell|kernel|parts|elements)" (format "~a" (srcloc-source (cdr c)))))) (name-of c)) " < ")))
     (for ([c (in-list (sort (hash->list counts) > #:key cdr))] #:when (> (* 10 (cdr c)) (length all))) (printf "    ~a of ~a in ~a\n" (cdr c) (length all) (car c))))
   (define (letter!)
     (define-values (t text collected) (values (now) (its-text) (current-gc-milliseconds)))
-    (define-values (own all) (values (current-process-milliseconds its-thread) (current-process-milliseconds)))
     (set! places '())
     (tap! (string (string-ref letters (modulo next (string-length letters)))))
     (set! next (add1 next))
@@ -238,10 +235,8 @@
       (define there? (not (eq? text (its-text))))
       (cond [(and there? (not (eq? frame its-frame))) (void)]
             [(> (- (now) t) 60000) (error 'typing "a letter did not come")]
-            [else (sleep 0.003) (loop (if there? frame its-frame))]))
+            [else (sleep 0.001) (loop (if there? frame its-frame))]))
     (define took (- (now) t))
-    (when only-first? (printf "  ~a s: letter ~a: ~a ms; window's thread ~a, this one's polling and others ~a, memory ~a\n" (seconds t) next (round (inexact->exact took))
-                               (- (current-process-milliseconds its-thread) own) (- (current-process-milliseconds) all (- (current-process-milliseconds its-thread) own)) (- (current-gc-milliseconds) collected)))
     (when (> took 100) (printf "  ~a s: letter ~a took ~a ms, ~a of it for memory\n" (seconds t) next (round (inexact->exact took)) (- (current-gc-milliseconds) collected)))
     (cond [(= next 20) (kill-thread looking)] [(and (< next 20) (> took 150)) (say-places)])
     (sleep (/ (max 0 (- 100 took)) 1000.0))
@@ -251,10 +246,6 @@
     (define (at part) (real->decimal-string (list-ref in-order (inexact->exact (floor (* part (sub1 (length in-order)))))) 1))
     (printf "~a: ~a letters, median ~a ms, 9 of 10 within ~a, slowest ~a, ~a over 100 ms\n" what (length times) (at 1/2) (at 9/10) (at 1) (count (lambda (t) (> t 100)) times)))
   (printf "~a, typed at ~a s\n" (file-name-from-path path) (seconds (now)))
-  (when only-first?
-    (define took (for/list ([_ (in-range 12)]) (letter!)))
-    (printf "FIRST ~a: ten letters ~a ms, slowest ~a: ~a\n" (if (getenv "UNGROUPED") "old" "new") (round (apply + (take took 10))) (round (apply max took)) (map round took))
-    (exit 0))
   (say "at once, and on without a pause" (for/list ([_ (in-range 900)]) (letter!)))
   (define pauses '(1 1.5 2 2.5 3 4 6 8))
   (define after
