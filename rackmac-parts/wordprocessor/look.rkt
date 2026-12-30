@@ -112,7 +112,8 @@
       [(word-line-spacing) (on-lines from to (lambda (at) (line-decoration (line-of at) #:line-spacing (spacing-of value (or (at-size at) 10)))))]
       [else '()]))
   (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
-  (define (line-of place) (rope-line->offset text (rope-offset->line text place)))
+  ;; It is asked for each paragraph of a document, by the place of its break. What a rope says of a line takes much longer than looking back through the paragraph.
+  (define (line-of place) (if (or (zero? place) (char=? (string-ref words (sub1 place)) #\newline)) place (line-of (sub1 place))))
 
   (define (on-lines from to make) (for*/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline) [made (in-value (make at))] #:when made) made))
   ;; Rally takes a paragraph's lines and what is behind it from one decoration.
@@ -122,8 +123,8 @@
   (define (at-borders place) (let ([its (at place 'word-borders)]) (and its (borders-of its))))
   ;; Where a paragraph says how far apart its lines are, one that does not has them close, whatever the window has for other texts.
   (define (close-lines said)
-    (for/list ([m (in-list (regexp-match-positions* #rx"\n" words))] #:unless (or (hash-ref said (car m) #f) (memq (at (car m) 'ends) '(row table))))
-      (line-decoration (line-of (car m)) #:line-spacing 1)))
+    (for/fold ([line 0] [made '()] #:result made) ([c (in-string words)] [i (in-naturals)] #:when (char=? c #\newline))
+      (values (add1 i) (if (or (hash-ref said i #f) (memq (at i 'ends) '(row table))) made (cons (line-decoration line #:line-spacing 1) made)))))
 
   (define (object at value)
     (define what (first value))
