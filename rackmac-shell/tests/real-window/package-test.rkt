@@ -562,7 +562,7 @@ SWIFT
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
 (for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"
-                          "note-slides" "note-design" "open-slides" "format-limits" "late" "theme" "live-change" "permission-window" "emacs-keys" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
+                          "note-slides" "note-design" "open-slides" "format-limits" "late" "theme" "live-change" "permission-window" "emacs-keys" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made" "svg" "typing-first"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)
