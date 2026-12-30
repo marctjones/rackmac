@@ -62,11 +62,11 @@
   (check-regexp-match #rx"oh no" (second status))
   (check-equal? (current-registry) before))
 
-(test-case "what a part registers is checked by the kind's owner, the key first, whether that is the kernel or another part"
+(test-case "what a part registers is checked by the kind's owner, the key first"
   (define seen (box '()))
   (define ((asking what ok?) v) (set-box! seen (cons (list what (owner-id (current-owner))) (unbox seen))) (ok? v))
   (define-values (definer _1)
-    (as-part 'definer '() (define-registry-kind snack #:key (asking 'key symbol?) #:value (asking 'value string?) #:doc "Something to eat.")))
+    (as 'definer (define-registry-kind snack #:key (asking 'key symbol?) #:value (asking 'value string?) #:doc "Something to eat.")))
   (define (said kind key value)
     (define-values (o status) (as-part 'eater '() (register! kind key value)))
     (unload o)
