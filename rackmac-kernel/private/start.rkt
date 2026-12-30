@@ -2,7 +2,7 @@
 ;; Loading the parts at a start (docs/REDESIGN.md §3.3, §3.7): the shipped ones, then those the person approved, with the
 ;; provider the person chose for each service. In safe mode the shipped ones, and nothing that the person approved or chose.
 (require racket/list
-         "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "grant.rkt" "live.rkt" "loader.rkt" "part.rkt" "provide.rkt" "question.rkt"
+         "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "grant.rkt" "live.rkt" "loader.rkt" "owning.rkt" "part.rkt" "provide.rkt" "question.rkt"
          "register.rkt" "registry.rkt" "service.rkt")
 (provide load-parts! load-part-again!)
 
@@ -26,24 +26,27 @@
   (with-handlers ([exn:fail? (lambda (e) (say! path (exn-message e) e) #f)])
     (define full (simplify-path (path->complete-path path)))
     (define written (read-part-source full))
-    (define approval (kernel-file-approval file (part-source-hash written)))
+    (define shipped? (eq? from 'shipped))
+    (define asks (and (not shipped?) (source-question file full written)))
+    (define approval (and (not shipped?) (not asks) (standing-approval file written full)))
     (cond
-      [(and (not (eq? from 'shipped)) (kernel-file-off? file (part-manifest-id (part-source-manifest written)))) #f]
-      [(or approval (eq? from 'shipped))
+      [(and (not shipped?) (kernel-file-off? file (part-manifest-id (part-source-manifest written)))) #f]
+      [asks asks]
+      [else
        (check-was-kept (part-source-manifest written) file)
-       (define p (load-source! full written #:from from #:approval (and (not (eq? from 'shipped)) approval)
+       (define p (load-source! full written #:from from #:approval approval #:again (lambda () (void (load-part-again! full #:from from #:approval approval)))
                                #:changeable? (and (memq (part-manifest-id (part-source-manifest written)) gone-round) #t)))
        (appoint-for-services! p file)
        (for-each unload! (others-named p))
-       p]
-      [else (source-question file full written)])))
+       p])))
 
 ;; Rackmac's own parts whose functions this one goes round, by what it asks for and the person allowed: they are loaded so that it can (live.rkt). A part that cannot be
 ;; read is reported when its turn comes.
 (define (goes-round path file)
   (with-handlers ([exn:fail? (lambda (_) '())])
-    (define written (read-part-source (simplify-path (path->complete-path path))))
-    (define approval (kernel-file-approval file (part-source-hash written)))
+    (define full (simplify-path (path->complete-path path)))
+    (define written (read-part-source full))
+    (define approval (and (not (source-question file full written)) (standing-approval file written full)))
     (if (and approval (not (kernel-file-off? file (part-manifest-id (part-source-manifest written))))) (parts-gone-round (approval-grants approval)) '())))
 ;; The same for one that is loaded.
 (define (gone-round-by o) (if (held? o) (parts-gone-round (hash-keys (owner-grants o))) '()))
@@ -75,7 +78,7 @@
 ;; until the new one has started, and stays when it fails. A service with a cell that the old one provided, or that the person chose
 ;; this part for, is the new one's, on trial.
 (define (load-part-again! path #:from from #:approval approval)
-  (define p (load-part! path #:from from #:approval approval))
+  (define p (load-part! path #:from from #:approval approval #:again (lambda () (void (load-part-again! path #:from from #:approval approval)))))
   (define o (part-owner p))
   (define old (others-named p))
   (with-handlers ([exn:fail? (lambda (e) (unload! o) (raise e))])

@@ -29,12 +29,13 @@
     [else
      (define file (free-file id folder (format "~a-~a" (regexp-replace #rx"[.]rkt$" module "") (string-trim (regexp-replace* #px"[^A-Za-z0-9]+" (symbol->string name) "-") "-"))))
      (make-directory* folder)
+     (change-own-files! folder (lambda ()
      (display-to-file (string-append "#lang rackmac/part\n"
                                      (format ";; Your version of ~a, from ~a of Rackmac's own part \u201C~a\u201D. Change it, then choose Tools > Load This Part.\n" name module (part-name id))
                                      ";; All else of the part stays Rackmac's own. Tools > Parts compares the two, and has Rackmac's back.\n\n"
                                      (part-definition-text now) "\n")
                       (build-path folder file))
-     (write-patches! folder id (append patches (list (patch file module name (part-definition-hash now)))))
+     (write-patches! folder id (append patches (list (patch file module name (part-definition-hash now)))))))
      (build-path folder file)]))
 (define (part-named id) (findf (lambda (p) (and (eq? (own-part-id p) id) (or (own-part-copy p) (pair? (own-part-patches p))))) (own-parts)))
 (define (definition-named file name) (findf (lambda (d) (eq? (part-definition-name d) name)) (module-definitions file)))
@@ -113,7 +114,7 @@
      (discard! (file-of part p))
      (when (null? (directory-list folder)) (delete-directory folder))]
     [else
-     (write-patches! folder id left)
+     (change-own-files! folder (lambda () (write-patches! folder id left)))
      (discard! (file-of part p))
      ;; The person allowed all that is left, as part of what there was.
      (define q (and approval (part-question folder)))
@@ -131,7 +132,8 @@
   (define-values (id folder) (values (own-part-id part) (own-part-path part)))
   (define now (cdr (assoc p (own-part-patches part))))
   (unless now (raise-user-error (format "Rackmac\u2019s own part has no \u201C~a\u201D any more. Take yours back." (patch-name p))))
-  (write-patches! folder id (for/list ([its (in-list (map car (own-part-patches part)))]) (if (equal? its p) (struct-copy patch p [replaces (part-definition-hash now)]) its)))
+  (change-own-files! folder (lambda ()
+    (write-patches! folder id (for/list ([its (in-list (map car (own-part-patches part)))]) (if (equal? its p) (struct-copy patch p [replaces (part-definition-hash now)]) its)))))
   (load-with-approval! folder #:owner window #:on-allowed (lambda (_id) (on-done))))
 
 ;; The change whose file is in front: its part and the patch, or #f and #f.

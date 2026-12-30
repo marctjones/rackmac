@@ -26,13 +26,12 @@ what `call-service` is used for cannot be told from the program.
 
 | | Emacs | Rackmac |
 |---|---|---|
-| Have a new one | Write it in the init file, evaluate it | New Command and its name, write it, Load This Part, Allow |
+| Have a new one | Write it in the init file, evaluate it | New Command and its name, write it, Load This Part |
 | Change it, and use the change now | Change it, `C-M-x` | Change it, Run This Definition |
-| Have the change at the next start | Save the file | Load This Part, Allow |
+| Have the change at the next start | Save the file | Load This Part |
 | Go back to what was there | Evaluate the old definition, or `advice-remove` | Take Back in the Parts window |
 
 **What still takes more in Rackmac**
 
 - `trim-on-save`: Emacs has a function for it and a hook to put it on. Rackmac has neither, and a wrap of Save is not handed the document, so the part has to ask for all documents.
 - `mark-todo`: a pattern and a look would do. There is no short form for that.
-- Each content of a part is approved again, also when it asks for nothing new.

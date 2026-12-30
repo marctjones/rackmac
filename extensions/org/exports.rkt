@@ -1,7 +1,7 @@
 #lang rackmac/part
-;; An Org file as somebody without Org should get it: as a Word file, a web page or a Markdown file. The person chooses the file first; then it is made beside their typing, and the Org
+;; An Org file as somebody without Org should get it: as a Word file, a web page, a Markdown file or one for LaTeX. The person chooses the file first; then it is made beside their typing, and the Org
 ;; file stays as it is. export.rkt says what goes along; Rackmac makes the Word file and the page, as it does for a note.
-(require racket/list racket/string rackmac/markdown rackmac/shell rackmac/text rackmac/characters "export.rkt")
+(require racket/list racket/string rackmac/markdown rackmac/shell rackmac/text rackmac/characters "export.rkt" "latex.rkt")
 (provide add-exports!)
 
 ;; read-org: the text of a file -> what was read. here: the scope of Org files. org?: is this context one.
@@ -38,6 +38,12 @@
           (define file (named-texts ctx))
           (lambda ()
             (define e (org->markdown (read-org text) named-character #:file file))
+            (cons (string->bytes/utf-8 (exported-text e)) (exported-missing e)))))
+  (add! 'latex "Export as &LaTeX\u2026" "Saves the Org file as a document for LaTeX, which makes a PDF file of it with a program of its own. The Org file stays as it is, and no code in it is run." "LaTeX file" ".tex" 8
+        (lambda (ctx text)
+          (define file (named-texts ctx))
+          (lambda ()
+            (define e (org->latex (read-org text) named-character #:file file))
             (cons (string->bytes/utf-8 (exported-text e)) (exported-missing e))))))
 
 (define (in-quotes target) (format "the picture \u201C~a\u201D, which cannot be read" target))

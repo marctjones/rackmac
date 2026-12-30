@@ -22,8 +22,9 @@
   (define-values (source needs) (if steps (steps->source id title steps) (values (source-of id title) '())))
   (define folder (build-path (parts-folder) (symbol->string id)))
   (make-directory* folder)
+  (change-own-files! folder (lambda ()
   (display-to-file (format "(part 1\n (id ~a)~a)\n" id (if (null? needs) "" (format "\n ~s" (cons 'needs needs)))) (build-path folder "part.rktd"))
-  (display-to-file source (build-path folder "main.rkt"))
+  (display-to-file source (build-path folder "main.rkt"))))
   folder)
 
 ;; A name for the part and its command that nobody has: small letters, digits and hyphens.
@@ -101,7 +102,9 @@
        (message-change (make-message (format "You have changed single definitions of \u201c~a\u201d. Take them back in Tools > Parts before you change a copy of all of it." (part-name id)) #:level 'warning)))
       (customize-copy! id)))
 (define (customize-copy! id)
+  (define new? (not (findf (lambda (p) (and (eq? (own-part-id p) id) (own-part-copy p))) (own-parts))))
   (define folder (copy-of-shipped! id))
+  (when new? (claim-part! folder))
   (define-values (manifest _hash) (read-part-manifest folder))
   (void (open-file! (build-path folder (part-manifest-main manifest))))
   (change-workspace!
@@ -133,7 +136,7 @@
     (call-soon (lambda ()
                  (define d (document-set-ref files view))
                  (when d (document-save! d (lambda ()
-                                             (void (ask-for-what-it-needs! folder))
+                                             (change-own-files! folder (lambda () (ask-for-what-it-needs! folder)))
                                              (load-with-approval! folder #:owner (open-shell!) #:on-allowed told!))))))))
 (define (told! id)
   (change-workspace! (message-change (make-message (format (if (memq id (shipped-parts)) "Your copy of \u201c~a\u201d is used now, in place of Rackmac\u2019s own." "Your part \u201c~a\u201d is on.") (part-name id)) #:level 'info))))

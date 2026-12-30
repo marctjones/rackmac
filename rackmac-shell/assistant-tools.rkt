@@ -249,6 +249,7 @@
      (define folder (cond [own own] [its-own (copy-of-shipped! id)] [else (build-path (parts-folder) name)]))
      (when (and (not own) (not its-own) (directory-exists? folder)) (fail "There is a folder with this name already."))
      (make-directory* folder)
+     (disown-part! id)      ; what the assistant wrote is asked about as somebody else's, until the person says that it is theirs
      (for ([f (in-list changed)])
        (define path (build-path folder f))
        (define bytes (string->bytes/utf-8 (hash-ref after f)))
@@ -275,11 +276,11 @@
 (define (turn-on! id folder)
   (define allowed (make-semaphore))
   (in-window (lambda () (load-with-approval! folder #:owner (open-shell!) #:on-allowed (lambda (_id) (semaphore-post allowed)))))
-  (define (still-asking?) (in-window (lambda () (and (asking-window) #t))))
+  (define (still-asking?) (in-window (lambda () (or (asked-now? id) (and (asking-window) #t)))))
   (let wait ()
     (cond [(sync/timeout 0.3 allowed) "The part is on."]
           [(still-asking?) (wait)]
-          [(sync/timeout 0 allowed) "The part is on."]
+          [(or (sync/timeout 0 allowed) (in-window (lambda () (for/or ([p (in-list (own-parts))]) (and (eq? (own-part-id p) id) (eq? (own-part-state p) 'on)))))) "The part is on."]
           [else
            (define p (findf (lambda (p) (eq? (own-part-id p) id)) (in-window own-parts)))
            (fail "The part is written and is not on: ~a" (or (and p (own-part-problem p)) "the person did not turn it on."))])))

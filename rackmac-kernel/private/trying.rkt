@@ -4,7 +4,7 @@
 ;; language with its list of libraries, and the part's grants, and no more. The person who runs it has approved it by that. No part gets here.
 (require racket/contract/base racket/list racket/path
          "ambient.rkt" "errors.rkt" "live.rkt" "part.rkt" "part-forms.rkt" "register.rkt" "registry.rkt" "scope.rkt" "space.rkt")
-(provide try-in-part (struct-out live-change) live-changes take-back-change! keep-written!)
+(provide try-in-part (struct-out live-change) live-changes take-back-change! keep-written! loaded-hash)
 
 ;; What is other in a part than when it was loaded, since a person ran it. module: the part's module that it is in. name: what was defined, or #f for an
 ;; expression that registered something. text: what was run. before: what the part had in its place when it was loaded, or #f. entries: the ids of what it registered.
@@ -15,6 +15,8 @@
 (define (add-for! o kind key value) (void (registry-swap! (lambda (r) (registry-add r kind key value everywhere o #f #f)))))
 ;; The files of the part as they were when it was loaded.
 (define (keep-written! o written) (keep-with-functions! o 'as-loaded written))
+;; Of the files that it was loaded from, or #f when it is not a part of the person's.
+(define (loaded-hash o) (let ([w (kept-with-functions o 'as-loaded)]) (and w (part-source-hash w))))
 (define (own-entry o kind key) (findf (lambda (e) (eq? (entry-owner e) o)) (entries-for (current-registry) kind key)))
 (define (remove! es) (registry-swap! (lambda (r) (values (registry-remove r (filter (lambda (e) (hash-has-key? (registry-entries r) (entry-id e))) es)) (void)))))
 ;; The newest first.

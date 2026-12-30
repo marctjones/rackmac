@@ -42,6 +42,13 @@
   (check-regexp-match #rx"^# The shed\n\n## TODO Paint :home:\n\nThe \\*\\*old\\*\\* !\\[\\]\\(red.png\\) shed, H<sub>2</sub>O.\\[\\^1\\]\n" (file->string (exported 'org-export-markdown "Shed.md")))
   (check-equal? (file->string (file "Shed.org")) words)
   (check-false (file-exists? (file "ran"))))
+(test-case "as a document for LaTeX"
+  (define tex (file->string (exported 'org-export-latex "Shed.tex")))
+  (check-regexp-match #rx"^[\\]documentclass\\[11pt\\]{article}\n" tex)
+  (check-regexp-match #rx"H[\\]textsubscript{2}O" tex)
+  (check-regexp-match #rx"[\\]includegraphics\\[[^]]*\\]{red.png}" tex)
+  (check-false (string-contains? tex "Secret"))
+  (check-regexp-match #rx"[\\]end{document}\n$" tex))
 (test-case "with the files that it includes, and what cannot be is said"
   (make-directory* (file "parts"))
   (void (put! "parts/one.org" "* One\nSee [[file:../red.png]].\n") (put! "tool.py" "x = 1\n"))
@@ -50,3 +57,8 @@
   (define made (file->string (file "Book.md")))
   (check-regexp-match #rx"^# Book\n\n## One\n\nSee !\\[\\]\\(parts/../red.png\\).\n\n```python\nx = 1\n```\n" made)
   (told? #rx"gone.org., which is not there"))
+(test-case "with its sources, from a file of BibTeX beside it"
+  (void (put! "refs.bib" "@book{k, author={Knuth, Donald}, title={The Book}, year=1984}\n"))
+  (define essay (open-file! (put! "Essay.org" "#+bibliography: refs.bib\nSee [cite:@k p. 5].\n\n#+print_bibliography:\n")))
+  (choosing (file "Essay.md") (run! essay 'org-export-markdown) (until "the file" (lambda () (file-exists? (file "Essay.md")))))
+  (check-equal? (file->string (file "Essay.md")) "See (Knuth 1984, p. 5).\n\nKnuth, Donald. 1984. *The Book*.\n"))

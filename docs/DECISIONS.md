@@ -670,6 +670,24 @@ shows and saves the file with them. That design is Claude's and not the owner's.
 
 **Where.** A decision card in the thread "Open PDF files in Rackmac", answered 2026-12-29 at 13:06 UTC: "Yes, Excise edits too", against writing it in Racket and against no editing for now.
 
+## 46. Parts ask when they use what is restricted, at a level the person sets (2026-12-29)
+
+**Decision.** What the person writes in Rackmac is loaded, changed and kept without an approval. What reaches outside Rackmac is asked about when a part first uses it: files outside the open documents and the
+notes folders, the network, other programs, what may be secret, and full access. How often is a setting, for all and for each of these: each time, once for each part, only tell me, never. The default is once.
+For what is not the person's own the stricter of two levels holds, and that one starts as each time.
+
+**Reason.** The owner's words: "I want to add more security over what emacs does without getting in the way do having a permission set where if you try to use certain restricted permissions it forces you to approve
+or requires appprival or configurable level of approval would make sense. Security and safety go together but this y about controlling the user, it is helping them by making sure they know about potential unsafe
+or security risks". The third sentence was read as "this isn't about controlling the user", which the owner was told.
+
+**What it means.** Which permissions are restricted, the levels, the defaults, and that a part's file which another program has changed counts as somebody else's until the person says it is theirs, are Claude's proposal. The owner answered
+"Sounds reasonable" to the description of the design. How it works, and what it does not protect against, is in [TRUST.md](TRUST.md), section 17.
+
+**Replaces or amends.** Entry 5: the person's own code is no longer approved by its content. Entry 38: "own code starting without full stands" still holds, and what it starts with is now everything that is not
+restricted, with a question for the rest. REDESIGN.md §12, question 2. Entry 40 stands: Claude Code reads and offers, and what it or the assistant wrote is somebody else's code here.
+
+**Where.** The thread "Make Rackmac changeable live, with less ceremony", 2026-12-29, 23:52 and 23:55 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
