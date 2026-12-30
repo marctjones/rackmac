@@ -194,7 +194,7 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `pdf.rkt`, `pdf-program.rkt` | What the PDF part is given: the library `rackmac/pdf`, which has a program kept apart read a file and draw its pages. The kind, the view, its links and the commands are in `rackmac-parts/pdf` (#1045). The program is Excise's and is not in the tree: the package fetches it ([PDF.md](PDF.md)). `pdf-paper.rkt` makes the pages into pictures for the printer |
 | `follow-command.rkt` | Follow the Next Command: whose code a command calls, how long that took and in which functions, in the panel Followed Command |
 | `part-checks.rkt` | Check This Part: what a part says is expected of it (registry kind `part-check`), run, and the panel Checks |
-| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `own-definitions.rkt`, `shown-source.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command, Customize a Copy and Change This Definition, What Does This Do? |
+| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `permission-window.rkt`, `parts-window.rkt`, `own-command.rkt`, `own-definitions.rkt`, `shown-source.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command, Customize a Copy and Change This Definition, What Does This Do? |
 | `derive-again.rkt` | How a part has a `derived` value worked out again |
 | `spelling.rkt` | The system's spelling checker for parts, and which text of which kinds is prose |
 | `copied.rkt` | Tells parts of each text that is copied in Rackmac |

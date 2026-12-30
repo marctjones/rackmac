@@ -1,13 +1,13 @@
 #lang racket/base
 ;; What a part's program plainly needs and its manifest does not ask for (docs/REDESIGN.md §3.10), so that whoever writes a part need not write it twice. The
-;; program is read as data: nothing of it runs. It gives nothing: the person is asked about what the manifest says, as always. What the program needs in a way that only
+;; program is read as data: nothing of it runs. What the program needs in a way that only
 ;; shows while it runs is not found, and (full) and the taking of a name are never worked out.
 (require racket/list racket/match
          "command.rkt" "grant.rkt" "libraries.rkt" "live.rkt" "part.rkt" "part-forms.rkt" "registry.rkt")
-(provide unasked-requests)
+(provide unasked-requests unasked-in)
 
-(define (unasked-requests path)
-  (define written (read-part-source path))
+(define (unasked-requests path) (unasked-in (read-part-source path)))
+(define (unasked-in written)
   (define manifest (part-source-manifest written))
   (cond
     [(or (pair? (part-manifest-patches manifest)) (ordinary-part? written)) '()]

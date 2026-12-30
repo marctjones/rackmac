@@ -76,7 +76,7 @@
   (turns)
   (define copy (last (open-views)))
   (check-regexp-match #rx"your copy of" (string-join (messages)))
-  (check-equal? (own-part-state (part 'text)) 'not-allowed "nothing of it runs yet")
+  (check-equal? (own-part-state (part 'text)) 'not-on "nothing of it runs yet")
   (check-equal? (own-part-copy (part 'text)) 'current)
   (check-equal? (used 'text) '(shipped))
   (check-equal? (copy-of-shipped! 'text) (own-part-path (part 'text)) "there is one copy, which is opened again")

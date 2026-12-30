@@ -127,6 +127,13 @@
     [else
      (write-whole-file! path content)
      (tell! "The part that saves files did not save \u201C~a\u201D, so Rackmac did." path)]))
+;; The person saved a file of a part of theirs here, so the part stays their own (docs/TRUST.md §17).
+(define parts-folder (simple-form-path (build-path (app-dirs-config (app-paths application-name)) "parts")))
+(define (note-own-code! path made)
+  (define folder (path-only (simple-form-path path)))
+  (define-values (above name _dir?) (split-path folder))
+  (when (and (path? above) (equal? (path->directory-path above) (path->directory-path parts-folder)))
+    (own-file-written! (build-path above name) path made)))
 (define (has-content? path content)
   (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
     (and (= (file-size path) (bytes-length content)) (equal? (file->bytes path) content))))
@@ -294,6 +301,7 @@
   ;; until saving them is tested (#900). When it cannot be kept, nothing is saved.
   (when (and before (document-kind-keeps-file? kind) (not (equal? made (car before)))) (keep-original! path (car before)))
   (save-file! path made)
+  (note-own-code! path made)
   (when keeps? (saved! path before made)))
 ;; A file is read by its name, here and in other programs. So a document that gets another file gets one whose name says what will be in it: a .docx document
 ;; saved as Report or Report.pdf would be opened by nothing, and a table of a .csv file saved as Prices.xlsx is damaged to Excel. Nor is it written over

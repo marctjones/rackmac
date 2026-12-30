@@ -2,26 +2,33 @@
 ;; Asking the person about a part (docs/REDESIGN.md §3.4, docs/TRUST.md §10): what a prompt has to say, as data, and the one
 ;; way for the answer into the kernel's file. The prompt itself is the window's. Nothing of the part runs for any of it.
 (require racket/list racket/match
-         "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "live.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
+         "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "live.rkt" "owning.rkt" "part.rkt" "permission.rkt" "provide.rkt" "registry.rkt" "service.rkt")
 (provide (struct-out question) part-question source-question request-words answer-question! program-from-before
-         approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! home-kernel-file)
+         approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! approval-of forget-permissions! permissions-of level-now set-level!)
 
 ;; part: its id. hash: of the content that is asked about. requests: what it asks for. before: which of these were approved for
-;; other content of a part with this id, so that a prompt can show what is new.
-(struct question (part path hash requests before) #:transparent #:sealed)
+;; other content of a part with this id, so that a prompt can show what is new. whose: 'own for the person's own, where only what is restricted and is used by
+;; loading it is asked; 'changed when it was their own and something else than Rackmac has written its files since; else 'other.
+(struct question (part path hash requests before whose) #:transparent #:sealed)
 
-;; The question to ask before the part can be loaded, or #f when this very content was approved. Also for a part that asks for
-;; nothing: a file that something else put there is not run unasked.
+;; The question to ask before the part can be loaded, or #f when there is none: this very content was approved, or it is the person's own and asks for nothing that they are asked
+;; about. Also for a part that asks for nothing: a file that something else put there is not run unasked.
 (define (part-question path)
   (source-question (home-kernel-file) (simplify-path (path->complete-path path)) (read-part-source path)))
 (define (source-question f path source)
   (define hash (part-source-hash source))
-  (define manifest (part-source-manifest source))
-  (define id (part-manifest-id manifest))
-  (define requests (remove-duplicates (requests-of manifest)))
+  (define id (part-manifest-id (part-source-manifest source)))
+  (define its (own-part-in f source path))
   (define given (map asked-for (approved-before f id)))
-  (and (not (kernel-file-approval f hash))
-       (question id path hash requests (filter (lambda (q) (member q given)) requests))))
+  (define (ask requests whose) (question id path hash requests (filter (lambda (q) (member q given)) requests) whose))
+  (cond
+    [(kernel-file-approval f hash) #f]
+    [(and its (owned-known? its source))
+     (define asks (filter (lambda (q) (asks-at-load? id q #t f)) (all-requests source #t)))
+     (and (pair? asks) (ask asks 'own))]
+    [else (ask (all-requests source #f) (if its 'changed 'other))]))
+;; The approval with which the part in the folder can be loaded as its files are now, or #f.
+(define (approval-of path) (let ([full (simplify-path (path->complete-path path))]) (standing-approval (home-kernel-file) (read-part-source full) full)))
 
 ;; What was approved for any content of the part.
 (define (approved-before f id) (append-map approval-grants (filter (lambda (a) (eq? (approval-part a) id)) (all-approvals f))))
@@ -29,19 +36,48 @@
 (define (program-from-before id q) (chosen-program q (approved-before (home-kernel-file) id)))
 
 ;; The person's answer: which of the requests the part is given. It is loaded with those, and a part that is loaded already is
-;; not changed. A person who wants none of the part does not answer. A program that is asked for by name
-;; is approved with its path. The answer takes the place of those about earlier contents of the
+;; not changed. A person who wants none of the part does not answer. mine?: they said that the part is their own, also when they change it outside Rackmac. A program that is asked for by name
+;; may be approved with its path; without one it is asked for when it is used. The answer takes the place of those about earlier contents of the
 ;; part, so that the list of approvals has each part once.
-(define (answer-question! q approved)
+(define (answer-question! q approved #:mine? [mine? #f])
   (only-kernel 'answer-question!)
   (when (safe-mode?) (raise-refused "answer-question!: in safe mode no part but the shipped ones is loaded or approved"))
+  (define id (question-part q))
   (for ([r (in-list approved)])
-    (unless (and (approved-request? r) (member (asked-for r) (question-requests q))) (raise-arguments-error 'answer-question! "the part did not ask for it" "part" (question-part q) "request" r)))
-  (define a (make-approval (question-hash q) (question-part q) approved))
-  (define (earlier? old) (eq? (approval-part old) (question-part q)))
+    (unless (and (or (approved-request? r) (known-request? r)) (member (asked-for r) (question-requests q))) (raise-arguments-error 'answer-question! "the part did not ask for it" "part" id "request" r)))
+  (define own? (or mine? (eq? (question-whose q) 'own)))
+  (define path (question-path q))
+  (define written (and own? (read-part-source path)))
+  (when (and own? (not (equal? (part-source-hash written) (question-hash q)))) (raise-refused "the files of ~a have changed since you were asked" id))
+  (when own? (claim-part! path #:elsewhere? mine? #:written written))
+  (when (eq? (question-whose q) 'changed) (unless own? (disown-part! id)))      ; it is somebody else's now
+  (define left-out (remove* (map asked-for approved) (question-requests q)))
+  (define a (make-approval (question-hash q) id (if own? (remove* left-out (all-requests written #t)) approved)))
+  (define (earlier? old) (eq? (approval-part old) id))
+  (define restricted (if own? (filter permission-at-load approved) '()))
+  (define for-good (filter (lambda (r) (eq? 'once (level-for (permission-at-load r) #t))) restricted))
   (change-file! (lambda (f)
-                  (kernel-file-approve (for/fold ([f f]) ([old (in-list (filter earlier? (all-approvals f)))]) (kernel-file-withdraw f (approval-hash old))) a)))
+                  (define without (for/fold ([f f]) ([old (in-list (filter earlier? (all-approvals f)))]) (kernel-file-withdraw f (approval-hash old))))
+                  ;; the person's own needs no approval, unless they left something out of what it asks for
+                  (define with (if (and own? (null? left-out)) without (kernel-file-approve without a)))
+                  (for/fold ([f with]) ([r (in-list for-good)]) (kernel-file-allow f (allowed id r #f)))))
+  (for ([r (in-list restricted)]) (allow-for-now! id r))
   a)
+
+;; ---- what the Parts window shows and changes ----
+
+;; What the part was allowed for good when it used it, as requests.
+(define (permissions-of id) (map allowed-request (kernel-file-allowed (home-kernel-file) id)))
+(define (forget-permissions! id)
+  (only-kernel 'forget-permissions!)
+  (forget-for-now! id)
+  (spend! id)
+  (change-file! (lambda (f) (kernel-file-forget f id))))
+;; name: `all`, a permission, or `others`. #f for a permission that is as `all` says.
+(define (level-now name) (kernel-file-level (home-kernel-file) name))
+(define (set-level! name level)
+  (only-kernel 'set-level!)
+  (change-file! (lambda (f) (kernel-file-set-level f name level))))
 
 (define (approvals-now) (sort (all-approvals (home-kernel-file)) symbol<? #:key approval-part))
 ;; The part is asked about again before it is loaded the next time. In safe mode too: it is a way back.
@@ -92,34 +128,6 @@
 (define (forget-provider! service)
   (only-kernel 'forget-provider!)
   (change-file! (lambda (f) (kernel-file-provide f service #f))))
-
-(define (only-kernel who) (when (held? (current-owner)) (raise-refused "~a: ~a may not" who (owner-id (current-owner)))))
-
-;; ---- the file ------------------------------------------------------------------------------------
-
-(define (kernel-file-path) (home-file (or (current-home) (raise-refused "set-kernel-home! has not said where the kernel's file is"))))
-(define (home-kernel-file)
-  (define-values (f _problem) (read-kernel-file (kernel-file-path)))
-  f)
-
-;; By one thread of the kernel's at a time, which goes on when whoever asked is ended.
-(define changing (make-semaphore 1))
-(define (change-file! f)
-  (define path (kernel-file-path))
-  (define outcome (make-channel))
-  (define asker (current-thread))
-  (define (change)
-    (with-handlers ([exn:fail? values])
-      (define-values (old _problem) (read-kernel-file path))
-      (write-kernel-file! path (f old))))
-  (call-in-kernel
-   (lambda ()
-     (thread (lambda ()
-               (define result (call-with-semaphore changing change))
-               (sync (channel-put-evt outcome result) (thread-dead-evt asker))))))
-  (define result (channel-get outcome))
-  (when (exn? result) (raise result))
-  (void))
 
 ;; ---- in words ------------------------------------------------------------------------------------
 

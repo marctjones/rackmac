@@ -15,12 +15,12 @@
 (define (compartment-space c) (car (kept-value (compartment-kept c))))
 (define (compartment-parameterization c) (cdr (kept-value (compartment-kept c))))
 
-;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted (grant.rkt).
-(define (make-compartment id source space limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()])
+;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted. asks?, own?: as make-grants has them (grant.rkt).
+(define (make-compartment id source space limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()] #:asks? [asks? #f] #:own? [own? #f])
   (define custodian (make-custodian kernel-custodian))
   (custodian-limit-memory custodian (limits-memory limits) custodian)
   (define (enter thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject))
-  (define o (owner id from source custodian limits (make-grants asked approved id custodian) enter (make-semaphore)))
+  (define o (owner id from source custodian limits (make-grants asked approved id custodian #:asks? asks? #:own? own?) enter (make-semaphore)))
   (define settings (call-in-kernel (lambda () (if (holds? o '(full)) (open-settings o space) (part-settings o space)))))
   (define c (compartment o (keep-for o (cons space (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))))
   (watch-memory o)

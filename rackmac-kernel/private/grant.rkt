@@ -3,15 +3,16 @@
 ;; value that the kernel makes of it once the person approved it. No grant, no access.
 (require racket/list racket/match racket/path "ambient.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt" "presentable.rkt")
 (provide grant? grant-request grant-live? grant-holder grant-custodian grant-within grant-program
-         make-grants make-grant narrow-grant revoke-grant! take-back-grant! known-request? approved-request? request-by-name? asked-for chosen-program provided->request written-path
+         make-grants make-grant narrow-grant grant-asks owner-grant permission-of-door implied-by-ownership! its-own? revoke-grant! take-back-grant! known-request? approved-request? request-by-name? asked-for chosen-program found-program provided->request written-path
          holds? need! name-request stand-in-request stands-in?
          make-handle handle? handle-service handle-value handle-opens?)
 
 ;; holder: the id of the owner it was made for, for messages; whoever has the value may use it. custodian: the grant's own,
 ;; below the part's. So a grant ends with the part it was given to, whoever holds the value then; and what a door opened with
 ;; it ends with the grant. within: the folder that a grant narrowed from a folder's has to stay in, or #f. program: the path of the
-;; program that a grant is for, which the person chose when the request has only its name, or #f.
-(struct grant (request holder custodian within program) #:authentic #:sealed
+;; program that a grant is for, which the person chose when the request has only its name, or #f. asks: when the person is asked at a use of it (permission.rkt), the
+;; request to ask about, which is that of the grant that this one was narrowed from; else #f.
+(struct grant (request holder custodian within program asks) #:authentic #:sealed
   #:property prop:custom-write (lambda (g port mode) (fprintf port "#<grant:~s>" (grant-request g)))
   ;; As text a file or a folder is its name, which is what a person sees in a list of them.
   #:methods gen:presentable
@@ -60,6 +61,14 @@
 (define (chosen-program q approved)
   (for/or ([a (in-list approved)]) (match a [(list 'program (? program-name?) path) (and (equal? (asked-for a) q) path)] [_ #f])))
 
+;; The program of that name on this computer, as a string, or #f. An application on a Mac is not told of the places where Homebrew and others put theirs.
+(define (found-program name)
+  (define ending (if (eq? (system-type) 'windows) ".exe" ""))
+  (define places (cons name (if (eq? (system-type) 'windows) '() (for/list ([folder (in-list '("/opt/homebrew/bin" "/usr/local/bin"))]) (build-path folder name)))))
+  ;; as the kernel, since a door may ask on a part's thread, which may not look for files
+  (define p (call-in-kernel (lambda () (for/or ([place (in-list places)]) (find-executable-path (if (path? place) place (string-append place ending)))))))
+  (and p (path->string (simplify-path (path->complete-path p) #f))))
+
 ;; What a manifest's `provides` asks for, or #f.
 (define (provided->request v) (match v [(list 'service (? symbol? name)) (list 'provide name)] [_ #f]))
 
@@ -78,18 +87,43 @@
 ;; Every part may show a view that it describes as data, so nobody is asked about that.
 (define for-everyone '((view data)))
 
+;; A restricted permission is for what reaches outside Rackmac (docs/TRUST.md §17). Which one a door's request falls under, or #f for a request that is not for a door:
+;; permission.rkt has the rest.
+(define (permission-of-door q)
+  (case (car q)
+    [(file folder) 'files]
+    [(network open-with-system) 'network]
+    [(program) 'programs]
+    [(environment clipboard-read observe-input) 'secrets]
+    [else #f]))
+
 ;; What was asked for and approved. An approval gives nothing that the manifest does not ask for, and a program that is asked for by name is
 ;; given only when it says which one.
-(define (make-grants asked approved holder custodian)
-  (define (approved? q) (if (request-by-name? q) (chosen-program q approved) (member q approved)))
-  (for/hash ([q (in-list (remove-duplicates (append for-everyone (filter approved? asked))))])
-    (values q (make-grant q holder custodian #:program (chosen-program q approved)))))
-(define (make-grant q holder custodian #:program [chosen #f])
+;; asks?: whether the person is asked when a door is used. Then which program one is that is asked for by name can be said at that time. own?: the part is the person's own, which
+;; has what is not restricted without asking for it.
+(define (make-grants asked approved holder custodian #:asks? [asks? #f] #:own? [own? #f])
+  (define (approved? q) (or (member q approved) (and (request-by-name? q) (chosen-program q approved))))
+  (define (possible? q) (or asks? (not (request-by-name? q)) (chosen-program q approved)))
+  (define its
+    (for/hash ([q (in-list (remove-duplicates (append for-everyone (filter possible? (filter approved? asked)))))])
+      (values q (make-grant q holder custodian #:program (chosen-program q approved) #:asks? asks?))))
+  (if own? (hash-set its own-request (grant own-request holder (make-custodian custodian) #f #f #f)) its))
+(define (make-grant q holder custodian #:program [chosen #f] #:asks? [asks? #f])
   (define its-program (match q [(list 'program written) (written-path (or chosen written))] [_ #f]))
-  (when (and (request-by-name? q) (not its-program)) (raise-refused "it was not said which program ~a is" (cadr q)))
-  (grant q holder (make-custodian custodian) #f its-program))
+  (define asks (and asks? (permission-of-door q) q))
+  (when (and (request-by-name? q) (not its-program) (not asks)) (raise-refused "it was not said which program ~a is" (cadr q)))
+  (grant q holder (make-custodian custodian) #f its-program asks))
 ;; One that gives less than g does and ends with it.
-(define (narrow-grant g q within) (grant q (grant-holder g) (make-custodian (grant-custodian g)) within #f))
+(define (narrow-grant g q within) (grant q (grant-holder g) (make-custodian (grant-custodian g)) within #f (grant-asks g)))
+
+;; That a part is the person's own is a grant too, so it ends with the part. It is no request: no manifest can ask for it.
+(define own-request '(own))
+(define (its-own? o) (let ([g (hash-ref (owner-grants o) own-request #f)]) (and g (grant-live? g))))
+;; What that gives beside what the part asks for, as permission.rkt says: (request -> boolean).
+(define implied (box (lambda (_q) #f)))
+(define (implied-by-ownership! f) (set-box! implied f))
+;; The owner's grant for the request, or #f.
+(define (owner-grant o q) (let ([g (hash-ref (owner-grants o) q #f)]) (and g (grant-live? g) g)))
 
 ;; What was opened with the grant is closed, and no door takes it any more.
 (define (revoke-grant! g) (custodian-shutdown-all (grant-custodian g)))
@@ -108,7 +142,8 @@
 ;; Whether the owner may do what the request says. Who is not held to a list may do anything.
 (define (holds? o q)
   (or (not (held? o))
-      (and q (for/or ([enough (in-list (enough-for q))]) (let ([g (hash-ref (owner-grants o) enough #f)]) (and g (grant-live? g)))))))
+      (and q (or (for/or ([enough (in-list (enough-for q))]) (and (owner-grant o enough) #t))
+                 (and (its-own? o) ((unbox implied) q))))))
 ;; doing: what it tried, for the message.
 (define (need! o q doing)
   (unless (holds? o q)

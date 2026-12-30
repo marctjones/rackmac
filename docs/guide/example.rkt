@@ -2,7 +2,7 @@
 ;; Examples in the reference that run when the page is built. Each is loaded as a part, by the same loader and with the same limits as a
 ;; person's own, so it cannot show what a part cannot do. Nothing opens: Rackmac starts on Rally's headless host, with a home of its own,
 ;; and what an example calls ~/ is a folder that goes when the page is built.
-(require "../../rackmac-shell/tests/isolated.rkt" "../../rackmac-shell/tests/support.rkt" (only-in "../../rackmac-kernel/main.rkt" current-workspace document-record-value end-part! part-started present-text)
+(require "../../rackmac-shell/tests/isolated.rkt" "../../rackmac-shell/tests/support.rkt" (only-in "../../rackmac-kernel/main.rkt" current-workspace document-record-value end-part! set-level! part-started present-text)
          (only-in "../../rackmac-kernel/part/text.rkt" document-text document? rope->string) "../../rackmac-shell/files.rkt" "../../rackmac-shell/workspace.rkt" (only-in "../../rackmac-shell/part-checks.rkt") racket/contract/base racket/file racket/list racket/match racket/string scribble/base (only-in scribble/core block?))
 (provide (contract-out
           ;; The strings are the example: what stands in the part's `start`, which is given `grants`. The value of each form that is no
@@ -17,6 +17,7 @@
   (unless started?
     (set! started? #t)
     (start-shell!)
+    (for ([name '(all others)]) (set-level! name 'never))      ; nobody is there to be asked
     (make-directory home)
     (display-to-file "# Garden\n\n- [ ] Water the plants\n" (build-path home "todo.md"))))
 

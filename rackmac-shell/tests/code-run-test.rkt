@@ -175,8 +175,10 @@
                             '(define (start grants)
                                (define p (program-start (hash-ref grants '(program "/bin/echo")) '("hello") #:memory-mb 200))
                                (list (sync (program-next-evt p)) (sync (program-next-evt p))))))
+    (for ([name '(programs others)]) (set-level! name 'never))      ; the question is permission-window-test's
     (define p (load-approved! at))
     (check-equal? (part-started p) '((output #"hello\n") (ended 0)))
+    (for ([name '(programs others)]) (set-level! name #f))
     (end-part! p)))
 
 (unless (sandbox-problem)

@@ -40,7 +40,7 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 | Boundary | What crosses it | Threat | Controls | Open issues |
 |---|---|---|---|---|
 | Document to parser | Bytes of Markdown, Word, PDF, CSV, settings | Code runs on open; a parser exhausts memory or time; a link runs a program | Opening a document runs nothing; settings are parsed, never evaluated; link schemes are allow-listed with no shell; raw HTML dropped; remote pictures never fetched | docx size limits #861; local-program links #862; hostile-input tests for XML |
-| Extension to kernel | Extension code and its callbacks | A mistake reaches files, other extensions or private data; a loop or leak freezes the editor | A manifest as data, approval of exactly these files, grants as values, a compartment with limits for each part, one owned invoker (docs/KERNEL.md §9) | Core 4 milestone: #908 to #911, #857, #860, #134 |
+| Extension to kernel | Extension code and its callbacks | A mistake reaches files, other extensions or private data; a loop or leak freezes the editor | A manifest as data, approval of exactly these files for what is not the person's own, a question at the first use of what is restricted, grants as values, a compartment with limits for each part, one owned invoker (docs/KERNEL.md §9) | Core 4 milestone: #908 to #911, #857, #860, #134 |
 | Kernel to Rally and native code | Callbacks from the platform; foreign calls in Rally's hosts and `rally-platform` | A callback runs without its owner's limits; a foreign-call bug corrupts memory | Foreign calls only in Rally's `host/` and `rally-platform`; one guarded invoker for every host callback | rally #117, #118 |
 | App to operating system | File writes, processes, opening files and links, the clipboard | A partial write loses a document; a shell string is injected; a file opens a program | Atomic saves that keep permissions; every subprocess takes an argument vector, never a shell string; the recovery store is 0700/0600; no telemetry and no network client | flush before rename #865; recovery retention #869 |
 | Another program to Rackmac | Requests of Claude Code or the like, over the loopback | A program reads documents unnoticed, or a model that a document steered changes something | Off until the person turns it on, and at each start; a token in a file of the person's alone; the person is asked about each program; no request acts, and each part that is offered goes through the person's two answers ([docs/CLAUDE-CODE.md](docs/CLAUDE-CODE.md)). A program that runs as the person is out of scope | #1067 |
@@ -65,6 +65,12 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 
 **A part's compartment protects against mistakes, and not against a program that means harm.** A part gets only what it asked for and the person allowed, and it can be ended. But it runs inside
 Rackmac's own process. Until a part can have a process of its own in the system's sandbox (#911), turn on only parts from people you trust.
+
+### When a part asks
+
+A part asks before it first uses a file elsewhere, the network, another program, or what may be secret, and before it is turned on with full access. The person sets how often, in Tools > Parts. Code the person writes in Rackmac is
+turned on without a question; what came from elsewhere, or was changed by another program, is approved first. This helps the person to know what a part does. It is no sandbox. What it does not protect against is listed in
+[docs/TRUST.md](docs/TRUST.md), section 17.5.
 
 ### What a part is allowed
 
