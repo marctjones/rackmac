@@ -254,7 +254,7 @@
        (cond
          [(looks-like-drawing? bytes) (let ([shown (read-shown bytes)]) (render-picture width height #:scale scale (lambda (g) (draw-shown! g shown 0 0 width height))))]
          [else
-          (written-elsewhere 'read-picture
+          ((if (equal? (getenv "WHICH") "old") (lambda (_name work) (work)) written-elsewhere) 'read-picture
                              (lambda ()
                                (define its (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
                                (and its (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g its 0 0 width height))))))])))))
