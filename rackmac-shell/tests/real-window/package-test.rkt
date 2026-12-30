@@ -393,6 +393,39 @@ SWIFT
      (check-true (car (call "list_documents")))))
   (quit!))
 
+;; Org is not in the application (#1023). A person gets its folder as a zip file, puts it among their parts and starts Rackmac again.
+(test-case "Org from its zip file asks when Rackmac starts, and works once it is allowed"
+  (define zip (build-path pictures "org-part.zip"))
+  (run! "git" "-C" (path->string (simplify-path repository)) "archive" "--format=zip" "--prefix=org/" "-o" (path->string zip) "HEAD:extensions/org")
+  (define parts (build-path (app-dirs-config (app-paths "Rackmac")) "parts"))
+  (make-directory* parts)
+  (run! "ditto" "-xk" (path->string zip) (path->string parts))
+  (define plan (build-path documents "Plan.org"))
+  (display-lines-to-file '("* TODO Call the clerk" "* Costs" "| Item | Hours |" "|------+-------|" "| Draft | 3 |" "| Review | 2 |" "| Total | |" "#+TBLFM: @>$2=vsum(@2..@-1)") plan)
+  (start! (path->string plan))
+  (until "the question about the part" (lambda () (string-contains? (words-on-screen) "Allow and Turn On")))
+  (look! "org-asks")
+  (define allowed (current-inexact-monotonic-milliseconds))
+  (void (words-on-screen "Allow and Turn On"))
+  (define (menus) (system-events "return name of menu bar items of menu bar 1"))
+  (define (reopened?)      ; what was open before the part was on stays plain text (#1007)
+    (press! "w" "command down")
+    (sleep 1)
+    (press! "t" "command down" "shift down")
+    (sleep 2)
+    (string-contains? (menus) "Table"))
+  (until "the part to be on, and nothing asked any more" (lambda () (equal? (window-title) "Plan.org")) #:seconds 120)
+  (until "the file as Org" reopened? #:seconds 120)
+  (say "Org is on after ~a s" (round (/ (- (current-inexact-monotonic-milliseconds) allowed) 1000)))
+  (choose! "Table" "Calculate All Tables")
+  (saved-as "the total" (lambda () (regexp-match? #px"Total\\s*[|]\\s*5\\s*[|]" (file->string plan))))
+  (look! "org")
+  (quit!)
+  (start!)                 ; the next start asks nothing
+  (until "Org again" (lambda () (and (equal? (window-title) "Plan.org") (string-contains? (menus) "Table"))))
+  (quit!)
+  (delete-directory/files (build-path parts "org")))
+
 ;; What is new in Rackmac and needs a module, a program or a file that the application has to bring (rackmac #684, #681, #683, #1060, #692, #956, #1036).
 (define copied (build-path (make-temporary-directory "within-~a") "Rackmac.app"))
 (test-case "a copy of it can have the tests"
