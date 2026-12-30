@@ -170,6 +170,7 @@
 (define shell #f)
 
 (bring-shell-with! (lambda () (open-shell!)))
+(ask-over! (lambda () shell))
 ;; Opens the window, or brings the open one to the front.
 (define (open-shell!)
   (cond
