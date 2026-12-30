@@ -1,0 +1,38 @@
+Where the time of a letter goes, 30 December 2026
+
+One Linux cloud machine, from source at bd7b8ae2 on Rally 0.57, a window of 1280 by 1000 under Xvfb without a graphics card, 60 letters 0.12 s after one another.
+long.txt: 390 KB of plain text. long.docx: 141 pages with 155 numbered items and 20 tables. Both are made by studies/office-comparison/make_files.py.
+
+From the press to the changed picture, ms, three runs each            median                 worst
+  long.txt                                                            23.7, 22.9, 22.1       368, 42, 356
+  long.docx                                                           38.2, 31.7, 32.0       531, 396, 42
+
+The same, split by clocks put into a copy of the program (one run each), median ms
+                                                                      long.txt   long.docx
+  from the press until Rally has the letter                             1.1        0.9
+  the letter goes into the text                                         6.2       15.8       of it for the Word file: bringing the caret into sight 9.8, and in that the lists of the whole text 3.8
+  until the frame begins                                                0.3        0.2
+  the frame: style, layout, recording                                   3.0        2.7       of it what differs from the frame before 0.3 to 0.6
+  painting                                                              0.6        0.7
+  handing it to GTK                                                     1.7        1.6
+  until it is on the screen                                            12.2       10.7
+  together                                                             25.3       32.9
+
+Of that, Rackmac's own, from profiles without a window: the command that makes the edit 1.4 and 2.6 ms, telling the window of the new text 3.2 and 6.3 before the change of today
+and 2.4 and 3.6 after it.
+
+The slow letter. In 4 of those 6 runs one letter took 356 to 531 ms. Racket collects all memory once what it holds, empty memory included, has grown by 8192 times the square root of what
+was left after the last such collection (rumble/memory.ss of Racket 9.3): some 150 MB for Rackmac. Its log has such a collection of 350 to 450 ms at those letters. In one run a slow letter had none, so
+that is not all of it. Letting only new memory be collected until the program is at rest, tried in a copy of Rally, one run each: none in long.txt (worst 29 ms), and still two slow letters in long.docx.
+
+What changed today and on 29 December, before and after on one machine:
+  the crash-recovery copy of long.docx    700 ms and 420 MB allocated    0.25 to 0.3 s and 132 MB, on another processor core
+  the worst of the letters, long.docx     124 to 141 ms                  68 to 77 ms       three runs each, with a screen reader's description (below) in both; no collection fell into them
+  the look of a long note, for each key   10 ms                          0.1 ms
+  menus and toolbar                       asked with each letter         0.1 s after the last one
+
+A screen reader. When the desktop says that assistive technology is there, Rally describes the window to it after each frame. That costs 9 to 14 ms for a letter: 32 in place of 22 in long.txt, 45 in place of 31 in
+long.docx (one run each). An experiment had left that setting on on this machine, and the figures of that evening in between were too high. run.sh now goes by no setting of the machine. The eight machines
+of 29 December had 22 and 31 ms, as here without it. Not checked there: what their setting was.
+
+Not measured: a Mac, Windows, a graphics card.

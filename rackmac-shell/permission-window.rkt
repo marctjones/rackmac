@@ -12,6 +12,7 @@
 (provide
  (contract-out
   [permission-window (-> (or/c #f window?))]                          ; while it is open
+  [ask-over! (-> (-> (or/c #f window?)) void?)]                       ; gives the main window: window.rkt says it
   ;; on-gone: called when a button of it had the keyboard, and it goes.
   [permission-bar (-> (-> window?) (-> any) element?)]
   [found-program (-> string? (or/c #f string?))]                      ; the program of that name on this computer
@@ -21,6 +22,8 @@
 (struct asked (q answer!))
 (define waiting (signal '()))      ; the oldest first; only the interface thread changes it
 (define window #f)
+(define main-window (lambda () #f))
+(define (ask-over! which) (set! main-window which))
 (define (permission-window) (and window (not (window-closed? window)) window))
 (define (for-now? a) (not (eq? 'work (permission-question-how (asked-q a)))))
 
@@ -56,6 +59,8 @@
      (set! window
            (open-window (hear-stop! (signal-view #:grow 1 (signal-map (lambda (all) (and (pair? all) (first all))) waiting) (lambda (a) (if a (page a) (column)))))
                         #:title "Allow This?" #:width 460 #:height 340 #:min-width 380 #:min-height 240 #:menu-bar? #f #:follow-appearance window-theme
+                        ;; Over the main window, which has the keyboard again when this one is gone: on macOS no window has it otherwise.
+                        #:owner (let ([w (main-window)]) (and w (not (window-closed? w)) w))
                         ;; Closing it allows nothing.
                         #:on-close (lambda () (for ([a (in-list (signal-peek waiting))]) (answered! a #f)))))
      (window-to-front! window)]))

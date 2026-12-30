@@ -41,12 +41,41 @@ From [the comparison with LibreOffice](../studies/redesign/results/cloud-libreof
 | A letter, 141-page Word file | 41 ms | 5 ms | Rally's, and some 5 ms of Rackmac's; the processor works 60 ms for a key, and most of that is Rackmac's crash-recovery copy, which writes the whole file again when the person pauses |
 | Saving that file | 1.3 s | 0.3 s | Rackmac's own (99%). Half was packing parts again that nobody had changed, such as photographs. The rest is reading the file again and comparing its text with the one on the screen |
 | Saving 20,000 rows | 1.5 s | 0.8 s | Rackmac's own: three quarters is packing the 10 MB of the changed sheet, which has to be done |
-| Scrolling a sheet by one turn | 46 ms | 23 ms | four fifths Rally's, of which a large part tells screen readers what is shown; the rest is Rackmac's look of the cells. In a Word document or a note it is all Rally's |
+| Scrolling a sheet by one turn | 46 ms | 23 ms | four fifths Rally's; the rest is Rackmac's look of the cells. In a Word document or a note it is all Rally's |
 | Memory after working in a deck | 1.2 GB | 0.5 GB | mostly pictures held twice (rally #675, in 0.54) |
+
+### A letter, looked at closely
+
+[Measured on 30 December](../studies/redesign/results/cloud-typing-2026-12-30.txt) in a real window on Linux, median of 60 letters, one machine:
+
+| | 390 KB of plain text | 141-page Word file | Whose |
+|---|---|---|---|
+| The letter goes into the text | 6 ms | 16 ms | about 4 and 6 Rackmac's, the rest Rally's |
+| The frame is worked out | 3 ms | 3 ms | Rally's |
+| It is painted and handed over | 2 ms | 2 ms | Rally's |
+| Until it is on the screen | 12 ms | 11 ms | Rally's, by way of GTK, which draws the whole window again |
+| Together, with 1 ms before Rally has the key | 25 ms | 33 ms | |
+
+In 4 of 6 runs one letter took 356 to 531 ms: nearly always Racket was collecting all memory then.
+With a screen reader each letter takes 9 to 14 ms more, since the window is described to it.
+
+What can be improved, in order of gain:
+
+| | Gain for a letter | How sure | Whose |
+|---|---|---|---|
+| The full collection waits until the person pauses | the letter of 0.4 to 0.5 s | what causes it is measured; a first trial helped in plain text and not in the Word file | Rally's |
+| GTK gets only the strips that changed | about 6 ms | measured by the Rally project, in a trial | Rally's |
+| The numbers of lists are not worked out for the whole text again | 4 ms in a Word file with 155 items | measured | Rally's |
+| The page is not laid out twice, for the caret and for the frame | 1 to 2 ms on pages | estimate; the Rally project expects little | Rally's |
+| **Done.** The crash-recovery copy and saving work on another processor core, and keep what they read | the slowest letters of a long Word file, 130 to 70 ms | measured | Rackmac's |
+| **Done.** The look of a long note waits until the person stops | 10 ms a key | measured | Rackmac's |
+| **Done.** Menus and toolbar are asked once, after the letter | 1 to 3 ms | measured without a window | Rackmac's |
+| The status line follows after the letter too | 0.3 to 0.5 ms | measured without a window | Rackmac's |
+| The round trip through the kernel | 1.4 to 2.6 ms, and not to be had | measured | Rackmac's: it lets any part see or refuse an edit, so it stays |
 
 ## 3. The steps
 
-In order of gain for the work. Steps 1 to 4 are done.
+In order of gain for the work. Steps 1 to 5a are done.
 
 | | Step | Gain | How sure | Risk | For extension writers |
 |---|---|---|---|---|---|
@@ -54,8 +83,8 @@ In order of gain for the work. Steps 1 to 4 are done.
 | 2 | **Done.** Libraries for mail, PDF, Racket code and language models load when first used, as Word, Excel and slides did already | 18 MB | measured | the first such file opens a little later | nothing changes |
 | 3 | **Done.** Rally 0.54 | about 1.2 s of the packaged start, and less memory with pictures | measured by the thread that moved to it, without 1 and 2 | none known | nothing changes |
 | 4 | **Done.** Saving takes over the parts of a file that nobody changed as they stand, packed | a long Word file is saved in 0.9 s, before 2.5 (with the profiler running), since its photographs are also unpacked and in memory once; packing a deck of 19 MB 0.06 s, before 0.7 | measured | a part whose sum in the file is wrong is still packed anew when it was read; every format's round trips are tested | nothing changes |
-| 5 | The crash-recovery copy of a long Word file, and its saving: keep the file's trees between two copies, and read the text of the document once in place of up to three times | up to half of what is left of both | estimate from the profile | what is kept between two copies takes memory | nothing changes |
-| 5a | The first file of a format opens later since steps 1 to 3: 0.6 s for a Markdown note, 0.6 to 0.7 s for a sheet or a deck, and nothing for a Word file. Load the formats that the person used last once the window is still | those 0.6 s, for who waits a moment before opening a file | measured, eight machines | memory comes back for the formats that are used | nothing changes |
+| 5 | **Done.** The crash-recovery copy of a long Word file, and its saving: on another processor core, and the file is read once in place of up to three times | the copy takes 0.25 to 0.3 s, before 0.7, and a third of the memory | measured | what is kept between two copies takes memory | nothing changes |
+| 5a | **Done.** The first file of a format opened later since steps 1 to 3: 0.6 s for a Markdown note, 0.6 to 0.7 s for a sheet or a deck, and nothing for a Word file. The formats that the last run used are loaded 2 s after the window opened | those 0.6 s, for who waits a moment before opening a file | measured, eight machines | memory comes back for the formats that are used | nothing changes |
 | 6 | More of the same as step 2: the spreadsheet functions that notes use, spelling, the door for Claude Code, copies as .docx | 10 to 15 MB, 0.1 s | estimate from the size of the files | as step 2 | nothing changes |
 | 7 | Registering commands, menus and keys: some 0.25 s at a start, mostly checks and contracts | 0.1 s | estimate | small | nothing changes |
 | 8 | Close what a closed document leaves: pictures, layouts, undo | not known | to be measured after 0.54 | small | nothing changes |
@@ -77,7 +106,9 @@ memory limit, and in issue #947 one that only collected grew to 2 GB. I recommen
 ## 5. What needs Rally
 
 Rally's own costs are now the largest single share: 0.7 s and 80 MB, before a window has anything in it. In its hands already: #652 (step 9). In 0.54: #644, #675, #676, #677, #681.
-One general question is not on its list: which of Rally's modules a start loads though the program has not used them yet, such as grids, docking, printing and diagrams, and whether they could load when first used.
+For typing: the first four rows of the second table under "A letter, looked at closely".
+The Rally project looked at what a start loads: grids (2 MB) and docking (0.8 MB) are all that could wait, so it plans no change. Printing, docking and grids that Rackmac itself asks for are offered to extensions
+under their names, and waiting with them would gain little.
 
 ## 6. Where this leads
 
@@ -88,7 +119,7 @@ The packaged application, averages of [eight machines](../studies/redesign/resul
 | Start, nothing open | 5.0 s | 2.2 s | 1.7 to 2 s | 0.9 s | 0.4 s |
 | The first start ever | 17.9 s | 2.1 s | the same | 2.4 s | 0.4 s |
 | Memory, nothing open | 629 MB | 402 MB | 330 to 380 MB | 251 MB | 103 MB |
-| A letter in 390 KB of plain text | 329 ms in the first 20 s | 22 ms | 15 to 20 ms | 4 ms | 5 ms |
+| A letter in 390 KB of plain text | 329 ms in the first 20 s | 22 ms | 15 to 18 ms | 4 ms | 5 ms |
 | A letter in a long Word file | 109 ms in the first 20 s | 31 ms | 20 to 30 ms | 4 ms | |
 | Saving a long Word file | 1.7 s | 0.9 s (*) | 0.5 to 0.7 s | 0.3 s | |
 
@@ -100,5 +131,5 @@ Racket has no such picture, so its modules are loaded one by one at every start.
 
 ## 7. How it was measured
 
-`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) has the averages. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
+`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) has the averages. [Typing](../studies/redesign/results/cloud-typing-2026-12-30.txt) has where a letter's time goes. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
 [Rally 0.54](../studies/redesign/results/cloud-rally-0.47-to-0.54-2026-12-29.txt) and [the comparison](../studies/redesign/results/cloud-libreoffice-2026-12-29.txt) have the figures. The split by owner is from loading one layer after another in one process.

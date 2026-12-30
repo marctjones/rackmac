@@ -142,6 +142,15 @@
   (check-eq? (signal-peek settled-signal) (signal-peek workspace-signal) "a command is followed at once")
   (close-all!))
 
+(test-case "Undo right after the first letter takes it back, though the menus do not have the letter yet"
+  (define view (open-text! "at-once.txt" "one"))
+  (caret! 3)
+  (keys! "a")
+  (until "the letter to be made" (lambda () (equal? (text-in view) "onea")))
+  (press! shell (list (if (eq? (system-type 'os) 'macosx) 'meta 'control) #\z))
+  (until "Undo to take it back" (lambda () (equal? (text-in view) "one")))
+  (close-all!))
+
 (test-case "Stop ends the command, and what was typed stays"
   (define view (open-text! "stopped.txt" "one"))
   (caret! 3)

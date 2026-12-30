@@ -35,3 +35,13 @@
   (check-equal? (copy (bytes->immutable-bytes (bytes-copy file)) "A") first-one)      ; the same file, opened anew
   (define-values (words settings) (typed ""))
   (check-equal? (write-docx file words settings) file))
+
+(test-case "nothing is kept of a .docx file that nobody has any more"
+  (define (used)
+    (define file (bytes->immutable-bytes (text->docx "One\nTwo\nThree")))
+    (define read (read-docx file))
+    (void (write-docx file (string-append "A" (car read)) '()))
+    (make-weak-box file))
+  (define its (used))
+  (for ([_ (in-range 5)] #:when (weak-box-value its)) (collect-garbage))
+  (check-true (not (weak-box-value its))))
