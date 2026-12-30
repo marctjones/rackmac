@@ -39,7 +39,7 @@
   ;; The same workspace for the menus and the toolbar, which ask of every command whether it applies there. While a person types it is an older one, so that a letter does
   ;; not wait for that; a tenth of a second after the last one it is this one again. A command that is run asks for itself, so a key is never refused by the older one.
   [settled-signal signal?]
-  [show-latest! (->* () (#:typed? boolean? #:from-others? boolean?) void?)]
+  [show-latest! (->* () (#:typed? boolean?) void?)]
   ;; What is typed in a field of a view and is not in its document yet, such as in a cell of a table, goes there. Whether it did, or there was none.
   [finish-typing! (-> view-id? boolean?)]
   [finish-typing-with! (-> (-> view-id? any/c) void?)]
@@ -327,20 +327,12 @@
 (define shown-signal (signal (workspace-now) #:equal? eq?))
 (define settled-signal (signal (workspace-now) #:equal? eq?))
 (define settle-ms 100)
-(define stop-settling #f)      ; while it is to come
+(define stop-settling void)
 (define (settle!)
-  (settle-not-yet!)
+  (stop-settling)
+  (set! stop-settling void)
   (void (signal-set! settled-signal (signal-peek workspace-signal))))
-(define (settle-not-yet!)
-  (when stop-settling (stop-settling))
-  (set! stop-settling #f))
-;; again?: from now, though it was to come sooner
-(define (settle-soon! again?)
-  (when again? (settle-not-yet!))
-  (unless stop-settling (set! stop-settling (call-after settle-ms settle!))))
-;; What follows the change, such as the menus, does so at once, or for a while after the last letter when it was typed. What comes from others, such as what is worked
-;; out after an opening, comes in pieces, which it follows together.
-(define (show-latest! #:typed? [typed? #f] #:from-others? [from-others? #f])
+(define (show-latest! #:typed? [typed? #f])
   (define old (kept-now))
   ;; What the window shows from now on is where the next change of the person's begins.
   (define k (if (hash-empty? (kept-since old)) old (update-kept! (lambda (k) (struct-copy kept k [since (hasheqv)])))))
@@ -348,9 +340,11 @@
   (with-transaction
     (void (signal-set! workspace-signal (kept-workspace k))
           (signal-set! shown-signal (shown k)))
-    (when (and news? (not typed?) (not from-others?)) (settle!)))
+    (when (and news? (not typed?)) (settle!)))
   ;; Outside the transaction: a timer that is set in one runs in it, after its end, and nobody hears of what it changes (Rally 0.71).
-  (when (and news? (or typed? from-others?)) (settle-soon! typed?)))
+  (when (and news? typed?)
+    (stop-settling)
+    (set! stop-settling (call-after settle-ms settle!))))
 
 ;; A command that asks the window (ask-window!) is about the document as it is, and not with what comes after the command. So what waits is not
 ;; shown while the window finds the answer, and what is selected then is the command's.
@@ -419,7 +413,7 @@
 ;; What others change, such as a task or a command that nobody waits for, is told on their threads. What is posted says only
 ;; that there is news, and the workspace is asked for then: so an old one never takes the place of a newer.
 (define news (signal #f #:equal? eq?))
-(void (signal-observe! news (lambda (_) (show-latest! #:from-others? #t)))
+(void (signal-observe! news (lambda (_) (show-latest!)))
       (register! 'change-listener 'window (lambda (c) (signal-post! news c))))
 
 (define (apply-steps steps) (update! (lambda (w) (for/fold ([w w]) ([step (in-list steps)]) (step w)))))

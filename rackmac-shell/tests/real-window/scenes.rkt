@@ -246,9 +246,6 @@
     (define (at part) (real->decimal-string (list-ref in-order (inexact->exact (floor (* part (sub1 (length in-order)))))) 1))
     (printf "~a: ~a letters, median ~a ms, 9 of 10 within ~a, slowest ~a, ~a over 100 ms\n" what (length times) (at 1/2) (at 9/10) (at 1) (count (lambda (t) (> t 100)) times)))
   (printf "~a, typed at ~a s\n" (file-name-from-path path) (seconds (now)))
-  (when (getenv "RACKMAC_FIRST_LETTERS")      ; only those: to see how an opening is left behind, several times in a short while
-    (say "the first letters" (for/list ([_ (in-range 15)]) (letter!)))
-    (exit 0))
   (say "at once, and on without a pause" (for/list ([_ (in-range 900)]) (letter!)))
   (define pauses '(1 1.5 2 2.5 3 4 6 8))
   (define after
