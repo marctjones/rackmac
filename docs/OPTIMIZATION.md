@@ -114,18 +114,30 @@ under their names, and waiting with them would gain little.
 
 ## 6. Where this leads
 
-The packaged application, averages of [eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) with two rounds each. The last column of Rackmac's is an estimate.
+The packaged application, averages of eight machines with two rounds each: [29 December](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt), after steps 1 to 3, and
+[30 December](../studies/redesign/results/cloud-eight-machines-2026-12-30.txt), after steps 1 to 8. The other columns are from the second run, whose machines were some 6% slower.
 
-| | 0.8.0 | Now, after steps 1 to 4 | After all steps, estimate | LibreOffice | Emacs |
+| | 0.8.0 | 29 December | 30 December | LibreOffice | Emacs |
 |---|---|---|---|---|---|
-| Start, nothing open | 5.0 s | 2.2 s | 1.7 to 2 s | 0.9 s | 0.4 s |
-| The first start ever | 17.9 s | 2.1 s | the same | 2.4 s | 0.4 s |
-| Memory, nothing open | 629 MB | 402 MB | 330 to 380 MB | 251 MB | 103 MB |
-| A letter in 390 KB of plain text | 329 ms in the first 20 s | 22 ms | 15 to 18 ms | 4 ms | 5 ms |
-| A letter in a long Word file | 109 ms in the first 20 s | 31 ms | 20 to 30 ms | 4 ms | |
-| Saving a long Word file | 1.7 s | 0.9 s (*) | 0.5 to 0.7 s | 0.3 s | |
+| Start, nothing open | 5.3 s | 2.2 s | 2.1 s | 1.0 s | 0.4 s |
+| The first start ever | 19.1 s | 2.1 s | 2.2 s | 2.5 s | 0.5 s |
+| Memory, nothing open | 626 MB | 402 MB | 398 MB | 251 MB | 103 MB |
+| Memory after work in a long Word file | 950 MB | 735 MB | 640 MB | 405 MB | |
+| A letter in 390 KB of plain text | 317 ms (*) | 22 ms | 22 ms | 4 ms | 5 ms |
+| A letter in a long note | 163 ms (*) | 28 ms | 23 ms | | 7 ms |
+| A letter in a long Word file | 87 ms (*) | 31 ms | 28 ms | 4 ms | |
+| The slowest letter there | 1.4 s | 0.19 s | 0.11 s | 0.02 s | |
+| Saving a long Word file | 1.7 s | 2.0 s | 0.31 s | 0.33 s | |
+| Saving a deck | 1.2 s | 0.79 s | 0.19 s | 0.58 s | |
+| Saving 20,000 rows | 1.7 s | 1.7 s | 2.0 s (**) | 0.7 s | |
+| The first sheet opened after a start | 2.0 s | 2.5 s | 2.9 s | 1.7 s | |
 
-(*) 2.0 s in that run; step 4 came after it and takes it to 0.42 of that on one machine, so 0.9 s is worked out.
+(*) In the first 20 s, while 0.8.0 still works on the text. (**) Corrected since: the old sheet was unpacked for nothing, which took some 0.4 s.
+
+The start gained less than step 7 did from source: 0.11 s there, and here no more than the machines differ. Opening the first file of a format is still slower than in 0.8.0, which loaded all formats at each
+start; step 5a hides that for the formats that the person used last time, which this comparison never has.
+
+What is left is mostly Rally's: the wait for a full collection, what GTK draws again, lists, and the code files beside the program (step 9).
 
 Rackmac will not reach LibreOffice's start or memory this way, nor Emacs's. Racket and Rally alone take 0.8 s and 133 MB of heap. LibreOffice is compiled code without a compiler inside.
 Emacs is as programmable as Rackmac, and starts from a picture of its memory that was made when it was built, and has no pages, sheets or slides.
@@ -133,5 +145,5 @@ Racket has no such picture, so its modules are loaded one by one at every start.
 
 ## 7. How it was measured
 
-`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-29.txt) has the averages. [Typing](../studies/redesign/results/cloud-typing-2026-12-30.txt) has where a letter's time goes. [The parts at the start and closed documents](../studies/redesign/results/cloud-parts-and-closed-documents-2026-12-30.txt) has steps 6 to 8. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
+`studies/office-comparison` measures any program from outside. [Eight machines](../studies/redesign/results/cloud-eight-machines-2026-12-30.txt) has the averages. [Typing](../studies/redesign/results/cloud-typing-2026-12-30.txt) has where a letter's time goes. [The parts at the start and closed documents](../studies/redesign/results/cloud-parts-and-closed-documents-2026-12-30.txt) has steps 6 to 8. [The start](../studies/redesign/results/cloud-start-2026-12-29.txt),
 [Rally 0.54](../studies/redesign/results/cloud-rally-0.47-to-0.54-2026-12-29.txt) and [the comparison](../studies/redesign/results/cloud-libreoffice-2026-12-29.txt) have the figures. The split by owner is from loading one layer after another in one process.

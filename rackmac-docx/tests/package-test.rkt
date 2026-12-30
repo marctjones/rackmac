@@ -98,6 +98,14 @@
   (check-equal? (package-ref p "word/media/a.png") photo)
   (check-equal? (map part-data (pkg-parts p)) (map part-data (pkg-parts (read-package with-photo)))))
 
+(test-case "a part that is replaced is not unpacked first"
+  (define damaged (bytes-copy with-photo))
+  (define its (hash-ref (packed-parts with-photo) #"word/document.xml"))
+  (for ([i (in-range (packed-from its) (packed-to its))]) (bytes-set! damaged i 255))
+  (define p (read-package damaged #:read-before? #t))
+  (check-exn exn:fail? (lambda () (package-ref p "word/document.xml")) "it cannot be unpacked")
+  (check-equal? (package-ref (package-set (read-package damaged #:read-before? #t) "word/document.xml" #"<x/>") "word/document.xml") #"<x/>"))
+
 (test-case "a picture is in memory once, however often its file is read"
   (define first-time (package-picture (read-package with-photo) "word/media/a.png"))
   (check-equal? first-time photo)
