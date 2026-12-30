@@ -1,9 +1,10 @@
 #lang racket/base
 ;; Running a piece of code apart from Rackmac, for whoever shows it, such as a note with a block of code (rackmac #770). What is run may come from anybody, so nothing here happens by itself:
 ;; run-code-apart asks before it runs a text that the person has not allowed yet, and the text that is shown, allowed and run is one string.
-(require (only-in "../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!)
-         "../rackmac-kernel/main.rkt" (only-in "code-approvals.rkt" forget-allowed-code!) (only-in "code-question.rkt" ask-to-run) "code-runner.rkt" (only-in "folders.rkt" all-notes-folders) "workspace.rkt")
-(provide run-code-apart stop-code-block forget-allowed-code)
+;; run-shell-code does the same for a shell, whose code runs with the person's rights, so that its question says what that means. Neither ever runs a new text without asking.
+(require (only-in racket/path path-only) (only-in "../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!)
+         "../rackmac-kernel/main.rkt" (only-in "code-approvals.rkt" forget-allowed-code!) (only-in "code-question.rkt" ask-to-run) "code-runner.rkt" (only-in "folders.rkt" all-notes-folders) "shell-runner.rkt" "workspace.rkt")
+(provide run-code-apart run-shell-code stop-code-block forget-allowed-code)
 
 (define running (signal #f))      ; what stops the code that runs, or #f. One at a time
 (define (tell! words #:level [level 'warning]) (change-workspace! (message-change (make-message words #:level level))))
@@ -33,6 +34,36 @@
        (ask-to-run 'apart language code #:where "the note"
                    #:means (string-append "It runs apart from Rackmac. It cannot read or change your files, use the network or start other programs. "
                                           "What it prints goes into the note.")
+                   start!)))
+    (void)))
+
+;; As run-code-apart, but in the shell and with the person's rights, in the folder of the file in the view, or in the home folder when it has none yet.
+(define-command (run-shell-code [language string-type] [code string-type] [then symbol-type] [data value-type])
+  #:title "Run Shell Code" #:help "Runs the code of a shell with your rights, after asking, and hands on what it prints." #:repeatable? #f
+  (let* ([view (context-view ctx)] [code (string->immutable-string code)] [record (context-record ctx)] [source (and record (document-record-source record))]
+         [folder (or (and (path? source) (path-only source)) (find-system-path 'home-dir))])
+    (unless (member language shell-languages) (raise-argument-error 'run-shell-code "a shell that can be run" language))
+    (when (signal-peek running) (raise-user-error "Other code is still running. Choose Stop Code first."))
+    (define (start!)
+      (cond
+        [(signal-peek running) (tell! "Other code is still running.")]
+        [else
+         (signal-set! running void)
+         (define stop ((shell-runner) language code folder
+                       #:on-end (lambda (printed errors why)
+                                  (call-soon (lambda ()
+                                               (signal-set! running #f)
+                                               (void (run-from-window! view then data (clean-output printed)))
+                                               (define said (clean-output errors #:lines 5 #:characters 500))
+                                               (cond [(or why (not (string=? said ""))) (tell! (string-append (or why "The code ended, and also said:") (if (string=? said "") "" (string-append "\n" said))))]
+                                                     [else (tell! #:level 'info "The code ended.")]))))))
+         (when (signal-peek running) (signal-set! running stop))
+         (tell! #:level 'info (format "The ~a code is running. Stop Code ends it." (shell-name language)))]))
+    (call-soon
+     (lambda ()
+       (ask-to-run folder language code #:where "the file"
+                   #:means (format (string-append "It runs in the folder ~a with all your rights: it can read, change and delete your files, start programs and use the network. "
+                                                  "Run it only if you know what it does or trust who wrote it. What it prints goes into the file.") (path->string folder))
                    start!)))
     (void)))
 

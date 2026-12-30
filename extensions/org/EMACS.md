@@ -105,6 +105,14 @@ lines or more are an example block and fewer have `: ` before them; a table for 
 - Empty lines at the end of what is printed are left out, and a dictionary stays as Python writes it, where Emacs makes a table of its pieces.
 - `:results output list` makes a list. What comes from the header and is not known stops the block instead of being passed over.
 
+**Other languages** were compared with the same Emacs on some 230 blocks: shells, JavaScript, Ruby, Perl and R, with a value, with output, with `:var`, and 130 texts that a shell printed. What Emacs does, and ours too: what a shell or R prints is cut into a table, at tabs when every line has one,
+otherwise at commas when every line after the first one without a tab has one, otherwise at white space. So one line of words stays a line, and `a b` above `c,d` is cut at the comma. Numbers lose what they do not need: `007` is `7` and `1.50` is `1.5`. `:results output` keeps everything as printed. A flat list from Perl is a column.
+Where ours differ on purpose:
+
+- A text that JavaScript returns stays whole, where Emacs gives its first word. A hash of Ruby stays as Ruby writes it. `|` in what is printed stays in its cell.
+- Empty lines at the end are left out. What a shell prints as errors is told and not put into the file.
+- `sh` gets a table as lines with tabs, also in a file that is written; only `bash` gets an array.
+
 **Code to files** was compared with the same Emacs (`org-babel-tangle`) on four files with 50 blocks. What Emacs does, and ours too: an empty line stands between the blocks of one file, and empty lines round a block are left out; what stands before `<<name>>` stands before each line of its code;
 a block that is named counts before those with `:noweb-ref`; blocks under a heading that is commented out are not written. Where ours differ on purpose:
 

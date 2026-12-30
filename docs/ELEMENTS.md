@@ -232,7 +232,8 @@ What a command of a part's cannot do itself, it calls, each with its grant `(cal
 | `choose-new-file` | Asks where a new file goes, and then runs a command of the part's that is given a grant to write it, and one for the folder of its pictures if it asked for that (`rackmac-shell/exporting.rkt`) |
 | `write-files` | Asks for a folder and writes several files in it, each a `file-to-make` with its name, its text and whether it is a program. All stay in that folder, and the person is asked before one is replaced that Rackmac did not write (`rackmac-shell/written-files.rkt`) |
 | `open-new-file` | Shows the file that the part has just written in a tab |
-| `run-code-apart` | Runs a block of code in the system's sandbox, after the person's yes for exactly that text, and then the part's command with what it printed. `stop-code-block` ends it, and `forget-allowed-code` takes every yes back (`rackmac-shell/code-apart.rkt`) |
+| `run-code-apart` | Runs a block of code (Racket, Python, JavaScript, Ruby, Perl or R) in the system's sandbox, after the person's yes for exactly that text, and then the part's command with what it printed. `stop-code-block` ends it, and `forget-allowed-code` takes every yes back (`rackmac-shell/code-apart.rkt`) |
+| `run-shell-code` | The same for the code of a shell, which runs with the person's rights in the folder of the document: the question says so, and a yes is for that text in that folder (`rackmac-shell/shell-runner.rkt`) |
 | `show-explanation` | Shows a title and words in a window of their own, with a button for a command if it is given one (`rackmac-shell/explanation.rkt`) |
 | `record-task-move` | Writes in the log what became of a task, and says when one that repeats is due again (`rackmac-shell/note-tasks.rkt`) |
 

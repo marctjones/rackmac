@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Runs a block of code from a note (rackmac #770). The code may be a stranger's, so it never runs in Rackmac: it is a program of its own that the system holds
 ;; (Rally's launch-sandboxed-worker). It has the language's own files and the file with its text, and nothing else: no files of the person's, no writing, no network, no other
-;; program, no input. Where the system cannot hold it, it does not run. Which program runs it is decided here, and nothing in the note has a say in that.
+;; program, no input. R alone may write, in a folder that goes away with it, since it does not start without. Where the system cannot hold it, it does not run. Which program runs it is decided here, and nothing in the note has a say in that.
 ;; Whoever calls this has asked the person first (code-approvals.rkt).
 (require racket/contract/base racket/file racket/list racket/path racket/port racket/string (only-in compiler/find-exe find-exe)
          (only-in "../rally/rally/platform/processes.rkt" launch-sandboxed-worker sandbox-problem worker-kill! worker-memory-limited? worker-stderr worker-stdin worker-stdout worker-subprocess)
@@ -9,7 +9,7 @@
 (provide
  (contract-out
   [code-languages (listof string?)]                 ; as a block is called
-  [language-name (-> string? string?)]
+  [language-name (-> (apply or/c code-languages) string?)]
   ;; Starts the text, and returns at once with what stops it. on-end: called on another thread, once, with what it printed and with why it ended early, or #f.
   ;; on-output: called on that thread too while the text runs, some times a second as long as it prints, with all that it printed so far.
   ;; private: folders that it must not see, beside the home folder and Rackmac's own. When the language cannot be given without one of them, nothing runs.
@@ -27,8 +27,9 @@
   ;; The program that runs a file of this language with the person's own rights, and its arguments before the file; or #f twice when it is not on this computer.
   [program-in-terminal (-> (apply or/c code-languages) (values (or/c #f path?) (or/c #f (listof string?))))]))
 
-(define code-languages '("racket" "python"))
-(define (language-name l) (if (string=? l "racket") "Racket" "Python"))
+(define names (hash "racket" "Racket" "python" "Python" "javascript" "JavaScript" "ruby" "Ruby" "perl" "Perl" "r" "R"))
+(define code-languages (sort (hash-keys names) string<?))
+(define (language-name l) (hash-ref names l))
 (define most-seconds 60)
 (define most-megabytes 1024)
 (define most-bytes 200000)     ; that are read of what it prints; more ends it
@@ -39,17 +40,35 @@
   (let loop ([p (simplify-path (path->complete-path path))] [n 0])
     (if (and (link-exists? p) (< n 40)) (loop (simplify-path (path->complete-path (resolve-path p) (path-only p))) (add1 n)) p)))
 (define (up path n) (if (zero? n) path (up (simplify-path (build-path path 'up)) (sub1 n))))
-(define (there paths) (filter (lambda (p) (and p (or (file-exists? p) (directory-exists? p)))) paths))
-(define (first-program names)
+(define (there paths) (for/list ([p (in-list paths)] #:when (and p (or (file-exists? p) (directory-exists? p)))) (if (string? p) (string->path p) p)))
+(define (first-program names [language #f])
   (for/or ([n (in-list names)])
     (define p (if (string? n) (find-executable-path n) n))
-    (and p (file-exists? p) (followed p))))
+    (define its (and p (file-exists? p) (followed p)))
+    (cond [(not its) #f]
+          ;; What rbenv, pyenv and the like put on the path is a script that starts the language, which it could not do here; and a Ruby may have its libraries elsewhere. So it is asked where it is.
+          [(or (script? its) (equal? language "ruby")) (and language (where-it-is its language))]
+          [else its])))
+(define (script? path) (with-handlers ([exn:fail:filesystem? (lambda (_) #t)]) (equal? #"#!" (call-with-input-file path (lambda (in) (peek-bytes 2 0 in))))))
+(define (where-it-is program language)
+  (define question
+    (case language
+      [("ruby") '("-e" "print RbConfig.ruby")] [("javascript") '("-p" "process.execPath")] [("perl") '("-e" "print $^X")] [else '("-c" "import sys; print(sys.executable)")]))
+  (define-values (sp out in errors) (apply subprocess #f #f #f program question))
+  (close-output-port in)
+  (close-input-port errors)
+  (define reading (let ([said (make-channel)]) (thread (lambda () (channel-put said (port->string out)))) said))
+  (define said (sync/timeout 5 reading))
+  (subprocess-kill sp #t)
+  (close-input-port out)
+  (define its (and said (string-trim said)))
+  (and its (not (string=? its "")) (absolute-path? its) (file-exists? its) (let ([p (followed (string->path its))]) (and (not (script? p)) p))))
 ;; What a program below this folder reads: all of it, but for the system's own, of which it is given the parts that are the language's.
 (define (files-of folder name)
   (if (member (path->string (path->directory-path folder)) '("/usr/" "/usr/local/"))
-      (append (there (list (build-path folder "share" name) (build-path "/etc" name)))
-              (for/list ([p (in-list (if (directory-exists? (build-path folder "lib")) (directory-list (build-path folder "lib") #:build? #t) '()))]
-                         #:when (string-prefix? (path->string (file-name-from-path p)) name)) p))
+      (append (there (list (build-path "/etc" name)))
+              (for*/list ([place (in-list '("lib" "share"))] [in (in-value (build-path folder place))] #:when (directory-exists? in)
+                          [p (in-list (directory-list in #:build? #t))] #:when (string-prefix? (path->string (file-name-from-path p)) name)) p))
       (list folder)))
 
 ;; -> the program, its arguments before the file, and what it reads; or #f three times when the language is not on this computer.
@@ -64,25 +83,61 @@
      (define exe (first-program (list (find-exe) "racket" (string->path "/opt/homebrew/bin/racket") (string->path "/usr/local/bin/racket"))))
      (define folder (and exe (if (eq? (system-type) 'windows) (path-only exe) (up (path-only exe) 1))))
      (if exe (values exe '() (files-of folder "racket")) (values #f #f #f))]
+    [(string=? language "r") (program-for-r)]
+    [(not (string=? language "python"))
+     (define windows? (eq? (system-type) 'windows))
+     (define-values (name before own)
+       (case language
+         [("javascript") (values "node" '("--preserve-symlinks" "--preserve-symlinks-main" "--max-old-space-size=1024") '())]
+         [("ruby") (values "ruby" '("-EUTF-8") '("/Library/Ruby"))]
+         [else (values "perl" '() '("/Library/Perl"))]))
+     ;; macOS's own perl only starts the one of a version
+     (define of-version (if (and (eq? (system-type) 'macosx) (string=? name "perl")) (filter (lambda (p) (regexp-match? #px"/perl5[.][0-9]+$" (path->string p))) (directory-list "/usr/bin" #:build? #t)) '()))
+     (define exe
+       (first-program
+        (cond [windows? (list (string-append name ".exe"))]
+              [(eq? (system-type) 'macosx) (append (for/list ([f (in-list '("/opt/homebrew/bin" "/usr/local/bin"))]) (build-path f name)) of-version (list name))]
+              [else (list name)])
+        language))
+     (define folder (and exe (if (and windows? (not (regexp-match? #rx"(?i:bin).$" (path->string (path-only exe))))) (path-only exe) (up (path-only exe) 1))))
+     (if exe (values exe before (append (files-of folder name) (there own) (homebrew-of exe))) (values #f #f #f))]
     [else
      (define windows? (eq? (system-type) 'windows))
      (define found
-       (first-program (if windows? '("python.exe") (append (map string->path '("/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/Library/Frameworks/Python.framework/Versions/Current/bin/python3")) '("python3")))))
+       (first-program (if windows? '("python.exe") (append (map string->path '("/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/Library/Frameworks/Python.framework/Versions/Current/bin/python3")) '("python3"))) language))
      ;; macOS's own python3 only starts another program, and so does the one in WindowsApps
      (define exe (and found (not (and (eq? (system-type) 'macosx) (string=? (path->string found) "/usr/bin/python3"))) (not (regexp-match? #rx"WindowsApps" (path->string found))) found))
      (define folder (and exe (if windows? (path-only exe) (up (path-only exe) 1))))
      ;; the python3 of a framework starts the one that is in an application inside it, which the system does not let it do here
      (define inner (and exe (build-path folder "Resources" "Python.app" "Contents" "MacOS" "Python")))
-     (define homebrew (if (and exe (regexp-match? #rx"^/opt/homebrew/" (path->string exe))) (there (map string->path '("/opt/homebrew/opt" "/opt/homebrew/Cellar"))) '()))
      (if exe
-         (values (if (file-exists? inner) inner exe) '("-I" "-B" "-u") (append (files-of folder "python") homebrew))
+         (values (if (file-exists? inner) inner exe) '("-I" "-B" "-u") (append (files-of folder "python") (homebrew-of exe)))
          (values #f #f #f))]))
+
+;; What Homebrew installs shares its libraries.
+(define (homebrew-of exe) (if (regexp-match? #rx"^/opt/homebrew/" (path->string exe)) (there '("/opt/homebrew/opt" "/opt/homebrew/Cellar")) '()))
+
+;; What is on the path is a script there too, which tells R where its folder is and starts the program in it. Here that is done below, in start-apart.
+(define (program-for-r)
+  (define homes
+    (case (system-type)
+      [(windows) (define all (build-path (or (getenv "ProgramFiles") "C:\\Program Files") "R"))
+                 (if (directory-exists? all) (sort (directory-list all #:build? #t) string>? #:key path->string) '())]
+      [(macosx) (map string->path '("/opt/homebrew/lib/R" "/usr/local/lib/R" "/Library/Frameworks/R.framework/Resources"))]
+      [else (map string->path '("/usr/local/lib/R" "/usr/lib/R" "/usr/lib64/R"))]))
+  (define (program home) (if (eq? (system-type) 'windows) (build-path home "bin" "x64" "Rterm.exe") (build-path home "bin" "exec" "R")))
+  (define home (findf (lambda (h) (file-exists? (program h))) homes))
+  (cond [home (define real (followed home))
+              (values (followed (program home)) '("--no-save" "--no-restore" "--no-environ" "--no-init-file" "--no-echo")
+                      (append (list real) (there '("/etc/R" "/usr/share/R")) (homebrew-of real)))]
+        [else (values #f #f #f)]))
 
 ;; In a terminal the system's own python3 of macOS will do as well.
 (define (program-in-terminal language)
   (define-values (exe _arguments _read) (program-for language))
   (cond [(string=? language "racket") (cond [(packaged-racket) => (lambda (own) (values exe (cdr own)))] [exe (values exe (if (eq? (system-type) 'windows) '("-t") '()))] [else (values #f #f)])]
-        [else (define its (or exe (and (not (eq? (system-type) 'windows)) (first-program '("python3")))))
+        [(not (string=? language "python")) (values exe (and exe '()))]
+        [else (define its (or exe (and (not (eq? (system-type) 'windows)) (first-program '("python3"))) language))
               (values its (and its '()))]))
 
 ;; ---- running ----------------------------------------------------------------------------------------
@@ -104,13 +159,15 @@
 (define (code-runner) runner)
 (define (run-code-with! proc) (set! runner proc))
 
+;; That of JavaScript has node look for no settings in the folders around it.
+(define endings (hash "racket" "rkt" "python" "py" "javascript" "cjs" "ruby" "rb" "perl" "pl" "r" "R"))
 (define (run! language text private stopped on-output)
   (define racket? (string=? language "racket"))
-  (define block (if racket? "block.rkt" "block.py"))
+  (define block (string-append "block." (hash-ref endings language)))
   (define began
     (start-apart language
-                 (cons (cons block (if racket? (as-module text) text)) (if racket? (list (cons "start.rkt" (starter block)) (cons "line-marks.rkt" line-marks)) '()))
-                 (lambda (path) (cond [(not racket?) (list (path block))] [(packaged-racket) (list (path "start.rkt") (path block))] [else (list "-t" (path "start.rkt") "-u" (path block))]))
+                 (cons (cons block (if racket? (as-module text) text)) (if racket? (list (cons "start.rkt" (starter block)) (cons "line-marks.rkt" line-marks)) (if (string=? language "r") (list (cons "start.R" r-start)) '())))
+                 (lambda (path) (cond [(string=? language "r") (list (string-append "--file=" (path block)))] [(not racket?) (list (path block))] [(packaged-racket) (list (path "start.rkt") (path block))] [else (list "-t" (path "start.rkt") "-u" (path block))]))
                  private))
   (if (string? began)
       (values "" began)
@@ -136,10 +193,27 @@
      (with-handlers ([void (lambda (e) (delete-directory/files folder #:must-exist? #f) (raise e))])
        (for ([f (in-list files)]) (call-with-output-file (in-folder (car f)) #:permissions #o600 (lambda (out) (write-string (cdr f) out))))
        ;; it ends with Rackmac, too
+       (define its-home (and (string=? language "r") (up (path-only exe) 2)))
+       (define scratch (and its-home (in-folder "scratch")))
+       (when scratch (make-directory scratch))
        (apart (parameterize ([current-subprocess-custodian-mode 'kill])
                 (launch-sandboxed-worker exe (append before (arguments (lambda (name) (path->string (in-folder name)))))
-                                         #:read (append read (map (lambda (f) (in-folder (car f))) files)) #:memory-limit most-megabytes))
+                                         #:read (append read (map (lambda (f) (in-folder (car f))) files)) 
+                                         #:write (if scratch (list scratch) '())
+                                         #:environment (cond [scratch (r-environment its-home scratch (in-folder "start.R"))]
+                                                             ;; node does not start when it may not read the system's settings of OpenSSL
+                                                             [(and (string=? language "javascript") (not (eq? (system-type) 'windows))) '(("OPENSSL_CONF" . "/dev/null"))]
+                                                             [else '()])
+                                         #:memory-limit most-megabytes))
               folder))]))
+
+;; R looks for a program as it loads its package utils, and to look it starts another one, which it may not here. So it finds none. It reads this before its packages.
+(define r-start
+  "local({\n  its <- baseenv()\n  unlockBinding(\"Sys.which\", its)\n  assign(\"Sys.which\", function(names) structure(rep(\"\", length(names)), names = names), its)\n  lockBinding(\"Sys.which\", its)\n})\n")
+;; What R's own script would have told it
+(define (r-environment home scratch start)
+  (append (for/list ([name (in-list '("TMPDIR" "TMP" "TEMP"))]) (cons name (path->string scratch)))
+          (list (cons "R_PROFILE" (path->string start)) (cons "R_HOME" (path->string home)) (cons "LD_LIBRARY_PATH" (path->string (build-path home "lib"))))))
 
 ;; A Racket that waits for what is typed (console-worker.rkt), and the ports that lead to it and from it. Or in words why there is none.
 (define (start-typed-racket private)
