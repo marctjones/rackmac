@@ -12,7 +12,7 @@
           [paper-sections-in (-> any/c list?)]                 ; its paper-sections, for print; '() when they cannot be told
           [pages-in (-> any/c (or/c #f paper-look?))]))       ; of a document; #f for one that is from no .docx file, or whose pages cannot be read
 
-(define noted (make-weak-hasheq))      ; the file's bytes -> (cons look looks): that of all of it, which has the sections in it, and one for each section, for print
+(define noted (make-ephemeron-hasheq))      ; the file's bytes -> (cons look looks): that of all of it, which has the sections in it, and one for each section, for print
 (define (note-pages! bytes t)
   (define sections (sections-of-file bytes))
   (define-values (spacing space) (values (usual-spacing t) (paragraph-space-of-file bytes)))
@@ -46,10 +46,10 @@
 (define (as-edited look edits)
   (define (edge e)
     (define its (hash-ref edits (page-edge-name e) #f))
-    (if its (hash-ref! (hash-ref! edited-edges its make-weak-hasheq) e (lambda () (edge-with e (car its) (cdr its)))) e))
+    (if its (hash-ref! (hash-ref! edited-edges its make-ephemeron-hasheq) e (lambda () (edge-with e (car its) (cdr its)))) e))
   (define (with-edits look)
     (struct-copy paper-look look [edges (map edge (paper-look-edges look))] [sections (for/hash ([(number its) (in-hash (paper-look-sections look))]) (values number (with-edits its)))]))
-  (if (hash-empty? edits) look (hash-ref! (hash-ref! edited-looks edits make-weak-hasheq) look (lambda () (with-edits look)))))
+  (if (hash-empty? edits) look (hash-ref! (hash-ref! edited-looks edits make-ephemeron-hasheq) look (lambda () (with-edits look)))))
 ;; The places for tabs go by how wide the text is, which is another thing in each section.
 (define (edge-with e words settings)
   (define (paragraphs settings) (for/hash ([s (in-list settings)] #:when (memq (third s) '(word-paragraph word-fixed)) #:unless (eq? (fourth s) 'new)) (values (fourth s) (first s))))

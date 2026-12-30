@@ -46,7 +46,7 @@
 
 ;; The bytes of a part that is shown, such as a photograph, immutable. While somebody has them, reading the same bytes of the same file again gives
 ;; them again, so that a document that is read for each save has its photographs unpacked and in memory once.
-(define shown (make-weak-hasheq))        ; bytes of a file -> where in it -> a weak box of what is there
+(define shown (make-ephemeron-hasheq))        ; bytes of a file -> where in it -> a weak box of what is there
 (define (package-picture p name)
   (define its (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name)) pt))
   (define held (and its (part-held its)))
@@ -59,7 +59,7 @@
              made))))
 
 ;; The bytes of a part -> its tree, for as long as somebody has them. Styles are asked for many times, and a document can have megabytes of them.
-(define trees (make-weak-hasheq))
+(define trees (make-ephemeron-hasheq))
 (define (package-xdoc p name)
   (define bs (package-ref p name))
   (define (read)
@@ -95,7 +95,7 @@
   (string-append dir "_rels/" file ".rels"))
 
 ;; Kept as long as the tree that they are in: a long document asks for its styles, comments and pictures again and again, and can have a thousand relationships.
-(define relations (make-weak-hasheq))
+(define relations (make-ephemeron-hasheq))
 (define (part-rels p part-name)
   (define d (package-xdoc p (if (string=? part-name "") "_rels/.rels" (rels-name part-name))))
   (define (read)
@@ -106,7 +106,7 @@
         [else (define made (read)) (hash-set! relations d made) made]))
 
 ;; Relationship id -> the relationship, with a target in the file as the name of its part. Every text box is read as a document of its own, and asks for this.
-(define targets (make-weak-hasheq))
+(define targets (make-ephemeron-hasheq))
 (define (part-targets p from)
   (define its (part-rels p from))
   (define (read)

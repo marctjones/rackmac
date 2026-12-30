@@ -74,7 +74,7 @@
         (hash-set! read-headings record (cons asked headings))
         headings])]))
 ;; The menus and the toolbar ask at every move of the caret whether there are any, and the document is the same then: record -> (cons asked headings), where asked says which reader it was, and how its functions stood
-(define read-headings (make-weak-hasheq))
+(define read-headings (make-ephemeron-hasheq))
 (define (headings-in w view) (headings-of (view-record w view) (chain-at w view)))
 
 (define (rows ctx)
