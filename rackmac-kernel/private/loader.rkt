@@ -2,7 +2,7 @@
 ;; Loading a part (docs/REDESIGN.md §3.3): its manifest is read as data, its compartment and grants are made, and only then
 ;; is anything of it compiled or run.
 (require racket/match
-         "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt" "trying.rkt")
+         "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "log.rkt" "owning.rkt" "permission.rkt" "part.rkt" "places.rkt" "register.rkt" "trying.rkt")
 (provide load-part! load-source! compile-shipped! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
 
 ;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
@@ -21,9 +21,9 @@
 ;; part, approved for this very content (kernel-file.rkt), or #f. The part is given what it asks for and the approval names,
 ;; as a hash from each request to its grant. Compiling is charged to the part but is not behind its guard, which would
 ;; refuse the expander its libraries. Running it is.
-(define (load-part! path #:from [from 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [folder #f])
+(define (load-part! path #:from [from 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [folder #f] #:again [again void])
   (define full (simplify-path (path->complete-path path)))
-  (load-source! full (read-part-source full) #:from from #:approval approval #:limits limits #:kept-in folder))
+  (load-source! full (read-part-source full) #:from from #:approval approval #:limits limits #:kept-in folder #:again again))
 
 ;; Where a part comes from. Once the kernel's home is said it is the folder that tells which parts are shipped, and not whoever
 ;; loads one; and in safe mode there are no others.
@@ -35,8 +35,8 @@
         [(home-safe? h) (raise-refused "~a is not loaded: Rackmac is in safe mode" path)]
         [else from]))
 
-;; written: the part at that complete path, as it was read. changeable?: that one of Rackmac's own is loaded as one of the person's is, so that its functions can be gone round.
-(define (load-source! path written #:from [said 'installed] #:changeable? [changeable? #f] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [kept-in #f])
+;; written: the part at that complete path, as it was read. again: loads it once more, for when the person has to allow something that its start uses. changeable?: that one of Rackmac's own is loaded as one of the person's is, so that its functions can be gone round.
+(define (load-source! path written #:from [said 'installed] #:changeable? [changeable? #f] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [kept-in #f] #:again [again void])
   (when (held? (current-owner)) (raise-refused "~a may not load a part" (owner-id (current-owner))))
   (define from (origin path said))
   (define folder (or kept-in (let ([h (current-home)]) (and h (home-kept h)))))
@@ -47,7 +47,8 @@
     (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id (part-manifest-compartment manifest)))
   (when (and approval (not (equal? (approval-hash approval) (part-source-hash written))))
     (raise-refused "~a has changed since it was approved" id))
-  (define asked (requests-of manifest))
+  (define own? (and approval (current-home) (not (eq? from 'shipped)) (own-part-in (home-kernel-file) written path) #t))
+  (define asked (all-requests written own?))
   ;; A shipped part came with Rackmac, in a folder that no part can write, so its manifest is its approval.
   (define approved (cond [approval (approval-grants approval)]
                          [(and (eq? from 'shipped) (current-home)) asked]
@@ -65,7 +66,7 @@
                         (and folder (kept-part folder written libraries #:live? live?)))))
   (define space (or (and kept ours? (shared-space written libraries))
                     ((if ordinary? ordinary-space part-space) libraries)))
-  (define c (make-compartment id path space limits #:from from #:asked asked #:approved approved))
+  (define c (make-compartment id path space limits #:from from #:asked asked #:approved approved #:asks? (and (current-home) (not (eq? from 'shipped))) #:own? own?))
   (define o (compartment-owner c))
   (add-owner! o)
   (when live? (keep-written! o written))
@@ -77,7 +78,10 @@
        (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:live? live?)) #:deadline-ms load-ms #:subject 'compile))
        (when folder (keep-or-say! folder written libraries forms live?))])
     (define (start) ((if ordinary? (start-of-ordinary written path #:live? live?) (start-of written)) (owner-grants o)))
-    (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
+    (unless (eq? from 'shipped) (forget-for-now! id))
+    (define started (call-starting id again (lambda () (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
+    (spend! id)
+    (part written c started)))
 
 ;; For the package that people install: compiles these parts, which are folders in `shipped`, and keeps them there, so that no start on the person's machine
 ;; has to. Nothing of them runs.

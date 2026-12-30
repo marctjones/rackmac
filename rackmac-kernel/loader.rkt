@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
-(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt" "private/part-forms.rkt"
+(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/owning.rkt" "private/part.rkt" "private/part-forms.rkt" "private/permission.rkt"
          "private/question.rkt" "private/start.rkt" "private/trying.rkt" "private/unasked.rkt")
 
 (provide
@@ -38,7 +38,7 @@
   [load-parts!
    (->* ((listof path-string?)) (#:person (listof path-string?) #:installed (listof path-string?))
         (values (listof part?) (listof question?)))]
-  [struct question ([part symbol?] [path path?] [hash string?] [requests (listof known-request?)] [before (listof known-request?)])
+  [struct question ([part symbol?] [path path?] [hash string?] [requests (listof known-request?)] [before (listof known-request?)] [whose (or/c 'own 'changed 'other)])
     #:omit-constructor]
   [load-part-again! (-> path-string? #:from (or/c 'person 'installed) #:approval approval? part?)]
   ;; What a person types to try it inside a part that is loaded. Gives #f, or what went wrong and the file and line of the part where, if any.
@@ -55,7 +55,19 @@
   [part-question (-> path-string? (or/c #f question?))]
   [request-words (-> (or/c known-request? approved-request?) string?)]
   [request-by-name? (-> known-request? boolean?)]     ; it asks for a program that the person has to point to
-  [answer-question! (-> question? (listof approved-request?) approval?)]
+  [answer-question! (->* (question? (listof (or/c known-request? approved-request?))) (#:mine? boolean?) approval?)]
+  [approval-of (-> path-string? (or/c #f approval?))]                    ; with which the part can be loaded as its files are now
+  ;; Whose code a part is, and what the person is asked about when it is used (docs/TRUST.md §17).
+  [claim-part! (->* (path-string?) (#:elsewhere? boolean?) void?)]       ; it is the person's own: Rackmac has just made it for them
+  [disown-part! (-> symbol? void?)]
+  [own-now? (-> symbol? boolean?)]
+  [own-file-written! (-> path? path? bytes? void?)]                      ; the part's folder, and what Rackmac has just saved in a file of it for the person
+  [permission-of (-> known-request? (or/c #f permission/c))]
+  [asked-now? (-> symbol? boolean?)]                                     ; whether a question about what the part uses is before the person
+  [permissions-of (-> symbol? (listof known-request?))]                  ; what it was allowed for good when it used it
+  [forget-permissions! (-> symbol? void?)]
+  [level-now (-> level-name/c (or/c #f level/c))]
+  [set-level! (-> level-name/c (or/c #f level/c) void?)]
   [program-from-before (-> symbol? known-request? (or/c #f string?))]
   [approvals-now (-> (listof approval?))]
   [withdraw-approval! (-> approval? void?)]
@@ -70,6 +82,10 @@
   [struct part-definition ([name symbol?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text string?] [hash string?]) #:omit-constructor]
   [patches-of (-> path-string? (or/c #f (cons/c symbol? (listof (cons/c patch? (or/c #f part-definition?))))))]
   [module-definitions (-> path-string? (listof part-definition?))]))
+
+(define permission/c (or/c 'files 'network 'programs 'secrets 'full))
+(define level/c (or/c 'each 'once 'tell 'never))
+(define level-name/c (or/c 'all 'others permission/c))
 
 ;; What a part asks for, and the hash that an approval of it names, without running anything of it.
 (define (read-part-manifest path)

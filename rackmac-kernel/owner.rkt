@@ -42,7 +42,7 @@
 ;; A reader only: the parameter itself could be set.
 (define (owner-now) (current-owner))
 ;; What it was given and still has, for the list of parts and Explain. The kernel and the person are held to no list, and have none.
-(define (owner-requests o) (for/list ([(q g) (in-hash (owner-grants o))] #:when (grant-live? g)) q))
+(define (owner-requests o) (for/list ([(q g) (in-hash (owner-grants o))] #:when (and (grant-live? g) (known-request? q))) q))
 
 ;; For what the person picked, such as a file in a dialog, to hand to a command as its argument. It ends with the owner, or
 ;; when it is revoked.

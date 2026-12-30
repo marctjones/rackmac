@@ -5,9 +5,9 @@
 ;;
 ;; Running one of these forms again in a part that goes on running takes the place of what it registered before.
 (require (for-syntax racket/base) racket/list racket/string
-         (only-in "../private/ambient.rkt" current-owner owner-grants owner-id)
+         (only-in "../private/ambient.rkt" current-owner owner-id) (only-in "../private/grant.rkt" owner-grant)
          (only-in "../private/context.rkt" invocation? invocation-template-command) (only-in "../private/document-services.rkt" document-handle-type)
-         (only-in "../private/register.rkt" owner-entries unregister!) (only-in "../private/live.rkt" function-key) "../private/part-doors.rkt" (only-in "../private/registry.rkt" entry-doc entry-id entry-key entry-kind entry-scope entry-value)
+         (only-in "../private/register.rkt" owner-entries unregister!) (only-in "../private/live.rkt" function-key own-grant) "../private/part-doors.rkt" (only-in "../private/registry.rkt" entry-doc entry-id entry-key entry-kind entry-scope entry-value)
          (only-in "../private/documents.rkt" snapshot-value snapshot-version) "text.rkt")
 (provide define-command bind-key! wrap-command! wrap-function! granted
          in-text? whole-text selected-text caret-position replace-text! replace-selection! insert-text!)
@@ -44,9 +44,12 @@
         everywhere))
 
 ;; The part's own grant for what its manifest asks for.
+;; A part of the person's own is given any that is for a door, and they are asked when it is used.
 (define (granted request)
-  (hash-ref (owner-grants (current-owner)) request
-            (lambda () (raise-user-error (format "The part ~a was not given ~s. Load it again to be asked for it." (owner-id (current-owner)) request)))))
+  (define o (current-owner))
+  (or (owner-grant o request)
+      (own-grant o request)
+      (raise-user-error (format "The part ~a was not given ~s. Load it again to be asked for it." (owner-id o) request))))
 
 ;; ---- a command --------------------------------------------------------------------------------------
 

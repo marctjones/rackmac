@@ -4,7 +4,7 @@
 ;; that was given the function before: a command, a key, a view. Rackmac's own parts are compiled without this until a part of the person's goes round one of
 ;; their functions (start.rkt).
 (require (for-syntax racket/base) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "registry.rkt")
-(provide live-define live-form live-functions keep-with-functions! kept-with-functions function-key function-key-parts parts-gone-round)
+(provide live-define live-form live-functions keep-with-functions! kept-with-functions function-key function-key-parts parts-gone-round own-grant)
 
 ;; ---- the functions of a part ------------------------------------------------------------------------
 
@@ -26,11 +26,19 @@
          (kept-value kept)]))
 (define (functions-of o) (let ([kept (hash-ref (unbox tables) o #f)]) (or (and kept (let ([its (kept-value kept)]) (and its (unbox its)))) (hash))))
 ;; The names of the functions of a loaded part that can be changed and gone round, each as (cons module name).
-(define (live-functions o) (filter pair? (hash-keys (functions-of o))))
+(define (live-functions o) (filter (lambda (k) (and (pair? k) (string? (car k)))) (hash-keys (functions-of o))))
 ;; Something else that is kept for as long as the part is there, under a symbol.
 (define (keep-with-functions! o key value) (change-table! (table-of o) (lambda (t) (hash-set t key value))))
 (define (kept-with-functions o key) (hash-ref (functions-of o) key #f))
 (define (change-table! table f) (let retry () (define old (unbox table)) (unless (box-cas! table old (f old)) (retry))))
+
+;; A grant for a door that the person's own part did not ask for, made when it is first needed, or #f. One for each request, as long as the part is there.
+(define (own-grant o request)
+  (define q (let still ([v request]) (cond [(string? v) (string->immutable-string v)] [(pair? v) (cons (still (car v)) (still (cdr v)))] [else v])))   ; a part could change it later
+  (and (its-own? o) (known-request? q) (permission-of-door q)
+       (or (kept-with-functions o (list 'grant q))
+           (begin (keep-with-functions! o (list 'grant q) (make-grant q (owner-id o) (owner-custodian o) #:asks? #t))
+                  (kept-with-functions o (list 'grant q))))))
 
 ;; What names a function of a part in the registry and in a request: "markdown/main.rkt/bold".
 (define (function-key part module name) (string->immutable-string (format "~a/~a/~a" part module name)))
