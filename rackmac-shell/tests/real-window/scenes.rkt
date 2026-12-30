@@ -238,7 +238,7 @@
       (define there? (not (eq? text (its-text))))
       (cond [(and there? (not (eq? frame its-frame))) (void)]
             [(> (- (now) t) 60000) (error 'typing "a letter did not come")]
-            [else (sleep 0.001) (loop (if there? frame its-frame))]))
+            [else (sleep 0.003) (loop (if there? frame its-frame))]))
     (define took (- (now) t))
     (when only-first? (printf "  ~a s: letter ~a: ~a ms; window's thread ~a, this one's polling and others ~a, memory ~a\n" (seconds t) next (round (inexact->exact took))
                                (- (current-process-milliseconds its-thread) own) (- (current-process-milliseconds) all (- (current-process-milliseconds its-thread) own)) (- (current-gc-milliseconds) collected)))
@@ -251,7 +251,10 @@
     (define (at part) (real->decimal-string (list-ref in-order (inexact->exact (floor (* part (sub1 (length in-order)))))) 1))
     (printf "~a: ~a letters, median ~a ms, 9 of 10 within ~a, slowest ~a, ~a over 100 ms\n" what (length times) (at 1/2) (at 9/10) (at 1) (count (lambda (t) (> t 100)) times)))
   (printf "~a, typed at ~a s\n" (file-name-from-path path) (seconds (now)))
-  (when only-first? (for ([_ (in-range 12)]) (letter!)) (exit 0))
+  (when only-first?
+    (define took (for/list ([_ (in-range 12)]) (letter!)))
+    (printf "FIRST ~a: ten letters ~a ms, slowest ~a: ~a\n" (if (getenv "UNGROUPED") "old" "new") (round (apply + (take took 10))) (round (apply max took)) (map round took))
+    (exit 0))
   (say "at once, and on without a pause" (for/list ([_ (in-range 900)]) (letter!)))
   (define pauses '(1 1.5 2 2.5 3 4 6 8))
   (define after

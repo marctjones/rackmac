@@ -4,7 +4,7 @@
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 ;;
 ;; What does the work is in docx-work.rkt, which is loaded when the first document needs it (late.rkt), and rackmac-docx/ with it. Here is what the word processor needs to start.
-(require racket/contract/base (only-in "../rally/rally/draw.rkt" picture?) "../rackmac-docx/page-setup.rkt" "late.rkt" "typed-address.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt")
+(require racket/contract/base (only-in "../rally/rally/draw.rkt" picture?) "../rackmac-docx/page-setup.rkt" "late.rkt" "typed-address.rkt" (only-in "typing-first.rkt" let-typing-go-first) "word-languages.rkt" "word-pages.rkt" "word-places.rkt")
 (require-late "../rackmac-docx/headers.rkt" story-kind story-type story-here? story-words)
 (require-late "docx-work.rkt"
               read-docx write-docx picture-shown chart-shown drawing-shown note-label style-looks list-look list-kind bullets-of new-docx text->docx
@@ -20,6 +20,7 @@
 (provide
  (struct-out page) pages-in paper-sections-in sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
  typed-address
+ let-typing-go-first          ; before each picture that is read in the background: waits, no more than a second, while somebody types
  story-kind story-type story-here? story-words
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  word-language-tag word-language-type

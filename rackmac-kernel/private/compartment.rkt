@@ -376,10 +376,6 @@
 (define most-threads 4)
 (define (make-crew o) (crew o (make-semaphore most-threads) (make-thread-group background)))
 
-;; Racket shares its processor between the threads and groups at one level, so all threads of all parts together take one
-;; thread's turns from the loop, however many they are.
-(define background (make-thread-group))
-
 ;; Beyond that, a thread may use a quarter of the processor's time: after a burst it rests in proportion. One that waits is
 ;; looked at less and less often. Milliseconds.
 (define look-ms 10)

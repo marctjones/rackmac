@@ -202,11 +202,14 @@
 ;; words: what a chart or a drawing says, or #f. A drawing's has its own width and height after them, as one that is only text boxes is as high as its words.
 (define read-before (hasheq))
 (define read-for-edges (hasheq))
-(define (shown-at value w h scale factor read-before)
+;; in-background?: whether a letter that is typed goes first.
+(define (shown-at value w h scale factor read-before in-background?)
   (define detail (third value))
   (define size (list w h scale))
   (define before (hash-ref read-before (fifth detail) #f))
-  (cond [(and before (equal? (first before) size)) before]
+  (define there? (and before (equal? (first before) size)))
+  (when (and in-background? (not there?)) (let-typing-go-first))
+  (cond [there? before]
         [(shows-chart? value)
          (define made (chart-shown (fifth detail) (sixth detail) (seventh detail) w h scale (* 4/3 factor)))
          (list size (car made) (cdr made))]
@@ -218,18 +221,18 @@
         [else (list size (picture-shown (fifth detail) w h scale) #f)]))
 
 (define (wordprocessor-pictures document)
-  (define-values (made pictures) (pictures-of document read-before))
+  (define-values (made pictures) (pictures-of document read-before #t))
   (set! read-before pictures)
   made)
 ;; Those of a header or footer. It is asked for page after page, as each has another number, and each document has other ones.
 (define most-for-edges 20)
 (define (edge-pictures document)
-  (define-values (made pictures) (pictures-of document read-for-edges))
+  (define-values (made pictures) (pictures-of document read-for-edges #f))
   (set! read-for-edges
         (for/fold ([all (if (> (hash-count read-for-edges) most-for-edges) (hasheq) read-for-edges)]) ([(bytes it) (in-hash pictures)]) (hash-set all bytes it)))
   made)
 ;; -> their decorations, and what was read
-(define (pictures-of document read-before)
+(define (pictures-of document read-before in-background?)
   (define found
     ;; two of the same beside each other are one range
     (for*/list ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-object) (shows? (fourth p)))
@@ -243,7 +246,7 @@
       (define detail (third value))
       (define needs (room-for detail scale))
       (define-values (w h factor) (size-of detail))
-      (define it (if (<= needs room) (shown-at value w h scale factor read-before) (list #f #f #f)))
+      (define it (if (<= needs room) (shown-at value w h scale factor read-before in-background?) (list #f #f #f)))
       (define shown (second it))
       (define label (if (third it) (bracketed (third it)) (picture-words value detail)))
       (values (cons (replace-range (first p) (second p)
