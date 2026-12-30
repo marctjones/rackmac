@@ -8,10 +8,9 @@
 (require ffi/unsafe racket/runtime-path)
 (define-runtime-path app "app")
 (module+ main
-  ;; A library that is asked for by its name alone the system also looks for in the folder that the program was started in, on macOS, and so somebody else's could run as Rackmac:
-  ;; Claude Code starts it in the folder of whatever project it works on. For the system that folder is now one where only its owner writes. Racket keeps the real one itself, in
+  ;; A library that is asked for by its name alone macOS also looks for in the process's folder, which could be anybody's: Claude Code starts Rackmac in the folder of
+  ;; whatever project it works on. raco rally-bundle's start has taken the process to the root by now (rally-bundle/start.rkt). Racket keeps the real one itself, in
   ;; current-directory: files that are named from there, and the programs that Rackmac starts, have it as before.
-  (unless (eq? (system-type 'os) 'windows) (void ((get-ffi-obj "chdir" #f (_fun _path -> _int)) "/")))
   (define folder (simplify-path (path->complete-path app)))
   (define (file . names) (apply build-path folder "rackmac-shell" names))
   ;; The whole application, which no part may be given (rackmac-shell/launch.rkt). Its program has just said where its own modules are: in Contents/Resources of
@@ -30,7 +29,8 @@
   (define fresh (make-empty-namespace))
   (namespace-attach-module (current-namespace) ''#%builtin fresh)   ; which has all that are Racket itself
   (current-namespace fresh)
-  ;; It asks for a library that no Mac has ("libobj"), and Racket then goes on to current-directory. Loaded here, it asks once and there.
+  ;; It asks for a library that no Mac has ("libobj"), and Racket then goes on to current-directory. Loaded here, it asks once and there. Rally sees to that where Rally
+  ;; loads it, but a file that is run with --racket may ask for it without Rally.
   (when (eq? (system-type 'os) 'macosx) (parameterize ([current-directory "/"]) (dynamic-require 'ffi/unsafe/objc #f)))
   (define arguments (vector->list (current-command-line-arguments)))
   (cond [(and (pair? arguments) (equal? (car arguments) "--racket")) (run-files! (map path->complete-path (cdr arguments)))]
