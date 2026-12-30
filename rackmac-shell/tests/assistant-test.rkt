@@ -530,6 +530,7 @@ END
   (ask! "First" (change-calls (cons "one" "1")) (says "Done."))
   (ask! "Second" (change-calls (cons "two" "2")) (says "Done."))
   (until "the list's button" (lambda () (there? "Requests")))
+  (window-run-frame! shell)      ; so that it is where the click goes
   (click! (find shell #:role 'button #:name "Requests"))
   (until "the list" (lambda () (there? "Undo Back to Here")))
   (click! (find shell #:role 'button #:name "Undo Back to Here"))
