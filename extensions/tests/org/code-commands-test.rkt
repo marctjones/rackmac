@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Run Code Block in an Org file, as a person uses it: nothing runs without a yes. A stand-in runs the code, but for the last case. In Rackmac without a window.
-(require "../../../rackmac-shell/tests/isolated.rkt" "../../../rackmac-shell/tests/support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
+(require "../../../rackmac-shell/tests/isolated.rkt" "../../../rackmac-shell/tests/support.rkt" rackunit racket/file racket/list racket/path racket/runtime-path racket/string
          (only-in "../../../rally/rally/editor.rkt" selection-cursor) (only-in "../../../rally/rally/platform/processes.rkt" sandbox-problem)
-         "../../../rackmac-kernel/main.rkt" "../../../rackmac-shell/code-runner.rkt" "../../../rackmac-shell/files.rkt" "../../../rackmac-shell/window.rkt" "../../../rackmac-shell/workspace.rkt")
+         "../../../rackmac-kernel/main.rkt" "../../../rackmac-shell/code-runner.rkt" "../../../rackmac-shell/files.rkt" "../../../rackmac-shell/shell-runner.rkt" "../../../rackmac-shell/window.rkt" "../../../rackmac-shell/workspace.rkt")
 (define-runtime-path extension "../../org")
 (start-shell!)
 (define shell (open-shell!))
@@ -33,6 +33,28 @@
   (run! view 'undo)
   (turns)
   (check-equal? (text-in view) start))
+(test-case "a shell's block runs in the folder of its file, after a question that says what it can do, and a no runs nothing"
+  (define shell-ran '())
+  (run-shell-with! (lambda (language code folder #:on-end on-end) (set! shell-ran (cons (list language code folder) shell-ran)) (on-end "a 1\nb 2\n" "" #f) void))
+  (define org "#+begin_src bash\nls\n#+end_src\n")
+  (define other (open-file! (put! "shell.org" org)))
+  (update-view! other #:selection (selection-cursor 20))
+  (define before (length ran))
+  (answering "Don\u2019t Run" (run! other 'org-run-code) (turns 20))
+  (check-equal? shell-ran '())
+  (check-equal? asked '("Run this Bash code?"))
+  (answering "Run" (run! other 'org-run-code) (turns 20))
+  (until "the result" (lambda () (string-contains? (text-in other) "| a | 1 |\n| b | 2 |\n")))
+  (check-equal? (take (first shell-ran) 2) '("bash" "ls"))
+  (check-equal? (path->directory-path (third (first shell-ran))) (path->directory-path (path-only (file "shell.org"))))
+  (answering "Don\u2019t Run" (run! other 'org-run-code) (turns 20))
+  (check-equal? (list (length asked) (length shell-ran)) '(0 2) "the same text in the same folder")
+  (make-directory* (file "elsewhere"))
+  (define moved (open-file! (put! "elsewhere/shell.org" org)))
+  (update-view! moved #:selection (selection-cursor 20))
+  (answering "Don\u2019t Run" (run! moved 'org-run-code) (turns 20))
+  (check-equal? (list (length asked) (length shell-ran)) '(1 2) "the same text in another folder is asked for again")
+  (check-equal? (length ran) before "nothing of it went to the sandbox"))
 (test-case "outside a block nothing runs"
   (caret-in! "After")
   (check-exn #rx"no code to run" (lambda () (run! view 'org-run-code)))

@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The code of an Org file as files of its own, each block in the file that `:tangle` in its header names, as Emacs writes them (org-babel-tangle). Nothing is written or run here, and it
 ;; knows nothing of Rackmac.
-(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "running.rkt")
+(require racket/list racket/string "parser.rkt" "edits.rkt" "links.rkt" "code.rkt" "languages.rkt" "running.rkt")
 (provide files-in)
 
 ;; name: of the Org file, without its ending. -> list of (list name text program?), in the order in which the file names them, and what is not in them, each a few words
@@ -20,7 +20,7 @@
       (define-values (lines unknown) (filled (without-labels s n (block-lines s n)) n 'write))
       (for ([u (in-list unknown)]) (without! (format "the code of \u201C~a\u201D, which no block has" u)))
       (unless (member (string-downcase (said ":comments")) '("" "no")) (without! "the comments that :comments asks for"))
-      (define values-of (given d n (said ":var") without!))
+      (define values-of (values-in d n (said ":var") without!))
       (define own (string-trim (string-join lines "\n") #px"(?:[ \t]*\n)+" #:repeat? #t))
       (define first-line (string-trim (said ":shebang") "\""))
       (list file
@@ -60,15 +60,9 @@
       lines))
 
 ;; The lines that give the names of `:var` their values
-(define (given d n words without!)
-  (define language (string-downcase (or (and (pair? (node-facts n)) (first (node-facts n))) "")))
-  (define its (if (string=? words "") '() (variables d words)))
-  (define shell? (member language '("sh" "bash" "shell" "zsh")))
-  (define (no) (without! "the values that :var gives") '())
-  (cond [(string? its) (no)]
+(define (values-in d n words without!)
+  (define language (language-of n))
+  (define its (if (string=? words "") '() (variables d words #:heads? (equal? language "r"))))
+  (cond [(and (pair? its) language) (given language its)]
         [(null? its) '()]
-        [(equal? (language-of n) "python") (for/list ([v (in-list its)]) (string-append (car v) "=" (as-python (cdr v))))]
-        [(equal? (language-of n) "racket") (for/list ([v (in-list its)]) (format "(define ~a ~a)" (car v) (as-racket (cdr v))))]
-        [(and shell? (andmap (lambda (v) (or (string? (cdr v)) (number-value? (cdr v)))) its))
-         (for/list ([v (in-list its)]) (string-append (car v) "='" (string-replace (if (string? (cdr v)) (cdr v) (second-of-number (cdr v))) "'" "'\"'\"'") "'"))]
-        [else (no)]))
+        [else (without! "the values that :var gives") '()]))

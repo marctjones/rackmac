@@ -1,22 +1,21 @@
 #lang rackmac/part
 ;; Which code a block runs, and how its result stands in the file. Nothing is run here (code-commands.rkt asks Rackmac for that), and it knows nothing of Rackmac. What a result looks like
 ;; is as Emacs writes it, so that a file reads the same in both.
-(require racket/list racket/string "parser.rkt" "edits.rkt" "tables.rkt" "code.rkt")
-(provide code-at result-put language-of variables as-python as-racket number-value? second-of-number)
+(require racket/list racket/string "parser.rkt" "edits.rkt" "tables.rkt" "code.rkt" "languages.rkt" "printed-tables.rkt")
+(provide code-at result-put variables)
 
 ;; The code of the block around `place`: (list language text which), where which is how many blocks before it would run the same; or a text that says why nothing is run.
-;; The text is all that runs: with the values of `:var` in it, and with what gives the value of a Python block, which Org takes for the body of a function.
+;; The text is all that runs: with the values of `:var` in it, and with what gives the value of a block, which Org takes in most languages for the body of a function.
 (define (code-at d place)
   (define tree (org-text-tree d))
   (define n (findf (lambda (n) (at-place? n place)) (nodes-of tree 'src-block)))
   (define on? (and n (<= place (- (node-end n) (min 1 (node-blank n))))))
-  (cond [(not on?) "There is no code to run at the caret. Click in a block that starts with #+begin_src python or #+begin_src racket."]
+  (cond [(not on?) "There is no code to run at the caret. Click in a block that starts with #+begin_src python or #+begin_src sh."]
         [else (define its (block-code d n))
               (if (string? its) its
                   (append its (list (index-of (map node-begin (same-blocks d its)) (node-begin n)))))]))
 (define (same-blocks d its) (filter (lambda (n) (equal? its (block-code d n))) (nodes-of (org-text-tree d) 'src-block)))
 
-(define (language-of n) (let ([l (and (pair? (node-facts n)) (first (node-facts n)) (string-downcase (first (node-facts n))))]) (cond [(member l '("python" "python3")) "python"] [(equal? l "racket") l] [else #f])))
 (define (said header key) (hash-ref header key ""))
 (define (words-said header key) (string-split (string-downcase (said header key))))
 
@@ -32,27 +31,31 @@
         ((references-of s (nodes-of (org-text-tree d) 'src-block) header-of) own n 'run)
         (values own '())))
   (define body (string-join lines "\n"))
-  (define asks (for/first ([key (in-list '(":session" ":dir" ":file" ":stdin" ":python" ":cmdline" ":prologue" ":epilogue" ":return" ":colnames" ":rownames" ":hlines" ":post"))]
-                           #:unless (member (string-trim (said header key)) '("" "none" "no"))) key))
-  (define values-of (variables d (said header ":var")))
+  (define shell (and language (shell? language)))
+  (define asks (for/first ([key (in-list '(":session" ":dir" ":file" ":file-ext" ":output-dir" ":stdin" ":python" ":cmd" ":cmdline" ":prologue" ":epilogue" ":return" ":colnames" ":rownames" ":hlines" ":post" ":async"))]
+                           #:unless (or (and shell (member key '(":dir" ":file" ":stdin" ":cmdline" ":prologue" ":epilogue" ":colnames" ":rownames" ":hlines")))
+                                        (and (equal? language "r") (string=? key ":colnames"))
+                                        (member (string-trim (said header key)) '("" "none" "no"))))
+                 key))
+  (define values-of (variables d (said header ":var") #:heads? (and (equal? language "r") (heads? header))))
+  (define file? (ormap (lambda (w) (member w '("file" "graphics" "link"))) (words-said header ":results")))
   (cond
-    [(not language) "Rackmac runs Python and Racket only. The block stays as it is."]
+    [(not language) (format "Rackmac runs ~a. The block stays as it is." (language-title))]
     [(ormap (lambda (w) (member w '("no" "never"))) (words-said header ":eval")) "The header of this block says :eval no, so it is not run."]
-    [asks (format "The header of this block has ~a, which Rackmac does not know. The block is not run." asks)]
-    [(ormap (lambda (w) (member w '("file" "graphics" "link"))) (words-said header ":results")) "This block writes a file, and code that Rackmac runs cannot. It is not run."]
+    [asks (format "The header of this block has ~a, which Rackmac does not know here. The block is not run." asks)]
+    [(and file? (not shell)) "This block writes a file, and code that Rackmac runs cannot, but for a shell\u2019s. It is not run."]
     [(pair? unknown) (format "This block takes the code of \u201C~a\u201D into it, and no block has that name. It is not run." (first unknown))]
     [(string=? "" (string-trim body)) "The block is empty."]
     [(string? values-of) values-of]
+    [shell (define its (shell-code d header (given language values-of) body)) (if (pair? its) (list language (first its)) its)]
     [(string=? language "racket")
-     (define given (for/list ([v (in-list values-of)]) (format "(define ~a ~a)" (car v) (as-racket (cdr v)))))
      (define m (regexp-match #px"^((?:\\s|;[^\n]*\n)*#lang[^\n]*\n)(.*)$" body))
-     (list language (string-join (append (if m (list (string-trim (second m) "\n" #:left? #f)) '()) given (list (if m (third m) body))) "\n"))]
+     (list language (string-join (append (if m (list (string-trim (second m) "\n" #:left? #f)) '()) (given language values-of) (list (if m (third m) body))) "\n"))]
     [else
-     (define given (for/list ([v (in-list values-of)]) (format "~a = ~a" (car v) (as-python (cdr v)))))
-     (define all (append given (list body)))
-     (list language (if (value? header) (string-append "def main():\n" (string-join (append (map moved-in given) (list (moved-in body))) "\n") "\n\n" python-end) (string-join all "\n")))]))
+     (define all (append (given language values-of) (list body)))
+     (list language (if (value? header) (for-value language (if (string=? language "python") (map moved-in all) all) (heads? header)) (string-join all "\n")))]))
 (define (value? header) (not (member "output" (words-said header ":results"))))
-(define python-end "import contextlib, io\nwith contextlib.redirect_stdout(io.StringIO()):\n    value = main()\nprint(value)")
+(define (heads? header) (string=? "yes" (string-trim (string-downcase (said header ":colnames")))))
 ;; Four places in, but for the lines that go on with a text in three quotes, which would change.
 (define (moved-in body)
   (define-values (lines _open)
@@ -69,20 +72,47 @@
           [else (define found (substring rest-of-it (caar m) (cdar m)))
                 (loop (+ i (cdar m)) (cond [open (if (string=? found open) #f open)] [(member found '("\"\"\"" "'''")) found] [else #f]))])))
 
+;; A shell's code has all that the header asks for in it as text: where it runs, what it is given, and the file that it prints into. -> (list text), or a text that says why not
+(define (shell-code d header first-lines body)
+  (define (own key) (regexp-replace #px"^\"([^\"]*)\"$" (string-trim (said header key)) "\\1"))
+  (define (asked? key) (not (member (own key) '("" "no" "none"))))
+  (define folder (and (asked? ":dir") (own ":dir")))
+  (define input (and (asked? ":stdin") (value-of d (string-trim (said header ":stdin")))))
+  (define (place p) (cond [(string=? p "~") p] [(string-prefix? p "~/") (string-append "~/" (in-single-quotes (substring p 2)))] [else (in-single-quotes p)]))
+  (cond
+    [(and folder (regexp-match? #px"^/[-A-Za-z0-9]+:" folder)) "This block runs on another computer, which Rackmac cannot do. It is not run."]
+    [(and folder (regexp-match? #px"^[('`]" folder)) "The folder of this block is worked out in Emacs Lisp, which Rackmac does not run. The block is not run."]
+    [(and folder (into-file? header)) "Rackmac does not know :dir and :file together. The block is not run."]
+    [(and (asked? ":stdin") (not input)) "Rackmac cannot give the block what :stdin asks for: nothing in this file has that name. It is not run."]
+    [else
+     (define input-text (and input (in-lines input)))
+     (define end (and input-text (let new ([name "END"]) (if (member name (string-split input-text "\n")) (new (string-append name "_")) name))))
+     (define (line . parts) (list (string-append* parts)))
+     (list (string-join
+            (append (if folder (append (if (member (own ":mkdirp") '("yes" "t")) (line "mkdir -p " (place folder)) '()) (line "cd " (place folder) " || exit")) '())
+                    (if (asked? ":cmdline") (line "set -- " (own ":cmdline")) '())
+                    (if input-text (line "exec <<'" end "'\n" input-text "\n" end) '())
+                    (if (and (asked? ":file") (into-file? header)) (line "exec >" (place (own ":file"))) '())
+                    (if (asked? ":prologue") (line (own ":prologue")) '())
+                    first-lines (list body)
+                    (if (asked? ":epilogue") (line (own ":epilogue")) '()))
+            "\n"))]))
+(define (into-file? header) (let ([asked (words-said header ":results")]) (and (member "file" asked) (not (member "link" asked)) (not (member "graphics" asked)))))
+
 ;; ------------------------------------------------------------------------------------------------ :var
 
 ;; -> list of (name . value): a number, a text or a list of these; or a text that says why not. A value is written there, or is the name of a table, a list or a result in the file.
-(define (variables d words)
+(define (variables d words #:heads? [heads? #f])
   (define all (regexp-match* #px"([A-Za-z_][-A-Za-z0-9_]*)[ \t]*=[ \t]*(\"(?:\\\\.|[^\"\\\\])*\"|[^ \t,]+)[ \t]*,?" words #:match-select rest))
   (define left (string-trim (regexp-replace* #px"([A-Za-z_][-A-Za-z0-9_]*)[ \t]*=[ \t]*(\"(?:\\\\.|[^\"\\\\])*\"|[^ \t,]+)[ \t]*,?" words "")))
-  (define its (for/list ([v (in-list all)]) (cons (first v) (value-of d (second v)))))
+  (define its (for/list ([v (in-list all)]) (cons (first v) (value-of d (second v) heads?))))
   (define unknown (findf (lambda (v) (not (cdr v))) (map (lambda (v i) (cons (second v) (cdr i))) all its)))
   (cond [(not (string=? left "")) (format "Rackmac cannot read what :var says at \u201C~a\u201D. The block is not run." left)]
         [unknown (format "Rackmac cannot give the block what :var asks for, \u201C~a\u201D: it is not a number, a text in quotes, or the name of a table, a list or a result in this file." (car unknown))]
         [else its]))
 (define number-rx #px"^[-+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][-+]?[0-9]+)?$")
 (define (as-value words) (if (regexp-match? number-rx words) (list 'number words) words))
-(define (value-of d words)
+(define (value-of d words [heads? #f])
   (define s (org-text-text d))
   (cond
     [(regexp-match #px"^\"(.*)\"$" words) => (lambda (m) (regexp-replace* #px"\\\\(.)" (second m) (lambda (_ c) (cond [(string=? c "n") "\n"] [(string=? c "t") "\t"] [else c]))))]
@@ -95,8 +125,9 @@
        [(table)
         (define rows (for/list ([r (in-list (node-children n))]) (if (equal? (node-facts r) '(rule)) 'rule (for/list ([c (in-list (node-children r))]) (as-value (cell-words s c))))))
         (define after (memq 'rule rows))
-        ;; what is above the first line is the head of the table, and is not given
-        (filter pair? (if (and after (ormap pair? after) (pair? (first rows))) after rows))]
+        ;; what is above the first line is the head of the table, and only R is given it
+        (define head? (and after (ormap pair? after) (pair? (first rows))))
+        (append (if (and head? heads?) (list (cons 'head (for/list ([c (in-list (first rows))]) (if (pair? c) (second c) c)))) '()) (filter pair? (if head? after rows)))]
        [(plain-list) (for/list ([i (in-list (node-children n))]) (as-value (let ([p (findf (lambda (c) (eq? (node-type c) 'paragraph)) (node-children i))]) (if p (string-trim (substring s (node-inside p) (node-inside-end p))) ""))))]
        [(fixed-width) (define lines (for*/list ([l (in-list (string-split (substring s (node-begin n) (node-end n)) #px"\r?\n"))] [m (in-value (regexp-match #px"^[ \t]*:(?: (.*)|)$" l))] #:when m) (or (second m) "")))
                       (as-value (string-join lines "\n"))]
@@ -104,14 +135,6 @@
        [else #f])]
     [else #f]))
 (define (cell-words s c) (if (node-inside c) (string-trim (substring s (node-inside c) (node-inside-end c))) ""))
-;; The words of such a number
-(define (second-of-number v) (second v))
-(define (number-value? v) (and (pair? v) (eq? (first v) 'number)))
-(define (in-quotes text) (string-append "\"" (for/fold ([t text]) ([p (in-list '(("\\" "\\\\") ("\"" "\\\"") ("\n" "\\n") ("\r" "\\r") ("\t" "\\t")))]) (string-replace t (first p) (second p))) "\""))
-(define (as-python v)
-  (cond [(number-value? v) (regexp-replace #px"^([-+]?)0+(?=[0-9])" (second v) "\\1")] [(string? v) (in-quotes v)] [else (string-append "[" (string-join (map as-python v) ", ") "]")]))
-(define (as-racket v)
-  (cond [(number-value? v) (regexp-replace #px"[.]$" (second v) ".0")] [(string? v) (in-quotes v)] [else (string-append "(list" (string-append* (map (lambda (x) (string-append " " (as-racket x))) v)) ")")]))
 
 ;; ------------------------------------------------------------------------------------------------ the result
 
@@ -129,19 +152,29 @@
     [(not n) "The code ended, but its block was changed, so the result was not put into the file."]
     [(asks? "silent" "none") (noted '() (if (string=? printed "") "The code ended." (format "The code gave: ~a" (first (string-split printed "\n")))))]
     [else
-     (define value-asked? (and (string=? language "python") (value? header) (not why)))
+     (define value-asked? (and (not (string=? language "racket")) (value? header) (not why)))
      (define newline (newline-at s (node-begin n)))
      (define lines (string-split (string-append printed (if why (string-append (if (string=? printed "") "" "\n") why) "")) "\n" #:trim? #f))
-     (define its-lines (if (string=? (string-append printed (or why "")) "") '() (result-lines lines asked (string-trim (said header ":wrap")) value-asked? language)))
+     (define file (and (shell? language) (asks? "file") (let ([own (string-trim (string-trim (said header ":file")) "\"")]) (if (string=? own "") (string-trim printed) own))))
+     (define its-lines (if (and file (not why) (not (string=? file ""))) (list (string-append "[[file:" file "]]")) (if (string=? (string-append printed (or why "")) "") '() (result-lines lines asked (string-trim (said header ":wrap")) value-asked? (heads? header) language))))
      (define changes (result-changes d n its-lines asked newline))
-     (if (and value-asked? (string=? printed "None") (not (regexp-match? #px"(?m:^\\s*return\\b)" (block-words s n))))
+     (if (and value-asked? (member printed '("None" "nil" "undefined")) (not (regexp-match? #px"(?m:^\\s*return\\b)" (block-words s n))))
          (noted changes "The code returned nothing. With :results output on its first line it gives what it prints.")
          changes)]))
 
-(define (result-lines lines asked wrap value? language)
+(define (result-lines printed asked wrap value? heads? language)
   (define (asks? . words) (ormap (lambda (w) (member w asked)) words))
+  (define data? (and value? (not (asks? "verbatim" "scalar" "raw" "drawer" "org" "html" "latex" "code" "pp")) (string=? wrap "")))
+  (define rows (and data? (or (shell? language) (string=? language "r")) (printed-table (string-join printed "\n") (if (shell? language) #f "\t"))))
+  (define one-cell? (and rows (= (length rows) 1) (= (length (first rows)) 1)))      ; which is no table
+  (define lines (cond [(not one-cell?) printed] [(string=? "" (first (first rows))) '()] [else (first rows)]))
   (define text (string-join lines "\n"))
-  (define listed (and value? (not (asks? "verbatim" "scalar" "raw" "drawer" "org" "html" "latex" "code" "pp")) (string=? wrap "") (python-list text)))
+  (define listed
+    (cond [(or (not data?) one-cell?) #f]
+          [(not rows) (let ([its (python-list text (none-in language))])      ; of Perl, Org puts a flat list into a column
+                        (if (and its (string=? language "perl")) (map (lambda (r) (if (pair? r) r (list r))) its) its))]
+          [(and heads? (string=? language "r") (pair? rows) (pair? (rest rows))) (list* (first rows) 'rule (rest rows))]
+          [else rows]))
   (define (between from to) (append (list from) (commas lines) (list to)))
   (cond
     [(not (string=? wrap "")) (let ([name (first (string-split wrap))]) (append (list (string-append "#+begin_" wrap)) (if (member (string-downcase name) '("src" "example" "export")) (commas lines) lines) (list (string-append "#+end_" name))))]
@@ -170,10 +203,10 @@
   (define its (if (moved? changes) (moved-changes changes) changes))
   (string-split (if (pair? its) (apply-changes text its) text) "\n"))
 
-;; A list as Python writes it, as a list of texts and such lists, where None between rows is a line; or #f for what is none.
-(define (python-list text)
+;; A list as Python, Ruby and JavaScript write it, as a list of texts and such lists, where `none` between rows is a line; or #f for what is none.
+(define (python-list text none)
   (define tokens (and (regexp-match? #px"^\\s*[[(]" text)
-                      (regexp-match* #px"[][(),]|'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"|[^][(),'\"\\s](?:[^][(),'\"\n]*[^][(),'\"\\s])?|\\s+" text)))
+                      (regexp-match* #px"[][(),]|'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"|`(?:\\\\.|[^`\\\\])*`|[^][(){},'\"`\\s](?:[^][(){},'\"`\n]*[^][(){},'\"`\\s])?|\\s+" text)))
   (define its (and tokens (= (string-length text) (apply + (map string-length tokens))) (filter (lambda (t) (not (regexp-match? #px"^\\s+$" t))) tokens)))
   (define (value tokens)               ; -> the value and the tokens after it, or #f
     (cond [(null? tokens) #f]
@@ -190,9 +223,9 @@
                       [else #f])]))
   (define v (and its (value its)))
   (and v (null? (cdr v))
-       (let ([rows (car v)]) (if (and (pair? rows) (pair? (first rows))) (for/list ([r (in-list rows)]) (if (equal? r "None") 'rule r)) rows))))
+       (let ([rows (car v)]) (if (and (pair? rows) (pair? (first rows))) (for/list ([r (in-list rows)]) (if (and none (equal? r none)) 'rule r)) rows))))
 (define (plain-value token)
-  (if (regexp-match? #px"^['\"]" token)
+  (if (regexp-match? #px"^['\"`]" token)
       (regexp-replace* #px"\\\\(.)" (substring token 1 (sub1 (string-length token))) (lambda (_ c) (cond [(string=? c "n") "\n"] [(string=? c "t") "\t"] [else c])))
       token))
 

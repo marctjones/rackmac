@@ -219,9 +219,9 @@ jobs:
       - name: Rally, with its libraries as people install them
         run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - name: Compile
-        run: raco make -j 3 rackmac-shell/start.rkt extensions/tests/org/*-test.rkt rackmac-shell/tests/named-files-test.rkt
+        run: raco make -j 3 rackmac-shell/start.rkt extensions/tests/org/*-test.rkt rackmac-shell/tests/named-files-test.rkt rackmac-shell/tests/shell-runner-test.rkt
       - name: Test
-        run: raco test -j 3 extensions/tests/org/*-test.rkt rackmac-shell/tests/named-files-test.rkt
+        run: raco test -j 3 extensions/tests/org/*-test.rkt rackmac-shell/tests/named-files-test.rkt rackmac-shell/tests/shell-runner-test.rkt
 
   compare-rackmac:
     if: inputs.what == 'compare'
