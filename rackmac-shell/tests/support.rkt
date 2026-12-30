@@ -13,7 +13,7 @@
          (only-in "../host.rkt") (only-in "../assistant.rkt") (only-in "../claude-code.rkt") (only-in "../copied.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt") (only-in "../shortcuts.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
-         hold! let-go! type! text-in line-in unsaved? file-of close-all! open-views messages copies
+         hold! let-go! refusing type! text-in line-in unsaved? file-of close-all! open-views messages copies
          part-folder load-approved! with-provider start-shell! run-until-ready)
 
 ;; ---- Rackmac ----------------------------------------------------------------------------------------
@@ -32,6 +32,9 @@
   (run! #f 'which-system)
   (unregister! probe)
   (unless (and seen (eq? seen (current-files-backend))) (error "a command would reach the real system: see isolated.rkt")))
+
+;; The name of the button that refuses, in a window of refusal.rkt's: on a Mac the question's words are part of it.
+(define (refusing shown) (regexp (string-append "^" (regexp-quote shown) "([.]|$)")))
 
 ;; ---- the person's files -----------------------------------------------------------------------------
 

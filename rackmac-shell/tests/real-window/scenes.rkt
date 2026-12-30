@@ -438,7 +438,7 @@
     (key! 'enter))
   (define (asked!)
     (define w (until "the question" permission-window))
-    (until "the question to have the keyboard" (lambda () (and (window-active? w) (equal? (with-keyboard w) "Don\u2019t Allow"))))
+    (until "the question to have the keyboard" (lambda () (and (window-active? w) (regexp-match? #rx"^Don\u2019t Allow([.]|$)" (or (with-keyboard w) "")))))   ; on a Mac the question follows in the name
     (sleep 0.3)
     w)
   (define (over!) (until "the question to be gone" (lambda () (not (permission-window)))))
@@ -454,6 +454,12 @@
   (key! 'escape)
   (over!)
   (check "Escape allows nothing" (zero? (allowed)))
+  ;; the red button of macOS, above what the window shows
+  (when (eq? (system-type) 'macosx)
+    (fetch!)
+    (click! (asked!) 16 -15)
+    (over!)
+    (check "closing the question allows nothing" (zero? (allowed))))
   (text-is! view "")
   (fetch!)
   (define w (asked!))

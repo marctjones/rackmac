@@ -221,7 +221,7 @@
   ;; a copy is not Rackmac's own, so what it has opened is asked about first (docs/TRUST.md §17)
   (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(() () ()))
   (until "the question" permission-window)
-  (click! (find (permission-window) #:role 'button #:name "Don\u2019t Allow"))
+  (click! (find (permission-window) #:role 'button #:name (refusing "Don\u2019t Allow")))
   (turns)
   (set-level! 'network 'never) (set-level! 'others 'never)
   (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(((open-url "https://example.com/")) () ()))

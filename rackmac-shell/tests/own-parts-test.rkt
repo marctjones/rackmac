@@ -92,7 +92,7 @@
   (press-button (asking-window) "Allow and Turn On")
   (until "why not" (lambda () (says? (asking-window) #rx"It could not be turned on")))
   (check-true (question? (part-question at)))
-  (press-button (asking-window) "Not Now"))
+  (press-button (asking-window) (refusing "Not Now")))
 
 (test-case "what is wrong in a part's program leads to its line, wherever the person is told of it"
   (define at (build-path (parts-folder) "wrong"))
@@ -108,7 +108,7 @@
   (until "the button" (lambda () (says? (asking-window) "Go to Line 4")))
   (press-button (asking-window) "Go to Line 4")
   (until "line 4" (at-line 4))
-  (press-button (asking-window) "Not Now")
+  (press-button (asking-window) (refusing "Not Now"))
   (close-all!)
   ;; one that was allowed and fails when it starts: from the message, and from the Parts window
   (write! "(provide start)" "(define (start grants)" "  (define its (hash))" "  (list" "    (hash-ref its 'gone)))")
@@ -134,7 +134,7 @@
   (question!)
   (check-true (says? (asking-window) #rx"also asks to:"))
   (check-true (says? (asking-window) (request-words '(clipboard-read))))
-  (press-button (asking-window) "Not Now")
+  (press-button (asking-window) (refusing "Not Now"))
   (check-false (command? 'paste-as-quotation))
   (check-equal? (state-of 'quotation) 'not-allowed)
   (load-with-approval! at #:owner shell)
@@ -148,7 +148,7 @@
   (question!)
   (check-true (says? (asking-window) #rx"New: "))
   (check-equal? (length (find-all (asking-window) #:role 'checkbox #:name #rx"New: ")) 1)
-  (press-button (asking-window) "Not Now")
+  (press-button (asking-window) (refusing "Not Now"))
   (check-true (command? 'paste-as-quotation) "the version that was allowed goes on")
   (withdraw! 'quotation)
   (delete-directory/files at))

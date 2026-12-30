@@ -138,7 +138,7 @@
   (until "the question" asking-window)
   (press-button (asking-window) "Allow and Turn On")
   (until "why not" (lambda () (says? (asking-window) #rx"It could not be turned on")))
-  (press-button (asking-window) "Not Now")
+  (press-button (asking-window) (refusing "Not Now"))
   (check-equal? (used 'text) '(shipped))
   (define hangs "(register! 'command 'hang (make-command 'hang (lambda (_) (let loop () (loop))) #:title \"Hang\" #:help \"Never ends.\"))")
   (display-to-file (string-replace good "(define (start _grants)" (string-append "(define (start _grants)\n" hangs)) (build-path path "main.rkt") #:exists 'truncate)
