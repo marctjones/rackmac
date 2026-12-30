@@ -25,6 +25,9 @@
   #:doc "A named set of key bindings.")
 
 (define (line command . keys) (cons keys (invocation-template command '())))
+;; A Mac's own menu bar holds the first single key of each command and takes it even as a later key of a row, so Ctrl+X Ctrl+S would be Find's Ctrl+S
+;; (marctjones/rally#732, #1084). There the commands whose keys end such rows have their Command key before those.
+(define (mac-first . keys) (if (eq? (system-type 'os) 'macosx) keys '()))
 (void
  (register! 'setting 'keys.preset (make-setting-spec 'keys.preset symbol? 'rackmac #:doc "Which set of key bindings is used." #:scopes '(everywhere)))
  (register! 'settings-item 'keys.preset
@@ -35,23 +38,24 @@
  ;; Rally's profile has what moves, selects, cuts, pastes and undoes in a text, and Open, Save As, Close and Quit, which are no commands here.
  ;; Of keys for one command the first is the one that is shown.
  (register! 'key-preset 'emacs
-            (list (line 'save "Ctrl+X" "Ctrl+S")
-                  (line 'find-command "Alt+X")
-                  (line 'find-in-text "Ctrl+S") (line 'find-in-text "Alt+%") (line 'find-previous "Ctrl+R")
-                  (line 'paste-earlier "Alt+Y")
-                  (line 'quick-open "Ctrl+X" "B") (line 'next-tab "Ctrl+X" "Right") (line 'previous-tab "Ctrl+X" "Left")
-                  (line 'next-pane "Ctrl+X" "O") (line 'show-library "Ctrl+X" "D")
-                  (line 'go-to-line "Alt+G" "G") (line 'go-to-line "Alt+G" "Alt+G")
-                  (line 'show-definition "Alt+.") (line 'go-back "Alt+,")
-                  (line 'what-does-this-do "Ctrl+H" "K") (line 'what-does-this-do "Ctrl+H" "F")
-                  (line 'run-this-definition "Ctrl+Alt+X")
-                  (line 'start-recording "Ctrl+X" "(") (line 'stop-recording "Ctrl+X" ")") (line 'play-recording "Ctrl+X" "E")
-                  (line 'next-misspelled "Alt+$")
-                  (line 'bigger-text "Ctrl+X" "Ctrl+=") (line 'smaller-text "Ctrl+X" "Ctrl+-") (line 'usual-text-size "Ctrl+X" "Ctrl+0")
-                  (line 'capture "Ctrl+C" "C") (line 'insert-link "Ctrl+C" "Ctrl+L")
-                  (line 'bold "Alt+O" "B") (line 'italic "Alt+O" "I")
-                  (line 'wordprocessor-bold "Alt+O" "B") (line 'wordprocessor-italic "Alt+O" "I") (line 'wordprocessor-underline "Alt+O" "U")
-                  (line 'slide-bold "Alt+O" "B") (line 'slide-italic "Alt+O" "I") (line 'slide-underline "Alt+O" "U"))))
+            (append (mac-first (line 'find-in-text "Mod+F"))
+                    (list (line 'save "Ctrl+X" "Ctrl+S")
+                          (line 'find-command "Alt+X")
+                          (line 'find-in-text "Ctrl+S") (line 'find-in-text "Alt+%") (line 'find-previous "Ctrl+R")
+                          (line 'paste-earlier "Alt+Y")
+                          (line 'quick-open "Ctrl+X" "B") (line 'next-tab "Ctrl+X" "Right") (line 'previous-tab "Ctrl+X" "Left")
+                          (line 'next-pane "Ctrl+X" "O") (line 'show-library "Ctrl+X" "D")
+                          (line 'go-to-line "Alt+G" "G") (line 'go-to-line "Alt+G" "Alt+G")
+                          (line 'show-definition "Alt+.") (line 'go-back "Alt+,")
+                          (line 'what-does-this-do "Ctrl+H" "K") (line 'what-does-this-do "Ctrl+H" "F")
+                          (line 'run-this-definition "Ctrl+Alt+X")
+                          (line 'start-recording "Ctrl+X" "(") (line 'stop-recording "Ctrl+X" ")") (line 'play-recording "Ctrl+X" "E")
+                          (line 'next-misspelled "Alt+$")
+                          (line 'bigger-text "Ctrl+X" "Ctrl+=") (line 'smaller-text "Ctrl+X" "Ctrl+-") (line 'usual-text-size "Ctrl+X" "Ctrl+0")
+                          (line 'capture "Ctrl+C" "C") (line 'insert-link "Ctrl+C" "Ctrl+L")
+                          (line 'bold "Alt+O" "B") (line 'italic "Alt+O" "I")
+                          (line 'wordprocessor-bold "Alt+O" "B") (line 'wordprocessor-italic "Alt+O" "I") (line 'wordprocessor-underline "Alt+O" "U")
+                          (line 'slide-bold "Alt+O" "B") (line 'slide-italic "Alt+O" "I") (line 'slide-underline "Alt+O" "U")))))
 
 (define (preset-lines name)
   (define preset (registry-lookup 'key-preset name))
@@ -94,7 +98,8 @@
               (signal-ref (registry-signal))
               (signal-ref own-now)
               (define from-preset
-                (for/fold ([all (hasheq 'find-in-panel '((control #\s)))]) ([l (in-list (preset-lines (signal-ref preset-now)))])
+                (for/fold ([all (hasheq 'find-in-panel (append (mac-first '(meta #\f)) '((control #\s))) 'cut (append (mac-first '(meta #\x)) '((control #\w))))])
+                          ([l (in-list (preset-lines (signal-ref preset-now)))])
                   (hash-update all (invocation-template-command (cdr l)) (lambda (so-far) (append so-far (list (keys->shortcut (car l))))) '())))
               (for/fold ([all from-preset]) ([l (in-list (own-keys-now))]) (hash-set all (car l) (map chord->shortcut (cdr l)))))
             #:equal? equal?))

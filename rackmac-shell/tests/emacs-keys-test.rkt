@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The setting for Emacs's shortcuts: off until it is chosen; then in the notes, the menus and the lists of keys at once, and gone again when it is turned off.
 (require "isolated.rkt" (except-in "support.rkt" type!) rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" find-key-profile shortcut->string)
+         (only-in "../../rally/rally/main.rkt" action? action-keys-now edit-menu find-key-profile shortcut->string)
          (only-in "../../rally/rally/editor.rkt" selection-main sel-range-from sel-range-to selection-single)
          (only-in "../../rally/rally/test.rkt" find-all press! type!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes) (only-in "../code-names.rkt") (only-in "../live-change.rkt") (only-in "../what-does-this.rkt") "../files.rkt" "../key-presets.rkt" "../keys.rkt" "../own-keys.rkt" "../palette.rkt" "../registry-changes.rkt" "../settings.rkt" "../shortcuts.rkt" "../window.rkt" "../workspace.rkt")
@@ -55,6 +55,16 @@
   (reads! "first line\nsecond linesecond line\nthird")
   (press (c #\/))
   (reads! "first line\nsecond line\nthird"))
+
+;; AppKit takes such a key before Rally hears it (marctjones/rally#732).
+(test-case "on a Mac no menu holds a key that ends a row"
+  (define actions (append (filter action? (all-actions)) (filter action? (edit-menu))))
+  (define keys (append (append-map action-keys-now actions) (list '((control #\x) (control #\w)))))
+  (define (steps k) (if (eq? (car k) 'sequence) (cdr k) (list k)))
+  (define later (append-map (lambda (k) (cdr (steps k))) keys))
+  (define held (filter-map (lambda (a) (findf (lambda (k) (null? (cdr (steps k)))) (action-keys-now a))) actions))
+  (check-true (pair? later))
+  (when mac? (for ([k (in-list held)]) (check-false (member k later) (format "~s" k)))))
 
 (test-case "keys in a row: Rackmac's commands, Rally's in the text, and Open, which is no command"
   (go! 0)
