@@ -336,13 +336,15 @@
   (define old (kept-now))
   ;; What the window shows from now on is where the next change of the person's begins.
   (define k (if (hash-empty? (kept-since old)) old (update-kept! (lambda (k) (struct-copy kept k [since (hasheqv)])))))
+  (define news? (not (eq? (kept-workspace k) (signal-peek workspace-signal))))
   (with-transaction
-    (define news? (not (eq? (kept-workspace k) (signal-peek workspace-signal))))
     (void (signal-set! workspace-signal (kept-workspace k))
           (signal-set! shown-signal (shown k)))
-    (when news?
-      (cond [typed? (stop-settling) (set! stop-settling (call-after settle-ms settle!))]
-            [else (settle!)]))))
+    (when (and news? (not typed?)) (settle!)))
+  ;; Outside the transaction: a timer that is set in one runs in it, after its end, and nobody hears of what it changes (Rally 0.71).
+  (when (and news? typed?)
+    (stop-settling)
+    (set! stop-settling (call-after settle-ms settle!))))
 
 ;; A command that asks the window (ask-window!) is about the document as it is, and not with what comes after the command. So what waits is not
 ;; shown while the window finds the answer, and what is selected then is the command's.

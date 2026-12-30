@@ -2,7 +2,7 @@
 ;; Typing does not wait for a command that takes long (rackmac #932): what is typed is seen at once and made in its turn, whatever others do to the
 ;; document meanwhile. The keys come as a person presses them, in a window that is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit rackcheck racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" focus! signal-peek window-content window-root)
+         (only-in "../../rally/rally/main.rkt" focus! signal-map signal-observe! signal-peek window-content window-root)
          (only-in "../../rally/rally/documents.rkt" document-kept document-save! document-set-close!)
          (only-in "../../rally/rally/editor.rkt" editor-state-text sel-range-head selection-cursor selection-main text-view-document text-view-select! text-view-selection
                   text-view-state-of text-view-state-selection text-view?)
@@ -253,3 +253,13 @@
     (run! view 'stop-recording)
     (begin0 (list (recorded-steps) (text-in view)) (close-all!)))
   (check-equal? (steps-of #t) (steps-of #f)))
+
+(test-case "what follows after the letters, such as the menus, hears of each time that somebody types"
+  (define view (open-text! "followed.txt" "one"))
+  (define heard #f)
+  (define stop (signal-observe! (signal-map (lambda (w) (document-record-value (view-record w view))) settled-signal) (lambda (value) (set! heard (text-of value)))))
+  (for ([said '("aone" "abone" "abcone")] [letter '("a" "b" "c")])
+    (keys! letter)
+    (until (format "~a to be heard of" said) (lambda () (equal? heard said))))
+  (stop)
+  (close-all!))
