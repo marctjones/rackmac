@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a screen reader says of a place in a document besides its text: the comments, tracked changes and notes. Rally says that a paragraph is a
 ;; heading, and its number or bullet. Entering a paragraph says how many of those it has, and entering one of them says it.
-(require racket/list racket/string rackmac/docx rackmac/text "comment-data.rkt" "format.rkt" "look.rkt" "paragraphs.rkt")
+(require racket/list racket/string rackmac/text "comment-data.rkt" "look.rkt")
 (provide what-is-heard heard-at)
 
 ;; text: that it was read from. marks: in no order.
