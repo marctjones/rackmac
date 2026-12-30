@@ -219,15 +219,16 @@
          (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))))))
 ;; Which commands apply as things are now: for all the items of one menu bar, toolbar or menu. Every letter that is typed asks this of every command in the menu bar and the
 ;; toolbar, and nearly always each answers as before. So the answers are one signal's value, and what an item shows is worked out again only when one of them is another.
-;; names: name -> #t, of the items. one: asks about one name, as answers do.
-(struct applying-commands (names answers one))
+;; names: name -> #t, of the items. one: asks about one name, as answers do. at-once: a signal of whether a command applies that does not wait until the person stops typing.
+(struct applying-commands (names answers one at-once))
 (define (applying-now #:target [target front-view] #:subject [subject subject-signal])
   (define names (make-hasheq))
   ;; what is set is in the registry too, and a command can apply by it
   (define (which) (which-apply (signal-ref settled-signal) (target) (signal-ref subject) (signal-ref (registry-signal))))
   (applying-commands names
                      (computed (lambda () (let ([applies? (which)]) (for/hasheq ([name (in-list (hash-keys names))]) (values name (applies? name))))))
-                     (lambda (name) ((which) name))))
+                     (lambda (name) ((which) name))
+                     (lambda (name) (computed (lambda () (signal-ref (registry-signal)) ((which-apply-at (signal-ref workspace-signal) (target) (signal-ref subject)) name))))))
 (define (applies-signal now name)
   (hash-set! (applying-commands-names now) name #t)
   ;; an item that came after the answers were given is asked about by itself
@@ -248,11 +249,13 @@
 ;; now: as applying-now gives it, for the same target and subject. target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.
 (define (command-action command source now #:icon [icon #f] #:target [target front-view] #:subject [subject subject-signal])
   (define name (shown-name command))
+  (define edit (and (memq name '(undo redo)) name))
   (action name (shown-title command)
           #:keys (map chord->shortcut (shown-chords command))
-          #:enabled? (applies-signal now name)
+          ;; Rally hears the key of an editing command here and nowhere after, so one that did not apply before the last letter was lost
+          #:enabled? (if edit ((applying-commands-at-once now) name) (applies-signal now name))
           ;; the standard editing commands of those names, which a focused field takes first
-          #:edit (and (memq name '(undo redo)) name)
+          #:edit edit
           #:icon icon
           #:run (lambda () (run-in-focus! (target) name #:source source #:subject (signal-peek subject)))))
 

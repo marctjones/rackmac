@@ -45,7 +45,7 @@
     (define (next!)
       (define more (rest (signal-peek left)))
       (signal-set! problem #f)
-      (if (null? more) (window-close! window) (signal-set! left more)))
+      (if (null? more) (close-over! window owner) (signal-set! left more)))
     ;; Approved for what the person left ticked, and loaded with that. When it cannot do without the rest, that was no answer: it is asked again.
     (define (allow! q allowed mine?)
       (define failed
@@ -65,7 +65,7 @@
     (define window
       (open-window (hear-stop! (signal-view #:grow 1 left (lambda (qs) (page (first qs) (and (memq (question-part (first qs)) known) #t) problem allow! next!))))
                    #:title "Allow a Part?" #:width 480 #:height 420 #:min-width 380 #:min-height 260 #:menu-bar? #f
-                   #:follow-appearance window-theme #:owner owner))
+                   #:follow-appearance window-theme #:owner owner #:on-close (lambda () (keyboard-back! owner))))
     (set! asking window)
     (window-to-front! window)))
 

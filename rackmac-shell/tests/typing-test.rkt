@@ -143,11 +143,11 @@
   (close-all!))
 
 (test-case "Undo right after the first letter takes it back, though the menus do not have the letter yet"
-  (define view (open-text! "at-once.txt" "one"))
+  (define view (open-text! "at-once.md" "one"))
   (caret! 3)
   (keys! "a")
   (until "the letter to be made" (lambda () (equal? (text-in view) "onea")))
-  (press! shell (list (if (eq? (system-type 'os) 'macosx) 'meta 'control) #\z))
+  (headless-window-key! shell #\z #:mods (list (if (eq? (system-type 'os) 'macosx) 'meta 'control)))
   (until "Undo to take it back" (lambda () (equal? (text-in view) "one")))
   (close-all!))
 
