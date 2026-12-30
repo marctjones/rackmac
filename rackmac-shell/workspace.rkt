@@ -12,7 +12,7 @@
 ;; kept beside the workspace until its turn comes (waiting.rkt, typing.rkt), and the texts are shown with it: shown-signal. The loop
 ;; waits for the interface thread in one case only, a recording that is played (ask-window!), and the window then answers while it waits.
 (require racket/async-channel racket/contract/base racket/list racket/treelist
-         (only-in "../rally/rally/main.rkt" call-soon signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction)
+         (only-in "../rally/rally/main.rkt" call-after call-soon signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction)
          (only-in "../rally/rally/dock.rkt" dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
          (only-in "../rally/rally/transfer.rkt" request-clipboard)
          (only-in "../rally/rally/editor.rkt" caret change-map-selection changes changes-map-pos make-selection sel-range-empty? sel-range-from sel-range-head sel-range-to
@@ -36,7 +36,10 @@
   [add-waiting! (-> view-id? exact-positive-integer? change? (or/c #f document-number?))]
   [waiting-change! (-> document-number? exact-positive-integer? any/c (values (or/c #f change?) (or/c #f exact-nonnegative-integer?)))]
   [drop-waiting! (-> document-number? exact-positive-integer? void?)]     ; one that was answered, if it is still there
-  [show-latest! (-> void?)]
+  ;; The same workspace for the menus and the toolbar, which ask of every command whether it applies there. While a person types it is an older one, so that a letter does
+  ;; not wait for that; a tenth of a second after the last one it is this one again. A command that is run asks for itself, so a key is never refused by the older one.
+  [settled-signal signal?]
+  [show-latest! (->* () (#:typed? boolean?) void?)]
   ;; What is typed in a field of a view and is not in its document yet, such as in a cell of a table, goes there. Whether it did, or there was none.
   [finish-typing! (-> view-id? boolean?)]
   [finish-typing-with! (-> (-> view-id? any/c) void?)]
@@ -322,13 +325,24 @@
 
 (define workspace-signal (signal (workspace-now) #:equal? eq?))
 (define shown-signal (signal (workspace-now) #:equal? eq?))
-(define (show-latest!)
+(define settled-signal (signal (workspace-now) #:equal? eq?))
+(define settle-ms 100)
+(define stop-settling void)
+(define (settle!)
+  (stop-settling)
+  (set! stop-settling void)
+  (void (signal-set! settled-signal (signal-peek workspace-signal))))
+(define (show-latest! #:typed? [typed? #f])
   (define old (kept-now))
   ;; What the window shows from now on is where the next change of the person's begins.
   (define k (if (hash-empty? (kept-since old)) old (update-kept! (lambda (k) (struct-copy kept k [since (hasheqv)])))))
   (with-transaction
+    (define news? (not (eq? (kept-workspace k) (signal-peek workspace-signal))))
     (void (signal-set! workspace-signal (kept-workspace k))
-          (signal-set! shown-signal (shown k)))))
+          (signal-set! shown-signal (shown k)))
+    (when news?
+      (cond [typed? (stop-settling) (set! stop-settling (call-after settle-ms settle!))]
+            [else (settle!)]))))
 
 ;; A command that asks the window (ask-window!) is about the document as it is, and not with what comes after the command. So what waits is not
 ;; shown while the window finds the answer, and what is selected then is the command's.
