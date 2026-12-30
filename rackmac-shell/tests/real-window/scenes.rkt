@@ -240,7 +240,7 @@
             [(> (- (now) t) 60000) (error 'typing "a letter did not come")]
             [else (sleep 0.003) (loop (if there? frame its-frame))]))
     (define took (- (now) t))
-    (when only-first? (printf "  ~a s: letter ~a: ~a ms; window's thread ~a, this one's polling and others ~a, memory ~a\n" (seconds t) next (round (inexact->exact took))
+    (when only-first? (printf "AT ~a ~a ~a\n" next t (current-inexact-milliseconds)) (printf "  ~a s: letter ~a: ~a ms; window's thread ~a, this one's polling and others ~a, memory ~a\n" (seconds t) next (round (inexact->exact took))
                                (- (current-process-milliseconds its-thread) own) (- (current-process-milliseconds) all (- (current-process-milliseconds its-thread) own)) (- (current-gc-milliseconds) collected)))
     (when (> took 100) (printf "  ~a s: letter ~a took ~a ms, ~a of it for memory\n" (seconds t) next (round (inexact->exact took)) (- (current-gc-milliseconds) collected)))
     (cond [(= next 20) (kill-thread looking)] [(and (< next 20) (> took 150)) (say-places)])
