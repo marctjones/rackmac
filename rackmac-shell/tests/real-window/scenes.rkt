@@ -253,7 +253,7 @@
   (printf "~a, typed at ~a s\n" (file-name-from-path path) (seconds (now)))
   (when only-first?
     (define took (for/list ([_ (in-range 12)]) (letter!)))
-    (printf "FIRST ~a: ten letters ~a ms, slowest ~a: ~a\n" (if (getenv "UNGROUPED") "old" "new") (round (apply + (take took 10))) (round (apply max took)) (map round took))
+    (printf "FIRST ~a: ten letters ~a ms, slowest ~a: ~a\n" (or (getenv "WHICH") "?") (round (apply + (take took 10))) (round (apply max took)) (map round took))
     (exit 0))
   (say "at once, and on without a pause" (for/list ([_ (in-range 900)]) (letter!)))
   (define pauses '(1 1.5 2 2.5 3 4 6 8))

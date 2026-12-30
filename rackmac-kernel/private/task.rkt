@@ -37,7 +37,7 @@
     (define worker
       (if (and parallel? (not (held? o)))
           (thread work #:pool 'own)
-          (parameterize ([current-thread-group background]) (thread work))))
+          (parameterize ([current-thread-group (if (getenv "UNGROUPED") (current-thread-group) background)]) (thread work))))
     (sync (thread-dead-evt worker)
           (semaphore-peek-evt (task-cancel t))
           (if r (active-run-stopped r) never-evt)
