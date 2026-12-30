@@ -38,6 +38,7 @@
           [(> (current-inexact-monotonic-milliseconds) end) (look! "failed") (error 'until "waited in vain for ~a" what)]
           [else (sleep 0.2) (loop)])))
 
+(define-runtime-path repository "../../..")
 (define application (build-path "/Applications" "Rackmac.app"))
 (define program (build-path application "Contents" "MacOS" "Rackmac"))
 (define (its-process)
@@ -46,6 +47,9 @@
 (define (system-events . lines)
   (run! "osascript" "-e" (string-join `("tell application \"System Events\" to tell process \"Rackmac\"" ,@lines "end tell") "\n")))
 (define (window-title) (string-trim (system-events "return name of window 1")))     ; the document that is in front
+(define (close-window! title)
+  (system-events (format "click (first button of window ~s whose subrole is \"AXCloseButton\")" title))
+  (until (format "~a to close" title) (lambda () (not (equal? (window-title) title)))))
 ;; Of the application's menu bar. A title may end with an ellipsis.
 (define (choose! menu item)
   (void (system-events "set frontmost to true" (format "click menu item ~s of menu 1 of menu bar item ~s of menu bar 1" item menu))))
@@ -90,6 +94,7 @@ SWIFT
 ;; Saves until the file is so: what is in the file is what was in the window.
 (define (saved-as what ok?) (until what (lambda () (press! "s" "command down") (sleep 0.5) (ok?))))
 
+(define settings-file (build-path (app-dirs-config (app-paths "Rackmac")) "settings.rktd"))
 ;; Rackmac says itself when a start is over (launch.rkt): its mark goes two seconds after the window opened.
 (define mark (build-path (app-dirs-data (app-paths "Rackmac")) "starting"))
 (define (start! . arguments)
@@ -222,8 +227,23 @@ SWIFT
    (lambda () (until "the result" (lambda () (string-contains? (words-on-screen) "six 42"))) (look! "console"))
    ;; closed also after a failure, so that the next case has its own window in front
    (lambda ()
-     (system-events "click (first button of window \"Racket Console\" whose subrole is \"AXCloseButton\")")
-     (until "the console to close" (lambda () (not (equal? (window-title) "Racket Console")))))))
+     (close-window! "Racket Console"))))
+
+(test-case "a click on a theme in Settings gives it to the window, and Settings keeps it"
+  (define (kept? id) (regexp-match? (format "[(]window[.]theme ~a[)]" id) (hash-ref (file->value settings-file) 'settings-text "")))
+  (press! "," "command down")
+  (until "Settings" (lambda () (equal? (window-title) "Settings")))
+  (press! "f" "command down")
+  (sleep 1)
+  (system-events "keystroke \"berry\"")
+  (until "the themes" (lambda () (string-contains? (words-on-screen) "Forest")))
+  (void (words-on-screen "Forest"))
+  (until "the theme to be kept" (lambda () (kept? "forest")))
+  (sleep 1)
+  (look! "theme")
+  (void (words-on-screen "Rally"))
+  (until "the usual theme again" (lambda () (not (kept? "forest"))))
+  (close-window! "Settings"))
 
 (test-case "it uses nothing of Racket or of Rackmac's source on this machine"
   (define open-files (string-split (run! "lsof" "-Fn" "-p" (its-process)) "\n"))
@@ -248,9 +268,62 @@ SWIFT
   (look! "second-start")
   (quit!))
 
+;; On another computer somebody else could put a file there. fs_usage says which paths the system was asked for, those that there are not too; of a long one it
+;; says the end only.
+(test-case "it looks for nothing where the computer that built it had it"
+  (define asked (build-path documents "asked.txt"))
+  (define-values (tracing _out in _errors)
+    (call-with-output-file asked (lambda (out) (subprocess out #f 'stdout (find-executable-path "sudo") "-n" "fs_usage" "-w" "-f" "filesys"))))
+  (close-output-port in)
+  (sleep 3)
+  (dynamic-wind
+   void
+   (lambda ()
+     (start!)
+     (for ([name (in-list '("Agreement.docx" "Leaflet.pdf"))])
+       (run! "open" "-a" (path->string application) (path->string (build-path documents name)))
+       (until name (lambda () (equal? (window-title) name)))
+       (sleep 3))
+     (quit!))
+   (lambda () (run "sudo" "-n" "killall" "fs_usage") (sync/timeout 10 tracing)))
+  (define its (filter (lambda (line) (regexp-match? #rx" Rackmac[.][0-9]+ *$" line)) (file->lines asked)))
+  (define (with words) (filter (lambda (line) (string-contains? line words)) its))
+  (define libraries (filter (lambda (line) (regexp-match? #rx"lib[^ /]*[.]dylib" line)) its))
+  (say "~a lines of ~a are of Rackmac, ~a of them of libraries" (length its) (length (file->lines asked)) (length libraries))
+  (check-pred pair? (filter (lambda (line) (regexp-match? #rx"Rackmac[.]app/.*librally_" line)) libraries))
+  ;; its own, or the system's. A name alone is looked for in the folder it was started in, which the next one is about, and in two more that macOS adds
+  (check-equal? (filter (lambda (line) (and (regexp-match? #rx" /[^ ]*lib[^ /]*[.]dylib" line) (not (regexp-match? #rx"Rackmac[.]app/|/usr/lib/|/System/| /usr/local/lib/[^/]*$| /[^/]*$" line)))) libraries) '())
+  (check-equal? (append (with "rackmac-package") (with (path->string (simple-form-path repository)))) '()))
+
+;; Started from a terminal, or by Claude Code in the folder of a project, it is in a folder where somebody else may have put a library with a name that is asked for. The one here
+;; says that it was loaded. Racket alone, which goes by the current folder, shows that the library works.
+(test-case "it loads no library from the folder it is started in"
+  (define folder (make-temporary-directory "planted-~a"))
+  (define loaded (build-path folder "loaded.txt"))
+  (define source (build-path folder "planted.c"))
+  (display-to-file (format "#include <stdio.h>\n__attribute__((constructor)) static void f(void) { FILE *o = fopen(~s, \"a\"); if (o) { fputs(\"loaded \", o); fclose(o); } }\n" (path->string loaded)) source)
+  (make-directory* (build-path folder "@loader_path"))
+  (for ([name (in-list '("libobj.dylib" "libobjc.dylib" "libicucore.dylib" "libcrypto.3.dylib" "@loader_path/libcrypto.3.dylib"))])
+    (run! "cc" "-dynamiclib" "-o" (path->string (build-path folder name)) (path->string source)))
+  (define (start-here! program . arguments) (parameterize ([current-directory folder]) (let-values ([(ok? said) (apply run program arguments)]) (say "~a ~a: ~a" program (if ok? "ended well" "failed") said))))
+  (start-here! "racket" "-l" "racket/base" "-l" "ffi/unsafe/objc")
+  (check-true (file-exists? loaded) "the library works")
+  (delete-directory/files loaded #:must-exist? #f)
+  (define script (build-path folder "script.rkt"))
+  (display-lines-to-file '("#lang racket/base" "(require ffi/unsafe/objc racket/file)" "(printf \"~a letters\" (string-length (file->string \"planted.c\")))") script)
+  (start-here! (path->string program) "--racket" "script.rkt")
+  (start-here! (path->string program) "--mcp")       ; its input is at its end
+  (define-values (process out in _errors) (parameterize ([current-directory folder]) (subprocess #f #f 'stdout program)))
+  (close-output-port in)
+  (define reader (thread (lambda () (copy-port out (current-output-port)))))
+  (until "the window" (lambda () (let-values ([(ok? said) (run "osascript" "-e" "tell application \"System Events\" to tell process \"Rackmac\" to return name of window 1")]) ok?)) #:seconds 120)
+  (sleep 3)
+  (quit!)
+  (sync/timeout 5 reader)
+  (check-false (file-exists? loaded) "a library of that folder was loaded"))
+
 ;; The assistant and the connection for Claude Code (rackmac #969), in the application as a person has it. The model is a server of the test's on this machine, which speaks
 ;; as Ollama does: so the settings, the request, the panel, the marks and the queue are all the application's own.
-(define settings-file (build-path (app-dirs-config (app-paths "Rackmac")) "settings.rktd"))
 (define (settings! . lines)
   (define all (file->value settings-file))
   (define text (hash-ref all 'settings-text "(rackmac-settings 1)"))
@@ -347,14 +420,46 @@ SWIFT
      (check-true (car (call "list_documents")))))
   (quit!))
 
+;; Org is not in the application (#1023). A person gets its folder as a zip file, puts it among their parts and starts Rackmac again.
+(test-case "Org from its zip file asks when Rackmac starts, and works once it is allowed"
+  (define zip (build-path pictures "org-part.zip"))
+  (run! "git" "-C" (path->string (simplify-path repository)) "archive" "--format=zip" "--prefix=org/" "-o" (path->string zip) "HEAD:extensions/org")
+  (define parts (build-path (app-dirs-config (app-paths "Rackmac")) "parts"))
+  (make-directory* parts)
+  (run! "ditto" "-xk" (path->string zip) (path->string parts))
+  (define plan (build-path documents "Plan.org"))
+  (display-lines-to-file '("* TODO Call the clerk" "* Costs" "| Item | Hours |" "|------+-------|" "| Draft | 3 |" "| Review | 2 |" "| Total | |" "#+TBLFM: @>$2=vsum(@2..@-1)") plan)
+  (start! (path->string plan))
+  (until "the question about the part" (lambda () (string-contains? (words-on-screen) "Allow and Turn On")))
+  (look! "org-asks")
+  (define allowed (current-inexact-monotonic-milliseconds))
+  (void (words-on-screen "Allow and Turn On"))
+  (define (menus) (system-events "return name of menu bar items of menu bar 1"))
+  (define (reopened?)      ; what was open before the part was on stays plain text (#1007)
+    (press! "w" "command down")
+    (sleep 1)
+    (press! "t" "command down" "shift down")
+    (sleep 2)
+    (string-contains? (menus) "Table"))
+  (until "the part to be on, and nothing asked any more" (lambda () (equal? (window-title) "Plan.org")) #:seconds 120)
+  (until "the file as Org" reopened? #:seconds 120)
+  (say "Org is on after ~a s" (round (/ (- (current-inexact-monotonic-milliseconds) allowed) 1000)))
+  (choose! "Table" "Calculate All Tables")
+  (saved-as "the total" (lambda () (regexp-match? #px"Total\\s*[|]\\s*5\\s*[|]" (file->string plan))))
+  (look! "org")
+  (quit!)
+  (start!)                 ; the next start asks nothing
+  (until "Org again" (lambda () (and (equal? (window-title) "Plan.org") (string-contains? (menus) "Table"))))
+  (quit!)
+  (delete-directory/files (build-path parts "org")))
+
 ;; What is new in Rackmac and needs a module, a program or a file that the application has to bring (rackmac #684, #681, #683, #1060, #692, #956, #1036).
-(define-runtime-path repository "../../..")
 (define copied (build-path (make-temporary-directory "within-~a") "Rackmac.app"))
 (test-case "a copy of it can have the tests"
   (run! "ditto" (path->string application) (path->string copied))
   (add-tests! (simplify-path repository) (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/app/rackmac-shell$" (path->string f))) (path-only f))))
 (for ([name (in-list '("console" "code-run" "note-code" "code-names" "own-definitions" "note-types" "passages" "printing" "paper" "wordprocessor" "word-import" "word-export" "web-export" "pdf-real" "assistant" "assistant-word" "assistant-sheet" "claude-code"
-                          "note-slides" "note-design" "open-slides" "format-limits" "late" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
+                          "note-slides" "note-design" "open-slides" "format-limits" "late" "theme" "live-change" "everyday-formatting" "lists-and-headings" "margins" "page-feet" "xlsx-made"))])
   (test-case (format "~a-test with the files and the program of the package" name)
     (define test (for/first ([f (in-directory copied)] #:when (regexp-match? #rx"/real-window/within-package[.]rkt$" (path->string f))) f))
     (define-values (ok? said)

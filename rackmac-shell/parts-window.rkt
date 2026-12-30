@@ -4,7 +4,7 @@
 ;; was pressed. What is done is done at once.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed focus! has-the-words? list-source list-view open-window row scroll-area signal signal-peek signal-ref
-                  signal-map signal-set! signal-view text text-field window-closed? window-content window-to-front!)
+                  signal-map signal-set! signal-view text text-field window-closed? window-content window-to-front! wrap-row)
          "../rackmac-kernel/main.rkt" "approvals.rkt" "error-place.rkt" "files.rkt" "live-change.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "own-definitions.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "shown-source.rkt" "start.rkt" "stop.rkt" "surface-text.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
@@ -108,7 +108,7 @@
           (let ([allowed (permissions-of id)])
             (and (pair? allowed) (note (string-append "You allowed it to: " (string-join (map request-words allowed) ". ") "."))))
           (and (own-part-problem p) (note (string-append "Last problem: " (own-part-problem p))))
-          (apply row #:gap 8
+          (apply wrap-row #:gap 8 #:line-gap 8
                  (append
                   (case state
                     [(on changed) (list (act "Load Again" on!) (act "Turn Off" (lambda () (turn-off-part! id))))]
