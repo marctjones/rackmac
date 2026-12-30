@@ -102,7 +102,10 @@
      (define of-version (if (and (eq? (system-type) 'macosx) (string=? name "perl")) (filter (lambda (p) (regexp-match? #px"/perl5[.][0-9]+$" (path->string p))) (directory-list "/usr/bin" #:build? #t)) '()))
      (define exe
        (first-program
-        (cond [windows? (list (string-append name ".exe"))]
+        (cond [(and windows? (string=? name "perl"))      ; the one that comes with Git needs what the sandbox does not give
+               (define on-path (find-executable-path "perl.exe"))
+               (cons (string->path "C:\\Strawberry\\perl\\bin\\perl.exe") (if (and on-path (not (regexp-match? #rx"(?i:usr.bin.perl)" (path->string on-path)))) (list on-path) '()))]
+              [windows? (list (string-append name ".exe"))]
               [(eq? (system-type) 'macosx) (append (for/list ([f (in-list '("/opt/homebrew/bin" "/usr/local/bin"))]) (build-path f name)) of-version (list name))]
               [else (list name)])
         language))
@@ -191,6 +194,8 @@
   (define-values (exe before read) (if problem (values #f #f #f) (program-for language)))
   (cond
     [problem (string-append "Code cannot be run safely on this computer, so it was not run. " problem)]
+    ;; seen with Ruby 3.3: even `ruby -v` breaks off there with an access violation
+    [(and (string=? language "ruby") (eq? (system-type) 'windows)) "Ruby cannot be run safely on Windows, since it does not start in the sandbox there. It was not run."]
     [(not exe) (format "~a was not found on this computer." (language-name language))]
     [(gives-away read private)
      => (lambda (folder) (format "The code was not run. To run it, ~a would have to see the folder ~a, which has files of yours." (language-name language) folder))]
@@ -210,7 +215,7 @@
                                          #:environment (cond [scratch (r-environment its-home scratch (in-folder "start.R"))]
                                                              ;; node does not start when it may not read the system's settings of OpenSSL
                                                              [(and (string=? language "javascript") (not (eq? (system-type) 'windows))) '(("OPENSSL_CONF" . "/dev/null"))]
-                                                             [(string=? language "ruby") (list (cons "GEM_PATH" (string-join (map path->string (gems-of exe)) (if (eq? (system-type) 'windows) ";" ":"))))]
+                                                             [(string=? language "ruby") (list (cons "GEM_PATH" (string-join (map path->string (gems-of exe)) ":")))]
                                                              [else '()])
                                          #:memory-limit most-megabytes))
               folder))]))
@@ -291,7 +296,12 @@
              (if ended (car ended) (watch))])))
   (worker-kill! w)
   (void (sync/timeout 2 reading))
-  (values (words) (or why (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory."))))
+  (define status (if why 0 (subprocess-status (worker-subprocess w))))
+  (define printed (words))
+  (values printed (or why
+                      (and (eq? #t (worker-memory-limited? w)) "Stopped, since it used too much memory.")
+                      ;; a language says itself what went wrong, unless it did not even start
+                      (and (exact-integer? status) (not (zero? status)) (string=? printed "") (format "It ended with the code ~a and printed nothing." status)))))
 
 ;; Writes to `kept` what comes from the two ports, in the order that it comes, until both have ended or it is more than is read. What was printed goes before
 ;; what was printed as errors when both are there, and each begins on a line of its own. news: a semaphore to post for each piece.

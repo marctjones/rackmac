@@ -27,6 +27,8 @@
   (define secret (path->string (build-path here "beside.txt")))
   (define (sandboxed language text) (define done (make-channel)) (run-code language text #:on-end (lambda (printed why) (channel-put done (list printed why)))) (or (sync/timeout 90 done) '("" "no end")))
   ;; On Windows node tries for ever to make the pipes to a program that it starts, which it may not make in the sandbox; so none are asked for here. In a block, the limit of time ends it.
+  (let ([r (sandboxed "javascript" "process.exit(3)")])
+    (unless (regexp-match? #rx"was not found|cannot be run safely" (or (second r) "")) (check-equal? r '("" "It ended with the code 3 and printed nothing."))))
   (for ([its (in-list
               `(("javascript" ,(format "console.log(6 * 7);\nconst no = (what, go) => { try { go(); console.log('YES') } catch (e) { console.log('no ' + what) } };\nno('file', () => require('fs').readFileSync(~s));\nno('program', () => require('child_process').execFileSync(process.execPath, ['-v'], { stdio: 'ignore' }))" secret))
                 ("ruby" ,(format "def no(what)\n  yield\n  puts 'YES'\nrescue SystemCallError\n  puts \"no #{what}\"\nend\nputs 6 * 7\nrequire 'json'\nJSON.generate(Gem::Specification.count)\nno('file') { File.read(~s) }\nno('program') { `/bin/ls` }" secret))
