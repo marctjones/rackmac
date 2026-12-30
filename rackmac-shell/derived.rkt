@@ -10,6 +10,7 @@
          "../rackmac-kernel/main.rkt" (only-in "derive-again.rkt" on-derive-again!) "entries.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide derived derived? derived-compute derived-pause derived-of derived-when derived-paper?
          (contract-out
+          [pause-after (-> (>=/c 0) (>=/c 0))]        ; how long the text has to rest before what took so long is computed again, in milliseconds
           ;; For what cannot wait until it is there, such as a page to print. done: is given the record with all that is computed from it for paper computed now, on the window's thread.
           [with-derived-for-paper! (-> document-record? workspace? (-> document-record? any) void?)]))
 
@@ -24,7 +25,7 @@
 
 ;; Of one value of one document. asked: the version it was last wanted for, and entry: by which entry, since another of the same name may give
 ;; something else. ask: is another each time it is wanted, also of the same version by the same entry (derive-again!). computing?: whether a task is at it; there is never more than one. took: how many
-;; milliseconds the last one took, and the next waits for a pause at least as long, so that in a long document it is not begun after every key. Only Rally's interface thread uses these.
+;; milliseconds the last one took, and the next waits for a pause that goes by it (pause-after). Only Rally's interface thread uses these.
 (struct job (asked entry ask computing? took) #:transparent)
 (define (asked? j version e) (and (eqv? (job-asked j) version) (eq? (job-entry j) e)))
 (define jobs (hash))   ; (cons document name) -> job
@@ -63,9 +64,14 @@
       (set-job! key (job version e ask (job-computing? j) (job-took j)))
       (unless (job-computing? j) (compute-after-pause! key e ask)))))
 
+;; What a part computes takes turns from the letters that are typed meanwhile. In a long document it is therefore not begun between two keys, which are some 100 to 300 ms apart,
+;; but once the person has stopped: after four times as long as it takes, up to half a second, and never sooner than it takes. What shows already moves with the text until then.
+(define longest-pause 500)
+(define (pause-after took) (max took (min (* 4 took) longest-pause)))
+
 (define (compute-after-pause! key e ask)
   (define last-took (let ([j (hash-ref jobs key #f)]) (if j (job-took j) 0)))
-  (void (call-after (max (derived-pause (entry-value e)) last-took)
+  (void (call-after (max (derived-pause (entry-value e)) (pause-after last-took))
                     (lambda ()
                       (define j (hash-ref jobs key #f))
                       (when (and j (eq? (job-ask j) ask) (not (job-computing? j))) (compute! key e ask))))))
