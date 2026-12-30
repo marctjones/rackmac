@@ -209,14 +209,15 @@
 
 ;; ---- as Rally's actions -----------------------------------------------------------------------------
 
-;; Tells of a command whether it applies there. Commands with the same condition are asked once.
-(define (commands-apply ctx)
+;; Tells of a command whether it applies there: #t, #f, or the limit that it has there. Commands with the same condition are asked once.
+(define (commands-answer ctx)
   (define answers (make-hash))     ; condition -> boolean
   (define limit (limits-at ctx))
   (lambda (c)
     ;; a condition that fails has been reported by the kernel; its command does not apply
-    (and (not (limit (command-name c)))
-         (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))))))
+    (or (limit (command-name c))
+        (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))))))
+(define (commands-apply ctx) (let ([answer (commands-answer ctx)]) (lambda (c) (eq? (answer c) #t))))
 ;; Which commands apply as things are now: for all the items of one menu bar, toolbar or menu. Every letter that is typed asks this of every command in the menu bar and the
 ;; toolbar, and nearly always each answers as before. So the answers are one signal's value, and what an item shows is worked out again only when one of them is another.
 ;; An answer is #t, #f, or an off-because with what the command's limit says, which Rally shows and says to assistive technology.
@@ -242,15 +243,12 @@
   (car last-asked))
 (define (which-apply-at w view subject)
   (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject subject))
-  (define applies? (commands-apply ctx))
-  (define limit (limits-at ctx))
+  (define answer-of (commands-answer ctx))
   (define answers (make-hasheq))
   (define (answer name)
     (define found (resolve 'command name (context-scope ctx)))
-    (cond [(not found) #f]
-          [(applies? (entry-value found)) #t]
-          [(limit name) => (lambda (l) (off-because (command-limit-why l)))]
-          [else #f]))
+    (define its (and found (answer-of (entry-value found))))
+    (if (command-limit? its) (off-because (command-limit-why its)) its))
   (lambda (name) (hash-ref! answers name (lambda () (answer name)))))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))

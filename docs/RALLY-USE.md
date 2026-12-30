@@ -21,6 +21,9 @@ libraries searched for each public name of Rally's that they do not use. The rep
 | Nothing kept the display on during a talk | `keep-awake!` | It stays on until the show ends |
 | `note-drawings.rkt` worked out a wide diagram anew in a smaller size | `call-with-transform` | A few lines less |
 
+Before and after on the same cloud machine, in turn, without a window (`rackmac-shell/bench`): the start took 2.2 to 3.1 s both times, 2.66 and 2.64 s on average of four; a key in a new document 5 ms, and one in a text of 200 pages
+holds the window for 1.2 to 1.6 ms, both as before.
+
 ## 3. Worth doing, and larger
 
 | What | Now | With Rally | Costs | Recommended |
