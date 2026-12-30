@@ -63,7 +63,8 @@ What can be improved, in order of gain:
 
 | | Gain for a letter | How sure | Whose |
 |---|---|---|---|
-| **Partly done** in Rally 0.65 and 0.68: it still meets somebody who begins to type just after a pause, or types for minutes without one (rally #733). The full collection waits until the person pauses | the letter of 0.3 to 0.5 s | [measured](../studies/redesign/results/cloud-typing-freezes-2026-12-30.txt) | Rally's |
+| **Nearly done** in Rally 0.65 to 0.72. The full collection waits until the person pauses. It still meets somebody who types from the moment a long Word file opens, without a pause, once after some 30 s (rally #745) | the letter of 0.3 to 0.5 s, on GitHub's Mac 1 s | [measured](../studies/redesign/results/cloud-releases-2026-12-30.txt) | Rally's |
+| Open: the first two or three letters right after a long Word file opens. Tried and taken back: the menus wait for several of the opening's results | 0.3 to 1 s on GitHub's Mac, once an opening | measured; the menus' change gave nothing | not known: a collection comes just before, and Rackmac works out menus, toolbar and pages for the first time |
 | **Done** in Rally 0.65. GTK gets only the strips that changed | about 6 ms | measured by the Rally project, in a trial | Rally's |
 | **Done** in Rally 0.68. The numbers of lists are not worked out for the whole text again | 4 ms in a Word file with 155 items | measured | Rally's |
 | The page is not laid out twice, for the caret and for the frame | 1 to 2 ms on pages | estimate; the Rally project expects little | Rally's |
@@ -145,6 +146,25 @@ What is left is mostly Rally's: the wait for a full collection, what GTK draws a
 Rackmac will not reach LibreOffice's start or memory this way, nor Emacs's. Racket and Rally alone take 0.8 s and 133 MB of heap. LibreOffice is compiled code without a compiler inside.
 Emacs is as programmable as Rackmac, and starts from a picture of its memory that was made when it was built, and has no pages, sheets or slides.
 Racket has no such picture, so its modules are loaded one by one at every start.
+
+### Over the releases
+
+[Measured again on 30 December](../studies/redesign/results/cloud-releases-2026-12-30.txt), each version on the same machines, with develop at b972a709 on Rally 0.72.
+
+| | 0.3.0 | 0.4.0 | 0.8.0 | 0.9.0 test5 | Now | LibreOffice | Emacs |
+|---|---|---|---|---|---|---|---|
+| Start, nothing open | 1.1 s | 4.6 s | 4.8 s | 1.9 s | 1.9 s | 0.8 s | 0.3 s |
+| Memory, nothing open | 318 MB | 610 MB | 627 MB | 408 MB | 390 MB | 251 MB | 103 MB |
+| A letter in long plain text, usual | 65 ms | 52 ms | 42 ms | 12 ms | 12 ms | 5 ms | 5 ms |
+| The slowest there | 0.33 s | 1.5 s | 1.5 s | 0.37 s | 0.05 s | 0.02 s | 0.03 s |
+| A letter in a long Word file, usual | | 37 ms | 36 ms | 20 ms | 19 ms | 5 ms | |
+| The slowest there | | 3.3 s | 4.4 s | 0.53 s | 0.11 s | 0.29 s | |
+| Runs with a letter over 0.25 s there | | 16 of 16 | 16 of 16 | 8 of 16 | 0 of 16 | 1 of 16 | |
+| Saving a long Word file | | 1.6 s | 1.4 s | 0.27 s | 0.26 s | 0.28 s | |
+| Saving a deck | | 1.2 s | 1.3 s | 0.21 s | 0.21 s | 0.53 s | |
+| Saving 20,000 rows | | 1.4 s | 1.5 s | 1.3 s | 1.3 s | 0.6 s | |
+| The first sheet opened after a start | | 1.7 s | 1.7 s | 2.6 s | 2.1 s | 1.5 s | |
+| A turn of the wheel in a long Word file | | 25 ms | 25 ms | 8 ms | 8 ms | 16 ms | |
 
 ## 7. How it was measured
 
