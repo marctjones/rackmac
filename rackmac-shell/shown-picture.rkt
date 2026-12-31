@@ -2,10 +2,12 @@
 ;; A picture file's bytes as what is drawn, pixels or an SVG drawing: for the pictures a person opens (pictures.rkt), those in notes (text-picture.rkt), in .docx files
 ;; (docx.rkt) and on slides (slide-pictures.rkt).
 (require racket/contract/base racket/math
-         (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! gfx-backing-scale gfx? picture-size picture? read-picture render-picture) "late.rkt")
+         (only-in "../rally/rally/draw.rkt" draw-image-scaled! gfx-backing-scale gfx? picture-size picture? render-picture)
+         (only-in "../rackmac-elements/picture-reading.rkt" decoded-picture) "late.rkt" "picture-head.rkt")
 (require-late "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-drawing?)
 (require-late "svg-paint.rkt" paint-svg! read-svg-picture svg-picture-drawing svg-picture-heavy? svg-picture-whole? svg-picture?)
 (provide
+ picture-extent
  (contract-out
   ;; levels: the picture, then each half as large as the one before. Drawing one much smaller than it is leaves pixels out, so the level nearest
   ;; above the size it shows at is drawn. drawing: of an SVG file, or #f; with one there may be no levels, since it is drawn sharp at every size.
@@ -13,7 +15,7 @@
     #:omit-constructor]
   [draw-shown! (-> gfx? shown-picture? real? real? (>/c 0) (>/c 0) void?)]          ; in this box, which has its shape
   [with-levels (-> shown-picture? shown-picture?)]                                   ; as pixels, for what can draw nothing else
-  ;; It takes its time, and Rally does one at a time. exn:fail:user says why it cannot be shown.
+  ;; It takes its time. exn:fail:user says why it cannot be shown.
   [read-shown (-> bytes? shown-picture?)]
   [drawing-file? (-> bytes? boolean?)]                                               ; whether it is no pixels but a drawing, by how it begins
   ;; The same picture with other levels.
@@ -26,8 +28,6 @@
   [most-pixels exact-positive-integer?]
   ;; How many of its pixels stand for one of the screen's units, each way: 2 or 3 for a PNG file that says so, as a screenshot of a sharp screen does, and else 1.
   [picture-density (-> bytes? (or/c 1 2 3))]
-  ;; Its width and height, from the file's header alone, or #f.
-  [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]
   ;; Which of so many halvings has enough pixels for a zoom, which is how many of the screen's units one of the picture's pixels takes.
   [level-for (-> (and/c real? positive?) exact-positive-integer? exact-nonnegative-integer?)]))
 
@@ -79,13 +79,12 @@
      (define-values (finest _high) (picture-size (vector-ref levels 0)))
      (draw-image-scaled! g (vector-ref levels (level-for (/ (* w (gfx-backing-scale g)) finest) (vector-length levels))) x y w h)]))
 (define (read-whole bytes)
-  (define p
-    (parameterize ([current-picture-limit most-pixels])
-      (read-picture bytes #:too-large
-                    (lambda (wide high)
-                      (raise-user-error (format "This picture has ~a \u00D7 ~a pixels. Rackmac shows pictures of up to ~a million pixels." wide high (quotient most-pixels 1000000)))))))
-  (unless p (raise-user-error "This picture cannot be shown. It is damaged."))
-  p)
+  (define its (decoded-picture bytes most-pixels))
+  (cond
+    [(pair? its)
+     (raise-user-error (format "This picture has ~a \u00D7 ~a pixels. Rackmac shows pictures of up to ~a million pixels." (car its) (cdr its) (quotient most-pixels 1000000)))]
+    [its its]
+    [else (raise-user-error "This picture cannot be shown. It is damaged.")]))
 (define (shown-of p #:missing [missing '()])
   (define-values (wide high) (picture-size p))
   (shown-picture wide high (levels-of p wide high) #f missing))
@@ -124,14 +123,5 @@
   (define inch (and said (* said 0.0254)))
   (define (near? n) (and inch (< (abs (- inch n)) 1)))
   (cond [(or (near? 144) (near? 192)) 2] [(or (near? 216) (near? 288)) 3] [else 1]))
-;; Kept for as long as somebody has the bytes: Rally does one thing at a time, and a command cannot wait while it writes a large picture.
-(define extents (make-weak-hasheq))
-(define (picture-extent bytes)
-  (define (look)
-    (define found (parameterize ([current-picture-limit 1]) (read-picture bytes #:too-large cons)))
-    (define extent (if (picture? found) (cons 1 1) found))
-    (hash-set! extents bytes extent)
-    extent)
-  (hash-ref extents bytes look))
 (define (level-for zoom count)
   (let halve ([level 0] [size 1/2]) (if (and (< (add1 level) count) (>= size zoom)) (halve (add1 level) (/ size 2)) level)))

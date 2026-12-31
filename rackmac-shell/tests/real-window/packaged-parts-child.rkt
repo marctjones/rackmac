@@ -1,0 +1,40 @@
+#lang racket/base
+;; Run by the packaged program with --racket (packaged-parts-test.rkt), with the application's modules: turns the part in RACKMAC_PART on as somebody else's, for a person whose folders are in
+;; RACKMAC_PERSON, runs its command, and writes what came of it into the file that RACKMAC_SAID names.
+(define app (simplify-path (build-path (car (current-library-collection-paths)) 'up)))
+(define ((from . file) name) (dynamic-require (apply build-path app file) name))
+(define (variable name) (or (getenv name) (error name "is not set")))
+(define (folder name) (build-path (variable "RACKMAC_PERSON") name))
+(module+ main
+  (((from "rackmac-shell" "program.rkt") 'run-by!) (string->path (variable "RACKMAC_PROGRAM")) '("--racket") (string->path (variable "RACKMAC_APPLICATION")))
+  (define paths (from "rally" "rally" "platform" "paths.rkt"))
+  ((paths 'current-paths-backend) ((paths 'make-test-paths-backend) (folder "person")))
+  (define rally (from "rally" "rally" "main.rkt"))
+  (define step! ((from "rally" "rally" "private" "windows" "window.rkt") 'run-host-step!))
+  (define kernel (from "rackmac-kernel" "main.rkt"))
+  (define shell (from "rackmac-shell" "workspace.rkt"))
+  (define apart (from "rackmac-shell" "apart" "stand-in.rkt"))
+  (void ((rally 'screens)))      ; starts the host that has no windows
+  ((from "rackmac-shell" "start.rkt") #f)
+  (for ([f '("host.rkt" "copied.rkt" "assistant.rkt" "window.rkt")]) ((from "rackmac-shell" f) #f))      ; so that every shipped part finds what it adds to
+  ((apart 'run-strangers-apart!))
+  (void (((from "rackmac-shell" "start.rkt") 'start-parts!) #:file (folder "kernel.rktd") #:kept-in (folder "kept") #:safe? #f))
+  (define part (folder "capitals"))
+  (make-directory part)
+  (for ([f '("part.rktd" "main.rkt")]) (copy-file (build-path (variable "RACKMAC_PART") f) (build-path part f)))
+  (define question ((kernel 'part-question) part))
+  (void ((kernel 'load-part-again!) part #:from 'person #:approval ((kernel 'answer-question!) question ((kernel 'question-requests) question))))
+  (define end (+ (current-seconds) 60))
+  (let loop ()
+    (step!)
+    (unless (or (pair? ((kernel 'registry-entries) 'command 'capitals)) (> (current-seconds) end)) (sleep 0.02) (loop)))
+  (call-with-output-file (folder "note.txt") (lambda (out) (void (write-string "dear jo" out))))
+  (define note (((from "rackmac-shell" "files.rkt") 'open-file!) (folder "note.txt")))
+  ((shell 'update-view!) note #:selection (((from "rally" "rally" "editor.rkt") 'selection-single) 0 7))
+  (void ((shell 'run!) note 'capitals))
+  (define text (from "rackmac-kernel" "part" "text.rkt"))
+  (define its
+    (list 'problem ((kernel 'apart-problem)) 'programs (length ((apart 'programs-now)))
+          'text ((text 'rope->string) ((text 'document-text) ((kernel 'document-record-value) ((shell 'view-record) ((kernel 'current-workspace)) note))))))
+  (call-with-output-file (variable "RACKMAC_SAID") (lambda (out) (write its out)))
+  (exit 0))

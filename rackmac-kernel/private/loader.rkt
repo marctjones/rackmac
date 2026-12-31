@@ -2,7 +2,7 @@
 ;; Loading a part (docs/REDESIGN.md §3.3): its manifest is read as data, its compartment and grants are made, and only then
 ;; is anything of it compiled or run.
 (require racket/match
-         "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "log.rkt" "owning.rkt" "permission.rkt" "part.rkt" "places.rkt" "register.rkt" "trying.rkt")
+         "ambient.rkt" "apart.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "log.rkt" "owning.rkt" "permission.rkt" "part.rkt" "places.rkt" "register.rkt" "trying.rkt")
 (provide load-part! load-source! compile-shipped! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
 
 ;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
@@ -43,8 +43,6 @@
   (define manifest (part-source-manifest written))
   (define id (part-manifest-id manifest))
   (when (turned-off? id) (raise-refused "~a is turned off, because it failed too often" id))
-  (unless (eq? (part-manifest-compartment manifest) 'language)
-    (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id (part-manifest-compartment manifest)))
   (when (and approval (not (equal? (approval-hash approval) (part-source-hash written))))
     (raise-refused "~a has changed since it was approved" id))
   (define own? (and approval (current-home) (not (eq? from 'shipped)) (let ([its (own-part-in (home-kernel-file) written path)]) (and its (owned-known? its written)))))
@@ -55,13 +53,15 @@
                          [else '()]))
   (define given (filter (lambda (q) (member q approved)) asked))
   (check-name-is-free manifest path from given)
-  (define libraries (part-libraries written given))
+  (define apart? (and (current-home) (not (eq? from 'shipped)) (runs-apart? (part-manifest-compartment manifest) own? approved)))
+  (check-place manifest apart? given)
+  (define libraries (if apart? (hasheq) (part-libraries written given)))
   ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
-  (define ordinary? (and (member '(full) given) (ordinary-part? written)))
+  (define ordinary? (and (not apart?) (member '(full) given) (ordinary-part? written)))
   (define load-ms (limits-load-ms limits))     ; for starting it, and for compiling the first of it
   (define live? (or changeable? (not (eq? from 'shipped))))   ; its definitions can be changed while it runs, and an error names its line
   (define ours? (and (current-home) (eq? from 'shipped) (not live?)))
-  (define kept (and (not ordinary?)
+  (define kept (and (not ordinary?) (not apart?)
                     (or (and (eq? from 'shipped) (current-home) (kept-part (compiled-folder (home-shipped (current-home))) written libraries #:live? live?))
                         (and folder (kept-part folder written libraries #:live? live?)))))
   (define space (or (and kept ours? (shared-space written libraries))
@@ -69,20 +69,30 @@
   (define c (make-compartment id path space limits #:from from #:asked asked #:approved approved #:asks? (and (current-home) (not (eq? from 'shipped))) #:own? own?))
   (define o (compartment-owner c))
   (add-owner! o)
-  (when live? (keep-written! o written))
+  (when (and live? (not apart?)) (keep-written! o written))
   (with-handlers ([(lambda (_) #t) (lambda (e) (unload! o) (raise e))])   ; stopped or failed half-way: nothing of it stays
     (cond
-      [ordinary? (void)]
+      [(or apart? ordinary?) (void)]
       [kept (declare-part! kept (compartment-space c))]
       [else
        (define forms (call-on-account c (lambda () (compile-part written (compartment-space c) #:live? live?)) #:deadline-ms (* load-ms (size-factor written)) #:subject 'compile))
        (when folder (keep-or-say! folder written libraries forms live?))])
+    (define (enter thunk) (call-in-compartment c thunk #:deadline-ms load-ms #:subject 'start))
     (define (start) ((if ordinary? (start-of-ordinary written path #:live? live?) (start-of written)) (owner-grants o)))
     (unless (eq? from 'shipped) (forget-for-now! id))
-    (define started (call-starting id again (lambda () (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
+    (define started (call-starting id again (lambda () (if apart? ((starts-apart) o path (part-source-hash written) given enter) (enter start)))))
     (spend! id)
     (when (and (current-home) (not (eq? from 'shipped))) (tell-of-load! id given own?))
     (part written c started)))
+
+;; Whether the part can run where it is to run.
+(define (check-place manifest apart? given)
+  (define id (part-manifest-id manifest))
+  (define lacking (if apart? (lacks-apart given) '()))
+  (cond
+    [(pair? lacking) (raise-refused "~a asks for what only a part inside Rackmac can have: ~a" id lacking)]
+    [(eq? (part-manifest-compartment manifest) 'place) (raise-refused "~a asks for a place, and there are none for parts yet" id)]
+    [(and (eq? (part-manifest-compartment manifest) 'process) (not apart?)) (raise-refused "~a asks for a program of its own, and there is none: ~a" id (or (apart-problem) "it cannot have one"))]))
 
 ;; Compiling takes as long as there is source, and the person allowed all of it, so it may take the limit once more for each 100 kB. A large part would not load on a slow computer
 ;; otherwise (rackmac #1023, #1069), and a macro that never ends is still ended.

@@ -4,6 +4,8 @@ Short answers, by task. This note can only be read; Get Started in the Help menu
 
 Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, and shows its keys.
 
+A command that is gray does not work here just now. Rest the pointer on its menu item or button: where Rackmac knows the reason, it shows there.
+
 ## Take notes
 
 - **A new note:** Shift+Cmd+N. Cmd+N makes a plain text without formatting.
@@ -77,7 +79,7 @@ Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, a
 - Open a note and choose **View > Make Slides of This Note**. Each heading begins a slide, and the slides show beside the text while you write.
 - Change a slide where it shows: click its words and type, or drag a picture to one half. **New Slide** and the layout are above it, and the Slide menu has the rest. The note's text changes with it.
 - **Hide Text** shows the slides alone, with small ones to drag into another order and room for notes to the speaker. **Show Text** brings the text back.
-- **Slide Show**, above the slides, shows them on the whole screen.
+- **Slide Show**, above the slides, shows them on the whole screen. The screen stays on until it ends.
 - **Export Slides as PowerPoint** and **Export Slides as PDF** in the File menu make a file for somebody else. The note stays a note.
 
 ## Read a PDF file

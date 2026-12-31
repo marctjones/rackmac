@@ -50,7 +50,7 @@ rackmac-kernel/
   owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
   files.rkt           ; writing a file whole, for the program that has the person's documents (§7.6.2)
   loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
-  window.rkt          ; for the program with the window, and not in main.rkt: libraries for parts, and a part's code on the window's thread (§9.7)
+  window.rkt          ; for the program with the window, and not in main.rkt: libraries for parts, a part's code on the window's thread (§9.7), and parts in programs of their own (PARTS-APART.md)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks
@@ -990,7 +990,7 @@ minor collection first. It is not known whether the large one is then avoided or
 | `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved, or it is the person's own and nothing of it is asked at loading |
 | `question-part`, `-path`, `-hash`, `-requests`, `-before`, `-whose` | | S: `whose` is `'own`, `'changed` or `'other` (TRUST.md §17). `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
 | `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
-| `answer-question!` | `(->* (question? (listof ...)) (#:mine? boolean?) approval?)` | S: writes the approval, in place of earlier ones of that part, or with `#:mine?` that the part is the person's own. Only what the part asks for can be approved. A program that it asks for by name without its path is asked about when it is used |
+| `answer-question!` | `(->* (question? (listof ...)) (#:mine? boolean? #:inside? boolean?) approval?)` | S: writes the approval, in place of earlier ones of that part, or with `#:mine?` that the part is the person's own. `#:inside?` lets a part of somebody else's run inside Rackmac (PARTS-APART.md). Only what the part asks for can be approved. A program that it asks for by name without its path is asked about when it is used |
 | `request-by-name?` | `(-> request? boolean?)` | It asks for a program that the person has to point to |
 | `program-from-before` | `(-> symbol? request? (or/c #f string?))` | S: the one that the person chose before for this part |
 | `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |

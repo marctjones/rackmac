@@ -1808,7 +1808,7 @@ loaded, whoever asks.
 @defproc[(request-words [request request?]) string?]
 @defproc[(request-by-name? [request request?]) boolean?]
 @defproc[(program-from-before [part symbol?] [request request?]) (or/c #f string?)]
-@defproc[(answer-question! [q question?] [approved (listof request?)] [#:mine? mine? boolean? #f]) approval?]
+@defproc[(answer-question! [q question?] [approved (listof request?)] [#:mine? mine? boolean? #f] [#:inside? inside? boolean? #f]) approval?]
 @defproc[(approvals-now) (listof approval?)]
 @defproc[(withdraw-approval! [a approval?]) void?]
 @defproc[(load-part-again! [path path-string?] [#:from from (or/c 'person 'installed)] [#:approval approval approval?]) part?]
@@ -1841,6 +1841,21 @@ on trial that no longer fit.
 (for-each withdraw-approval! (approvals-now))
 (question? (part-question asking))
 (delete-directory/files asking)
+]}
+
+@deftogether[(
+@defproc[(apart-problem) (or/c #f string?)]
+@defproc[(lacks-apart [requests (listof request?)]) (listof request?)]
+@defproc[(let-inside? [grants list?]) boolean?]
+)]{
+A part that somebody else made runs in a program of its own, in the system's sandbox, when the program with the window has said how (@racket[run-apart-with!]). @racket[apart-problem] says why there is none
+here, or @racket[#f]. @racket[lacks-apart] gives those of the requests that a part can have only inside Rackmac. The person can let it run inside: that is @racket[#:inside?] of @racket[answer-question!], and
+@racket[let-inside?] says whether an approval's grants have it.
+
+@examples[#:eval ev
+(apart-problem)
+(lacks-apart '((file "/tmp/a.txt" read) (view elements)))
+(let-inside? '((view data) (inside)))
 ]}
 
 @deftogether[(
@@ -2051,16 +2066,40 @@ that are kept compiled.
 
 @deftogether[(
 @defproc[(hand-over [v any/c] [as-it-is? (-> procedure? any/c)]) any/c]
+@defproc[(hand [v any/c]) any/c]
 @defproc[(handed-over? [v any/c]) boolean?]
 @defproc[(handed-over-ended? [v any/c]) boolean?]
 )]{
 A value as the running part gives it to the window: each procedure in it, itself or in a list, an immutable vector or an immutable hash,
 runs as that part wherever it is called. Those for which @racket[as-it-is?] answers true stay as they are. The kernel's own code hands over nothing,
 and gets the value back. One whose part has ended, or has no grant for views any more, is refused when it is called; @racket[handed-over-ended?] says so before.
+@racket[hand] leaves as they are what @racket[rallys-values-in!] was told of.
 
 @examples[#:eval ev
 (handed-over? (hand-over add1 (lambda (p) #f)))
 (handed-over-ended? add1)
+(hand add1)
+]}
+
+@deftogether[(
+@defproc[(run-apart-with! [#:problem problem (-> (or/c #f string?))] [#:start start (-> owner? path? string? list? (-> (-> any) any) any)]) void?]
+@defproc[(owner-grant [part owner?] [request any/c]) (or/c #f grant?)]
+@defproc[(doors-elsewhere! [there procedure?]) void?]
+@defproc[(start-work [work (-> any)]) any]
+)]{
+For the program: parts of other people's in programs of their own. @racket[start] is called in place of loading the part's code, with its owner, its folder, the hash of its content, what it was given, and a procedure that calls
+another as the part. It returns at once, and registers what the part has when the other program says it. @racket[problem] says why this system cannot do that, or gives @racket[#f]. @racket[owner-grant] is the grant with which
+something is then done for the part.
+
+In the other program there is a kernel too. @racket[doors-elsewhere!] is told there where each door leads: @racket[there] is called with the door's name and its arguments.
+@racket[start-work] is what a part has under that name.
+
+@examples[#:eval ev
+(run-apart-with! #:problem (lambda () "this is an example") #:start void)
+(apart-problem)
+(owner-grant (first (loaded-owners)) '(file "/etc/hosts" read))
+(eval:alts (doors-elsewhere! list) (void))
+(eval:alts (start-work void) (void))
 ]}
 
 @defproc[(names-for-parts) (hash/c symbol? (listof symbol?))]{

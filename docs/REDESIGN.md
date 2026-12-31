@@ -773,7 +773,7 @@ Each step ends in something that can be judged, and each is measured as it is bu
 | 10 | **The fuller word processor**, in two parts. First entry 19's group for contracts and policies, which needs no pages: cross-references, comparing, restrictions, Prepare to Send. Then pages, with Rally's (rally #436): margins, headers, footers, page numbers, breaks, footnotes | Contracts and policies as they will print |
 | 11 | **The rarer formats, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's (FORMATS.md) | Few files are refused |
 
-**Beside these: the process compartment** (#911), on Rally's sandbox (rally #414), which is there. Parts from people whom nobody vouches for wait for it, and no step does.
+**Beside these: the process compartment** (#911), on Rally's sandbox (rally #414). Done on 2026-12-31 for parts that somebody else made ([PARTS-APART.md](PARTS-APART.md)).
 PDF did not wait: it is read by a program of its own (entry 34).
 
 **Versions of a document** (#847) are built now, beside the steps, for notes, `.docx` and `.odt`. **The Assistant** (#969) comes after step 10 and PDF, with questions about the open

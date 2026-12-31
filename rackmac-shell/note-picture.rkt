@@ -2,7 +2,7 @@
 ;; The files of the pictures that a note names, as another program can show them: for a Word file, a web page (note-copies.rkt) and slides (markdown-slides.rkt).
 (require racket/contract/base racket/match
          (only-in "../rally/rally/draw.rkt" write-picture) (only-in "../rackmac-notes/word.rkt" word-picture word-picture?)
-         (only-in "links.rkt" link-place) (only-in "photo.rkt" jpeg-turn) (only-in "picture-change.rkt" no-change) (only-in "picture-made.rkt" changed-file) "shown-picture.rkt"
+         (only-in "links.rkt" link-place) (only-in "picture-head.rkt" jpeg-turn) (only-in "picture-change.rkt" no-change) (only-in "picture-made.rkt" changed-file) "shown-picture.rkt"
          (only-in "text-picture.rkt" names-local-picture?))
 (provide
  (contract-out

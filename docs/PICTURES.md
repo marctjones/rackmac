@@ -29,10 +29,19 @@ A `.png`, `.jpg`, `.gif`, `.bmp`, `.svg`, `.emf`, `.wmf` or `.tif` opens as a do
 
 ## 3. Limits for hostile files
 
-A picture may have 64 million pixels, looked at in the file's header before room is made for any; each takes four bytes while it shows. Above that a sentence gives its size. A damaged file gets a sentence too. The decoding is Skia's, inside
-Rackmac's own process: a fault in it is a fault in Rackmac, until Rally moves it to a process of its own (rally #445).
+A picture may have 64 million pixels, looked at in the file's header before room is made for any; each takes four bytes while it shows. Above that a sentence gives its size. A damaged file gets a sentence too.
 
-**Known, and not measured:** Rally reads a picture in one call that nothing else can run beside, so while a very large photo is read the window stands still, though the work is on another thread.
+**Pictures are decoded in another program** (2026-12-31, #988; Marc's choice, [DECISIONS.md](DECISIONS.md) entry 48). The decoder is Skia's, a large library in C++, and a picture made to harm could take over the program it runs in. So that is
+a program of its own, Rally's `rally/pictures`, which the system's sandbox keeps from the person's files and from the network. It gets the file's bytes and gives back a size and pixels, which are checked. One
+that crashes, or needs more than 30 seconds for a picture or more than 2 GB of memory, is ended, and that picture is one that cannot be shown; it is not tried in Rackmac instead.
+
+- `rackmac-elements/picture-reading.rkt` is the one place that decodes, for documents, notes, slides, drawings and the parts' `read-picture`. `rackmac-shell/pictures-apart.rkt` says which program it is.
+  Pictures that are pasted and dropped go there too, through Rally.
+- A picture's size is read from the start of its file in Racket (`rackmac-shell/picture-head.rkt`), so no command waits for the other program.
+- The program starts with the first picture, which shows about a third of a second later for it, and ends half a minute after the last. It takes about 110 MB meanwhile, and 200 after a photo of 12 million pixels.
+- **Where the system has no sandbox** (some Linux systems, [PDF.md](PDF.md)) pictures are decoded in Rackmac itself as before, and a message says so once in each run.
+- **What it does not cover.** One program decodes many pictures, so one that takes it over can spoil those after it. SVG, EMF, WMF and TIFF are read by Rackmac in Racket, where a fault is an error and no way in.
+  On macOS the system turns a pasted TIFF into a PNG inside Rackmac first.
 
 **Measured** on Marc's Mac with a made-up picture of 6,000 by 4,000 pixels: a turn shows after about a second. Saving it takes 1.1 seconds as a JPEG and 4.3 as a PNG, and the window waits for that.
 The copy of the unsaved work, five seconds after a change, takes as long, and the window stands still for the part of it that is Skia's, three seconds or more for that PNG. A Save after the copy takes its bytes and is quick; one during

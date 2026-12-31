@@ -4,12 +4,8 @@
 ;; RALLY_HOST has to be headless. Its other end is a stand-in for the connection of a running Rackmac, in the real folder, where the program looks.
 (require "only-on-github.rkt" rackunit json racket/list
          (only-in "../../../rally/rally/main.rkt" screens) (only-in "../../../rally/rally/test.rkt" run-host-step!) (only-in "../../../rally/rally/door.rkt" door-close! door-operation open-door)
-         "../../application.rkt" "../../assistant-tool-list.rkt" "../../claude-code-tools.rkt")
+         "../../application.rkt" "../../assistant-tool-list.rkt" "../../claude-code-tools.rkt" "packaged-program.rkt")
 
-(define package (path->complete-path (or (getenv "RACKMAC_PACKAGE") (error "RACKMAC_PACKAGE names no folder"))))
-(define program
-  (apply build-path package
-         (case (system-type 'os) [(macosx) '("Rackmac.app" "Contents" "MacOS" "Rackmac")] [(windows) '("Rackmac" "Rackmac.exe")] [else '("Rackmac" "bin" "cl.skpt.rackmac")])))
 (void (screens))      ; starts the headless host
 
 ;; The minutes are for a machine that hangs, not a limit on speed.

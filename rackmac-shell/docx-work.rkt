@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What docx.rkt offers to parts, done: there are the contracts, and what is said of each. It is loaded when the first document needs it.
-(require racket/contract/base (only-in racket/list first fourth second third) (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
+(require racket/contract/base (only-in racket/list first fourth second third) (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" draw-image-scaled! picture? render-picture) (only-in "../rackmac-elements/picture-reading.rkt" decoded-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-kernel/part/text.rkt" document-properties [document-text document-rope] property-set->list rope->string) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown shown-picture-height shown-picture-width) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-drawing.rkt" "word-languages.rkt" "word-pages.rkt" "word-places.rkt"
          (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" (only-in "chosen.rkt" [tell-person! say-what-is-left!]) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt" "late.rkt")
 (require-late "../rackmac-odf/main.rkt" empty-odf-bytes odt->word word->odt)
@@ -256,8 +256,8 @@
          [else
           (written-elsewhere 'read-picture
                              (lambda ()
-                               (define its (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
-                               (and its (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g its 0 0 width height))))))])))))
+                               (define its (decoded-picture bytes most-pixels))
+                               (and (picture? its) (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g its 0 0 width height))))))])))))
 ;; What cannot be drawn keeps its name in the text.
 (define drawing-shown
   (kernels-own
@@ -273,7 +273,7 @@
        (define w (max 1 (min 4000 (whole-up (* 4/3 wide)))))
        (define h (max 1 (min 4000 (whole-up (* w (/ (shown-picture-height shown) (shown-picture-width shown)))))))
        (render-picture w h #:scale 2 (lambda (g) (draw-shown! g shown 0 0 w h)))]
-      [else (parameterize ([current-picture-limit most-pixels]) (read-picture bytes))])))
+      [else (let ([its (decoded-picture bytes most-pixels)]) (and (picture? its) its))])))
 ;; On white, as on the page that it was made for, whatever the theme is.
 (define chart-shown
   (kernels-own

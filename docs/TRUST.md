@@ -311,6 +311,8 @@ Confined code is written in a restricted module language (#909).
 
 ## 12. Step 2: hostile code in a process of its own
 
+_Built on 2026-12-31, as [PARTS-APART.md](PARTS-APART.md) says (#911). This section is the reasoning from before._
+
 _Decided 2026-12-23 (DECISIONS.md, entry 21): a process in the system's sandbox, not a place. What follows was written for a place. The protocol stays: capabilities do not
 cross it, and messages are plain data, written and read by the one data reader. A place can still be the first trial of it, but does not count as the boundary._
 
@@ -422,7 +424,8 @@ kernel's file, which no part can write, and are set in Tools > Parts. They are n
 
 It protects against mistakes, and against not knowing: a part that does more than the person thought says so before it does. It is no sandbox.
 
-- A part runs inside Rackmac's process. A program that is written to get out of its compartment may be able to (#911).
+- The person's own parts run inside Rackmac's process. A program that is written to get out of its compartment may be able to. A part that somebody else made runs in a program of its own in the
+  system's sandbox since 2026-12-31 ([PARTS-APART.md](PARTS-APART.md)), unless the person lets it run inside or the system has no sandbox.
 - A part with full access is held to nothing once it is allowed.
 - A part sees the documents it is used in, and one that is allowed one host can send them there. The question says so.
 - A part that may change the open documents can change the program of a part that is open there. The person then sees it and saves it as their own.

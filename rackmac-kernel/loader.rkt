@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
-(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/owning.rkt" "private/part.rkt" "private/part-forms.rkt" "private/permission.rkt"
+(require racket/contract/base "private/ambient.rkt" "private/apart.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/owning.rkt" "private/part.rkt" "private/part-forms.rkt" "private/permission.rkt"
          "private/question.rkt" "private/start.rkt" "private/trying.rkt" "private/unasked.rkt")
 
 (provide
@@ -24,7 +24,7 @@
     #:omit-constructor]
   [exn:fail:rackmac:part? (-> any/c boolean?)]
   [exn:fail:rackmac:part-field (-> exn:fail:rackmac:part? symbol?)]
-  [make-approval (-> string? symbol? (listof (or/c known-request? approved-request?)) approval?)]
+  [make-approval (-> string? symbol? (listof (or/c known-request? approved-request? (lambda (v) (equal? v '(inside))))) approval?)]
   [approval? (-> any/c boolean?)]
   [approval-hash (-> approval? string?)]
   [approval-part (-> approval? symbol?)]
@@ -53,9 +53,12 @@
   ;; What the part's program plainly needs and its manifest does not ask for.
   [unasked-requests (-> path-string? (listof known-request?))]
   [part-question (-> path-string? (or/c #f question?))]
-  [request-words (-> (or/c known-request? approved-request?) string?)]
+  [request-words (-> (or/c known-request? approved-request? (lambda (v) (equal? v '(inside)))) string?)]
   [request-by-name? (-> known-request? boolean?)]     ; it asks for a program that the person has to point to
-  [answer-question! (->* (question? (listof (or/c known-request? approved-request?))) (#:mine? boolean?) approval?)]
+  [answer-question! (->* (question? (listof (or/c known-request? approved-request?))) (#:mine? boolean? #:inside? boolean?) approval?)]
+  [apart-problem (-> (or/c #f string?))]                                 ; why a part of somebody else's runs inside Rackmac here, or #f when it has a program of its own
+  [lacks-apart (-> (listof request?) (listof request?))]                 ; what of these a part can have only inside Rackmac
+  [let-inside? (-> list? boolean?)]                                          ; of an approval's grants: that the person had it run inside
   [approval-of (-> path-string? (or/c #f approval?))]                    ; with which the part can be loaded as its files are now
   ;; Whose code a part is, and what the person is asked about when it is used (docs/TRUST.md §17).
   [claim-part! (->* (path-string?) (#:elsewhere? boolean?) void?)]       ; it is the person's own: Rackmac has just made it for them

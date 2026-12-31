@@ -1,7 +1,7 @@
 #lang racket/base
 ;; For the program that has the window: the libraries it offers to parts, and a part's code on the window's thread
 ;; (docs/ELEMENTS.md, docs/KERNEL.md §9.7).
-(require racket/contract/base "private/ambient.rkt" "private/compartment.rkt" "private/grant.rkt" "private/invoker.rkt" "private/libraries.rkt" (only-in "private/unasked.rkt" declare-form-needs!) (only-in "private/permission.rkt" ask-with! declare-reach! near-with! permit-part! permission-question? permission-question-part permission-question-own? permission-question-request permission-question-permission permission-question-how permission-question-level) (only-in "private/part.rkt" every-name-for-parts file-that-defines names-for-parts))
+(require racket/contract/base "private/ambient.rkt" "private/apart.rkt" "private/compartment.rkt" "private/grant.rkt" "private/invoker.rkt" "private/libraries.rkt" (only-in "private/unasked.rkt" declare-form-needs!) (only-in "private/permission.rkt" ask-with! declare-reach! near-with! permit-part! permission-question? permission-question-part permission-question-own? permission-question-request permission-question-permission permission-question-how permission-question-level) (only-in "private/part.rkt" every-name-for-parts file-that-defines names-for-parts))
 (provide
  (contract-out
   [offer-library! (->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)]
@@ -9,6 +9,7 @@
   [every-name-for-parts (-> (hash/c symbol? (listof symbol?) #:immutable #t))]     ; with those that Racket has too
   [file-that-defines (-> symbol? symbol? (or/c #f (cons/c path? symbol?)))]        ; a library's name: its file, and its name there
   [hand-over (-> any/c (-> procedure? any/c) any/c)]
+  [hand (-> any/c any/c)]                                                          ; the same, with what rallys-values-in! was given
   [handed-over? (-> any/c boolean?)]
   [handed-over-ended? (-> any/c boolean?)]
   [call-window (->* ((-> any)) (#:within (-> (-> any) any)) any)]
@@ -25,6 +26,11 @@
   [declare-form-needs! (-> symbol? known-request? void?)]
   ;; That a command or a service of the program's reaches outside without asking the person itself.
   [declare-reach! (-> symbol? symbol? (or/c 'files 'network 'programs 'secrets 'full) void?)]
+  ;; Parts of other people's in programs of their own (private/apart.rkt says how): here, and in such a program.
+  [run-apart-with! (-> #:problem (-> (or/c #f string?)) #:start (-> owner? path? string? list? (-> (-> any) any) any) void?)]
+  [owner-grant (-> owner? any/c (or/c #f grant?))]   ; what the part was given for the request
+  [doors-elsewhere! (-> procedure? void?)]
+  [start-work (-> (-> any) any)]                     ; as a part's own work, when it is a part's code that calls it
   [permit-part! (-> owner? known-request? (-> any) void?)]      ; does something for a part on its word, at once or when the person has allowed it
   [permission-question? (-> any/c boolean?)]
   [permission-question-part (-> permission-question? symbol?)]

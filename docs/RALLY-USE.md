@@ -1,7 +1,7 @@
 # What Rackmac could take from Rally instead of its own
 
 _Review of 2026-12-30, of all of Rackmac on Rally 0.72 (`4de529f5`). Rally's public modules, manual, changelog, design and roadmap were read, and Rackmac's shell, parts and element
-libraries searched for each public name of Rally's that they do not use. The replacements in section 2 are made. Those in section 3 wait for Marc. Real windows, macOS and Windows were not tried: the tests ran on Linux without a window._
+libraries searched for each public name of Rally's that they do not use. The replacements in section 2 are made. Marc chose both of those in section 3 on 2026-12-31 ([DECISIONS.md](DECISIONS.md), entry 48): the pictures are done, and the extensions come next. Real windows, macOS and Windows were not tried: the tests ran on Linux without a window._
 
 ## 1. In short
 
@@ -28,8 +28,8 @@ holds the window for 1.2 to 1.6 ms, both as before.
 
 | What | Now | With Rally | Costs | Recommended |
 |---|---|---|---|---|
-| **Pictures from strangers** (#988) | Every picture in a mail, a Word file, a slide or a note is decoded inside Rackmac, by a large C++ library. A picture made to harm could take over the program, with all of the person's files in reach. The window can stand still for a very large photo | `rally/pictures`: another program decodes, in the system's sandbox, without files and network. What comes back is pixels, and is checked | Some tens of MB while it runs, which is until half a minute after the last picture. The first picture comes a third of a second later or more. A Linux without a sandbox goes on as now, and should say so | **Yes, first.** PDF files are read apart for the same reason already |
-| **Extensions by strangers** (#911, #860) | A part has a compartment and grants, inside the program. That stops mistakes, not somebody who means harm (docs/ELEMENTS.md, section 5) | `rally/extensions`: a process of its own in the sandbox. It sends its view as data and asks for each operation | About 130 MB and half a second to a second for each. No drawing of its own, and no wrapping or replacing of Rackmac's functions | **Yes, for strangers' extensions only.** Rackmac's grants become the operations it may ask for. The person's own parts and the shipped ones stay in the program, where they can change it live |
+| **Pictures from strangers** (#988) | Every picture in a mail, a Word file, a slide or a note is decoded inside Rackmac, by a large C++ library. A picture made to harm could take over the program, with all of the person's files in reach. The window can stand still for a very large photo | `rally/pictures`: another program decodes, in the system's sandbox, without files and network. What comes back is pixels, and is checked | About 110 MB more while it runs, and more after a large photo, which is until half a minute after the last picture. The first picture comes a third of a second later or more. A Linux without a sandbox goes on as now, and should say so | **Done on 2026-12-31** ([PICTURES.md](PICTURES.md), section 3). PDF files are read apart for the same reason already |
+| **Extensions by strangers** (#911, #860) | A part has a compartment and grants, inside the program. That stops mistakes, not somebody who means harm (docs/ELEMENTS.md, section 5) | `rally/extensions`: a process of its own in the sandbox. It sends its view as data and asks for each operation | About 130 MB and half a second to a second for each. No drawing of its own, and no wrapping or replacing of Rackmac's functions | **Done on 2026-12-31, for strangers' extensions only** ([PARTS-APART.md](PARTS-APART.md)). Rackmac's grants are the operations it may ask for. The person's own parts and the shipped ones stay in the program, where they can change it live |
 
 ## 4. Looked at, and kept
 
@@ -77,7 +77,10 @@ For Rally's own project to decide. Nothing of it holds Rackmac up.
 4. A text view that says how high its text is, for one that stands in another text. Tables in notes lay it out twice to learn it.
 5. `pages->pdf-soon` says nothing when a page fails; a program that tells the person needs to hear it.
 6. Public names for `decoration-source-key`, the reader for a pattern in a `text-search`, and `property-spec`, which `rackmac-elements` takes from Rally's private modules or reads past them.
-7. Known and open: a Mac's menu bar takes later keys of a sequence (rally #732, ours #1084); undo for the language's state (rally #683).
+7. A public way to have a picture decoded apart and wait for it, with its scale. `request-picture` only answers later on the window's thread, and gives the same `#f` for a damaged picture and one that is too large.
+   Rackmac calls the `picture-worker` as the procedure that it is inside Rally.
+8. A public way for a packaged program that runs in a namespace of its own to say that its bundle has a Racket for extensions. `rackmac-shell/apart/stand-in.rkt` calls `startable-again!` from Rally's private `own-program.rkt`.
+9. Known and open: a Mac's menu bar takes later keys of a sequence (rally #732, ours #1084); undo for the language's state (rally #683).
 
 ## 7. Names of Rally's not yet offered to parts
 

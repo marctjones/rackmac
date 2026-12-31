@@ -7,7 +7,7 @@
          "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "narrow.rkt" "service.rkt" "space.rkt" "strikes.rkt")
 (provide make-compartment compartment? compartment-owner compartment-space
          call-in-compartment call-on-account start-work
-         in-place? in-place-ended? hand-over call-window call-view in-window-call? may-run-in-place? call-in-place call-placed rallys-values-in!)
+         in-place? in-place-ended? hand-over call-window call-view in-window-call? may-run-in-place? call-in-place call-placed rallys-values-in! hand)
 
 ;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
 ;; starts with, made once.
@@ -281,6 +281,8 @@
 ;; What tells the values that are procedures too and are Rally's own, such as an action. The kernel knows nothing of Rally, so the elements give it (rackmac-elements/handed.rkt).
 (define rallys-values (box (lambda (_) #f)))
 (define (rallys-values-in! f) (set-box! rallys-values f))
+;; hand-over, by what the elements said.
+(define (hand v) (hand-over v (unbox rallys-values)))
 
 ;; ---- stuck calls ----
 
