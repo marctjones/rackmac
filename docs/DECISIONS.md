@@ -709,6 +709,17 @@ to start. The first picture shows about a third of a second later. A system with
 
 **Where.** A decision card in the thread "Use more of Rally in Rackmac", answered 2026-12-31 at 02:55 UTC: "Both, pictures first".
 
+## 49. Rackmac adopts Rally's commands, work and kinds, and keeps its own protection against runaway parts (2026-12-31)
+
+**Decision.** Rackmac adopts Rally's commands, work (undo) and kinds once Rally's redesign has finished them (D17 there). It keeps its own compartments, strikes and invoker.
+
+**What it means.** What Rackmac needs and Rally's lack goes to Rally as requirements ([RALLY-REDESIGN.md](RALLY-REDESIGN.md)). An endless loop in one of the person's own parts, or in one that ships with Rackmac, is still ended, and Stop still
+works. Rackmac maintains that code itself. Rally #872, which would delete it, is not followed there.
+
+**Replaces or amends.** The first part replaces entry 17 and section 4 of RALLY-USE.md for commands and undo.
+
+**Where.** The first part was decided in the Rally project (its DESIGN.md, D17). The second: the project chat, 2026-12-31 at 15:14 UTC, "yes keep it", to "Should Rackmac keep its own protection against runaway extensions when it adopts Rally's framework?"
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

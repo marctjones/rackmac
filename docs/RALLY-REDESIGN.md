@@ -7,7 +7,7 @@ _Study of 2026-12-31. Rally's redesign was read at `ff9de301` (its `docs/DESIGN.
 - **Yes, it affects Rackmac, a lot, over many releases.** Marc decided (D17) that Rackmac adopts Rally's commands, work (its undo) and kinds, once Rally's are finished. What Rackmac needs and they lack goes to Rally as requirements: sections 2 to 5.
 - **The first release already breaks something.** It makes reading a signal off the window's thread an error (rally #780). Rackmac does that at every edit. Rackmac has to change first: section 7.
 - **Stop, the deadlines and the memory limits do not depend on Rally's**, so D9 takes nothing from them: section 6.
-- **Rally #872 would take them away**, because it deletes Rackmac's own compartments, strikes and invoker. My recommendation is to keep those.
+- **Rally #872 would take them away**, because it deletes Rackmac's own compartments, strikes and invoker. Marc decided on 2026-12-31 to keep those ([DECISIONS.md](DECISIONS.md), entry 49).
 - Until Rally's command, history and kinds are out, Rackmac builds no new machinery of its own for them. Formats, features and corrections go on: section 9.
 
 "Covered" below means that Rally's plan says so, not that it was tried.
@@ -79,7 +79,7 @@ What Rackmac needs Rally to keep:
 - Keys that a hook at the root sees first; owners with custodians; `invoke-callback`, `call-as-owner`, `element-owner`.
 - The post queue (rally #809) still wakes the window when the posting thread is ended between adding and waking.
 
-**Rally #872 is another matter.** It goes further than D17, which names commands, work and kinds, and deletes Rackmac's invoker, strikes and compartments. Marc chose (DECISIONS.md, entry 48) that only strangers' parts run in a program of their own, while his own and the shipped ones stay inside. An endless loop in one of those would then freeze the window, and the Stop key with it. Recommendation: Rackmac keeps them, on top of Rally's owners. Rally #872 already allows this if the issue lists what stays and why.
+**Rally #872 is another matter.** It goes further than D17, which names commands, work and kinds, and deletes Rackmac's invoker, strikes and compartments. Marc chose (DECISIONS.md, entry 48) that only strangers' parts run in a program of their own, while his own and the shipped ones stay inside. An endless loop in one of those would then freeze the window, and the Stop key with it. So Rackmac keeps them, on top of Rally's owners: Marc decided that on 2026-12-31 (entry 49). Rally #872 already allows this if the issue lists what stays and why.
 
 ## 7. The first thing that breaks: signals off the window's thread (D2, rally #780)
 
