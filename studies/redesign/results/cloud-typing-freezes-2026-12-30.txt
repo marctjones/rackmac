@@ -34,3 +34,30 @@ grows by about 16 MB a second up to three times what it was, 920 to 1,035 MB, an
 What makes the garbage, for a letter on 0.67, without a window: 2.6 MB in long.txt, spread thinly. In long.docx about 7 MB before the frame, nearly all in
 Rally's layout of pages: the list items of the whole text 3.4, whether a table's head is known 1.7, the lines on the desk 1.4, the paragraphs' looks 1.2.
 Rackmac's share is the copy of unsaved work, every 5 s: 128 MB for long.docx, and 107 since the pieces of a zip are put together once.
+
+FROM THE MOMENT THE FILE OPENS, 2026-12-31, on Rally 0.74 and 0.80 (rally #745)
+
+Rackmac 80a83457 with Rally 6db84d1a (0.74, as on develop) and with v0.80 (6e5c0d2). long.docx, 141 pages. Typing begins as soon as the page shows, one
+letter about every 110 ms, without a pause. The freeze is on both. It is Racket's full collection.
+
+The packaged app on one Linux machine, 45 s a run, six runs each: every run has one such letter, 24 to 26 s after typing began.
+              median           the slow letter
+  0.74        12.7 to 14.8     567  557  424  348  551  472
+  0.80        12.0 to 13.9     633  569  515  497  511  564
+The first letter took 230 to 510 ms as well (#1085). When typing begins 5 s after the page shows, no letter took over 52 ms in 45 s (two runs each): the
+collection came in that pause.
+
+GitHub's Mac, from source, 900 letters a run (100 to 135 s), twelve runs each, on two machines for each version. A full collection came while typing in all 24.
+              a letter waited for it   how long                                                      when
+  0.74        9 of 12                  1049 730 796 654 786 888 351 354 349                          after 30 to 36 s
+  0.80        12 of 12                 984 900 933 621 630 434 1028 845 696 708 559 425              after 30 to 36 s in ten, 71 s in one, 133 s in one
+In that last run the first collection, after 30 s, fell between two letters. The medians are 16 to 31 ms on 0.74 and 25 to 29 on 0.80. Other letters of 0.2 to 1.1 s
+had almost no memory work in them: most came in the first 10 s (#1085), the others on machines that were slow at other letters too.
+
+Why then: Rally puts the collection off up to a bound, which it counts from what was in use after the last full collection, and that one runs before the
+document is open. On Linux 356 to 362 MB are in use then, so the bound is 819 to 830 MB; the collection came at 820 to 839 MB in all twelve runs.
+
+Rackmac's share: its copy of unsaved work, every 5 s. From source on Linux with 0.74, in turn, three runs each of 45 s: with the copy all three had the
+freeze (684, 599 and 457 ms, after 25 s), without it none had a full collection. It might still come later. One copy of long.docx makes about 107 MB,
+spread thinly; the largest piece is reading the new text again to check it. Perhaps a quarter could be saved, which would only bring the freeze some
+seconds later, so it stays as it is.
