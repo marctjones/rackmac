@@ -34,8 +34,8 @@
                   theme-control-rules theme-style-names theme-value
                   properties element-data zoom-behavior takes/c
                   intrinsic-size layout-child! place-child!)
-         (except-in "../rally/rally/draw.rkt" current-caret-order)
-         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" (only-in "owners.rkt" call-as-part) "passed.rkt" "pastes.rkt")
+         (except-in "../rally/rally/draw.rkt" current-caret-order read-picture)
+         "../rackmac-kernel/window.rkt" "blocks.rkt" "handed.rkt" "kinds.rkt" "own-element.rkt" (only-in "owners.rkt" call-as-part) "passed.rkt" "pastes.rkt" (only-in "picture-reading.rkt" read-picture))
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 
@@ -204,14 +204,8 @@
                 render-picture write-picture write-pdf print-page paginate pages->pdf)
 (provide print-page? print-page-width print-page-height print-page-draw)
 
-;; Rally's takes a file's path as well, which would go round the grant for a file: a part gives what file-read gave it.
-(provide-through of-bytes read-picture)
-(define (of-bytes rallys)
-  (define its (owned rallys))
-  (define (read-picture content #:scale [scale 1])
-    (unless (bytes? content) (raise-argument-error 'read-picture "bytes?" content))
-    (its content #:scale scale))
-  read-picture)
+;; Not Rally's, which takes a file's path as well, and would go round the grant for a file: a part gives what file-read gave it, and it is decoded apart from Rackmac.
+(provide-through owned read-picture)
 
 (provide call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect!
          fill-rounded-rect! stroke-line! stroke-rect! stroke-rounded-rect! gfx? gfx-size gfx-backing-scale gfx-set-smoothing!

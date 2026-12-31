@@ -698,6 +698,17 @@ restricted, with a question for the rest. REDESIGN.md §12, question 2. Entry 40
 
 **Where.** A decision card in the thread that moves Rackmac to new versions of Rally, answered 2026-12-30 at 09:22 UTC: "Offer it, off by default".
 
+## 48. Pictures, and extensions by strangers, run in sandboxed programs (2026-12-31)
+
+**Decision.** Pictures are decoded in a program of their own, in the system's sandbox. After that, extensions by people the person does not know run in one too, each in its own.
+
+**What it means.** The person's own extensions and those that ship with Rackmac stay inside it and can still change anything live. A stranger's extension cannot draw freely or replace Rackmac's functions, and takes about 130 MB and up to a second
+to start. The first picture shows about a third of a second later. A system without a sandbox decodes pictures in Rackmac as before, and says so.
+
+**Replaces or amends.** Entry 46 for extensions by strangers, whose compartment inside Rackmac stopped mistakes and not somebody who means harm.
+
+**Where.** A decision card in the thread "Use more of Rally in Rackmac", answered 2026-12-31 at 02:55 UTC: "Both, pictures first".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
