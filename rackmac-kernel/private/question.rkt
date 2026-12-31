@@ -2,7 +2,7 @@
 ;; Asking the person about a part (docs/REDESIGN.md §3.4, docs/TRUST.md §10): what a prompt has to say, as data, and the one
 ;; way for the answer into the kernel's file. The prompt itself is the window's. Nothing of the part runs for any of it.
 (require racket/list racket/match
-         "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "live.rkt" "owning.rkt" "part.rkt" "permission.rkt" "provide.rkt" "registry.rkt" "service.rkt")
+         "ambient.rkt" "apart.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "kernel-file-now.rkt" "live.rkt" "owning.rkt" "part.rkt" "permission.rkt" "provide.rkt" "registry.rkt" "service.rkt")
 (provide (struct-out question) part-question source-question request-words answer-question! program-from-before
          approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! approval-of forget-permissions! permissions-of level-now set-level!)
 
@@ -19,14 +19,17 @@
   (define hash (part-source-hash source))
   (define id (part-manifest-id (part-source-manifest source)))
   (define its (own-part-in f source path))
-  (define given (map asked-for (approved-before f id)))
+  (define given (map asked-for (remove inside-request (approved-before f id))))
   (define (ask requests whose) (question id path hash requests (filter (lambda (q) (member q given)) requests) whose))
   (cond
-    [(kernel-file-approval f hash) #f]
+    [(kernel-file-approval f hash) => (lambda (a) (and (allowed-before-apart? (part-source-manifest source) its a) (ask (all-requests source #f) 'other)))]
     [(and its (owned-known? its source))
      (define asks (filter (lambda (q) (asks-at-load? id q #t f)) (all-requests source #t)))
      (and (pair? asks) (ask asks 'own))]
     [else (ask (all-requests source #f) (if its 'changed 'other))]))
+;; That it was allowed when all parts ran inside Rackmac, and has what it can have only there: then the person is asked again, since it was not said that it is a risk.
+(define (allowed-before-apart? manifest its a)
+  (and (not its) (runs-apart? (part-manifest-compartment manifest) #f (approval-grants a)) (pair? (lacks-apart (approval-grants a)))))
 ;; The approval with which the part in the folder can be loaded as its files are now, or #f.
 (define (approval-of path) (let ([full (simplify-path (path->complete-path path))]) (standing-approval (home-kernel-file) (read-part-source full) full)))
 
@@ -39,7 +42,8 @@
 ;; not changed. A person who wants none of the part does not answer. mine?: they said that the part is their own, also when they change it outside Rackmac. A program that is asked for by name
 ;; may be approved with its path; without one it is asked for when it is used. The answer takes the place of those about earlier contents of the
 ;; part, so that the list of approvals has each part once.
-(define (answer-question! q approved #:mine? [mine? #f])
+;; inside?: a part of somebody else's may run inside Rackmac.
+(define (answer-question! q approved #:mine? [mine? #f] #:inside? [run-inside? #f])
   (only-kernel 'answer-question!)
   (when (safe-mode?) (raise-refused "answer-question!: in safe mode no part but the shipped ones is loaded or approved"))
   (define id (question-part q))
@@ -52,7 +56,7 @@
   (when own? (claim-part! path #:elsewhere? mine? #:written written))
   (when (eq? (question-whose q) 'changed) (unless own? (disown-part! id)))      ; it is somebody else's now
   (define left-out (remove* (map asked-for approved) (question-requests q)))
-  (define a (make-approval (question-hash q) id (if own? (remove* left-out (all-requests written #t)) approved)))
+  (define a (make-approval (question-hash q) id (if own? (remove* left-out (all-requests written #t)) (if run-inside? (append approved (list inside-request)) approved))))
   (define (earlier? old) (eq? (approval-part old) id))
   (define restricted (if own? (filter permission-at-load approved) '()))
   (define for-good (filter (lambda (r) (eq? 'once (level-for (permission-at-load r) #t))) restricted))
@@ -173,5 +177,6 @@
     ['(view data) "Show a panel of its own"]
     ['(view elements) (string-append "Draw its own controls. They can cover the rest of the window, take over the keyboard, get what you paste, and replace what you copied. "
                                    "They can also make the window hang, and Stop cannot end that")]
+    ['(inside) "Run inside Rackmac, which cannot protect your files from it there"]
     ['(observe-input) "See everything you type"]
     ['(full) "Full access. It can do all that you can on this computer, also read, delete and send your files. Rackmac cannot hold this part to its list"]))

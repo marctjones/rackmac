@@ -63,8 +63,15 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 
 ## Known gaps
 
-**A part's compartment protects against mistakes, and not against a program that means harm.** A part gets only what it asked for and the person allowed, and it can be ended. But it runs inside
-Rackmac's own process. Until a part can have a process of its own in the system's sandbox (#911), turn on only parts from people you trust.
+**A compartment protects against mistakes, and not against a program that means harm.** The person's own parts and Rackmac's have one, inside Rackmac's own process.
+
+**A part that somebody else made runs in a program of its own**, in the system's sandbox, which has no files, network or other programs ([docs/PARTS-APART.md](docs/PARTS-APART.md)). It gets what the person allowed from Rackmac, one request at a time. What stays open:
+
+- The person can let such a part run inside Rackmac, or say that it is their own. Then only the compartment holds it. The question says so.
+- On a system without a sandbox it runs inside Rackmac, and the question says so.
+- What it was allowed it can misuse. A part that may read a folder and connect to a host can send the one to the other.
+- It sees the text that one of its commands is used in.
+- The sandbox is Rally's, and has had no review by anybody from outside.
 
 ### When a part asks
 

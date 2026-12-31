@@ -4,7 +4,7 @@
 ;; anywhere: a door changes shared state only by one compare-and-set, and holds no lock.
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
-(require (for-syntax racket/base) racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" (only-in "documents.rkt" edit-change edit-note) "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
+(require (for-syntax racket/base) racket/list "ambient.rkt" "apart.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" (only-in "documents.rkt" edit-change edit-note) "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "strikes.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
@@ -167,7 +167,9 @@
 ;; Runs a command inside the one that is running, on the document of this context, and gives what it returned.
 (define (run-named-command name ctx . arguments) (call-command name ctx arguments))
 ;; Has the loop run it after what it is doing now.
-(define (ask-for-command name ctx . arguments) (invoke name ctx #:arguments arguments))
+(define (ask-for-command name ctx . arguments)
+  (define there (elsewhere))
+  (if there (there 'ask-for-command name ctx arguments) (invoke name ctx #:arguments arguments)))
 
 ;; What was last worked out from the document that the command was run in, under the name of an entry of the kind `derived`, or #f.
 (define (context-derived ctx name)

@@ -10,6 +10,9 @@
  (contract-out
   [struct described ([title string?] [describe (procedure-arity-includes/c 0)] [on-event (procedure-arity-includes/c 1)] [bell semaphore?])]
   [make-element-view (-> string? (procedure-arity-includes/c 0) element-view?)]
+  [make-apart-view (-> string? (procedure-arity-includes/c 0) apart-view?)]     ; for the window's program alone (rackmac-shell/apart/stand-in.rkt)
+  [apart-view? (-> any/c boolean?)]
+  [apart-view-build (-> apart-view? (procedure-arity-includes/c 0))]
   [view? (-> any/c boolean?)]
   [element-view? (-> any/c boolean?)]
   [element-view-build (-> element-view? (procedure-arity-includes/c 0))]
@@ -23,9 +26,12 @@
 (struct elements (title build) #:authentic)
 (define (make-element-view title build) (elements title build))
 (define (element-view? v) (elements? v))
-(define (view? v) (or (described? v) (elements? v)))
+;; What a part in a program of its own describes there (docs/PARTS-APART.md): build is the window's, and gives the element in which Rally shows it.
+(struct apart-view (title build) #:authentic)
+(define (make-apart-view title build) (apart-view title build))
+(define (view? v) (or (described? v) (elements? v) (apart-view? v)))
 (define (element-view-build v) (elements-build v))
-(define (view-title v) (if (described? v) (described-title v) (elements-title v)))
+(define (view-title v) (cond [(described? v) (described-title v)] [(elements? v) (elements-title v)] [else (apart-view-title v)]))
 
 ;; type: 'key-down or 'key-up. key: a character or a symbol, such as #\a or 'return. mods: a list of 'shift 'control 'alt 'meta.
 (struct key-press (type key mods) #:prefab)

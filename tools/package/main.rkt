@@ -24,6 +24,7 @@
     (version ,app-version)
     (summary "Write notes, documents and tables")
     (door #t)      ; for Claude Code, when the person turns it on (rackmac-shell/claude-code.rkt)
+    (extensions #t)   ; for other people's parts, each in a program of its own (rackmac-shell/apart/stand-in.rkt)
     ,@(if (null? icons) '() `((icon ,@icons)))
     (file-type "Markdown document" "text/markdown" "md" "markdown")
     (file-type "Plain text" "text/plain" "txt")

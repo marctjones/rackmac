@@ -19,7 +19,9 @@
 ;; on-described is given the element, laid out with what is in it. One is to be shown in one place at a time: what tells that it changed is
 ;; heard once.
 (define (view-element v #:on-described [on-described void])
-  (if (described? v) (in-its-place (described-element v on-described)) (built-element v)))
+  (cond [(described? v) (in-its-place (described-element v on-described))]
+        [(apart-view? v) (in-its-place ((apart-view-build v)))]
+        [else (built-element v)]))
 (define (in-its-place el) (stack #:grow 1 #:clip-children? #t el))
 
 ;; What went wrong is reported by the kernel, with the part's name. A view of the window's own, as in month-panel.rkt, is made without it.

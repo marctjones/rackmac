@@ -477,7 +477,17 @@ Choose @menu{Tools > Parts…} and look under @menu{When Parts Ask You} to say h
 
 A part is your own when you made it here. When another program changes its files, you are asked before it is turned on. If that was you, in another editor, tick @menu{This is my own part}, and you are not asked about that part again.
 
-These questions help you to know what a part does. They do not hold back a part that is written to harm you, so turn on only what you trust.
+These questions help you to know what a part does.
+
+@subsection[#:tag "apart"]{A part that somebody else made}
+
+It runs in a program of its own, which the system keeps from your files, other programs and the network. Rackmac does for it what you allowed, and nothing else. You use it as any other part.
+
+Whoever writes a part need not do anything for this. But some things work only inside Rackmac: @tt{(view elements)}, kinds of text files, settings, taking the place of something, going round a command or a function, @tt{(full)}, and a command that is asked for
+a document or a place in one. The window that asks about the part says so when it is one of these. You can tick @menu{Run it inside Rackmac}. It can then get at all that you can if it is written to harm you, so do that only when you trust who made it. So is it with
+@menu{This is my own part}.
+
+On a system that has no way to keep a program apart, the window says that the part runs inside Rackmac.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}

@@ -118,7 +118,8 @@
      (discard! (file-of part p))
      ;; The person allowed all that is left, as part of what there was.
      (define q (and approval (part-question folder)))
-     (when q (answer-question! q (filter (lambda (r) (member r (question-requests q))) (approval-grants approval))))
+     (when q (answer-question! q (filter (lambda (r) (member r (question-requests q))) (approval-grants approval))
+                             #:inside? (let-inside? (approval-grants approval))))
      (unless (memq (own-part-state part) '(off safe-mode)) (load-with-approval! folder #:owner window #:on-allowed (lambda (_id) (on-done))))])
   (void (on-done)))
 ;; Without a trash the file stays where it is, and nothing uses it.

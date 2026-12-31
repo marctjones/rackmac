@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Asking the person about parts of theirs that are not approved (docs/REDESIGN.md §3.4), one after another, and turning on one of theirs. The
 ;; questions are in a window of their own, where nothing of a part's can lie over it or look like it. Nothing of a part has run before the answer.
-(require racket/contract/base racket/list racket/path
+(require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button checkbox choose-file column computed open-window row scroll-area signal signal-map signal-peek signal-ref signal-set! signal-view text window-close!
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" "error-place.rkt" "look.rkt" "parts.rkt" "permission-window.rkt" "refusal.rkt" "stop.rkt")
@@ -47,10 +47,10 @@
       (signal-set! problem #f)
       (if (null? more) (window-close! window) (signal-set! left more)))
     ;; Approved for what the person left ticked, and loaded with that. When it cannot do without the rest, that was no answer: it is asked again.
-    (define (allow! q allowed mine?)
+    (define (allow! q allowed mine? inside?)
       (define failed
         (with-handlers ([exn:fail:kernel:refused:asking? (lambda (_) #f)] [exn:fail? values])
-          (define approval (answer-question! q allowed #:mine? mine?))
+          (define approval (answer-question! q allowed #:mine? mine? #:inside? inside?))
           (with-handlers ([exn:fail? (lambda (e)
                                        (unless (or (exn:fail:kernel:refused:asking? e) (= (length allowed) (length (question-requests q))))
                                          (unless (eq? (question-whose q) 'own) (disown-part! (question-part q)))
@@ -64,11 +64,15 @@
     (define known (map approval-part (approvals-now)))
     (define window
       (open-window (hear-stop! (signal-view #:grow 1 left (lambda (qs) (page (first qs) (and (memq (question-part (first qs)) known) #t) problem allow! next!))))
-                   #:title "Allow a Part?" #:width 480 #:height 420 #:min-width 380 #:min-height 260 #:menu-bar? #f
+                   #:title "Allow a Part?" #:width 520 #:height 560 #:min-width 380 #:min-height 300 #:menu-bar? #f
                    #:follow-appearance window-theme #:owner owner))
     (set! asking window)
     (window-to-front! window)))
 
+(define apart-words "It runs in a program of its own. The system keeps that from your files, other programs and the network, and Rackmac gives it only what you allow here.")
+(define (no-apart-words why)
+  (format "On this system it cannot be kept in a program of its own (~a), so it runs inside Rackmac. Somebody who means harm could get at your files from there. Turn it on only when you trust who made it." why))
+(define inside-words "Run it inside Rackmac. It can then get at all that you can when it means harm, so do this only when you trust who made it.")
 (define mine-words "This is my own part. Do not ask again when its files change, also when I change them in another program.")
 ;; known?: whether other contents of the part were allowed before.
 (define (page q known? problem allow! next!)
@@ -92,6 +96,12 @@
                      (allow-one! r #t)))))
   (define (approved r) (if (request-by-name? r) (list 'program (second r) (hash-ref (signal-peek programs) r)) r))
   (define mine? (signal (eq? (question-whose q) 'own)))
+  (define own? (eq? (question-whose q) 'own))
+  (define no-apart (and (not own?) (apart-problem)))
+  (define inside? (signal #f))
+  ;; What it was ticked for and cannot have where it would run.
+  (define lacks (if (or own? no-apart) '() (lacks-apart requests)))
+  (define in-vain (computed (lambda () (if (or (signal-ref mine?) (signal-ref inside?)) '() (filter (lambda (r) (member r (signal-ref allowed))) lacks)))))
   (define asks
     (cond [(eq? (question-whose q) 'own) "It asks to:"]
           [(null? requests) "This one asks for nothing more."]
@@ -103,7 +113,10 @@
                                [(eq? (question-whose q) 'changed) "It is your own, and another program than Rackmac has changed its files. "]
                                [known? "It has changed since you allowed it. "]
                                [else "It was not made here. "])
-                         (if (eq? (question-whose q) 'own) "" every-part) " " asks)
+                         (cond [own? ""]
+                               [no-apart (string-append (no-apart-words no-apart) " ")]
+                               [else (string-append apart-words " ")])
+                         (if own? "" every-part) " " asks)
           #:wrap? #t))
   (define refusing (button "Not Now" #:action next!))
   (refuses-first
@@ -113,26 +126,37 @@
           said
           (scroll-area #:grow 1
                        (apply column #:gap 8 #:align 'stretch
-                              (for/list ([r (in-list requests)])
-                                (define said-new (if (and known? (member r new)) "New: " ""))
-                                (define words
-                                  (if (request-by-name? r)
-                                      (computed (lambda ()
-                                                  (define path (hash-ref (signal-ref programs) r))
-                                                  (string-append said-new (request-words (if path (list 'program (second r) path) r))
-                                                                 (if path "" ". It was not found on this computer: choose it"))))
-                                      (string-append said-new (request-words r))))
-                                ;; the words stand beside the box: in it they would be cut off at the end of the line
-                                (row #:gap 8 #:align 'start
-                                     (checkbox "" #:name words #:checked? (signal-map (lambda (all) (and (member r all) #t)) allowed)
-                                               #:on-change (lambda (on?) (if (and on? (lacking? r)) (choose-program! r) (allow-one! r on?))))
-                                     (text words #:wrap? #t #:grow 1)
-                                     (and (request-by-name? r) (button "Choose\u2026" #:name (format "Choose the program ~a" (second r)) #:action (lambda () (choose-program! r))))))))
-          (and (pair? requests) (text "Take the tick off what you do not want to allow. The part may then not do all that it says." #:font 'caption #:foreground 'text-2 #:wrap? #t))
-          (and (not (eq? (question-whose q) 'own))
-               (row #:gap 8 #:align 'start
-                    (checkbox "" #:name mine-words #:checked? mine? #:on-change (lambda (on?) (signal-set! mine? on?)))
-                    (text mine-words #:wrap? #t #:grow 1)))
+                              (append
+                               (for/list ([r (in-list requests)])
+                                 (define said-new (if (and known? (member r new)) "New: " ""))
+                                 (define words
+                                   (if (request-by-name? r)
+                                       (computed (lambda ()
+                                                   (define path (hash-ref (signal-ref programs) r))
+                                                   (string-append said-new (request-words (if path (list 'program (second r) path) r))
+                                                                  (if path "" ". It was not found on this computer: choose it"))))
+                                       (string-append said-new (request-words r))))
+                                 ;; the words stand beside the box: in it they would be cut off at the end of the line
+                                 (row #:gap 8 #:align 'start
+                                      (checkbox "" #:name words #:checked? (signal-map (lambda (all) (and (member r all) #t)) allowed)
+                                                #:on-change (lambda (on?) (if (and on? (lacking? r)) (choose-program! r) (allow-one! r on?))))
+                                      (text words #:wrap? #t #:grow 1)
+                                      (and (request-by-name? r) (button "Choose\u2026" #:name (format "Choose the program ~a" (second r)) #:action (lambda () (choose-program! r))))))
+                               (list (and (pair? requests) (text "Take the tick off what you do not want to allow. The part may then not do all that it says." #:font 'caption #:foreground 'text-2 #:wrap? #t))
+                                    (and (not (eq? (question-whose q) 'own))
+                                         (row #:gap 8 #:align 'start
+                                              (checkbox "" #:name mine-words #:checked? mine? #:on-change (lambda (on?) (signal-set! mine? on?)))
+                                              (text mine-words #:wrap? #t #:grow 1)))
+                                    (and (not own?) (not no-apart)
+                                         (row #:gap 8 #:align 'start
+                                              (checkbox "" #:name inside-words #:checked? inside? #:on-change (lambda (on?) (signal-set! inside? on?)))
+                                              (text inside-words #:wrap? #t #:grow 1)))))))
+          (signal-view in-vain
+                       (lambda (them)
+                         (text (if (null? them)
+                                   ""
+                                   (format "In a program of its own it cannot do this: ~a. Take the tick off that, or run it inside Rackmac." (string-join (map request-words them) "; ")))
+                               #:wrap? #t)))
           (signal-view problem
                        (lambda (e)
                          (define place (and e (error-place (question-path q) e)))
@@ -141,5 +165,5 @@
                               (and place (button (place-button place) #:action (lambda () (show-error-place! place)))))))
           (row #:gap 8 (column #:grow 1)
                refusing
-               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed)) (signal-peek mine?))))))
+               (button "Allow and Turn On" #:action (lambda () (allow! q (map approved (signal-peek allowed)) (signal-peek mine?) (signal-peek inside?))))))
    refusing (list heading said) next!))

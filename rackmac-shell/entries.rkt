@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
-(require racket/contract/base racket/path (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/handed.rkt" hand) (only-in "../rackmac-elements/kinds.rkt" view?)
+(require racket/contract/base racket/path (only-in racket/treelist list->treelist) (only-in "../rackmac-kernel/window.rkt" hand) (only-in "../rackmac-elements/kinds.rkt" view?)
          (only-in "../rackmac-kernel/command.rkt" context?) (only-in "../rackmac-kernel/part/text.rkt" document?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
          (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-source document-record-value document-record?) "chosen.rkt" "derive-again.rkt" (only-in "margin-places.rkt" margin-of) "small-forms.rkt" "time-words.rkt")
 

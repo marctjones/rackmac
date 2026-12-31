@@ -6,7 +6,7 @@
 # or by hand, from the same request, where a tag cannot be pushed: gh api -X POST repos/marctjones/rackmac/actions/workflows/window.yml/dispatches
 # -f ref=develop -f 'inputs[what]=all'. There mac-app is one more: it makes the application for macOS with its disk image, opens it as a person
 # would (package-test.rkt), and keeps the image with the run's files. mcp-macos, mcp-linux and mcp-windows make the application for that system and
-# start it as Claude Code does (packaged-mcp-test.rkt), and have it decode a picture (packaged-pictures-test.rkt), which opens no window. readers-macos, readers-linux and readers-windows have VoiceOver, Orca
+# start it as Claude Code does (packaged-mcp-test.rkt), and have it decode a picture and run a stranger's part (packaged-pictures-test.rkt, packaged-parts-test.rkt), which opens no window. readers-macos, readers-linux and readers-windows have VoiceOver, Orca
 # or NVDA read Rackmac with a document of each kind, and keep what it said (rackmac-shell/tests/screen-readers, #967). org-macos and
 # org-windows run the tests of the Org extension there, which open no window (#1023). compare measures versions of Rackmac, LibreOffice and Emacs in turn
 # on several Linux machines (studies/office-comparison), only when Marc asks for a measurement; its figures are kept for two weeks. typing-macos, typing-linux and
@@ -190,8 +190,8 @@ jobs:
         run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - name: The connection
         run: |
-          raco make -j 3 rackmac-shell/main.rkt tools/package/main.rkt rackmac-shell/tests/claude-code-test.rkt rackmac-shell/tests/real-window/packaged-mcp-test.rkt rackmac-shell/tests/real-window/packaged-pictures-test.rkt
-          raco test rackmac-shell/tests/claude-code-test.rkt
+          raco make -j 3 rackmac-shell/main.rkt tools/package/main.rkt rackmac-shell/tests/claude-code-test.rkt rackmac-shell/tests/real-window/packaged-mcp-test.rkt rackmac-shell/tests/real-window/packaged-pictures-test.rkt rackmac-shell/tests/real-window/packaged-parts-test.rkt rackmac-shell/tests/parts-apart-test.rkt
+          raco test rackmac-shell/tests/claude-code-test.rkt rackmac-shell/tests/parts-apart-test.rkt
       - name: Make the application
         if: ${{ !cancelled() }}
         run: racket tools/package/main.rkt -o dist --no-installer
@@ -208,7 +208,7 @@ jobs:
         env:
           RACKMAC_PACKAGE: ${{ github.workspace }}/dist
           RALLY_HOST: headless
-        run: raco test rackmac-shell/tests/real-window/packaged-pictures-test.rkt
+        run: raco test rackmac-shell/tests/real-window/packaged-pictures-test.rkt rackmac-shell/tests/real-window/packaged-parts-test.rkt
 
   # files, folders and the sandbox differ between the systems
   org:

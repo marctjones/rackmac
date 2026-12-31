@@ -6,7 +6,7 @@
 ;; The work is the kernel's: it runs outside the part's guard, and Stop ends it. What it opens belongs to the grant's custodian,
 ;; so it is closed when the grant is taken back or its part ends.
 (require racket/async-channel racket/file racket/lazy-require racket/list racket/match racket/port racket/tcp
-         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "permission.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "running.rkt" "whole-file.rkt")
+         (only-in "awake.rkt" awake-alarm-evt) "ambient.rkt" "apart.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "permission.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "running.rkt" "whole-file.rkt")
 (provide file-read file-write! file-facts file-trash! file-delete! folder-list folder-file folder-subfolder folder-make! folder-rename!
          network-connect program-run program-start program? program-next-evt program-write! program-close-input! program-stop! environment-read clipboard-text open-with-system
          file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
@@ -65,33 +65,36 @@
 
 ;; The bytes of the file. One larger than half of what the part may hold is refused before it is read.
 (define (file-read g)
-  (request-of 'file-read g 'file)
-  (permit! g)
-  (define o (current-owner))
-  (outside 'file-read
-           (lambda ()
-             (define p (grant-place g))
-             (define size (file-size p))
-             (when (and (held? o) (> size (quotient (limits-memory (owner-limits o)) 2)))
-               (raise-refused "file-read: ~a is too large for ~a to hold" p (owner-id o)))
-             (with-means g (lambda (_keep!) (file->bytes p))))))
+  (door-elsewhere (file-read g)
+    (request-of 'file-read g 'file)
+    (permit! g)
+    (define o (current-owner))
+    (outside 'file-read
+             (lambda ()
+               (define p (grant-place g))
+               (define size (file-size p))
+               (when (and (held? o) (> size (quotient (limits-memory (owner-limits o)) 2)))
+                 (raise-refused "file-read: ~a is too large for ~a to hold" p (owner-id o)))
+               (with-means g (lambda (_keep!) (file->bytes p)))))))
 
 ;; The file is always the old one or the new one (whole-file.rkt). Finished also when the part or the grant ends meanwhile.
 (define (file-write! g content)
-  (request-of 'file-write! g 'file)
-  (check-writable 'file-write! g)
-  (permit! g)
-  (unless (bytes? content) (raise-argument-error 'file-write! "bytes?" content))
-  (outside 'file-write! (lambda () (write-whole-file! (grant-place g) content))))
+  (door-elsewhere (file-write! g content)
+    (request-of 'file-write! g 'file)
+    (check-writable 'file-write! g)
+    (permit! g)
+    (unless (bytes? content) (raise-argument-error 'file-write! "bytes?" content))
+    (outside 'file-write! (lambda () (write-whole-file! (grant-place g) content)))))
 
 ;; Its size in bytes and when it was changed, in seconds, or #f when there is no such file.
 (define (file-facts g)
-  (request-of 'file-facts g 'file)
-  (permit! g)
-  (outside 'file-facts
-           (lambda ()
-             (define p (grant-place g))
-             (and (file-exists? p) (hasheq 'size (file-size p) 'modified (file-or-directory-modify-seconds p))))))
+  (door-elsewhere (file-facts g)
+    (request-of 'file-facts g 'file)
+    (permit! g)
+    (outside 'file-facts
+             (lambda ()
+               (define p (grant-place g))
+               (and (file-exists? p) (hasheq 'size (file-size p) 'modified (file-or-directory-modify-seconds p)))))))
 
 ;; The file itself where the grant is for a link: the door has to do with the name in the folder, and not with where that leads. Both
 ;; have to be in what was given.
@@ -106,27 +109,30 @@
 
 ;; Moves the file to the system's trash, where the person can take it back. Raises when the system has none for it.
 (define (file-trash! g)
-  (request-of 'file-trash! g 'file)
-  (check-writable 'file-trash! g)
-  (permit! g)
-  (outside 'file-trash! (lambda () ((host-door 'trash) (existing-file 'file-trash! g))))
-  (void))
+  (door-elsewhere (file-trash! g)
+    (request-of 'file-trash! g 'file)
+    (check-writable 'file-trash! g)
+    (permit! g)
+    (outside 'file-trash! (lambda () ((host-door 'trash) (existing-file 'file-trash! g))))
+    (void)))
 ;; For good.
 (define (file-delete! g)
-  (request-of 'file-delete! g 'file)
-  (check-writable 'file-delete! g)
-  (permit! g)
-  (outside 'file-delete! (lambda () (delete-file (existing-file 'file-delete! g)))))
+  (door-elsewhere (file-delete! g)
+    (request-of 'file-delete! g 'file)
+    (check-writable 'file-delete! g)
+    (permit! g)
+    (outside 'file-delete! (lambda () (delete-file (existing-file 'file-delete! g))))))
 
 ;; What is in the folder, by name: (list (cons "notes.md" 'file) (cons "old" 'folder)).
 (define (folder-list g)
-  (request-of 'folder-list g 'folder)
-  (permit! g)
-  (outside 'folder-list
-           (lambda ()
-             (define p (grant-place g))
-             (for/list ([name (in-list (directory-list p))])
-               (cons (string->immutable-string (path->string name)) (if (directory-exists? (build-path p name)) 'folder 'file))))))
+  (door-elsewhere (folder-list g)
+    (request-of 'folder-list g 'folder)
+    (permit! g)
+    (outside 'folder-list
+             (lambda ()
+               (define p (grant-place g))
+               (for/list ([name (in-list (directory-list p))])
+                 (cons (string->immutable-string (path->string name)) (if (directory-exists? (build-path p name)) 'folder 'file)))))))
 
 ;; A grant for one file, or one folder, in the folder: to use a door with, or to hand to a command that takes no more than that.
 ;; It need not exist yet. mode: 'read or 'read-write, no more than the folder's. It ends with the folder's.
@@ -134,34 +140,42 @@
   (match-define (list _ _ had) (request-of who g 'folder))
   (unless (memq mode '(#f read read-write)) (raise-argument-error who "(or/c 'read 'read-write)" mode))
   (when (eq? mode 'read-write) (check-writable who g))
-  (narrow-grant g (list kind (string->immutable-string (path->string (place-in g relative who))) (or mode had))
+  ;; in a program of the part's own there is no disk to look at: Rackmac looks when it is asked to use the grant
+  (define place (if (elsewhere) (string-append (path->string (path->directory-path (written-path (cadr (grant-request g))))) (checked-name who relative)) (path->string (place-in g relative who))))
+  (narrow-grant g (list kind (string->immutable-string place) (or mode had))
                 (or (grant-within g) (written-path (cadr (grant-request g))))))
+;; Its steps are looked at by place-in in Rackmac; here only that it is a name.
+(define (checked-name who relative)
+  (unless (and (string? relative) (path-string? relative) (relative-path? relative)) (raise-argument-error who "the name of something in the folder" relative))
+  relative)
 (define folder-file (narrower 'folder-file 'file))
 (define folder-subfolder (narrower 'folder-subfolder 'folder))
 
 ;; Makes the folder, and those above it, when it is not there.
 (define (folder-make! g)
-  (request-of 'folder-make! g 'folder)
-  (check-writable 'folder-make! g)
-  (permit! g)
-  (outside 'folder-make! (lambda () (make-directory* (grant-place g)))))
+  (door-elsewhere (folder-make! g)
+    (request-of 'folder-make! g 'folder)
+    (check-writable 'folder-make! g)
+    (permit! g)
+    (outside 'folder-make! (lambda () (make-directory* (grant-place g))))))
 
 ;; Gives a file in the folder another name, or another place in it. A name that is taken is refused, except that capitals may be
 ;; changed where the disk takes both spellings for one name.
 (define (folder-rename! g from to)
-  (request-of 'folder-rename! g 'folder)
-  (check-writable 'folder-rename! g)
-  (permit! g)
-  (define-values (old new) (values (folder-file g from) (folder-file g to)))
-  (outside 'folder-rename!
-           (lambda ()
-             (define-values (a b) (values (existing-file 'folder-rename! old) (named-place new)))
-             (define same?
-               (and (file-exists? b) (string=? (string-foldcase (path->string a)) (string-foldcase (path->string b)))
-                    (= (file-or-directory-identity a) (file-or-directory-identity b))))
-             (when (and (not same?) (or (file-exists? b) (directory-exists? b) (link-exists? b)))
-               (raise-refused "folder-rename!: the name ~a is taken" b))
-             (rename-file-or-directory a b same?))))
+  (door-elsewhere (folder-rename! g from to)
+    (request-of 'folder-rename! g 'folder)
+    (check-writable 'folder-rename! g)
+    (permit! g)
+    (define-values (old new) (values (folder-file g from) (folder-file g to)))
+    (outside 'folder-rename!
+             (lambda ()
+               (define-values (a b) (values (existing-file 'folder-rename! old) (named-place new)))
+               (define same?
+                 (and (file-exists? b) (string=? (string-foldcase (path->string a)) (string-foldcase (path->string b)))
+                      (= (file-or-directory-identity a) (file-or-directory-identity b))))
+               (when (and (not same?) (or (file-exists? b) (directory-exists? b) (link-exists? b)))
+                 (raise-refused "folder-rename!: the name ~a is taken" b))
+               (rename-file-or-directory a b same?)))))
 
 ;; ---- the network ---------------------------------------------------------------------------------
 
@@ -169,23 +183,24 @@
 
 ;; Two ports, to read from and to write to the one host and port. With TLS, unless told otherwise, the host has to prove its name.
 (define (network-connect g #:tls? [tls? #t])
-  (match-define (list _ host port) (request-of 'network-connect g 'network))
-  (check-own-thread 'network-connect)
-  (permit! g)
-  (define (connect)
-    (if tls? (ssl-connect host port (ssl-secure-client-context)) (tcp-connect host port)))
-  (outside 'network-connect
-           (lambda ()
-             (when tls? (load-tls))
-             (with-means g
-               (lambda (keep!)
-                 (define answer (make-async-channel))
-                 (thread (lambda ()
-                           (async-channel-put answer (with-handlers ([exn:fail? values]) (call-with-values connect list)))))
-                 (define got (sync answer (wrap-evt (awake-alarm-evt (* 1000 connect-seconds)) (lambda (_) #f))))
-                 (cond [(not got) (raise-refused "network-connect: ~a did not answer in ~a seconds" host connect-seconds)]
-                       [(exn? got) (raise got)]
-                       [else (keep!) (apply values got)]))))))
+  (door-elsewhere (network-connect g tls?)
+    (match-define (list _ host port) (request-of 'network-connect g 'network))
+    (check-own-thread 'network-connect)
+    (permit! g)
+    (define (connect)
+      (if tls? (ssl-connect host port (ssl-secure-client-context)) (tcp-connect host port)))
+    (outside 'network-connect
+             (lambda ()
+               (when tls? (load-tls))
+               (with-means g
+                 (lambda (keep!)
+                   (define answer (make-async-channel))
+                   (thread (lambda ()
+                             (async-channel-put answer (with-handlers ([exn:fail? values]) (call-with-values connect list)))))
+                   (define got (sync answer (wrap-evt (awake-alarm-evt (* 1000 connect-seconds)) (lambda (_) #f))))
+                   (cond [(not got) (raise-refused "network-connect: ~a did not answer in ~a seconds" host connect-seconds)]
+                         [(exn? got) (raise got)]
+                         [else (keep!) (apply values got)])))))))
 
 ;; The library is loaded when it is first needed, by a thread that nobody ends, one at a time: a module whose loading is cut off,
 ;; or is done by two threads at once, stays broken (#923). What is wrong with it shows when it is used. The system's library is asked for by its name, and where
@@ -231,33 +246,34 @@
 ;; Runs the program with these arguments. folder: a grant for the one it starts in. Gives its exit code, what it wrote, and what it wrote as
 ;; errors. When its time is over it is ended, and what it started.
 (define (program-run g arguments #:input [input #""] #:in [folder #f] #:within-ms [ms 60000])
-  (request-of 'program-run g 'program)
-  (check-own-thread 'program-run)
-  (define path (check-program 'program-run g arguments folder))
-  (unless (bytes? input) (raise-argument-error 'program-run "bytes?" input))
-  (unless (and (real? ms) (positive? ms)) (raise-argument-error 'program-run "a positive number of milliseconds" ms))
-  (outside 'program-run
-           (lambda ()
-             (with-means g
-               (lambda (_keep!)
-                 (define late (handle-evt (awake-alarm-evt ms) (lambda (_) (raise-refused "program-run: ~a was ended after ~a ms" path ms))))
-                 (define stopped (handle-evt (make-custodian-box (current-custodian) #t) (lambda (_) (raise-refused "program-run: ~a was stopped" path))))
-                 (define (await e) (sync e late stopped))
-                 (define-values (process out in errors _limited?) (spawn g path arguments folder #f))
-                 (thread (lambda ()
-                           (with-handlers ([exn:fail? void])   ; it need not read it all
-                             (write-bytes input in))
-                           (close-output-port in)))
-                 (define-values (written wrong) (values (collect out) (collect errors)))
-                 (define (whole c)
-                   (define content (await c))
-                   (when (> (bytes-length content) most-output)
-                     (raise-refused "program-run: ~a wrote more than ~a bytes" path most-output))
-                   content)
-                 (define output (whole written))
-                 (define error-output (whole wrong))
-                 (await process)
-                 (values (subprocess-status process) output error-output))))))
+  (door-elsewhere (program-run g arguments input folder ms)
+    (request-of 'program-run g 'program)
+    (check-own-thread 'program-run)
+    (define path (check-program 'program-run g arguments folder))
+    (unless (bytes? input) (raise-argument-error 'program-run "bytes?" input))
+    (unless (and (real? ms) (positive? ms)) (raise-argument-error 'program-run "a positive number of milliseconds" ms))
+    (outside 'program-run
+             (lambda ()
+               (with-means g
+                 (lambda (_keep!)
+                   (define late (handle-evt (awake-alarm-evt ms) (lambda (_) (raise-refused "program-run: ~a was ended after ~a ms" path ms))))
+                   (define stopped (handle-evt (make-custodian-box (current-custodian) #t) (lambda (_) (raise-refused "program-run: ~a was stopped" path))))
+                   (define (await e) (sync e late stopped))
+                   (define-values (process out in errors _limited?) (spawn g path arguments folder #f))
+                   (thread (lambda ()
+                             (with-handlers ([exn:fail? void])   ; it need not read it all
+                               (write-bytes input in))
+                             (close-output-port in)))
+                   (define-values (written wrong) (values (collect out) (collect errors)))
+                   (define (whole c)
+                     (define content (await c))
+                     (when (> (bytes-length content) most-output)
+                       (raise-refused "program-run: ~a wrote more than ~a bytes" path most-output))
+                     content)
+                   (define output (whole written))
+                   (define error-output (whole wrong))
+                   (await process)
+                   (values (subprocess-status process) output error-output)))))))
 
 ;; Reads the port on a thread of its own. An event: up to one byte more than is allowed.
 (define (collect port)
@@ -275,17 +291,18 @@
 ;; Starts the program and returns. It goes on after the call, until it ends by itself, or is ended by program-stop!, by Stop, or with the grant.
 ;; megabytes: how much memory it may take, as far as the system can see to it; #f: as much as any program.
 (define (program-start g arguments #:in [folder #f] #:memory-mb [megabytes #f])
-  (define path (check-program 'program-start g arguments folder))
-  (unless (or (not megabytes) (exact-positive-integer? megabytes)) (raise-argument-error 'program-start "(or/c #f exact-positive-integer?)" megabytes))
-  (outside 'program-start
-           (lambda ()
-             (with-means g
-               (lambda (keep!)
-                 (define-values (process out in errors limited?) (spawn g path arguments folder megabytes))
-                 (define news (make-channel))
-                 (thread (lambda () (tell-news process out in errors limited? news)))
-                 (keep!)
-                 (program path news in (current-custodian) (make-custodian-box (current-custodian) #t)))))))
+  (door-elsewhere (program-start g arguments folder megabytes)
+    (define path (check-program 'program-start g arguments folder))
+    (unless (or (not megabytes) (exact-positive-integer? megabytes)) (raise-argument-error 'program-start "(or/c #f exact-positive-integer?)" megabytes))
+    (outside 'program-start
+             (lambda ()
+               (with-means g
+                 (lambda (keep!)
+                   (define-values (process out in errors limited?) (spawn g path arguments folder megabytes))
+                   (define news (make-channel))
+                   (thread (lambda () (tell-news process out in errors limited? news)))
+                   (keep!)
+                   (program path news in (current-custodian) (make-custodian-box (current-custodian) #t))))))))
 
 (define largest-piece 65536)
 
@@ -349,9 +366,10 @@
 
 ;; The variable's value, or #f.
 (define (environment-read g)
-  (define name (cadr (request-of 'environment-read g 'environment)))
-  (permit! g)
-  (outside 'environment-read (lambda () (getenv name))))
+  (door-elsewhere (environment-read g)
+    (define name (cadr (request-of 'environment-read g 'environment)))
+    (permit! g)
+    (outside 'environment-read (lambda () (getenv name)))))
 
 ;; ---- the clipboard and other programs ------------------------------------------------------------
 
@@ -359,31 +377,33 @@
 
 ;; The clipboard's text, or #f when it has none. The program that copied it may have to be asked.
 (define (clipboard-text g)
-  (request-of 'clipboard-text g 'clipboard-read)
-  (check-own-thread 'clipboard-text)
-  (permit! g)
-  (outside 'clipboard-text
-           (lambda ()
-             (define answer (make-async-channel))
-             ((host-door 'clipboard-text) (lambda (text) (async-channel-put answer (list text))))
-             (define got (sync/timeout clipboard-seconds answer))
-             (unless got (raise-refused "clipboard-text: the clipboard did not answer in ~a seconds" clipboard-seconds))
-             (car got))))
+  (door-elsewhere (clipboard-text g)
+    (request-of 'clipboard-text g 'clipboard-read)
+    (check-own-thread 'clipboard-text)
+    (permit! g)
+    (outside 'clipboard-text
+             (lambda ()
+               (define answer (make-async-channel))
+               ((host-door 'clipboard-text) (lambda (text) (async-channel-put answer (list text))))
+               (define got (sync/timeout clipboard-seconds answer))
+               (unless got (raise-refused "clipboard-text: the clipboard did not answer in ~a seconds" clipboard-seconds))
+               (car got)))))
 
 ;; what: a link to the web or a mail address, as a string, or a grant for a file. Never a path: a link to a file is refused.
 (define (open-with-system g what)
-  (request-of 'open-with-system g 'open-with-system)
-  (permit! g)
-  (cond
-    [(grant? what)
-     (request-of 'open-with-system what 'file)
-     (outside 'open-with-system (lambda () ((host-door 'open-file) (grant-place what))))]
-    [else
-     (define url (and (string? what) (string->immutable-string what)))
-     (unless (and url (regexp-match? #px"^(?i:https?://|mailto:)[^\u0000-\u0020\u007f\"<>]+$" url))
-       (raise-argument-error 'open-with-system "an http, https or mailto link, or a grant for a file" what))
-     (outside 'open-with-system (lambda () ((host-door 'open-url) url)))])
-  (void))
+  (door-elsewhere (open-with-system g what)
+    (request-of 'open-with-system g 'open-with-system)
+    (permit! g)
+    (cond
+      [(grant? what)
+       (request-of 'open-with-system what 'file)
+       (outside 'open-with-system (lambda () ((host-door 'open-file) (grant-place what))))]
+      [else
+       (define url (and (string? what) (string->immutable-string what)))
+       (unless (and url (regexp-match? #px"^(?i:https?://|mailto:)[^\u0000-\u0020\u007f\"<>]+$" url))
+         (raise-argument-error 'open-with-system "an http, https or mailto link, or a grant for a file" what))
+       (outside 'open-with-system (lambda () ((host-door 'open-url) url)))])
+    (void)))
 
 ;; ---- as arguments of a command -------------------------------------------------------------------
 

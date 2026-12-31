@@ -1,0 +1,220 @@
+#lang racket/base
+;; Parts of somebody else's in a program of their own (docs/PARTS-APART.md): what they add works as if they were inside, and they reach nothing that they were not given.
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string racket/tcp (only-in compiler/find-exe find-exe)
+         (only-in "../../rally/rally/extensions.rkt" door-operation extension-stop! start-extension) (only-in "../../rally/rally/door-tools.rkt" door-tool)
+         (only-in "../../rally/rally/editor.rkt" selection-single)
+         (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
+         (only-in "../../rally/rally/test.rkt" act! click! find find-all)
+         "../../rackmac-kernel/main.rkt" "../apart/stand-in.rkt" "../approvals.rkt" "../commands.rkt" "../files.rkt" "../parts.rkt" "../window.rkt" "../workspace.rkt")
+
+(start-shell!)
+(run-strangers-apart!)
+(define shell (open-shell!))
+(turns)
+(define-runtime-path escapes "apart-escapes-child.rkt")
+(define-runtime-path guide "../../docs/guide/parts")
+
+(define (command? name) (pair? (registry-entries 'command name)))
+(define (owner-of id) (findf (lambda (o) (eq? (owner-id o) id)) (loaded-owners)))
+(define (part! id needs . lines)
+  (define at (build-path (parts-folder) (symbol->string id)))
+  (make-directory* at)
+  (display-to-file (format "~s\n" `(part 1 (id ,id) (needs ,@needs))) (build-path at "part.rktd") #:exists 'truncate)
+  (display-to-file (string-join (cons "#lang rackmac/part" lines) "\n") (build-path at "main.rkt") #:exists 'truncate)
+  at)
+(define (guide-part! id)
+  (define at (build-path (parts-folder) (symbol->string id)))
+  (make-directory* (parts-folder))
+  (copy-directory/files (build-path guide (symbol->string id)) at)
+  (delete-directory/files (build-path at "compiled") #:must-exist? #f)
+  at)
+(define (allow! at #:inside? [inside? #f])
+  (define q (part-question at))
+  (load-part-again! at #:from 'person #:approval (answer-question! q (question-requests q) #:inside? inside?)))
+;; Waits for what the program has loaded, and says what was reported when it did not.
+(define (until-there what ok?)
+  (define seen (length (recent-reports 200)))
+  (define (failed) (filter (lambda (r) (eq? (report-level r) 'load-failed)) (recent-reports (max 0 (- (length (recent-reports 200)) seen)))))
+  (until what (lambda () (when (pair? (failed)) (error 'until-there "~a: ~a" what (report-message (car (failed))))) (ok?))))
+(define (note! text) (open-file! (put! (format "note-~a.txt" (gensym)) text)))
+
+(define (failures) (map report-message (filter (lambda (r) (eq? (report-level r) 'load-failed)) (recent-reports 200))))
+(define (said-lately words) (and (findf (lambda (r) (string-contains? (report-message r) words)) (recent-reports 20)) #t))
+
+(define (all-tests)
+  (test-case "a command changes the text, as one step of undo"
+    (allow! (guide-part! 'capitals))
+    (check-false (command? 'capitals) "Rackmac does not wait for the program")
+    (until-there "capitals" (lambda () (command? 'capitals)))
+    (define note (note! "dear jo"))
+    (update-view! note #:selection (selection-single 5 7))
+    (check-equal? (run! note 'capitals) 'done)
+    (check-equal? (text-in note) "dear JO")
+    (check-equal? (run! note 'undo) 'done)
+    (check-equal? (text-in note) "dear jo"))
+
+  (test-case "arguments, keys, and a text with letters of several bytes"
+    (allow! (guide-part! 'brackets))
+    (until-there "brackets" (lambda () (command? 'add-in-brackets)))
+    (check-equal? (length (filter (lambda (e) (eq? (owner-id (entry-owner e)) 'brackets)) (registry-entries 'key-binding))) 1)
+    (define note (note! "né 😀 ok"))
+    (update-view! note #:selection (selection-single 4 4))
+    (check-equal? (run! note 'add-in-brackets "日本") 'done)
+    (check-equal? (text-in note) "né 😀 (日本) ok"))
+
+  (set-level! 'all 'never) (set-level! 'others 'never)
+  (test-case "a file that it was given is read, and no other"
+    (define mine (make-temporary-file "signature-~a"))
+    (define other (make-temporary-file "secret-~a"))
+    (display-to-file "Jo Smith" mine #:exists 'truncate)
+    (display-to-file "secret" other #:exists 'truncate)
+    (define (file-of p) `(file ,(path->string p) read))
+    (allow! (part! 'reader (list (file-of mine))
+                   (format "(define-command (read-mine ctx) (insert-text! ctx (bytes->string/utf-8 (file-read (granted '~s)))))" (file-of mine))
+                   (format "(define-command (write-mine ctx) (file-write! (granted '~s) #\"changed\"))" (file-of mine))
+                   (format "(define-command (read-other ctx) (file-read (granted '~s)))" (file-of other))))
+    (until-there "reader" (lambda () (command? 'read-other)))
+    (define note (note! ""))
+    (check-equal? (run! note 'read-mine) 'done)
+    (check-equal? (text-in note) "Jo Smith")
+    (check-exn #rx"reading only" (lambda () (run! note 'write-mine)))
+    (check-exn #rx"was not given" (lambda () (run! note 'read-other)))
+    (check-equal? (file->string mine) "Jo Smith")
+    (for-each delete-file (list mine other)))
+
+  (test-case "in a folder that it was given it reaches what is in it, and not what a link leads to"
+    (define folder (make-temporary-directory "given-~a"))
+    (define outside (make-temporary-file "outside-~a"))
+    (display-to-file "secret" outside #:exists 'truncate)
+    (unless (eq? (system-type) 'windows) (make-file-or-directory-link outside (build-path folder "link.txt")))
+    (define q `(folder ,(path->string folder) read-write))
+    (allow! (part! 'keeper (list q)
+                   (format "(define here '~s)" q)
+                   "(define-command (keep-it ctx) (file-write! (folder-file (granted here) \"kept.txt\") (string->bytes/utf-8 (whole-text ctx))))"
+                   "(define-command (list-it ctx) (insert-text! ctx (format \"~s\" (folder-list (granted here)))))"
+                   "(define-command (follow-it ctx) (file-read (folder-file (granted here) \"link.txt\")))"
+                   "(define-command (climb-it ctx) (file-read (folder-file (granted here) \"../other.txt\")))"))
+    (until-there "keeper" (lambda () (command? 'climb-it)))
+    (define note (note! "words"))
+    (check-equal? (run! note 'keep-it) 'done)
+    (check-equal? (file->string (build-path folder "kept.txt")) "words")
+    (check-equal? (run! note 'list-it) 'done)
+    (check-regexp-match #rx"kept.txt\" . file" (text-in note))
+    (unless (eq? (system-type) 'windows) (check-exn #rx"" (lambda () (run! note 'follow-it))))
+    (check-exn #rx"" (lambda () (run! note 'climb-it)))
+    (check-false (string-contains? (text-in note) "secret"))
+    (delete-directory/files folder)
+    (delete-file outside))
+
+  (test-case "a command that fails changes nothing, and the next one runs"
+    (allow! (part! 'breaks '()
+                   "(define-command (half-way ctx) (insert-text! ctx \"half\") (error \"it broke\"))"
+                   "(define-command (for-ever ctx) (let loop () (loop)))"
+                   "(define-command (all-right ctx) (insert-text! ctx \"whole\"))"))
+    (until-there "breaks" (lambda () (command? 'all-right)))
+    (define note (note! ""))
+    (check-exn #rx"it broke" (lambda () (run! note 'half-way)))
+    (check-equal? (text-in note) "")
+    (check-exn #rx"" (lambda () (run! note 'for-ever)))
+    (check-equal? (run! note 'all-right) 'done)
+    (check-equal? (text-in note) "whole"))
+
+  (test-case "work of its own asks for a command, which changes the document"
+    (allow! (part! 'later '()
+                   "(define-command (put-in ctx [words string-type]) (insert-text! ctx words))"
+                   "(define-command (soon ctx) (start-work (lambda () (ask-for-command 'put-in ctx \"later\"))))"))
+    (until-there "later" (lambda () (command? 'soon)))
+    (define note (note! ""))
+    (check-equal? (run! note 'soon) 'done)
+    (until "the text" (lambda () (equal? (text-in note) "later"))))
+
+  (test-case "a panel shows what it describes, and hears what is pressed in it"
+    (allow! (guide-part! 'tally))
+    (until-there "tally" (lambda () (pair? (registry-entries 'panel 'tally))))
+    (check-equal? (run! #f 'show-panel 'tally) 'done)
+    (define (counted n) (lambda () (pair? (find-all shell #:name (format "Counted: ~a" n)))))
+    (until "the panel" (counted 0))
+    (click! (find shell #:role 'button #:name "One More"))
+    (until "one" (counted 1))
+    (check-equal? (run! #f 'count-one) 'done)
+    (until "two" (counted 2)))
+
+  (test-case "the program has no files, connections or programs of its own, even for code that is not a part's"
+    ;; what a part that got out of the kernel's hands would find
+    (define secret (make-temporary-file "secret-~a"))
+    (define-values (listener port) (let ([l (tcp-listen 0 4 #t "127.0.0.1")]) (define-values (_a p _b _c) (tcp-addresses l #t)) (values l p)))
+    (define tried (make-channel))
+    (define folder (build-path (parts-folder) "capitals"))
+    (define e
+      (start-extension escapes #:name "Escapes" #:read (what-it-reads folder)
+                       #:operations (list (door-operation (door-tool "tried" 'act #:description "What it could do." #:inputs (hasheq 'type "object" 'properties (hasheq 'could (hasheq 'type "array"))))
+                                                          (lambda (input _caller) (channel-put tried (hash-ref input 'could)) #t) #:thread 'session))
+                       #:arguments (list (path->string (build-path folder "main.rkt")) (path->string secret) (path->string (find-exe)) (number->string port))))
+    (define got #f)
+    (until "what it tried" (lambda () (set! got (sync/timeout 0 tried)) got))
+    (check-equal? got '("read its part"))
+    (extension-stop! e)
+    (tcp-close listener)
+    (delete-file secret))
+
+  (test-case "what only a part inside Rackmac can have"
+    (define org-like (part! 'draws '((view elements)) "(define-command (draws ctx) (void))"))
+    (define q (part-question org-like))
+    (check-equal? (lacks-apart (question-requests q)) '((view elements)))
+    (check-exn #rx"only a part inside" (lambda () (allow! org-like)))
+    (allow! org-like #:inside? #t)
+    (check-true (command? 'draws) "it is there at once")
+    (check-false (part-question org-like) "the answer is kept")
+    ;; found when it is loaded
+    (define lists (guide-part! 'task-list))
+    (allow! lists)
+    (until "the report" (lambda () (said-lately "which only a part inside Rackmac can have")))
+    (until "it to be gone" (lambda () (not (owner-of 'task-list))))
+    (check-not-false (part-question lists) "it is asked about again")
+    (allow! lists #:inside? #t)
+    (check-true (command? 'mark-task)))
+
+  (test-case "the question says where it runs, and what it cannot have there"
+    (define (says? words) (pair? (find-all (asking-window) #:name words)))
+    (define (tick! words) (act! (find (asking-window) #:role 'checkbox #:name words) 'toggle) (turns))   ; it may have to be scrolled to
+    (define (press! name) (click! (find (asking-window) #:role 'button #:name name)) (turns))
+    (define plain (part! 'plain '() "(define-command (plain-one ctx) (insert-text! ctx \"p\"))"))
+    (load-with-approval! plain #:owner shell)
+    (until "the question" asking-window)
+    (check-true (says? #rx"runs in a program of its own"))
+    (check-false (says? #rx"cannot do this"))
+    (press! "Allow and Turn On")
+    (check-false (asking-window))
+    (until-there "it" (lambda () (command? 'plain-one)))
+    (check-not-false (memq (owner-of 'plain) (programs-now)))
+    (define paints (part! 'paints '((view elements)) "(define-command (paint-one ctx) (void))"))
+    (load-with-approval! paints #:owner shell)
+    (until "the question" asking-window)
+    (check-true (says? #rx"^In a program of its own it cannot do this: Draw its own controls"))
+    (press! "Allow and Turn On")
+    (check-true (says? #rx"could not be turned on.*only a part inside"))
+    (tick! #rx"^Run it inside Rackmac")
+    (check-false (says? #rx"^In a program of its own it cannot"))
+    (press! "Allow and Turn On")
+    (check-false (asking-window))
+    (check-true (command? 'paint-one))
+    (check-false (memq (owner-of 'paints) (programs-now))))
+
+  (test-case "one that ends is taken out, and Rackmac goes on"
+    (allow! (part! 'eats '() "(define-command (eat ctx) (start-work (lambda () (let loop ([all '()]) (loop (cons (make-bytes 10000000 1) all))))))"))
+    (until-there "eats" (lambda () (command? 'eat)))
+    (define note (note! "still here"))
+    (run! note 'eat)
+    (check-equal? (run! note 'capitals) 'done)
+    (check-equal? (text-in note) "still here"))
+
+  (test-case "one that is turned off takes its program with it"
+    (define capitals (owner-of 'capitals))
+    (check-not-false (memq capitals (programs-now)))
+    (unload-owner! capitals)
+    (check-false (command? 'capitals))
+    (until "its program to end" (lambda () (not (memq capitals (programs-now)))))))
+
+(cond
+  [(sandbox-problem) => (lambda (why) (printf "not tested: ~a\n" why))]
+  [else (all-tests)])

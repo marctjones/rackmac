@@ -96,7 +96,10 @@
           (case (own-part-whose p)
             [(own) #f]
             [(changed) (note "It was your own, and another program than Rackmac has changed its files. You are asked about it when you turn it on.")]
-            [else (note "It is not your own, so it is asked about more strictly.")])
+            [else (note (string-append "It is not your own, so it is asked about more strictly."
+                                       (cond [(member '(inside) (own-part-requests p)) ""]      ; which the list below says
+                                             [(apart-problem) => (lambda (why) (format " It runs inside Rackmac, since this system cannot keep it in a program of its own (~a)." why))]
+                                             [else " It runs in a program of its own, which the system keeps from your files, other programs and the network."])))])
           (case (if (null? (own-part-patches p)) (own-part-copy p) 'patched)
             [(patched) (note "Rackmac's own, with the definitions below as you changed them. While it is on, it is used in place of Rackmac's own.")]
             [(current) (note "Your copy of Rackmac's own. While it is on, it is used in its place. Turn it off to have Rackmac's own back.")]
