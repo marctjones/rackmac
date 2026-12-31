@@ -33,6 +33,8 @@ holds the window for 1.2 to 1.6 ms, both as before.
 
 ## 4. Looked at, and kept
 
+_Replaced in part on 2026-12-31: Marc decided that Rackmac adopts Rally's commands, work (undo) and kinds once Rally's redesign has finished them. For undo and commands, and for documents, [RALLY-REDESIGN.md](RALLY-REDESIGN.md) holds instead of this table._
+
 | Rackmac's | Rally's | Why it stays |
 |---|---|---|
 | Undo (`rackmac-parts/history`) | `rally/work` | It is Rally's history already, fed by the kernel's commits, with a queue for each source and each step under a command's name. `rally/work` compares whole values, which suits a program's small data and not a long text |
