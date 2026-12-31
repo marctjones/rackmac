@@ -9,8 +9,15 @@
   (require racket/runtime-path)
   (define-runtime-path shell "../..")
   (define test (simplify-path (build-path shell "tests" (getenv "RACKMAC_TEST_WITHIN"))))
-  ;; as start.rkt says it to Rackmac
-  ((dynamic-require (simplify-path (build-path shell "program.rkt")) 'run-by!) (path->complete-path (find-system-path 'run-file) (find-system-path 'orig-dir)) '("--racket"))
+  ;; as start.rkt says it to Rackmac. The whole application is some folders above
+  (define (its file) (simplify-path (build-path shell file)))
+  (define application
+    (let up ([p (simplify-path (path->complete-path shell))])
+      (define-values (above _name _dir?) (split-path p))
+      (if (directory-exists? (build-path p (if (eq? (system-type 'os) 'macosx) "Contents" "lib/plt"))) p (up above))))
+  ((dynamic-require (its "program.rkt") 'run-by!) (path->complete-path (find-system-path 'run-file) (find-system-path 'orig-dir)) '("--racket") application)
+  (dynamic-require (its "tests/isolated.rkt") #f)      ; before all that is Rackmac's
+  (dynamic-require (its "pictures-apart.rkt") #f)      ; which main.rkt requires: how this program is started to decode pictures
   (dynamic-require test #f)
   (define counts ((dynamic-require 'rackunit/log 'test-log) #:display? #t #:exit? #f))
   (exit (if (zero? (car counts)) 0 1)))
