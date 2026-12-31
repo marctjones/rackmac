@@ -82,7 +82,7 @@
   (define sifted (hasheq 'racket/match 'rackmac/match 'racket/set 'rackmac/set
                          'rackmac/text 'rackmac/text 'rackmac/undo 'rackmac/undo 'rackmac/documents 'rackmac/documents 'rackmac/data 'rackmac/data))
   ;; What the program with the window offers (private/libraries.rkt). The part's space knows the name when the part may have it.
-  (define offered '(rackmac/elements rackmac/editor rackmac/views rackmac/shell rackmac/code rackmac/docx rackmac/docling rackmac/mail rackmac/old-office rackmac/pages rackmac/to-read rackmac/days rackmac/characters rackmac/pdf rackmac/sheets rackmac/drawings rackmac/pictures rackmac/slides rackmac/spelling rackmac/markdown rackmac/in-text rackmac/notes rackmac/note-questions))
+  (define offered '(rackmac/elements rackmac/live rackmac/editor rackmac/views rackmac/shell rackmac/code rackmac/docx rackmac/docling rackmac/mail rackmac/old-office rackmac/pages rackmac/to-read rackmac/days rackmac/characters rackmac/pdf rackmac/sheets rackmac/drawings rackmac/pictures rackmac/slides rackmac/spelling rackmac/markdown rackmac/in-text rackmac/notes rackmac/note-questions))
   (define (declared? name) (module-declared? (list 'quote name) #f))
   ;; What to require for what the part wrote, or #f. `quote` is this module's. The loader declares each module of a part under its file's name.
   (define (found spec)
