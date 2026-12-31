@@ -433,6 +433,8 @@ SWIFT
   (until "the question about the part" (lambda () (string-contains? (words-on-screen) "Allow and Turn On")))
   (look! "org-asks")
   (define allowed (current-inexact-monotonic-milliseconds))
+  (void (words-on-screen "Run it inside Rackmac"))      ; Org has kinds of its own and draws, which no part in a program of its own can
+  (sleep 1)
   (void (words-on-screen "Allow and Turn On"))
   (define (menus) (system-events "return name of menu bar items of menu bar 1"))
   (define (reopened?)      ; what was open before the part was on stays plain text (#1007)

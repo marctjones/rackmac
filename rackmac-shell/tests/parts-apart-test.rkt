@@ -12,6 +12,7 @@
 (define shell (open-shell!))
 (turns)
 (define-runtime-path escapes "apart-escapes-child.rkt")
+(define-runtime-path org-files "../../extensions/org")
 (define-runtime-path guide "../../docs/guide/parts")
 
 (define (command? name) (pair? (registry-entries 'command name)))
@@ -182,7 +183,7 @@
     (load-with-approval! plain #:owner shell)
     (until "the question" asking-window)
     (check-true (says? #rx"runs in a program of its own"))
-    (check-false (says? #rx"cannot do this"))
+    (check-false (says? #rx"^It cannot do what is marked"))
     (press! "Allow and Turn On")
     (check-false (asking-window))
     (until-there "it" (lambda () (command? 'plain-one)))
@@ -190,15 +191,29 @@
     (define paints (part! 'paints '((view elements)) "(define-command (paint-one ctx) (void))"))
     (load-with-approval! paints #:owner shell)
     (until "the question" asking-window)
-    (check-true (says? #rx"^In a program of its own it cannot do this: Draw its own controls"))
+    (check-true (says? #rx"^Draw its own controls.*[(]only inside Rackmac[)]$"))
+    (check-true (says? #rx"^It cannot do what is marked"))
     (press! "Allow and Turn On")
     (check-true (says? #rx"could not be turned on.*only a part inside"))
     (tick! #rx"^Run it inside Rackmac")
-    (check-false (says? #rx"^In a program of its own it cannot"))
+    (check-false (says? #rx"^It cannot do what is marked"))
     (press! "Allow and Turn On")
     (check-false (asking-window))
     (check-true (command? 'paint-one))
     (check-false (memq (owner-of 'paints) (programs-now))))
+
+  (test-case "a part that asks for much leaves the buttons in view"
+    (define org (build-path (parts-folder) "org"))
+    (copy-directory/files org-files org)
+    (load-with-approval! org #:owner shell)
+    (until "the question" asking-window)
+    (click! (find (asking-window) #:role 'button #:name "Allow and Turn On"))     ; which raises for what is out of view
+    (turns)
+    (check-true (pair? (find-all (asking-window) #:name #rx"could not be turned on")))
+    (click! (find (asking-window) #:role 'checkbox #:name #rx"^Run it inside Rackmac"))
+    (click! (find (asking-window) #:role 'button #:name #rx"^Not Now"))
+    (turns)
+    (check-false (asking-window)))
 
   (test-case "one that ends is taken out, and Rackmac goes on"
     (allow! (part! 'eats '() "(define-command (eat ctx) (start-work (lambda () (let loop ([all '()]) (loop (cons (make-bytes 10000000 1) all))))))"))

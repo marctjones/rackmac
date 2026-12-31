@@ -45,6 +45,7 @@ write other files, to list the home folder, to connect and to start a program. N
 - **What crosses.** Commands with their arguments (words, numbers, yes or no, a choice from a fixed list), keys, menus, menu items, toolbar buttons and panels as data. The text in front, what is selected, and changes of both text and properties. The doors for files, folders, the environment, the clipboard,
   connections, links and programs that run to their end. `start-work` and `ask-for-command`.
 - **What does not** is said when the part is loaded, by `lacks-apart` for its requests and by the program apart for what it registers. Its approval is then taken back, so that the person is asked again and can let it run inside.
+- **Org** (`extensions/org`), which people get as a zip file, needs to be let run inside: it has a kind of document, draws, and takes keys of Rackmac's. The window that asks marks what works only inside, and has the tick for it above the buttons.
 - **Checks that a part has written in it** (`part-check`) are not run there. They are for whoever writes the part, and it is then their own.
 - **A text** longer than 3 MB is not sent. The command says so.
 - **An approval from before** is asked for again when the part has something that it can have only inside.

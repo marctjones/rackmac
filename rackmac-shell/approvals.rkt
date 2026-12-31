@@ -72,7 +72,9 @@
 (define apart-words "It runs in a program of its own. The system keeps that from your files, other programs and the network, and Rackmac gives it only what you allow here.")
 (define (no-apart-words why)
   (format "On this system it cannot be kept in a program of its own (~a), so it runs inside Rackmac. Somebody who means harm could get at your files from there. Turn it on only when you trust who made it." why))
-(define inside-words "Run it inside Rackmac. It can then get at all that you can when it means harm, so do this only when you trust who made it.")
+(define inside-label "Run it inside Rackmac")
+(define inside-risk "It can then get at all that you can when it means harm, so do this only when you trust who made it.")
+(define only-inside " (only inside Rackmac)")
 (define mine-words "This is my own part. Do not ask again when its files change, also when I change them in another program.")
 ;; known?: whether other contents of the part were allowed before.
 (define (page q known? problem allow! next!)
@@ -129,13 +131,14 @@
                               (append
                                (for/list ([r (in-list requests)])
                                  (define said-new (if (and known? (member r new)) "New: " ""))
+                                 (define where (if (member r lacks) only-inside ""))
                                  (define words
                                    (if (request-by-name? r)
                                        (computed (lambda ()
                                                    (define path (hash-ref (signal-ref programs) r))
                                                    (string-append said-new (request-words (if path (list 'program (second r) path) r))
                                                                   (if path "" ". It was not found on this computer: choose it"))))
-                                       (string-append said-new (request-words r))))
+                                       (string-append said-new (request-words r) where)))
                                  ;; the words stand beside the box: in it they would be cut off at the end of the line
                                  (row #:gap 8 #:align 'start
                                       (checkbox "" #:name words #:checked? (signal-map (lambda (all) (and (member r all) #t)) allowed)
@@ -146,16 +149,17 @@
                                     (and (not (eq? (question-whose q) 'own))
                                          (row #:gap 8 #:align 'start
                                               (checkbox "" #:name mine-words #:checked? mine? #:on-change (lambda (on?) (signal-set! mine? on?)))
-                                              (text mine-words #:wrap? #t #:grow 1)))
-                                    (and (not own?) (not no-apart)
-                                         (row #:gap 8 #:align 'start
-                                              (checkbox "" #:name inside-words #:checked? inside? #:on-change (lambda (on?) (signal-set! inside? on?)))
-                                              (text inside-words #:wrap? #t #:grow 1)))))))
+                                              (text mine-words #:wrap? #t #:grow 1)))))))
+          ;; under the list, where it is in view however much the part asks for
+          (and (not own?) (not no-apart)
+               (column #:gap 2 #:align 'stretch
+                       (checkbox inside-label #:name (string-append inside-label ". " inside-risk) #:checked? inside? #:on-change (lambda (on?) (signal-set! inside? on?)))
+                       (text inside-risk #:font 'caption #:foreground 'text-2 #:wrap? #t)))
           (signal-view in-vain
                        (lambda (them)
                          (text (if (null? them)
                                    ""
-                                   (format "In a program of its own it cannot do this: ~a. Take the tick off that, or run it inside Rackmac." (string-join (map request-words them) "; ")))
+                                   (format "It cannot do what is marked \u201c~a\u201d in a program of its own. Take the ticks off that, or let it run inside." (substring only-inside 2 (sub1 (string-length only-inside)))))
                                #:wrap? #t)))
           (signal-view problem
                        (lambda (e)
